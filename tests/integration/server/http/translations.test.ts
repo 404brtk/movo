@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { APICallError } from "ai";
 import { Deferred, Effect, Schema } from "effect";
 import { expect, it } from "vitest";
 import { aiConnections } from "../../../../src/server/ask/ask.schema.ts";
@@ -14,7 +15,7 @@ import { createTranscriptions } from "../../../../src/server/transcriptions/jobs
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { TranslationList } from "../../../../src/shared/contracts/translations.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
-import { translationModel } from "../../../helpers/translation-model.ts";
+import { requestedPassages, translationModel } from "../../../helpers/translation-model.ts";
 
 const post = (body: unknown) => ({
   method: "POST",
@@ -23,8 +24,8 @@ const post = (body: unknown) => ({
 });
 const output = (first: string) =>
   JSON.stringify([
-    { id: 1, text: "Second sentence." },
-    { id: 0, text: first },
+    [1, "Second sentence."],
+    [0, first],
   ]);
 
 it("keeps the saved translation through edits, invalid model output, cancellation and refreshes", async () => {
@@ -65,17 +66,20 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
               verifiedAt: 1,
             })
             .run();
-          let reply = output("First sentence.");
+          let reply: string | ((ids: readonly number[]) => string) = output("First sentence.");
           let calls = 0;
           let deferred: Deferred.Deferred<void> | undefined;
-          const model = translationModel(async ({ abortSignal }) => {
+          const model = translationModel(async (options) => {
             calls++;
+            const { abortSignal } = options;
             if (deferred)
               await Effect.runPromise(
                 Deferred.await(deferred),
                 abortSignal ? { signal: abortSignal } : undefined,
               );
-            return reply;
+            return typeof reply === "string"
+              ? reply
+              : reply(requestedPassages(options).map(([id]) => id));
           });
           const translations = createTranslations(database, () => model);
           const app = createApp(database, config, undefined, {
@@ -143,8 +147,8 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
 
             const edited = await change(request.revision, "Pierwsze", "Zmienione");
             reply = JSON.stringify([
-              { id: 0, text: "Wrong" },
-              { id: 0, text: "Duplicate" },
+              [0, "Wrong"],
+              [0, "Duplicate"],
             ]);
             expect((await start(edited)).status).toBe(202);
             await expect.poll(status).toBe("failed");
@@ -154,7 +158,7 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
             deferred = gate;
             reply = output("Changed sentence.");
             expect((await start(edited)).status).toBe(202);
-            await expect.poll(() => calls).toBe(3);
+            await expect.poll(() => calls).toBe(4);
             expect((await app.request(`${translation}/en/cancel`, { method: "POST" })).status).toBe(
               200,
             );
@@ -166,7 +170,7 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
             const inFlight = Deferred.makeUnsafe<void>();
             deferred = inFlight;
             expect((await start(edited)).status).toBe(202);
-            await expect.poll(() => calls).toBe(4);
+            await expect.poll(() => calls).toBe(5);
             const changedAgain = await change(edited, "Drugie", "Ostatnie");
             deferred = undefined;
             await Effect.runPromise(Deferred.succeed(inFlight, undefined));
@@ -176,6 +180,33 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
             expect((await start(changedAgain)).status).toBe(202);
             await expect.poll(status).toBe("completed");
             expect(await (await exportVtt()).text()).toContain("Changed sentence.");
+
+            const latest = await change(changedAgain, "Zmienione", "Najnowsze");
+            let failLast = true;
+            const seen: number[][] = [];
+            reply = (ids) => {
+              seen.push([...ids]);
+              if (ids.length > 1 || (ids[0] === 1 && failLast))
+                throw new APICallError({
+                  message: ids.length > 1 ? "maximum context length" : "model unavailable",
+                  url: "http://localhost",
+                  requestBodyValues: {},
+                  statusCode: ids.length > 1 ? 400 : 404,
+                });
+              return JSON.stringify(
+                ids.map((id) => [id, id === 0 ? "Latest sentence." : "Last sentence."]),
+              );
+            };
+            expect((await start(latest)).status).toBe(202);
+            await expect.poll(status).toBe("failed");
+            expect(seen).toEqual([[0, 1], [0], [1]]);
+            expect(await (await exportVtt()).text()).toContain("Changed sentence.");
+            seen.length = 0;
+            failLast = false;
+            expect((await start(latest)).status).toBe(202);
+            await expect.poll(status).toBe("completed");
+            expect(seen).toEqual([[1]]);
+            expect(await (await exportVtt()).text()).toContain("Latest sentence.");
             expect((await app.request(api, { method: "DELETE" })).status).toBe(200);
             expect((await exportVtt()).status).toBe(404);
           });

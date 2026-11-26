@@ -68,6 +68,7 @@ import {
   type TranscriptContext,
 } from "./transcript-context.ts";
 import { findConnection } from "./connections.ts";
+import { isContextOverflow } from "./model-errors.ts";
 
 export interface AskBoundaries {
   listModels: (connection: ConnectionSecret, signal?: AbortSignal) => Promise<AiModel[]>;
@@ -402,14 +403,6 @@ const serverName = (baseUrl: string | null) =>
 const refusedConnection = /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|fetch failed/u;
 const toolsUnsupported =
   /does not support tools|tool use is not supported|tools? (?:are|is) not supported/iu;
-const contextOverflow =
-  /prompt is too long|context[ _]length|maximum context|context window|context size|too many tokens/iu;
-
-export const isContextOverflow = (error: unknown) =>
-  APICallError.isInstance(error) &&
-  (error.statusCode === 400 || error.statusCode === 413) &&
-  contextOverflow.test(`${error.message} ${error.responseBody ?? ""}`);
-
 export function describeFailure(
   error: unknown,
   connection: { kind: ConnectionKind; baseUrl: string | null },

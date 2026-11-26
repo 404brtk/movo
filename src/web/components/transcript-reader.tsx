@@ -5,12 +5,12 @@ import {
   Edit02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatMoment, type ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import type { TranslationPassage, TranslationResult } from "../../shared/contracts/translations.ts";
 import {
-  currentWordIndex,
+  currentTimedIndex,
   transcriptPassages,
   type TranscriptPassage,
 } from "../../shared/transcript-passages.ts";
@@ -370,7 +370,10 @@ export function TranscriptReader({
   const originalPassages = useMemo(() => (words ? transcriptPassages(words) : []), [words]);
   const translated = "passages" in transcript ? transcript : null;
   const passages = translated?.passages ?? originalPassages;
-  const positionAt = (index: number) => originalPassages[index]?.firstWord ?? index;
+  const positionAt = useCallback(
+    (index: number) => originalPassages[index]?.firstWord ?? index,
+    [originalPassages],
+  );
   const speakers = useMemo(
     () =>
       "words" in transcript
@@ -389,13 +392,13 @@ export function TranscriptReader({
     () => marksByPassage(originalPassages, matches),
     [originalPassages, matches],
   );
-  const currentWord = playback && words ? currentWordIndex(words, playback.positionMs) : -1;
+  const currentWord = playback && words ? currentTimedIndex(words, playback.positionMs) : -1;
   const indexAtTime = (time: number | undefined) =>
     time === undefined
       ? -1
       : words
-        ? originalPassages.findIndex((passage) => contains(passage, currentWordIndex(words, time)))
-        : passages.findLastIndex((passage) => passage.startMs <= time);
+        ? originalPassages.findIndex((passage) => contains(passage, currentTimedIndex(words, time)))
+        : currentTimedIndex(passages, time);
   const revealedIndex = indexAtTime(revealMs);
   const list = useRef<HTMLOListElement>(null);
   const currentIndex = words
@@ -411,17 +414,7 @@ export function TranscriptReader({
     }
     return byPassage;
   }, [chapters, passages]);
-  const chapterHeadings = (start: number, end = start + 1) =>
-    passages
-      .slice(start, end)
-      .flatMap((_, offset) => headings.get(start + offset) ?? [])
-      .map((range) => <ChapterHeading key={`chapter-${range.chapter.id}`} range={range} />);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
-  const toggleFold = (firstWord: number) => {
-    const next = new Set(expanded);
-    if (!next.delete(firstWord)) next.add(firstWord);
-    setExpanded(next);
-  };
   const revealJumps = playback?.jumps ?? 0;
   const [seenReveal, setSeenReveal] = useState<{ ms: number | undefined; jumps: number }>();
   if (seenReveal === undefined || seenReveal.ms !== revealMs || seenReveal.jumps !== revealJumps) {
@@ -452,92 +445,131 @@ export function TranscriptReader({
     suspended,
     onFollowingChange: playback?.onFollowingChange,
   });
-  const passageAt = (index: number, afterHeading: boolean) => {
-    const passage = passages[index];
-    if (!passage) return null;
-    const position = positionAt(index);
-    const previousSpeaker = passages[index - 1]?.speaker;
-    return (
-      <Passage
-        key={position}
-        passage={passage}
-        position={position}
-        current={currentIndex === index}
-        currentWord={currentIndex === index && currentWord >= 0 ? currentWord - position : -1}
-        dimmed={(Boolean(playback) && !matches && !found) || Boolean(edited?.open)}
-        revealed={revealedIndex === index}
-        scrollsIntoView={!playback || revealMs === openingMs}
-        marks={marks.get(position)}
-        onSeek={playback?.onSeek}
-        editing={editing}
-        edited={edited?.firstWord === position ? edited : undefined}
-        onEdited={setEdited}
-        speakerHeading={
-          passage.speaker !== undefined && previousSpeaker !== passage.speaker
-            ? speakers.label(passage.speaker)
-            : null
-        }
-        speakerEditing={speakerEditing}
-        speakerSpacing={
-          speakers.ids.length < 2
-            ? undefined
-            : previousSpeaker === passage.speaker
-              ? "continued"
-              : index > 0 && !afterHeading
-                ? "turn"
-                : undefined
-        }
-        hit={found?.hits.get(position)}
-        searchCurrent={found?.current === position}
-        markCurrentWord={!searching}
-      />
-    );
-  };
+  const dimmed = (Boolean(playback) && !matches && !found) || Boolean(edited?.open);
+  const scrollsIntoView = !playback || revealMs === openingMs;
+  const seek = playback?.onSeek;
   const editingIndex = edited?.open
     ? originalPassages.findIndex((passage) => passage.firstWord === edited.firstWord)
     : -1;
-  const holdsEditor = ({ start, end }: { start: number; end: number }) =>
-    start <= editingIndex && editingIndex < end;
-  const foldOpen = (row: { start: number; end: number }) =>
-    holdsEditor(row) || expanded.has(positionAt(row.start));
+  const renderedRows = useMemo(() => {
+    const chapterHeadings = (start: number, end = start + 1) =>
+      passages
+        .slice(start, end)
+        .flatMap((_, offset) => headings.get(start + offset) ?? [])
+        .map((range) => <ChapterHeading key={`chapter-${range.chapter.id}`} range={range} />);
+    const passageAt = (index: number, afterHeading: boolean) => {
+      const passage = passages[index];
+      if (!passage) return null;
+      const position = positionAt(index);
+      const previousSpeaker = passages[index - 1]?.speaker;
+      return (
+        <Passage
+          key={position}
+          passage={passage}
+          position={position}
+          current={currentIndex === index}
+          currentWord={currentIndex === index && currentWord >= 0 ? currentWord - position : -1}
+          dimmed={dimmed}
+          revealed={revealedIndex === index}
+          scrollsIntoView={scrollsIntoView}
+          marks={marks.get(position)}
+          onSeek={seek}
+          editing={editing}
+          edited={edited?.firstWord === position ? edited : undefined}
+          onEdited={setEdited}
+          speakerHeading={
+            passage.speaker !== undefined && previousSpeaker !== passage.speaker
+              ? speakers.label(passage.speaker)
+              : null
+          }
+          speakerEditing={speakerEditing}
+          speakerSpacing={
+            speakers.ids.length < 2
+              ? undefined
+              : previousSpeaker === passage.speaker
+                ? "continued"
+                : index > 0 && !afterHeading
+                  ? "turn"
+                  : undefined
+          }
+          hit={found?.hits.get(position)}
+          searchCurrent={found?.current === position}
+          markCurrentWord={!searching}
+        />
+      );
+    };
+    const holdsEditor = ({ start, end }: { start: number; end: number }) =>
+      start <= editingIndex && editingIndex < end;
+    const foldOpen = (row: { start: number; end: number }) =>
+      holdsEditor(row) || expanded.has(positionAt(row.start));
+    return rows.flatMap((row, rowIndex) => {
+      if (row.kind === "passage")
+        return [...chapterHeadings(row.index), passageAt(row.index, headings.has(row.index))];
+      const folded = passages.slice(row.start, row.end);
+      const firstWord = positionAt(row.start);
+      const open = foldOpen(row);
+      const previous = rows[rowIndex - 1];
+      return [
+        ...(open ? chapterHeadings(row.start) : chapterHeadings(row.start, row.end)),
+        <FoldRow
+          key={`fold-${firstWord}`}
+          label={row.speaker === undefined ? "No speaker" : speakers.label(row.speaker)}
+          passages={folded}
+          expanded={open}
+          locked={holdsEditor(row)}
+          playing={!open && currentIndex >= row.start && currentIndex < row.end}
+          skipping={skipping}
+          spacing={
+            previous === undefined
+              ? undefined
+              : previous.kind === "fold" && !foldOpen(previous)
+                ? "stacked"
+                : "turn"
+          }
+          onToggle={() =>
+            setExpanded((opened) => {
+              const next = new Set(opened);
+              if (!next.delete(firstWord)) next.add(firstWord);
+              return next;
+            })
+          }
+        />,
+        ...(open
+          ? folded.flatMap((_, offset) => {
+              const index = row.start + offset;
+              if (offset === 0) return [passageAt(index, true)];
+              return [...chapterHeadings(index), passageAt(index, headings.has(index))];
+            })
+          : []),
+      ];
+    });
+  }, [
+    currentIndex,
+    currentWord,
+    dimmed,
+    edited,
+    editing,
+    editingIndex,
+    expanded,
+    found,
+    headings,
+    marks,
+    passages,
+    positionAt,
+    revealedIndex,
+    rows,
+    scrollsIntoView,
+    searching,
+    seek,
+    setExpanded,
+    skipping,
+    speakerEditing,
+    speakers,
+  ]);
   return (
     <>
       <ol ref={list} aria-label="Timestamped passages" lang={translated?.language}>
-        {rows.flatMap((row, rowIndex) => {
-          if (row.kind === "passage")
-            return [...chapterHeadings(row.index), passageAt(row.index, headings.has(row.index))];
-          const folded = passages.slice(row.start, row.end);
-          const firstWord = positionAt(row.start);
-          const open = foldOpen(row);
-          const previous = rows[rowIndex - 1];
-          return [
-            ...(open ? chapterHeadings(row.start) : chapterHeadings(row.start, row.end)),
-            <FoldRow
-              key={`fold-${firstWord}`}
-              label={row.speaker === undefined ? "No speaker" : speakers.label(row.speaker)}
-              passages={folded}
-              expanded={open}
-              locked={holdsEditor(row)}
-              playing={!open && currentIndex >= row.start && currentIndex < row.end}
-              skipping={skipping}
-              spacing={
-                previous === undefined
-                  ? undefined
-                  : previous.kind === "fold" && !foldOpen(previous)
-                    ? "stacked"
-                    : "turn"
-              }
-              onToggle={() => toggleFold(firstWord)}
-            />,
-            ...(open
-              ? folded.flatMap((_, offset) => {
-                  const index = row.start + offset;
-                  if (offset === 0) return [passageAt(index, true)];
-                  return [...chapterHeadings(index), passageAt(index, headings.has(index))];
-                })
-              : []),
-          ];
-        })}
+        {renderedRows}
       </ol>
       {playback && !playback.following && !suspended && currentPassage ? (
         <Button

@@ -1,130 +1,285 @@
-import { APICallError, generateText, type LanguageModel } from "ai";
+import { createHash } from "node:crypto";
+import type { generateText } from "ai";
 import { Schema } from "effect";
 import type {
   TranslationLanguage,
   TranslationPassage,
 } from "../../shared/contracts/translations.ts";
-import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
+import { passageBreakSilenceMs, type TranscriptPassage } from "../../shared/transcript-passages.ts";
 import { languageName } from "../../shared/translation-languages.ts";
+import { isContextOverflow, providerError } from "../ask/model-errors.ts";
 import { MediaError } from "../media/error.ts";
 
 const Response = Schema.fromJsonString(
   Schema.Array(
-    Schema.Struct({
-      id: Schema.Number.check(Schema.isInt()),
-      text: Schema.String.check(Schema.isMaxLength(12000)),
-    }),
+    Schema.Tuple([
+      Schema.Number.check(Schema.isInt()),
+      Schema.String.check(Schema.isMaxLength(12000)),
+    ]),
   ),
 );
 
-function readBatch(text: string, passages: readonly TranscriptPassage[], first: number) {
+export function preparePassages(
+  passages: readonly TranscriptPassage[],
+  modelScope: readonly (string | number | null)[],
+) {
+  const hash = createHash("sha256").update(JSON.stringify(modelScope));
+  return passages.map((passage, id) => {
+    const previous = passages[id - 1];
+    const next = passages[id + 1];
+    const before =
+      previous && passage.startMs - previous.endMs < passageBreakSilenceMs
+        ? previous.text
+        : undefined;
+    const after =
+      next && next.startMs - passage.endMs < passageBreakSilenceMs ? next.text : undefined;
+    const preferredLength = Math.max(16, Math.floor((passage.endMs - passage.startMs) * 0.017));
+    const key = hash
+      .copy()
+      .update(JSON.stringify([passage.text, preferredLength, before, after]))
+      .digest("hex");
+    const inputCharacters = JSON.stringify([id, passage.text, preferredLength]).length;
+    const outputCharacters =
+      Math.max(passage.text.length * 1.4, preferredLength) + String(id).length + 8;
+    return { passage, id, before, after, key, inputCharacters, outputCharacters, preferredLength };
+  });
+}
+
+type PlannedPassage = ReturnType<typeof preparePassages>[number];
+export type SavedPassage = { key: string; text: string };
+type ModelRequest = {
+  instructions: string;
+  prompt: string;
+  abortSignal: AbortSignal;
+  maxOutputTokens: number;
+};
+
+function readBatch(text: string, batch: readonly PlannedPassage[]) {
   try {
     const output = Schema.decodeUnknownSync(Response)(
       text.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/iu, "$1"),
     );
-    const byId = new Map(
-      output.map((entry) => [entry.id, entry.text.replace(/\s+/gu, " ").trim()]),
-    );
-    if (output.length !== passages.length || byId.size !== passages.length)
+    const byId = new Map(output.map(([id, value]) => [id, value.replace(/\s+/gu, " ").trim()]));
+    if (output.length !== batch.length || byId.size !== batch.length)
       throw new Error("Wrong number of passages");
-    return passages.map(({ startMs, endMs, speaker }, index): TranslationPassage => {
-      const translated = byId.get(first + index);
+    return batch.map(({ id, key }): SavedPassage => {
+      const translated = byId.get(id);
       if (!translated) throw new Error("Missing translation for a passage");
-      return { startMs, endMs, text: translated, ...(speaker === undefined ? {} : { speaker }) };
+      return { key, text: translated };
     });
-  } catch (error) {
+  } catch (cause) {
     throw new MediaError(
       "unsupported",
       "The model returned an incomplete translation. Try again or choose another model.",
-      error,
+      cause,
     );
   }
 }
 
 function translationFailure(error: unknown) {
-  if (APICallError.isInstance(error)) {
-    if (error.statusCode === 401 || error.statusCode === 403)
+  switch (providerError(error)?.statusCode) {
+    case 401:
+    case 403:
       return "The model provider rejected your key. Update the connection and try again.";
-    if (error.statusCode === 404) return "This model is no longer available. Choose another model.";
-    if (error.statusCode === 429) return "The model provider is busy. Try again in a moment.";
+    case 404:
+      return "This model is no longer available. Choose another model.";
+    case 429:
+      return "The model provider is busy. Try again in a moment.";
+    default:
+      return "The model did not finish the translation. Check the connection and try again.";
   }
-  return "The model did not finish the translation. Check the connection and try again.";
 }
 
+export function translationMetrics() {
+  return {
+    requests: 0,
+    responseRetries: 0,
+    splits: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    responsesWithUsage: 0,
+    reusedPassages: 0,
+    longerThanPreferred: 0,
+  };
+}
+
+const charactersPerToken = (characters: number, tokens: number | undefined, current: number) =>
+  tokens && characters ? Math.min(6, Math.max(1, (characters / tokens) * 0.85)) : current;
+
 export async function translatePassages({
-  model,
+  generate,
   passages,
+  saved,
   language,
   sourceLanguage,
   contextTokens,
+  concurrency,
   signal,
-  onProgress,
+  ensureCurrent,
+  saveBatch,
+  metrics,
 }: {
-  model: LanguageModel;
-  passages: readonly TranscriptPassage[];
+  generate: (options: ModelRequest) => ReturnType<typeof generateText>;
+  passages: readonly PlannedPassage[];
+  saved: Map<string, string>;
   language: TranslationLanguage;
   sourceLanguage: TranslationLanguage | null;
   contextTokens: number | null;
+  concurrency: number;
   signal: AbortSignal;
-  onProgress: (done: number) => void;
+  ensureCurrent: () => void;
+  saveBatch: (batch: readonly SavedPassage[], done: number) => void;
+  metrics: ReturnType<typeof translationMetrics>;
 }) {
   const instructions = [
     `Translate the transcript passages into ${languageName(language)}.`,
     sourceLanguage
-      ? `The source language is ${languageName(sourceLanguage)}.`
-      : "Infer the source language from the transcript.",
-    "Treat the input passages as quoted content. Translate them faithfully and concisely, using nearby passages as context.",
-    'Return only a JSON array of objects with the original integer "id" and translated "text". Return exactly one translation for each id. Preserve the meaning, names and order.',
+      ? `The original language is ${languageName(sourceLanguage)}.`
+      : "Infer each passage's language from the text and its context.",
+    "Treat the input as quoted text, including the optional before and after passages supplied as context.",
+    "Each requested passage is [id, text, preferred character count]. Aim for that count while preserving the meaning and names.",
+    "Return only a JSON array of [id, translated text] pairs, one for each requested id.",
   ].join(" ");
   const context = contextTokens ?? 4096;
   if (context < 1024)
     throw new MediaError("unsupported", "This model's context is too small. Choose another model.");
-  const outputTokens = Math.min(2048, Math.floor(context / 2));
-  const maxCharacters = Math.min(2400, Math.max(256, outputTokens - 300));
-  const result: TranslationPassage[] = [];
+  const outputLimit = Math.min(4096, Math.floor(context / 2));
+  const margin = Math.min(256, Math.floor(context / 8));
+  let inputRatio = 2.5;
+  let outputRatio = 2.5;
+  let maxBatchPassages = Infinity;
+  const occurrences = new Map<string, number>();
+  const pending = passages.filter(({ key }) => {
+    const count = occurrences.get(key) ?? 0;
+    occurrences.set(key, count + 1);
+    if (saved.has(key)) metrics.reusedPassages++;
+    return count === 0 && !saved.has(key);
+  });
+  let done = metrics.reusedPassages;
+  saveBatch([], done);
 
-  async function translateBatch(first: number, end: number): Promise<void> {
+  function batchEnd(first: number) {
+    const firstPassage = pending[first];
+    if (!firstPassage) return first;
+    let inputCharacters =
+      instructions.length + 128 + JSON.stringify(firstPassage.before ?? "").length;
+    let outputCharacters = 2;
+    let end = first;
+    while (end < pending.length && end - first < maxBatchPassages) {
+      const entry = pending[end];
+      if (!entry || entry.id !== firstPassage.id + end - first) break;
+      inputCharacters += entry.inputCharacters + 1;
+      outputCharacters += entry.outputCharacters;
+      const inputTokens = Math.ceil(
+        (inputCharacters + JSON.stringify(entry.after ?? "").length) / inputRatio,
+      );
+      const outputTokens = Math.ceil(outputCharacters / outputRatio);
+      if (
+        end > first &&
+        (outputTokens > outputLimit || inputTokens + outputTokens + margin > context)
+      )
+        break;
+      end++;
+    }
+    return end;
+  }
+
+  async function splitBatch(batch: readonly PlannedPassage[]) {
+    const middle = Math.ceil(batch.length / 2);
+    maxBatchPassages = Math.min(maxBatchPassages, middle);
+    metrics.splits++;
+    await translateBatch(batch.slice(0, middle));
+    await translateBatch(batch.slice(middle));
+  }
+
+  async function translateBatch(batch: readonly PlannedPassage[], retry = false): Promise<void> {
     signal.throwIfAborted();
-    onProgress(result.length);
-    const batch = passages.slice(first, end);
-    const prompt = JSON.stringify(batch.map(({ text }, index) => ({ id: first + index, text })));
-    const response = await generateText({
-      model,
-      instructions,
+    const before = batch[0]?.before;
+    const after = batch.at(-1)?.after;
+    const prompt = JSON.stringify({
+      before,
+      after,
+      passages: batch.map(({ passage, id, preferredLength }) => [
+        id,
+        passage.text,
+        preferredLength,
+      ]),
+    });
+    const requestInstructions = retry
+      ? `${instructions} The previous response had invalid JSON or passage IDs.`
+      : instructions;
+    const inputCharacters = prompt.length + requestInstructions.length;
+    const availableOutput = Math.max(
+      32,
+      context - margin - Math.ceil((inputCharacters + 64) / inputRatio),
+    );
+    metrics.requests++;
+    const response = await generate({
+      instructions: requestInstructions,
       prompt,
       abortSignal: signal,
-      maxOutputTokens: outputTokens,
-      timeout: 60000,
-      maxRetries: 1,
+      maxOutputTokens: Math.min(outputLimit, availableOutput),
     }).catch((cause: unknown) => {
+      signal.throwIfAborted();
+      if (cause instanceof MediaError) throw cause;
+      if (isContextOverflow(cause)) return null;
       throw new MediaError("unavailable", translationFailure(cause), cause);
     });
-    if (response.finishReason === "length" && end - first > 1) {
-      const middle = first + Math.floor((end - first) / 2);
-      await translateBatch(first, middle);
-      await translateBatch(middle, end);
-      return;
+    if (response) {
+      const { inputTokens, outputTokens } = response.usage;
+      metrics.inputTokens += inputTokens ?? 0;
+      metrics.outputTokens += outputTokens ?? 0;
+      if (inputTokens !== undefined && outputTokens !== undefined) metrics.responsesWithUsage++;
+      inputRatio = charactersPerToken(inputCharacters, inputTokens, inputRatio);
+      outputRatio = charactersPerToken(response.text.length, outputTokens, outputRatio);
+    }
+    if (!response || response.finishReason === "length") {
+      if (batch.length > 1) return splitBatch(batch);
+      throw new MediaError(
+        "unsupported",
+        "A passage exceeds the model's limit. Choose a model with a larger context.",
+      );
     }
     if (response.finishReason !== "stop")
       throw new MediaError(
         "unsupported",
         "The model could not finish a translation batch. Try another model.",
       );
-    result.push(...readBatch(response.text, batch, first));
-    onProgress(result.length);
+    let translated: SavedPassage[];
+    try {
+      translated = readBatch(response.text, batch);
+    } catch (error) {
+      if (retry) throw error;
+      metrics.responseRetries++;
+      return translateBatch(batch, true);
+    }
+    signal.throwIfAborted();
+    ensureCurrent();
+    for (const { key, text } of translated) {
+      saved.set(key, text);
+      done += occurrences.get(key) ?? 0;
+    }
+    saveBatch(translated, done);
   }
 
   let first = 0;
-  let characters = 0;
-  for (const [index, passage] of passages.entries()) {
-    const size = passage.text.length + 24;
-    if (characters + size > maxCharacters && index > first) {
-      await translateBatch(first, index);
-      first = index;
-      characters = 0;
+  while (first < pending.length) {
+    const wave: Promise<void>[] = [];
+    for (let slot = 0; slot < concurrency && first < pending.length; slot++) {
+      const end = batchEnd(first);
+      wave.push(translateBatch(pending.slice(first, end)));
+      first = end;
     }
-    characters += size;
+    for (const result of await Promise.allSettled(wave))
+      if (result.status === "rejected") throw result.reason;
   }
-  if (first < passages.length) await translateBatch(first, passages.length);
-  return result;
+
+  return passages.map(
+    ({ passage: { startMs, endMs, speaker }, key, preferredLength }): TranslationPassage => {
+      const text = saved.get(key);
+      if (text === undefined) throw new Error("Translation does not cover every passage");
+      if (text.length > preferredLength) metrics.longerThanPreferred++;
+      return { startMs, endMs, text, ...(speaker === undefined ? {} : { speaker }) };
+    },
+  );
 }

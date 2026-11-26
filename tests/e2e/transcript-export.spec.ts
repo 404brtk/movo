@@ -78,8 +78,8 @@ const test = base.extend<{ recording: { title: string; url: string } }>({
             const translations = createTranslations(database, () =>
               translationModel(() =>
                 JSON.stringify([
-                  { id: 0, text: "A translated sentence." },
-                  { id: 1, text: "Another translated sentence." },
+                  [0, "A translated sentence."],
+                  [1, "Another translated sentence."],
                 ]),
               ),
             );

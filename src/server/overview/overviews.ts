@@ -13,12 +13,8 @@ import { formatMoment } from "../../shared/chapters.ts";
 import type { TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { aiConnections, askSettings } from "../ask/ask.schema.ts";
-import {
-  describeFailure,
-  fallbackContextTokens,
-  isContextOverflow,
-  type AskBoundaries,
-} from "../ask/ask.ts";
+import { describeFailure, fallbackContextTokens, type AskBoundaries } from "../ask/ask.ts";
+import { isContextOverflow } from "../ask/model-errors.ts";
 import { calibratedCharactersPerToken, trimThreshold } from "../ask/prompt.ts";
 import { languageModel } from "../ask/providers.ts";
 import { answerFromTranscriptParts } from "../ask/scan.ts";

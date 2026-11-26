@@ -46,10 +46,17 @@ export interface TranscriptPassage {
 function passage(words: readonly TranscriptWord[], firstWord: number): TranscriptPassage {
   const [first] = words;
   if (!first) throw new Error("A passage needs at least one word.");
+  let endMs = first.endMs;
+  const text = words
+    .map((word) => {
+      endMs = Math.max(endMs, word.endMs);
+      return word.text;
+    })
+    .join(" ");
   return {
     startMs: first.startMs,
-    endMs: Math.max(...words.map((word) => word.endMs)),
-    text: words.map((word) => word.text).join(" "),
+    endMs,
+    text,
     firstWord,
     speaker: first.speaker,
     words,
@@ -85,14 +92,19 @@ function middleCut({ words, text }: TranscriptPassage) {
   ).index;
 }
 
-function fittingPassages(words: readonly TranscriptWord[], firstWord: number): TranscriptPassage[] {
+function appendFittingPassages(
+  passages: TranscriptPassage[],
+  words: readonly TranscriptWord[],
+  firstWord: number,
+) {
   const whole = passage(words, firstWord);
-  if (words.length === 1 || fits(whole)) return [whole];
+  if (words.length === 1 || fits(whole)) {
+    passages.push(whole);
+    return;
+  }
   const cut = middleCut(whole);
-  return [
-    ...fittingPassages(words.slice(0, cut), firstWord),
-    ...fittingPassages(words.slice(cut), firstWord + cut),
-  ];
+  appendFittingPassages(passages, words.slice(0, cut), firstWord);
+  appendFittingPassages(passages, words.slice(cut), firstWord + cut);
 }
 
 export function transcriptPassages(words: readonly TranscriptWord[]) {
@@ -109,19 +121,22 @@ export function transcriptPassages(words: readonly TranscriptWord[]) {
       next.startMs - latestEndMs < passageBreakSilenceMs
     )
       return;
-    passages.push(...fittingPassages(words.slice(firstWord, index + 1), firstWord));
+    appendFittingPassages(passages, words.slice(firstWord, index + 1), firstWord);
     firstWord = index + 1;
   });
   return passages;
 }
 
-export function currentWordIndex(words: readonly TranscriptWord[], positionMs: number) {
+export function currentTimedIndex(
+  items: readonly { readonly startMs: number }[],
+  positionMs: number,
+) {
   let started = 0;
-  let notStarted = words.length;
+  let notStarted = items.length;
   while (started < notStarted) {
     const middle = Math.floor((started + notStarted) / 2);
-    const word = words[middle];
-    if (word && word.startMs <= positionMs) started = middle + 1;
+    const item = items[middle];
+    if (item && item.startMs <= positionMs) started = middle + 1;
     else notStarted = middle;
   }
   return started - 1;

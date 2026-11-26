@@ -48,7 +48,9 @@ A video with a saved, nonempty transcript also shows it as subtitles: one cue pe
 
 Translation runs in the background. The toolbar becomes a language menu once a translation is ready. Selecting a saved language changes the transcript you read, copy and export. Translated passages keep the original passage times, and their timestamps seek playback. TXT, SRT and VTT downloads include the target language in the filename. After an edit or a new transcription, the previous translation remains readable and has an **Update translation** action. A completed update replaces it. Removing the saved media file keeps the translations, and deleting the recording deletes them.
 
-The worker sends batches of text with passage IDs and verifies that every passage has exactly one translation before committing the result for that source revision. One translation runs per recording at a time. Work interrupted by a restart can be started again. The translation model receives transcript text.
+The worker sends batches of transcript text with passage IDs, reading-length targets and nearby context. It adjusts batch sizes to the model's context and reported token usage. Oversized batches are split, and a malformed response gets one more attempt for its batch. The worker saves verified text as it goes. Retrying after an interruption reuses compatible saved passages, including after an edit when their text, reading target and nearby context still match. The published translation is replaced only after all passages are ready and the source revision still matches.
+
+One translation runs per recording at a time. The worker processes local server requests serially and allows at most two cloud requests across recordings. Local logs record queue and processing times, batch requests, splits, retries and reported tokens for troubleshooting.
 
 ## Copy and export
 

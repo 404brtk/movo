@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { foreignKey, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import {
   translationLanguages,
   translationStates,
@@ -33,5 +33,22 @@ export const translations = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.mediaId, table.language] }),
     index("translation_queue_order").on(table.status, table.queuedAt),
+  ],
+);
+
+export const translationPassages = sqliteTable(
+  "translation_passages",
+  {
+    mediaId: text("media_id").notNull(),
+    language: text("language", { enum: translationLanguages }).notNull(),
+    key: text("key").notNull(),
+    text: text("text").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.mediaId, table.language, table.key] }),
+    foreignKey({
+      columns: [table.mediaId, table.language],
+      foreignColumns: [translations.mediaId, translations.language],
+    }).onDelete("cascade"),
   ],
 );

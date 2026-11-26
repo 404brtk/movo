@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { streamText } from "ai";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { isContextOverflow } from "../../../../src/server/ask/ask.ts";
+import { isContextOverflow } from "../../../../src/server/ask/model-errors.ts";
 import { languageModel, listModels } from "../../../../src/server/ask/providers.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 

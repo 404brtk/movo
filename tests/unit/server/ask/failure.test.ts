@@ -1,6 +1,7 @@
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
-import { describeFailure, isContextOverflow } from "../../../../src/server/ask/ask.ts";
+import { describeFailure } from "../../../../src/server/ask/ask.ts";
+import { isContextOverflow } from "../../../../src/server/ask/model-errors.ts";
 
 const apiError = (statusCode: number, message = "failed") =>
   new APICallError({

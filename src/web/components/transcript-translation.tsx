@@ -350,12 +350,23 @@ export function useTranscriptTranslation(
       ) : null}
       {active ? (
         <div className="flex items-start gap-3 rounded-lg bg-subtle p-3">
-          <Progress
-            className="min-w-0 flex-1"
-            value={active.total ? (100 * active.done) / active.total : null}
-          >
-            <ProgressLabel>Translating to {languageName(active.language)}…</ProgressLabel>
-          </Progress>
+          {active.status === "queued" ? (
+            <output className="min-w-0 flex-1 text-xs font-medium">
+              Waiting to translate to {languageName(active.language)}…
+            </output>
+          ) : (
+            <Progress
+              className="min-w-0 flex-1"
+              value={active.total ? (100 * active.done) / active.total : null}
+            >
+              <ProgressLabel>Translating to {languageName(active.language)}…</ProgressLabel>
+              {active.total ? (
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                  {active.done} of {active.total} passages
+                </span>
+              ) : null}
+            </Progress>
+          )}
           <Button
             variant="ghost"
             size="sm"
