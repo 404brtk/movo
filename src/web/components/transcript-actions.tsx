@@ -8,7 +8,8 @@ import {
   transcriptExportFormats,
   type Transcript,
 } from "../../shared/contracts/transcriptions.ts";
-import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { passageSpeakers, transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import type { TranslationResult } from "../../shared/contracts/translations.ts";
 import { transcriptionExportUrl } from "../lib/api.ts";
 import {
   copyFailureMessage,
@@ -48,16 +49,29 @@ export function TranscriptExportItems({
   transcript,
 }: {
   mediaId: string;
-  transcript: Transcript;
+  transcript: Transcript | TranslationResult;
 }) {
   const options = useTranscriptExportOptions();
+  const source = "words" in transcript;
+  const speakers = source
+    ? transcriptSpeakers(transcript)
+    : passageSpeakers(transcript.passages, transcript.speakers);
   return (
     <>
       {transcriptExportFormats.map((format) => (
         <DropdownMenuItem
           key={format}
           render={({ children, ...props }) => (
-            <a {...props} href={transcriptionExportUrl(mediaId, format, options)} download>
+            <a
+              {...props}
+              href={transcriptionExportUrl(
+                mediaId,
+                format,
+                options,
+                source ? undefined : transcript.language,
+              )}
+              download
+            >
               {children}
             </a>
           )}
@@ -69,7 +83,7 @@ export function TranscriptExportItems({
         </DropdownMenuItem>
       ))}
       <DropdownMenuSeparator />
-      {transcriptSpeakers(transcript).labeled ? (
+      {speakers.labeled ? (
         <>
           <DropdownMenuRadioGroup
             value={options.speakers}
@@ -103,7 +117,7 @@ export function TranscriptActions({
   filter,
 }: {
   mediaId: string;
-  transcript: Transcript;
+  transcript: Transcript | TranslationResult;
   filter: Pick<SpeakerFilter, "chosen" | "owner">;
 }) {
   const { chosen, owner } = filter;

@@ -194,7 +194,7 @@ function KeyCard({ first }: { first: boolean }) {
   );
 }
 
-export function AskConnect() {
+export function AskConnect({ purpose = "ask" }: { purpose?: "ask" | "translation" }) {
   const local = useQuery(localServersOptions);
   const servers = local.data ?? [];
   const localFirst = servers.length > 0;
@@ -203,8 +203,9 @@ export function AskConnect() {
       <div>
         <h3 className="text-[17px]/6 font-semibold tracking-[-0.01em]">Connect a model</h3>
         <p className="mt-1 text-[13px]/5 text-pretty text-muted-foreground">
-          Ask needs a model to answer with. Pick one now — you can switch in any chat, or later in
-          Settings.
+          {purpose === "translation"
+            ? "Connect a model to translate this transcript."
+            : "Ask needs a model to answer with. Pick one now — you can switch in any chat, or later in Settings."}
         </p>
       </div>
       {local.isPending ? (
@@ -231,8 +232,9 @@ export function AskConnect() {
           aria-hidden="true"
           className="mt-px shrink-0"
         />
-        Your question and the transcript pages it reads go to the model you connect. Keys stay in
-        Movo's data on this computer.
+        {purpose === "translation"
+          ? "The transcript text goes to the model you choose when you start the translation."
+          : "Your question and the transcript pages it reads go to the model you connect. Keys stay in Movo's data on this computer."}
       </p>
     </div>
   );

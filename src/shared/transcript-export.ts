@@ -6,18 +6,30 @@ import {
   type TranscriptExportOptions,
 } from "./contracts/transcriptions.ts";
 import { transcriptPassages, type TranscriptPassage } from "./transcript-passages.ts";
-import { transcriptSpeakers } from "./transcript-speakers.ts";
+import {
+  passageSpeakers,
+  transcriptSpeakers,
+  type TranscriptSpeakers,
+} from "./transcript-speakers.ts";
+import type { TranslationPassage, TranslationResult } from "./contracts/translations.ts";
 
-type LabeledPassage = {
-  passage: TranscriptPassage;
+type ExportPassage = Pick<TranscriptPassage, "startMs" | "endMs" | "text"> & {
+  readonly speaker?: number | undefined;
+};
+
+type LabeledPassage<Passage extends ExportPassage = ExportPassage> = {
+  passage: Passage;
   speaker: string | null;
   turnStart: boolean;
   named: boolean;
 };
 
-export function labeledPassages(transcript: Transcript, placement: SpeakerNamePlacement = "turn") {
-  const speakers = transcriptSpeakers(transcript);
-  return transcriptPassages(transcript.words).map((passage, index, passages): LabeledPassage => {
+function labelPassages<Passage extends ExportPassage>(
+  passages: readonly Passage[],
+  speakers: TranscriptSpeakers,
+  placement: SpeakerNamePlacement,
+) {
+  return passages.map((passage, index): LabeledPassage<Passage> => {
     const speaker =
       placement !== "off" && speakers.labeled && passage.speaker !== undefined
         ? speakers.label(passage.speaker)
@@ -32,6 +44,20 @@ export function labeledPassages(transcript: Transcript, placement: SpeakerNamePl
   });
 }
 
+export function labeledPassages(transcript: Transcript, placement: SpeakerNamePlacement = "turn") {
+  return labelPassages(
+    transcriptPassages(transcript.words),
+    transcriptSpeakers(transcript),
+    placement,
+  );
+}
+
+const labeledTranslation = (
+  { passages, speakers }: TranslationResult,
+  placement: SpeakerNamePlacement,
+): LabeledPassage<TranslationPassage>[] =>
+  labelPassages(passages, passageSpeakers(passages, speakers), placement);
+
 function clockTime(milliseconds: number) {
   const hours = Math.floor(milliseconds / 3600000);
   const minutes = Math.floor((milliseconds % 3600000) / 60000);
@@ -43,11 +69,15 @@ const cueTime = (milliseconds: number, separator: "," | ".") =>
   clockTime(milliseconds) + separator + String(milliseconds % 1000).padStart(3, "0");
 
 export function transcriptText(
-  transcript: Transcript,
+  transcript: Transcript | TranslationResult,
   { speakers, timestamps }: TranscriptExportOptions = defaultTranscriptExportOptions,
   spokenBy?: readonly number[],
 ) {
-  return labeledPassages(transcript, speakers)
+  const passages =
+    "words" in transcript
+      ? labeledPassages(transcript, speakers)
+      : labeledTranslation(transcript, speakers);
+  return passages
     .filter(
       ({ passage }) =>
         spokenBy === undefined ||
@@ -75,13 +105,17 @@ function cueText(
 }
 
 export function exportTranscript(
-  transcript: Transcript,
+  transcript: Transcript | TranslationResult,
   format: TranscriptExportFormat,
   options: TranscriptExportOptions = defaultTranscriptExportOptions,
 ) {
   if (format === "txt") return transcriptText(transcript, options);
   const separator = format === "srt" ? "," : ".";
-  const cues = labeledPassages(transcript, options.speakers).map((cue, index) => {
+  const passages =
+    "words" in transcript
+      ? labeledPassages(transcript, options.speakers)
+      : labeledTranslation(transcript, options.speakers);
+  const cues = passages.map((cue, index) => {
     const start = cueTime(cue.passage.startMs, separator);
     const end = cueTime(Math.max(cue.passage.endMs, cue.passage.startMs + 1), separator);
     return `${index + 1}\n${start} --> ${end}\n${cueText(format, cue)}\n\n`;

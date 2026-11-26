@@ -42,6 +42,14 @@ The navigation and the transcript tools never leave the screen; only the transcr
 
 A video with a saved, nonempty transcript also shows it as subtitles: one cue per passage in a `Transcript` subtitle track, shown by default on screens at least 640 px wide, hidden by default on narrower screens, and toggled through the player's caption control. The browser builds the track from the transcript it already loaded, using the same WebVTT text as **Download VTT**, so no extra request is made. When a new transcript completes, the track's content is replaced and the viewer's subtitle choice is kept. Audio recordings have no subtitle track.
 
+## Translate a transcript
+
+**Translate…** in the transcript toolbar opens the target language and model settings. The original language comes from the transcription result when available. You can choose another source language or use **Auto** for mixed or unknown speech. The dialog uses the existing connected models and shows the destination when sending text to an API provider or a server on the network.
+
+Translation runs in the background. The toolbar becomes a language menu once a translation is ready. Selecting a saved language changes the transcript you read, copy and export. Translated passages keep the original passage times, and their timestamps seek playback. TXT, SRT and VTT downloads include the target language in the filename. After an edit or a new transcription, the previous translation remains readable and has an **Update translation** action. A completed update replaces it. Removing the saved media file keeps the translations, and deleting the recording deletes them.
+
+The worker sends batches of text with passage IDs and verifies that every passage has exactly one translation before committing the result for that source revision. One translation runs per recording at a time. Work interrupted by a restart can be started again. The translation model receives transcript text.
+
 ## Copy and export
 
 Saved, nonempty transcripts show **Copy transcript** and **Export transcript**, which offers **Download TXT**, **Download SRT** and **Download VTT**, above the passages. Copying and TXT use the same plain text, one passage per line. Downloads use UTF-8.
@@ -131,6 +139,8 @@ All commands use the existing local-origin checks. They operate on a saved media
 Job responses include `revision`, the current version number, and `resultRevision`, the version of the transcription result; the transcript is edited when `revision` is greater. They also include `speakerModelId`, the speaker labels of the current or latest attempt, and `resultSpeakerModelId`, the speaker model that labeled the saved transcript. The recording page names each model by its role under the title, for example **Transcribed by Parakeet Ultra · Speakers by Pyannote**, and the details of the transcription result in the history add the device each one ran on. A restore `target` must be `resultRevision` or a version listed in the history. Each listed restore reports in `restoredRevision` and `restored` the edit, or the transcription result when `restored` is null, whose text it brought back. The change commands return the job after the change, or unchanged when nothing changed. They accept bodies of up to 64 KiB, edit text of up to 10,000 characters and find or replacement text of up to 512 characters, with words of up to 1,024 characters. Without a saved transcript or for a version or word range outside it they return HTTP 400; for an older `revision` or while a new attempt is queued or running, HTTP 409. Request and response shapes are the Effect schemas in `src/shared/contracts/transcriptions.ts`.
 
 An invalid or missing media ID returns HTTP 404. Model/tool unavailability returns HTTP 503. The worker owns accepted work after the initiating request ends.
+
+Translations are listed and queued at `/api/media/:id/translations`. A saved result is available at `GET /api/media/:id/translations/:language`, and `POST /api/media/:id/translations/:language/cancel` stops an active job. Add `language` to the transcript export query to download the saved translation.
 
 ## Verification
 

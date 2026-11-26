@@ -44,6 +44,7 @@ import {
   tagIdsIn,
   UpdateTag,
 } from "../../shared/contracts/tags.ts";
+import { TranslationLanguage, TranslationRequest } from "../../shared/contracts/translations.ts";
 import {
   defaultHistoryPage,
   maxHistoryPage,
@@ -91,6 +92,7 @@ import type { McpHandler } from "../mcp/server.ts";
 import { createAsk, type Ask, type LiveAnswerEvent } from "../ask/ask.ts";
 import { createOverviews, type Overviews } from "../overview/overviews.ts";
 import { createTags } from "../tags/tags.ts";
+import { createTranslations, type Translations } from "../translations/jobs.ts";
 import { attachmentDisposition } from "./attachment.ts";
 
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -189,6 +191,11 @@ const overviewLimit = bodyLimit({
 });
 
 const chapterMessage = `Provide a time inside the recording and a single-line title of at most ${maxChapterTitleCharacters} characters.`;
+function readTranslationLanguage(value: string) {
+  if (!Schema.is(TranslationLanguage)(value))
+    throw new MediaError("invalid", "Choose a supported translation language.");
+  return value;
+}
 
 export function createApp(
   database: AppDatabase,
@@ -209,6 +216,7 @@ export function createApp(
     mcp,
     ask: askService,
     overviews: overviewService,
+    translations = createTranslations(database),
   }: {
     tools?: MediaTools;
     ytdlp?: Ytdlp;
@@ -219,6 +227,7 @@ export function createApp(
     mcp?: Pick<McpHandler, "handler">;
     ask?: Ask;
     overviews?: Overviews;
+    translations?: Translations;
   } = {},
 ) {
   const downloads = downloadsService ?? createDownloads(database, config, tools, downloader);
@@ -437,24 +446,74 @@ export function createApp(
           timestamps = String(defaultTranscriptExportOptions.timestamps),
         } = context.req.valid("query");
         const options = { speakers, timestamps: timestamps === "true" };
-        const job = await runMedia(transcriptions.get(context.req.param("id")));
-        if (!job?.transcript)
+        const id = context.req.param("id");
+        const requested = context.req.query("language");
+        const language = requested === undefined ? undefined : readTranslationLanguage(requested);
+        const transcript = language
+          ? await runMedia(translations.result(id, language))
+          : (await runMedia(transcriptions.get(id)))?.transcript;
+        if (!transcript)
           throw new MediaError("invalid", "Complete the transcription before downloading it.");
-        const item = await runMedia(library.get(job.mediaId));
+        const item = await runMedia(library.get(id));
+        const title = language ? `${item.title}.${language}` : item.title;
         const contentTypes = {
           txt: "text/plain; charset=utf-8",
           srt: "application/x-subrip; charset=utf-8",
           vtt: "text/vtt; charset=utf-8",
         };
-        return new Response(exportTranscript(job.transcript, format, options), {
+        return new Response(exportTranscript(transcript, format, options), {
           headers: {
             "Content-Type": contentTypes[format],
-            "Content-Disposition": attachmentDisposition(`${item.title}.${format}`),
+            "Content-Disposition": attachmentDisposition(`${title}.${format}`),
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
           },
         });
       },
+    )
+    .get("/media/:id/translations", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(await runMedia(translations.list(context.req.param("id"))));
+    })
+    .post(
+      "/media/:id/translations",
+      bodyLimit({
+        maxSize: 4096,
+        onError: (context) =>
+          context.json({ error: "Translation requests must be 4 KiB or smaller." }, 413),
+      }),
+      async (context) => {
+        const request = await readJson(
+          context.req.json(),
+          TranslationRequest,
+          "Choose a language and a connected model.",
+        );
+        return context.json(
+          await runMedia(translations.enqueue(context.req.param("id"), request)),
+          202,
+        );
+      },
+    )
+    .get("/media/:id/translations/:language", async (context) => {
+      context.header("Cache-Control", "private, no-store");
+      return context.json(
+        await runMedia(
+          translations.result(
+            context.req.param("id"),
+            readTranslationLanguage(context.req.param("language")),
+          ),
+        ),
+      );
+    })
+    .post("/media/:id/translations/:language/cancel", async (context) =>
+      context.json(
+        await runMedia(
+          translations.cancel(
+            context.req.param("id"),
+            readTranslationLanguage(context.req.param("language")),
+          ),
+        ),
+      ),
     )
     .get(
       "/media/:id/transcription/changes",

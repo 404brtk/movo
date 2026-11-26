@@ -21,6 +21,7 @@ import { ReplaceEditsDialog } from "./confirm-dialog.tsx";
 import { useFindAndReplace } from "./find-and-replace.tsx";
 import { SpeakerFilterMenu, useSpeakerFilter } from "./speaker-filter.tsx";
 import { TranscriptActions } from "./transcript-actions.tsx";
+import { useTranscriptTranslation } from "./transcript-translation.tsx";
 import { findBarSelector, type FindTool, TranscriptFindBar } from "./transcript-find-bar.tsx";
 import { useTranscriptSearch } from "./transcript-search.tsx";
 import {
@@ -55,11 +56,26 @@ function ToolsZone({ children }: { children: ReactNode }) {
   );
 }
 
-function ToolsRow({ start, end }: { start?: ReactNode; end: ReactNode }) {
+function ToolsRow({
+  language,
+  start,
+  end,
+}: {
+  language?: ReactNode;
+  start?: ReactNode;
+  end: ReactNode;
+}) {
   return (
-    <div role="toolbar" aria-label="Transcript" className="flex h-9 items-center gap-1.5">
-      {start}
-      <div className="ml-auto flex items-center gap-1.5">{end}</div>
+    <div
+      role="toolbar"
+      aria-label="Transcript"
+      className="flex min-h-9 flex-wrap items-center gap-1.5"
+    >
+      {language}
+      <div className="flex min-h-9 flex-[1_1_auto] flex-wrap items-center gap-1.5 max-sm:basis-full">
+        {start}
+        <div className="ml-auto flex items-center gap-1.5">{end}</div>
+      </div>
     </div>
   );
 }
@@ -103,6 +119,9 @@ function TranscriptView({
   const field = useRef<HTMLInputElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const { revision, resultRevision } = job;
+  const versions = useTranscriptTranslation(mediaId, revision, transcript);
+  const viewingOriginal = versions.language === null;
+  const display = viewingOriginal ? transcript : versions.translation;
   const edited = hasEdits(job);
   const editable = !isActiveTranscription(job);
   const editing = useMemo<TranscriptEditing | undefined>(
@@ -110,8 +129,8 @@ function TranscriptView({
     [editable, mediaId, revision],
   );
   const hasWords = transcript.words.length > 0;
-  const canReplace = editable && hasWords;
-  const shown = !hasWords || (tool === "replace" && !canReplace) ? null : tool;
+  const canReplace = viewingOriginal && editable && hasWords;
+  const shown = !viewingOriginal || !hasWords || (tool === "replace" && !canReplace) ? null : tool;
   const open = (next: FindTool) => {
     if (next === "replace" && shown === "search") {
       find.setFind(search.draft);
@@ -134,7 +153,7 @@ function TranscriptView({
       return;
     }
     const wantsReplace = canReplace && replaceShortcut.matches(event);
-    const wantsSearch = hasWords && searchShortcut.matches(event);
+    const wantsSearch = viewingOriginal && hasWords && searchShortcut.matches(event);
     if (!wantsReplace && !wantsSearch) return;
     if (insideDialog(event.target)) return;
     if (wantsSearch && shown === "search" && document.activeElement === field.current) return;
@@ -180,17 +199,22 @@ function TranscriptView({
           />
         ) : (
           <ToolsRow
+            language={versions.control}
             end={
               <>
                 {toolbarAction}
-                {hasWords ? (
-                  <TranscriptActions mediaId={mediaId} transcript={transcript} filter={filter} />
+                {display && (!viewingOriginal || hasWords) ? (
+                  <TranscriptActions
+                    mediaId={mediaId}
+                    transcript={display}
+                    filter={viewingOriginal ? filter : { chosen: undefined, owner: undefined }}
+                  />
                 ) : null}
               </>
             }
             start={
               <>
-                {hasWords ? (
+                {viewingOriginal && hasWords ? (
                   <Button
                     ref={returnFocus === "search" ? focusOnMount : undefined}
                     variant="toggle"
@@ -237,17 +261,32 @@ function TranscriptView({
                     </Tooltip>
                   </TooltipProvider>
                 ) : null}
-                {history(true)}
-                {filter.choices.length > 0 ? <SpeakerFilterMenu filter={filter} /> : null}
+                {viewingOriginal ? history(true) : null}
+                {viewingOriginal && filter.choices.length > 0 ? (
+                  <SpeakerFilterMenu filter={filter} />
+                ) : null}
               </>
             }
           />
         )}
       </ToolsZone>
       {shown ? history(false) : null}
-      <div className={statusClassName}>{status}</div>
+      <div className={statusClassName}>
+        {status}
+        {versions.feedback}
+      </div>
       {hasWords ? summary : null}
-      {hasWords ? (
+      {!viewingOriginal ? (
+        versions.translation ? (
+          <TranscriptReader
+            key={versions.language}
+            chapters={chapters}
+            transcript={versions.translation}
+            playback={playback}
+            revealMs={revealMs}
+          />
+        ) : null
+      ) : hasWords ? (
         <TranscriptReader
           chapters={chapters}
           transcript={transcript}

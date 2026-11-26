@@ -8,12 +8,13 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { formatMoment, type ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
+import type { TranslationPassage, TranslationResult } from "../../shared/contracts/translations.ts";
 import {
   currentWordIndex,
   transcriptPassages,
   type TranscriptPassage,
 } from "../../shared/transcript-passages.ts";
-import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { passageSpeakers, transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { formatDuration } from "../lib/format.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
 import { marksByPassage, type PassageMark, type TranscriptMatches } from "../lib/passage-marks.ts";
@@ -54,6 +55,8 @@ interface EditedPassage {
   open: boolean;
 }
 
+type ReadablePassage = TranscriptPassage | TranslationPassage;
+
 function MarkedWords({
   words,
   marks,
@@ -87,6 +90,8 @@ function MarkedWords({
 
 const Passage = memo(function Passage({
   passage,
+  position,
+  current,
   currentWord,
   dimmed,
   revealed,
@@ -103,7 +108,9 @@ const Passage = memo(function Passage({
   searchCurrent,
   markCurrentWord,
 }: {
-  passage: TranscriptPassage;
+  passage: ReadablePassage;
+  position: number;
+  current: boolean;
   currentWord: number;
   dimmed: boolean;
   revealed: boolean;
@@ -121,11 +128,11 @@ const Passage = memo(function Passage({
   markCurrentWord: boolean;
 }) {
   const time = formatDuration(passage.startMs / 1000);
-  const current = currentWord >= 0;
+  const translated = !("words" in passage);
   const wordMarks =
     marks ??
     hit?.marks ??
-    (current && markCurrentWord
+    (currentWord >= 0 && markCurrentWord
       ? [{ start: currentWord, end: currentWord + 1, current: false }]
       : undefined);
   const speakerNote = speakerHeading === null ? hit?.speaker : undefined;
@@ -139,7 +146,7 @@ const Passage = memo(function Passage({
       ref={revealed && scrollsIntoView ? revealElement : undefined}
       aria-current={current ? "time" : undefined}
       data-start-ms={passage.startMs}
-      data-first-word={passage.firstWord}
+      data-first-word={position}
       className={cn(
         "group/passage relative scroll-mt-14 py-3",
         revealed &&
@@ -187,7 +194,7 @@ const Passage = memo(function Passage({
           </span>
         ) : null}
       </div>
-      {editing && edited?.open ? (
+      {editing && edited?.open && "words" in passage ? (
         <PassageEditor
           mediaId={editing.mediaId}
           revision={editing.revision}
@@ -196,17 +203,23 @@ const Passage = memo(function Passage({
         />
       ) : (
         <p
+          dir={translated ? "auto" : undefined}
           className={cn(
             "text-[17px]/7 text-pretty wrap-anywhere transition-colors duration-200",
             dimmed && !current && "text-muted-foreground",
+            translated && current && "font-medium text-primary-strong",
             editing && "group-hover/passage:text-foreground",
             editing && (speakerEditing ? "pr-16" : "pr-8"),
           )}
         >
-          {wordMarks ? <MarkedWords words={passage.words} marks={wordMarks} /> : passage.text}
+          {wordMarks && "words" in passage ? (
+            <MarkedWords words={passage.words} marks={wordMarks} />
+          ) : (
+            passage.text
+          )}
         </p>
       )}
-      {speakerEditing && !edited?.open ? (
+      {speakerEditing && "words" in passage && !edited?.open ? (
         <PassageSpeakerMenu
           editing={speakerEditing}
           passage={passage}
@@ -217,7 +230,7 @@ const Passage = memo(function Passage({
           )}
         />
       ) : null}
-      {editing && !edited?.open ? (
+      {editing && "words" in passage && !edited?.open ? (
         <Button
           ref={edited ? focusOnMount : undefined}
           variant="ghost"
@@ -248,7 +261,7 @@ function FoldRow({
   onToggle,
 }: {
   label: string;
-  passages: readonly TranscriptPassage[];
+  passages: readonly Pick<TranscriptPassage, "startMs" | "endMs">[];
   expanded: boolean;
   locked: boolean;
   playing: boolean;
@@ -339,7 +352,7 @@ export function TranscriptReader({
   chapters = [],
 }: {
   chapters?: readonly ChapterRange[] | undefined;
-  transcript: Transcript;
+  transcript: Transcript | TranslationResult;
   playback?: TranscriptPlayback | undefined;
   revealMs?: number | undefined;
   editing?: TranscriptEditing | undefined;
@@ -352,8 +365,19 @@ export function TranscriptReader({
   const [edited, setEdited] = useState<EditedPassage | null>(null);
   const [openingMs, setOpeningMs] = useState(revealMs);
   if (openingMs !== undefined && openingMs !== revealMs) setOpeningMs(undefined);
-  const passages = useMemo(() => transcriptPassages(transcript.words), [transcript.words]);
-  const speakers = useMemo(() => transcriptSpeakers(transcript), [transcript]);
+  const original = "words" in transcript ? transcript : null;
+  const words = original?.words;
+  const originalPassages = useMemo(() => (words ? transcriptPassages(words) : []), [words]);
+  const translated = "passages" in transcript ? transcript : null;
+  const passages = translated?.passages ?? originalPassages;
+  const positionAt = (index: number) => originalPassages[index]?.firstWord ?? index;
+  const speakers = useMemo(
+    () =>
+      "words" in transcript
+        ? transcriptSpeakers(transcript)
+        : passageSpeakers(transcript.passages, transcript.speakers),
+    [transcript],
+  );
   const speakerEditing = useMemo(
     () =>
       editing && speakers.ids.length > 0
@@ -361,11 +385,22 @@ export function TranscriptReader({
         : undefined,
     [editing, speakers],
   );
-  const marks = useMemo(() => marksByPassage(passages, matches), [passages, matches]);
-  const currentWord = playback ? currentWordIndex(transcript.words, playback.positionMs) : -1;
-  const revealedWord = revealMs === undefined ? -1 : currentWordIndex(transcript.words, revealMs);
+  const marks = useMemo(
+    () => marksByPassage(originalPassages, matches),
+    [originalPassages, matches],
+  );
+  const currentWord = playback && words ? currentWordIndex(words, playback.positionMs) : -1;
+  const indexAtTime = (time: number | undefined) =>
+    time === undefined
+      ? -1
+      : words
+        ? originalPassages.findIndex((passage) => contains(passage, currentWordIndex(words, time)))
+        : passages.findLastIndex((passage) => passage.startMs <= time);
+  const revealedIndex = indexAtTime(revealMs);
   const list = useRef<HTMLOListElement>(null);
-  const currentIndex = passages.findIndex((passage) => contains(passage, currentWord));
+  const currentIndex = words
+    ? originalPassages.findIndex((passage) => contains(passage, currentWord))
+    : indexAtTime(playback?.positionMs);
   const currentPassage = passages[currentIndex];
   const rows = useMemo(() => transcriptRows(passages, chosenSpeakers), [passages, chosenSpeakers]);
   const headings = useMemo(() => {
@@ -391,17 +426,14 @@ export function TranscriptReader({
   const [seenReveal, setSeenReveal] = useState<{ ms: number | undefined; jumps: number }>();
   if (seenReveal === undefined || seenReveal.ms !== revealMs || seenReveal.jumps !== revealJumps) {
     setSeenReveal({ ms: revealMs, jumps: revealJumps });
-    const revealedIndex = passages.findIndex((passage) => contains(passage, revealedWord));
     const revealedFold = rows.find(
       (row) => row.kind === "fold" && row.start <= revealedIndex && revealedIndex < row.end,
     );
-    const foldWord =
-      revealedFold?.kind === "fold" ? passages[revealedFold.start]?.firstWord : undefined;
+    const foldWord = revealedFold?.kind === "fold" ? positionAt(revealedFold.start) : undefined;
     if (foldWord !== undefined && !expanded.has(foldWord))
       setExpanded(new Set(expanded).add(foldWord));
   }
-  const openingWord = currentWordIndex(transcript.words, revealMs ?? 0);
-  const openingPassage = passages.find((passage) => contains(passage, openingWord));
+  const openingIndex = indexAtTime(revealMs ?? 0);
   const suspended = searching || Boolean(edited?.open);
   const reveal = found?.reveal;
   useEffect(() => {
@@ -413,8 +445,8 @@ export function TranscriptReader({
   }, [reveal]);
   const { currentAbove } = useTranscriptFollow({
     list,
-    passage: currentPassage?.firstWord,
-    openingPassage: openingPassage?.firstWord,
+    passage: currentPassage ? positionAt(currentIndex) : undefined,
+    openingPassage: openingIndex >= 0 ? positionAt(openingIndex) : undefined,
     following: playback?.following ?? false,
     jumps: playback?.jumps ?? 0,
     suspended,
@@ -423,19 +455,22 @@ export function TranscriptReader({
   const passageAt = (index: number, afterHeading: boolean) => {
     const passage = passages[index];
     if (!passage) return null;
+    const position = positionAt(index);
     const previousSpeaker = passages[index - 1]?.speaker;
     return (
       <Passage
-        key={passage.firstWord}
+        key={position}
         passage={passage}
-        currentWord={contains(passage, currentWord) ? currentWord - passage.firstWord : -1}
+        position={position}
+        current={currentIndex === index}
+        currentWord={currentIndex === index && currentWord >= 0 ? currentWord - position : -1}
         dimmed={(Boolean(playback) && !matches && !found) || Boolean(edited?.open)}
-        revealed={contains(passage, revealedWord)}
+        revealed={revealedIndex === index}
         scrollsIntoView={!playback || revealMs === openingMs}
-        marks={marks.get(passage.firstWord)}
+        marks={marks.get(position)}
         onSeek={playback?.onSeek}
         editing={editing}
-        edited={edited?.firstWord === passage.firstWord ? edited : undefined}
+        edited={edited?.firstWord === position ? edited : undefined}
         onEdited={setEdited}
         speakerHeading={
           passage.speaker !== undefined && previousSpeaker !== passage.speaker
@@ -452,27 +487,27 @@ export function TranscriptReader({
                 ? "turn"
                 : undefined
         }
-        hit={found?.hits.get(passage.firstWord)}
-        searchCurrent={found?.current === passage.firstWord}
+        hit={found?.hits.get(position)}
+        searchCurrent={found?.current === position}
         markCurrentWord={!searching}
       />
     );
   };
   const editingIndex = edited?.open
-    ? passages.findIndex((passage) => passage.firstWord === edited.firstWord)
+    ? originalPassages.findIndex((passage) => passage.firstWord === edited.firstWord)
     : -1;
   const holdsEditor = ({ start, end }: { start: number; end: number }) =>
     start <= editingIndex && editingIndex < end;
   const foldOpen = (row: { start: number; end: number }) =>
-    holdsEditor(row) || expanded.has(passages[row.start]?.firstWord ?? row.start);
+    holdsEditor(row) || expanded.has(positionAt(row.start));
   return (
     <>
-      <ol ref={list} aria-label="Timestamped passages">
+      <ol ref={list} aria-label="Timestamped passages" lang={translated?.language}>
         {rows.flatMap((row, rowIndex) => {
           if (row.kind === "passage")
             return [...chapterHeadings(row.index), passageAt(row.index, headings.has(row.index))];
           const folded = passages.slice(row.start, row.end);
-          const firstWord = folded[0]?.firstWord ?? row.start;
+          const firstWord = positionAt(row.start);
           const open = foldOpen(row);
           const previous = rows[rowIndex - 1];
           return [

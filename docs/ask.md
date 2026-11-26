@@ -18,7 +18,7 @@ Models are never hard-coded:
 | ------------- | ------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
 | Anthropic     | `GET /v1/models?lifecycle=active`                 | all models                                                    | `max_input_tokens`                                    |
 | OpenAI        | `GET /v1/models`, filtered by name to chat models | assumed                                                       | 128,000 assumed                                       |
-| OpenRouter    | `GET /api/v1/models?supported_parameters=tools`   | only such models are listed                                   | `context_length`                                      |
+| OpenRouter    | `GET /api/v1/models?output_modalities=text`       | `tools` in `supported_parameters`                             | `context_length`                                      |
 | LM Studio     | `GET /v1/models`                                  | `capabilities.trained_for_tool_use` from `GET /api/v1/models` | the loaded instance's `context_length`                |
 | Ollama        | `GET /v1/models`                                  | `capabilities` from `POST /api/show`                          | `context_length` of running models from `GET /api/ps` |
 | llama-server  | `GET /v1/models`                                  | `chat_template_caps.supports_tools` from `GET /props`         | `default_generation_settings.n_ctx` from `GET /props` |

@@ -1,8 +1,11 @@
-import type { Transcript } from "./contracts/transcriptions.ts";
+import type { Transcript, TranscriptSpeaker } from "./contracts/transcriptions.ts";
 
-export function transcriptSpeakers({ words, speakers = [] }: Transcript) {
+export function passageSpeakers(
+  passages: readonly { readonly speaker?: number | undefined }[],
+  speakers: readonly TranscriptSpeaker[] = [],
+) {
   const ids = [
-    ...new Set(words.flatMap((word) => (word.speaker === undefined ? [] : [word.speaker]))),
+    ...new Set(passages.flatMap(({ speaker }) => (speaker === undefined ? [] : [speaker]))),
   ];
   const names = new Map(speakers.map((speaker) => [speaker.id, speaker.name]));
   return {
@@ -14,5 +17,8 @@ export function transcriptSpeakers({ words, speakers = [] }: Transcript) {
     nextId: Math.max(0, ...ids, ...names.keys()) + 1,
   };
 }
+
+export const transcriptSpeakers = ({ words, speakers }: Transcript) =>
+  passageSpeakers(words, speakers);
 
 export type TranscriptSpeakers = ReturnType<typeof transcriptSpeakers>;

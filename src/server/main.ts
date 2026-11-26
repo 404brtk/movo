@@ -19,6 +19,7 @@ import { createMcpHandler } from "./mcp/server.ts";
 import { createAsk } from "./ask/ask.ts";
 import { createOverviews } from "./overview/overviews.ts";
 import { createTags } from "./tags/tags.ts";
+import { createTranslations } from "./translations/jobs.ts";
 
 const program = Effect.gen(function* () {
   const config = yield* Effect.try(() => readServerConfig(process.env));
@@ -66,6 +67,8 @@ const program = Effect.gen(function* () {
     (service) => service.close(),
   );
   yield* overviews.recover();
+  const translations = createTranslations(database);
+  const translationWorker = yield* translations.start();
   const mcp = yield* Effect.acquireRelease(
     Effect.sync(() =>
       createMcpHandler({ library, downloads, transcriptions, overviews, tags, port: config.port }),
@@ -84,6 +87,7 @@ const program = Effect.gen(function* () {
     downloads,
     models,
     transcriptions,
+    translations,
     mcp,
     ask,
     overviews,
@@ -112,9 +116,12 @@ const program = Effect.gen(function* () {
       ),
   );
   yield* Effect.log(`Local service listening on http://127.0.0.1:${config.port}`);
-  return yield* Effect.all([Fiber.join(downloadWorker), Fiber.join(transcriptionWorker)], {
-    concurrency: "unbounded",
-  });
+  return yield* Effect.all(
+    [Fiber.join(downloadWorker), Fiber.join(transcriptionWorker), Fiber.join(translationWorker)],
+    {
+      concurrency: "unbounded",
+    },
+  );
 });
 
 NodeRuntime.runMain(Effect.scoped(program));

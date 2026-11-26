@@ -67,6 +67,7 @@ import {
   transcriptContext,
   type TranscriptContext,
 } from "./transcript-context.ts";
+import { findConnection } from "./connections.ts";
 
 export interface AskBoundaries {
   listModels: (connection: ConnectionSecret, signal?: AbortSignal) => Promise<AiModel[]>;
@@ -558,11 +559,9 @@ export function createAsk(
   const live = new Map<string, LiveAnswer>();
   const rejectedWholePrompts = new Map<string, Map<string, number>>();
 
-  const connectionRow = (id: string) =>
-    database.select().from(aiConnections).where(eq(aiConnections.id, id)).get();
   const requireConnection = (id: string) =>
     storage(() => {
-      const row = connectionRow(id);
+      const row = findConnection(database, id);
       if (!row)
         throw new MediaError(
           "notFound",
@@ -676,7 +675,7 @@ export function createAsk(
     if (!chat || !row) return;
     const base = row.messages;
     let completed: ModelMessage[] = [];
-    const connection = chat.connectionId ? connectionRow(chat.connectionId) : undefined;
+    const connection = chat.connectionId ? findConnection(database, chat.connectionId) : undefined;
     if (!connection) {
       updateAnswer(chatId, seq, {
         state: "failed",

@@ -42,12 +42,18 @@ const openRouterReplies = (keyStatus: number) =>
       return Response.json({ data: { label: "movo" } }, { status: keyStatus });
     return Response.json({
       data: [
-        { id: "anthropic/claude", name: "Anthropic: Claude", context_length: 200_000 },
+        {
+          id: "anthropic/claude",
+          name: "Anthropic: Claude",
+          context_length: 200_000,
+          supported_parameters: ["tools"],
+        },
         {
           id: "vendor/wide",
           name: "Vendor: Wide",
           context_length: 1_048_576,
           top_provider: { context_length: 262_144 },
+          supported_parameters: [],
         },
       ],
     });
@@ -70,11 +76,11 @@ describe("OpenRouter", () => {
     );
   });
 
-  it("lists tool-capable models with the context their serving provider allows", async () => {
+  it("lists text models with their tool capability and serving provider context", async () => {
     const fetch = openRouterReplies(200);
     expect(await listModels({ kind: "openrouter", baseUrl: null, apiKey: "sk-or-live" })).toEqual([
       { id: "anthropic/claude", name: "Anthropic: Claude", contextTokens: 200_000, tools: "yes" },
-      { id: "vendor/wide", name: "Vendor: Wide", contextTokens: 262_144, tools: "yes" },
+      { id: "vendor/wide", name: "Vendor: Wide", contextTokens: 262_144, tools: "no" },
     ]);
     expect(fetch).toHaveBeenCalledTimes(2);
   });

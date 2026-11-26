@@ -1,6 +1,11 @@
 import { Result, Schema } from "effect";
 import { hc } from "hono/client";
-import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  skipToken,
+} from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
 import {
   AiConnection,
@@ -80,6 +85,14 @@ import {
   type TranscriptReplace,
   type TranscriptRestore,
 } from "../../shared/contracts/transcriptions.ts";
+import {
+  TranslationList,
+  TranslationResult,
+  TranslationStatus,
+  translationActive,
+  type TranslationLanguage,
+  type TranslationRequest,
+} from "../../shared/contracts/translations.ts";
 
 const client = hc<AppType>("/");
 const jsonBody = (body: unknown) => ({
@@ -235,10 +248,12 @@ export const transcriptionExportUrl = (
   id: string,
   format: TranscriptExportFormat,
   { speakers, timestamps }: TranscriptExportOptions,
+  language?: TranslationLanguage,
 ) =>
   `/api/media/${encodeURIComponent(id)}/transcription/export/${format}?${new URLSearchParams({
     speakers,
     timestamps: String(timestamps),
+    ...(language ? { language } : {}),
   })}`;
 
 export const tagsOptions = queryOptions({
@@ -391,6 +406,48 @@ export const deleteChapter = (id: string, chapterId: string) =>
   );
 export const deleteChapters = (id: string) =>
   readResponse(client.api.media[":id"].chapters.$delete({ param: { id } }), RecordingOverview);
+export const translationsOptions = (id: string) =>
+  queryOptions({
+    queryKey: ["translations", id],
+    queryFn: ({ signal }) =>
+      readResponse(
+        client.api.media[":id"].translations.$get({ param: { id } }, { init: { signal } }),
+        TranslationList,
+      ),
+    refetchInterval: (query) => (query.state.data?.some(translationActive) ? 1000 : false),
+    retry: false,
+  });
+export const translationOptions = (
+  id: string,
+  language: TranslationLanguage | null,
+  revision: number | null,
+) =>
+  queryOptions<TranslationResult>({
+    queryKey: [...translationsOptions(id).queryKey, language, revision],
+    placeholderData: (previous) => (previous?.language === language ? previous : undefined),
+    queryFn:
+      language && revision !== null
+        ? ({ signal }) =>
+            readResponse(
+              client.api.media[":id"].translations[":language"].$get(
+                { param: { id, language } },
+                { init: { signal } },
+              ),
+              TranslationResult,
+            )
+        : skipToken,
+    retry: false,
+  });
+export const enqueueTranslation = (id: string, request: TranslationRequest) =>
+  readResponse(
+    client.api.media[":id"].translations.$post({ param: { id } }, jsonBody(request)),
+    TranslationStatus,
+  );
+export const cancelTranslation = (id: string, language: TranslationLanguage) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].cancel.$post({ param: { id, language } }),
+    TranslationStatus,
+  );
 export const enqueueTranscription = (id: string) =>
   readResponse(client.api.media[":id"].transcription.$post({ param: { id } }), TranscriptionJob);
 export const cancelTranscription = (id: string) =>

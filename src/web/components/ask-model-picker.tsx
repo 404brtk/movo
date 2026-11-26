@@ -39,6 +39,7 @@ export function ModelPicker({
   open,
   onOpenChange,
   field,
+  requiresTools = true,
 }: {
   value: Pick<ModelChoice, "connectionId" | "modelId" | "modelName"> | null;
   local: boolean;
@@ -47,6 +48,7 @@ export function ModelPicker({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   field?: { label: string };
+  requiresTools?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [active, setActive] = useState<string | null>(null);
@@ -83,7 +85,7 @@ export function ModelPicker({
   });
   const choices = shown.flatMap((group) =>
     group.matching
-      .filter((model) => model.tools !== "no")
+      .filter((model) => !requiresTools || model.tools !== "no")
       .map((model) => ({
         connection: group.connection,
         model,
@@ -220,7 +222,7 @@ export function ModelPicker({
                       key={model.id}
                       type="button"
                       aria-pressed={key === chosenKey}
-                      disabled={model.tools === "no"}
+                      disabled={requiresTools && model.tools === "no"}
                       onClick={() => choose(connection, model)}
                       onPointerMove={() => setActive(key)}
                       className={cn(
@@ -229,7 +231,7 @@ export function ModelPicker({
                       )}
                     >
                       <span className="min-w-0 flex-1 truncate">{model.name}</span>
-                      {model.tools === "no" ? (
+                      {requiresTools && model.tools === "no" ? (
                         <span className="shrink-0 text-[11.5px]">Can't use tools</span>
                       ) : null}
                       {key === chosenKey ? (
