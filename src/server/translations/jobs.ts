@@ -158,26 +158,32 @@ export function createTranslations(database: AppDatabase, createModel = language
       if (!connection) throw disconnected();
       const assertCurrent = () => {
         const current = database
-          .select({
-            revision: transcriptionJobs.revision,
-            verifiedAt: aiConnections.verifiedAt,
-          })
+          .select({ revision: transcriptionJobs.revision })
           .from(transcriptionJobs)
-          .leftJoin(aiConnections, eq(aiConnections.id, connection.id))
           .where(eq(transcriptionJobs.mediaId, job.mediaId))
           .get();
         if (current?.revision !== job.revision) throw changed();
-        if (current.verifiedAt !== connection.verifiedAt) throw disconnected();
+        const latest = findConnection(database, connection.id);
+        if (!latest) throw disconnected();
+        return latest;
+      };
+      let reached = {
+        verifiedAt: connection.verifiedAt,
+        model: createModel(connection, job.modelId),
+      };
+      const currentModel = () => {
+        const latest = assertCurrent();
+        if (latest.verifiedAt !== reached.verifiedAt)
+          reached = { verifiedAt: latest.verifiedAt, model: createModel(latest, job.modelId) };
+        return reached.model;
       };
       const abortSignal = AbortSignal.any([signal, controller.signal]);
-      const model = createModel(connection, job.modelId);
       const cloud = connection.kind !== "server";
       const planned = preparePassages(passages, [
         translationPromptVersion,
         job.language,
         job.sourceLanguage,
         connection.id,
-        connection.verifiedAt,
         job.modelId,
       ]);
       const saved = reusablePassages(job, new Set(planned.map(({ key }) => key)));
@@ -185,10 +191,9 @@ export function createTranslations(database: AppDatabase, createModel = language
         generate: async (options) => {
           const request = () => {
             abortSignal.throwIfAborted();
-            assertCurrent();
             return streamResponse({
               ...options,
-              model,
+              model: currentModel(),
               timeout: modelOutputTimeout,
               maxRetries: 1,
             });

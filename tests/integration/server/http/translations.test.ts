@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APICallError } from "ai";
+import { eq } from "drizzle-orm";
 import { Deferred, Effect, Schema } from "effect";
 import { expect, it } from "vitest";
 import { aiConnections } from "../../../../src/server/ask/ask.schema.ts";
@@ -82,7 +83,9 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
               : reply(requestedPassages(options).map(([id]) => id));
           });
           let modelFailure: Error | undefined;
-          const translations = createTranslations(database, () => {
+          const modelKeys: (string | null)[] = [];
+          const translations = createTranslations(database, (connection) => {
+            modelKeys.push(connection.apiKey);
             if (modelFailure) throw modelFailure;
             return model;
           });
@@ -223,6 +226,31 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
             modelFailure = undefined;
             expect((await start(broken)).status).toBe(202);
             await expect.poll(status).toBe("completed");
+
+            const renewed = await change(broken, "Popsute", "Odnowione");
+            const reconnecting = Deferred.makeUnsafe<void>();
+            deferred = reconnecting;
+            let answers = 0;
+            reply = (ids) => {
+              answers++;
+              return answers === 1
+                ? "not a translation"
+                : JSON.stringify(ids.map((id) => [id, `Renewed ${id}`]));
+            };
+            modelKeys.length = 0;
+            const callsBeforeReconnect = calls;
+            expect((await start(renewed)).status).toBe(202);
+            await expect.poll(() => calls).toBe(callsBeforeReconnect + 1);
+            database
+              .update(aiConnections)
+              .set({ apiKey: "renewed-key", verifiedAt: 2 })
+              .where(eq(aiConnections.id, connectionId))
+              .run();
+            deferred = undefined;
+            await Effect.runPromise(Deferred.succeed(reconnecting, undefined));
+            await expect.poll(status).toBe("completed");
+            expect(modelKeys).toEqual([null, "renewed-key"]);
+            expect(await (await exportVtt()).text()).toContain("Renewed 0");
             expect((await app.request(api, { method: "DELETE" })).status).toBe(200);
             expect((await exportVtt()).status).toBe(404);
           });
