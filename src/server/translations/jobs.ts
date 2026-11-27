@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { generateText } from "ai";
 import { and, asc, eq, getTableColumns, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Cause, Effect, Exit, Queue, Schema, Semaphore } from "effect";
 import {
@@ -19,7 +18,13 @@ import type { AppDatabase } from "../db/database.ts";
 import { MediaError } from "../media/error.ts";
 import { mediaItems } from "../media/media.schema.ts";
 import { transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
-import { preparePassages, translatePassages, translationMetrics } from "./translate.ts";
+import {
+  modelOutputTimeout,
+  preparePassages,
+  streamResponse,
+  translatePassages,
+  translationMetrics,
+} from "./translate.ts";
 import { translationPassages, translations } from "./translations.schema.ts";
 
 const activeStatuses = ["queued", "running"] as const;
@@ -181,7 +186,12 @@ export function createTranslations(database: AppDatabase, createModel = language
           const request = () => {
             abortSignal.throwIfAborted();
             assertCurrent();
-            return generateText({ ...options, model, timeout: 60000, maxRetries: 1 });
+            return streamResponse({
+              ...options,
+              model,
+              timeout: modelOutputTimeout,
+              maxRetries: 1,
+            });
           };
           if (!cloud) return request();
           const exit = await Effect.runPromiseExit(

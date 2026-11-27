@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { generateText } from "ai";
+import { streamText, type FinishReason, type LanguageModel, type LanguageModelUsage } from "ai";
 import { Schema } from "effect";
 import type {
   TranslationLanguage,
@@ -53,6 +53,37 @@ type ModelRequest = {
   abortSignal: AbortSignal;
   maxOutputTokens: number;
 };
+type ModelResponse = { text: string; finishReason: FinishReason; usage: LanguageModelUsage };
+
+export const modelOutputTimeout = { firstChunkMs: 300_000, chunkMs: 60_000 };
+
+export async function streamResponse({
+  model,
+  maxRetries,
+  timeout,
+  ...request
+}: ModelRequest & {
+  model: LanguageModel;
+  maxRetries: number;
+  timeout: typeof modelOutputTimeout;
+}): Promise<ModelResponse> {
+  const result = streamText({ ...request, model, maxRetries, timeout, onError: () => undefined });
+  for await (const part of result.fullStream) {
+    if (part.type === "error") throw part.error;
+    if (part.type === "abort") {
+      request.abortSignal.throwIfAborted();
+      throw new MediaError(
+        "unavailable",
+        "The model stopped responding. Check that it is still running and try again.",
+      );
+    }
+  }
+  return {
+    text: await result.text,
+    finishReason: await result.finishReason,
+    usage: await result.usage,
+  };
+}
 
 function readBatch(text: string, batch: readonly PlannedPassage[]) {
   try {
@@ -119,7 +150,7 @@ export async function translatePassages({
   saveBatch,
   metrics,
 }: {
-  generate: (options: ModelRequest) => ReturnType<typeof generateText>;
+  generate: (options: ModelRequest) => Promise<ModelResponse>;
   passages: readonly PlannedPassage[];
   saved: Map<string, string>;
   language: TranslationLanguage;

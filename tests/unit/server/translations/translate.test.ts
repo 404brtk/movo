@@ -1,7 +1,9 @@
-import { APICallError, generateText } from "ai";
+import { APICallError, type LanguageModel } from "ai";
 import { expect, it } from "vitest";
 import {
+  modelOutputTimeout,
   preparePassages,
+  streamResponse,
   translatePassages,
   translationMetrics,
 } from "../../../../src/server/translations/translate.ts";
@@ -33,8 +35,11 @@ const input = (contextTokens: number) => ({
 const echoes = translationModel((options) =>
   JSON.stringify(requestedPassages(options).map(([id]) => [id, `Translation ${id}`])),
 );
-const generate = (options: Parameters<Parameters<typeof translatePassages>[0]["generate"]>[0]) =>
-  generateText({ ...options, model: echoes, maxRetries: 0 });
+const generateWith =
+  (model: LanguageModel) =>
+  (options: Parameters<Parameters<typeof translatePassages>[0]["generate"]>[0]) =>
+    streamResponse({ ...options, model, maxRetries: 0, timeout: modelOutputTimeout });
+const generate = generateWith(echoes);
 
 it("uses bigger batches for a larger model window, with the same complete result", async () => {
   const smaller = input(4096);
@@ -69,7 +74,7 @@ it("reuses passages whose text, context and reading time are unchanged", async (
   );
   const result = await translatePassages({
     ...next,
-    generate: (options) => generateText({ ...options, model }),
+    generate: generateWith(model),
   });
   expect(requestedIds).toEqual([99, 100, 101]);
   expect(next.metrics.reusedPassages).toBe(597);
@@ -100,7 +105,7 @@ it("recovers from a full context and a broken JSON answer without resending acce
   });
   const result = await translatePassages({
     ...used,
-    generate: (options) => generateText({ ...options, model, maxRetries: 0 }),
+    generate: generateWith(model),
     saveBatch: (_, done) => {
       progress.push(done);
     },
@@ -130,10 +135,30 @@ it("starts up to two simultaneous batches and keeps the original passage order",
   const result = await translatePassages({
     ...planned,
     concurrency: 2,
-    generate: (options) => generateText({ ...options, model }),
+    generate: generateWith(model),
   });
   expect(maximum).toBe(2);
   expect(result.map(({ text }) => text)).toEqual(
     original.map(({ firstWord }) => `Translation ${firstWord}`),
+  );
+});
+
+it("waits for a slow model that keeps answering and stops a model that does not start", async () => {
+  const request = {
+    instructions: "Translate.",
+    prompt: "[]",
+    maxOutputTokens: 64,
+    abortSignal: new AbortController().signal,
+    maxRetries: 0,
+    timeout: { firstChunkMs: 400, chunkMs: 350 },
+  };
+  const slow = translationModel(() => '[[0,"Slow"]]', {
+    initialDelayInMs: 100,
+    chunkDelayInMs: 100,
+  });
+  expect((await streamResponse({ ...request, model: slow })).text).toBe('[[0,"Slow"]]');
+  const stalled = translationModel(() => "[]", { chunkDelayInMs: 600 });
+  await expect(streamResponse({ ...request, model: stalled })).rejects.toThrow(
+    "The model stopped responding",
   );
 });

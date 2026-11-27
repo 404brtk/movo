@@ -1,4 +1,5 @@
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
+import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { Schema } from "effect";
 
@@ -17,16 +18,36 @@ export function requestedPassages({ prompt }: LanguageModelV4CallOptions) {
 
 export function translationModel(
   respond: (options: LanguageModelV4CallOptions) => string | Promise<string>,
+  delays: { initialDelayInMs?: number; chunkDelayInMs?: number } = {},
 ) {
   return new MockLanguageModelV4({
-    doGenerate: async (options) => ({
-      content: [{ type: "text", text: await respond(options) }],
-      finishReason: { unified: "stop", raw: undefined },
-      usage: {
-        inputTokens: { total: 60, noCache: 60, cacheRead: undefined, cacheWrite: undefined },
-        outputTokens: { total: 10, text: 10, reasoning: undefined },
-      },
-      warnings: [],
-    }),
+    doStream: async (options) => {
+      const text = await respond(options);
+      const middle = Math.ceil(text.length / 2);
+      return {
+        stream: simulateReadableStream({
+          ...delays,
+          chunks: [
+            { type: "text-start", id: "t" },
+            { type: "text-delta", id: "t", delta: text.slice(0, middle) },
+            { type: "text-delta", id: "t", delta: text.slice(middle) },
+            { type: "text-end", id: "t" },
+            {
+              type: "finish",
+              finishReason: { unified: "stop", raw: undefined },
+              usage: {
+                inputTokens: {
+                  total: 60,
+                  noCache: 60,
+                  cacheRead: undefined,
+                  cacheWrite: undefined,
+                },
+                outputTokens: { total: 10, text: 10, reasoning: undefined },
+              },
+            },
+          ],
+        }),
+      };
+    },
   });
 }
