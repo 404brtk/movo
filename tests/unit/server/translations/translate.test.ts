@@ -162,3 +162,20 @@ it("waits for a slow model that keeps answering and stops a model that does not 
     "The model stopped responding",
   );
 });
+
+it("asks again when a passage comes back empty and explains why", async () => {
+  const used = { ...input(4096), passages: preparePassages(original.slice(0, 2), ["en"]) };
+  const instructions: string[] = [];
+  const model = translationModel((options) => {
+    const system = options.prompt.find((message) => message.role === "system");
+    if (system?.role === "system") instructions.push(system.content);
+    return instructions.length === 1 ? '[[0,""],[1,"Second"]]' : '[[0,"♪"],[1,"Second"]]';
+  });
+  const result = await translatePassages({ ...used, generate: generateWith(model) });
+  expect(result.map(({ text }) => text)).toEqual(["♪", "Second"]);
+  expect(instructions[0]).toContain("Never return empty text.");
+  expect(instructions[1]).toContain(
+    "The previous response had invalid JSON, wrong passage IDs or empty text.",
+  );
+  expect(used.metrics.responseRetries).toBe(1);
+});

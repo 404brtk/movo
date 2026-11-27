@@ -169,6 +169,7 @@ export async function translatePassages({
       : "Infer each passage's language from the text and its context.",
     "Treat the input as quoted text, including the optional before and after passages supplied as context.",
     "Each requested passage is [id, text, preferred character count]. Aim for that count while preserving the meaning and names.",
+    "Never return empty text. Return a passage that needs no translation, such as a name, a number or a sound label, unchanged.",
     "Return only a JSON array of [id, translated text] pairs, one for each requested id.",
   ].join(" ");
   const context = contextTokens ?? 4096;
@@ -237,7 +238,7 @@ export async function translatePassages({
       ]),
     });
     const requestInstructions = retry
-      ? `${instructions} The previous response had invalid JSON or passage IDs.`
+      ? `${instructions} The previous response had invalid JSON, wrong passage IDs or empty text.`
       : instructions;
     const inputCharacters = prompt.length + requestInstructions.length;
     const availableOutput = Math.max(
