@@ -81,7 +81,11 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
               ? reply
               : reply(requestedPassages(options).map(([id]) => id));
           });
-          const translations = createTranslations(database, () => model);
+          let modelFailure: Error | undefined;
+          const translations = createTranslations(database, () => {
+            if (modelFailure) throw modelFailure;
+            return model;
+          });
           const app = createApp(database, config, undefined, {
             tools,
             transcriptions,
@@ -115,10 +119,11 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
                 contextTokens: 4096,
               },
             };
-            const status = async () =>
+            const listed = async () =>
               Schema.decodeUnknownSync(TranslationList)(
                 await (await app.request(translation)).json(),
-              )[0]?.status;
+              )[0];
+            const status = async () => (await listed())?.status;
             const start = (revision: number) =>
               app.request(translation, post({ ...request, revision }));
             const saved = async () => (await app.request(`${translation}/en`)).json();
@@ -207,6 +212,17 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
             await expect.poll(status).toBe("completed");
             expect(seen).toEqual([[1]]);
             expect(await (await exportVtt()).text()).toContain("Latest sentence.");
+
+            const broken = await change(latest, "Ostatnie", "Popsute");
+            modelFailure = new Error("The model factory broke.");
+            expect((await start(broken)).status).toBe(202);
+            await expect.poll(status).toBe("failed");
+            expect((await listed())?.error).toBe(
+              "The translation stopped because of an unexpected error. Try again.",
+            );
+            modelFailure = undefined;
+            expect((await start(broken)).status).toBe(202);
+            await expect.poll(status).toBe("completed");
             expect((await app.request(api, { method: "DELETE" })).status).toBe(200);
             expect((await exportVtt()).status).toBe(404);
           });

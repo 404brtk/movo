@@ -47,6 +47,7 @@ const statusColumns = {
 const { result: _result, ...workColumns } = getTableColumns(translations);
 const changed = () =>
   new MediaError("conflict", "The original transcript changed. Translate the current transcript.");
+const unexpectedFailure = "The translation stopped because of an unexpected error. Try again.";
 const disconnected = () =>
   new MediaError("unavailable", "The model connection was removed. Connect a model and try again.");
 
@@ -141,6 +142,7 @@ export function createTranslations(database: AppDatabase, createModel = language
     const startedAt = Date.now();
     const metrics = translationMetrics();
     let outcome: "completed" | "failed" | "cancelled" | "interrupted" = "completed";
+    let unexpected: unknown;
     try {
       const original = source(job.mediaId);
       if (original?.revision !== job.revision) throw changed();
@@ -246,11 +248,14 @@ export function createTranslations(database: AppDatabase, createModel = language
       if (signal.aborted) outcome = "interrupted";
       else if (controller.signal.aborted) outcome = "cancelled";
       else {
-        if (!(cause instanceof MediaError)) throw cause;
         outcome = "failed";
+        if (!(cause instanceof MediaError)) unexpected = cause;
         database
           .update(translations)
-          .set({ status: outcome, error: cause.message })
+          .set({
+            status: outcome,
+            error: cause instanceof MediaError ? cause.message : unexpectedFailure,
+          })
           .where(forAttempt(job))
           .run();
       }
@@ -258,12 +263,15 @@ export function createTranslations(database: AppDatabase, createModel = language
       active.delete(job.attempt);
     }
     return {
-      model: job.modelId,
-      language: job.language,
-      outcome,
-      queueMs: startedAt - job.queuedAt,
-      workMs: Date.now() - startedAt,
-      ...metrics,
+      report: {
+        model: job.modelId,
+        language: job.language,
+        outcome,
+        queueMs: startedAt - job.queuedAt,
+        workMs: Date.now() - startedAt,
+        ...metrics,
+      },
+      unexpected,
     };
   }
 
@@ -303,11 +311,13 @@ export function createTranslations(database: AppDatabase, createModel = language
           }),
         );
         if (!next) return yield* Queue.take(wake);
-        const report = yield* Effect.tryPromise({
+        const { report, unexpected } = yield* Effect.tryPromise({
           try: (signal) => perform(next, signal),
           catch: (cause) =>
             new MediaError("storage", "Could not save translation progress.", cause),
         });
+        if (unexpected !== undefined)
+          yield* Effect.logError("Translation job failed unexpectedly", unexpected);
         return yield* Effect.logInfo("Translation job finished", report);
       }),
     );
