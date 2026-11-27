@@ -47,6 +47,7 @@ const statusColumns = {
 const { result: _result, ...workColumns } = getTableColumns(translations);
 const changed = () =>
   new MediaError("conflict", "The original transcript changed. Translate the current transcript.");
+const notRunning = () => new MediaError("conflict", "The translation was stopped.");
 const unexpectedFailure = "The translation stopped because of an unexpected error. Try again.";
 const disconnected = () =>
   new MediaError("unavailable", "The model connection was removed. Connect a model and try again.");
@@ -208,7 +209,7 @@ export function createTranslations(database: AppDatabase, createModel = language
               .set({ done, total: passages.length })
               .where(forAttempt(job))
               .run();
-            if (!updated.changes) throw new MediaError("conflict", "The translation was stopped.");
+            if (!updated.changes) throw notRunning();
             if (batch.length)
               transaction
                 .insert(translationPassages)
@@ -229,7 +230,7 @@ export function createTranslations(database: AppDatabase, createModel = language
       database.transaction((transaction) => {
         const speakers = sourceSpeakers(job.mediaId, job.revision, transaction);
         if (!speakers) throw changed();
-        transaction
+        const published = transaction
           .update(translations)
           .set({
             status: "completed",
@@ -243,6 +244,7 @@ export function createTranslations(database: AppDatabase, createModel = language
           })
           .where(forAttempt(job))
           .run();
+        if (!published.changes) throw notRunning();
       });
     } catch (cause) {
       if (signal.aborted) outcome = "interrupted";
