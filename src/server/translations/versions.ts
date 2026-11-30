@@ -117,18 +117,23 @@ export function matchTranslation(
   const groups = wordsBySource(previous.sources, previous.words);
   const matches = matchSources(previous.sources, passages);
   let matched = 0;
-  let respoken = 0;
+  let moved = 0;
   withSpans(passages).forEach((passage, index) => {
     const found = matches[index];
     const words = found === undefined ? undefined : groups[found];
     const from = found === undefined ? undefined : previous.sources[found];
     if (found === undefined || !words || !from) return;
     matched++;
-    if (words.length > 0 && words[0]?.speaker !== passage.speaker) respoken++;
+    if (
+      from.startMs !== passage.span.startMs ||
+      from.endMs !== passage.span.endMs ||
+      (words.length > 0 && words[0]?.speaker !== passage.speaker)
+    )
+      moved++;
     reused[index] = retimed(words, from, passage.span, passage.speaker);
   });
   return {
     reused,
-    changes: Math.max(passages.length - matched, previous.sources.length - matched) + respoken,
+    changes: Math.max(passages.length - matched, previous.sources.length - matched) + moved,
   };
 }

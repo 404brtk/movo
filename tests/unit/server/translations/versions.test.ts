@@ -77,7 +77,7 @@ it("moves a kept passage to its new time and matches repeated text in order", ()
     "Yes two.",
   ]);
   expect(reused[1]?.[0]?.startMs).toBe(20000);
-  expect(changes).toBe(1);
+  expect(changes).toBe(2);
 });
 
 it("translates everything when there is no earlier version", () => {
@@ -151,4 +151,23 @@ it("pairs each translated passage with its original whatever its time", () => {
     null,
     "Może.",
   ]);
+});
+
+it("counts passages that only moved in time as changed and keeps their wording", () => {
+  const passages = transcriptPassages(original);
+  const words = translate(passages, ["Good morning everyone.", "We start the meeting.", "Thanks."]);
+  const later = transcriptPassages(
+    original.map((word) => ({ ...word, startMs: word.startMs + 500, endMs: word.endMs + 500 })),
+  );
+  const { reused, changes } = matchTranslation(
+    { sources: translatedSources(passages), words },
+    later,
+  );
+  expect(changes).toBe(3);
+  expect(reused.map((kept) => kept?.map(({ text }) => text).join(" "))).toEqual([
+    "Good morning everyone.",
+    "We start the meeting.",
+    "Thanks.",
+  ]);
+  expect(reused[2]?.[0]?.startMs).toBe(8500);
 });
