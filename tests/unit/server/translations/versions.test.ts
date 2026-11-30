@@ -3,6 +3,7 @@ import {
   matchTranslation,
   passageWords,
   translatedSources,
+  withSpans,
 } from "../../../../src/server/translations/versions.ts";
 import { transcriptPassages } from "../../../../src/shared/transcript-passages.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
@@ -14,7 +15,9 @@ const original = [
 ];
 
 const translate = (passages: ReturnType<typeof transcriptPassages>, texts: readonly string[]) =>
-  passages.flatMap((_, index) => passageWords(passages, index, texts[index] ?? ""));
+  withSpans(passages).flatMap((passage, index) =>
+    passageWords(passage.span, passage.speaker, texts[index] ?? ""),
+  );
 
 it("spreads translated words over their passage without reaching the next one", () => {
   const passages = transcriptPassages(original);
@@ -96,4 +99,30 @@ it("counts a passage given to another speaker as changed and keeps its wording",
   );
   expect(changes).toBe(1);
   expect(reused[2]).toEqual([expect.objectContaining({ text: "Thanks.", speaker: 1 })]);
+});
+
+it("keeps passages that start at the same moment apart", () => {
+  const passages = transcriptPassages([
+    { startMs: 1000, endMs: 1000, text: "Tak.", speaker: 0 },
+    { startMs: 1000, endMs: 1600, text: "Nie.", speaker: 1 },
+  ]);
+  const words = translate(passages, ["Yes.", "No."]);
+  const { reused, changes } = matchTranslation(
+    { sources: translatedSources(passages), words },
+    passages,
+  );
+  expect(reused.map((kept) => kept?.map(({ text }) => text))).toEqual([["Yes."], ["No."]]);
+  expect(changes).toBe(0);
+});
+
+it("keeps a passage whose translation was cleared on purpose empty", () => {
+  const passages = transcriptPassages(original);
+  const words = translate(passages, ["Good morning everyone.", "We start the meeting.", "Thanks."]);
+  const cleared = words.filter((word) => !["We", "start", "the", "meeting."].includes(word.text));
+  const { reused, changes } = matchTranslation(
+    { sources: translatedSources(passages), words: cleared },
+    passages,
+  );
+  expect(reused[1]).toEqual([]);
+  expect(changes).toBe(0);
 });

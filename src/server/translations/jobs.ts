@@ -33,7 +33,7 @@ import {
   type ModelRequest,
 } from "./translate.ts";
 import { translationChapters, translationPassages, translations } from "./translations.schema.ts";
-import { matchTranslation, passageWords, translatedSources } from "./versions.ts";
+import { matchTranslation, passageWords, withSpans, translatedSources } from "./versions.ts";
 
 const activeStatuses = ["queued", "running"] as const;
 const translationPromptVersion = 2;
@@ -315,12 +315,12 @@ export function createTranslations(database: AppDatabase, createModel = language
         }),
       metrics,
     });
-    const words = passages.flatMap((_, index) => {
+    const words = withSpans(passages).flatMap((passage, index) => {
       const kept = reused[index];
       if (kept) return kept;
       const text = saved.get(planned[index]?.key ?? "");
       if (text === undefined) throw new Error("Translation does not cover every passage");
-      return passageWords(passages, index, text);
+      return passageWords(passage.span, passage.speaker, text);
     });
     return {
       transcript: Schema.decodeUnknownSync(Transcript)({ language: job.language, words }),

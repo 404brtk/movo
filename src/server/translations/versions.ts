@@ -9,26 +9,32 @@ type TimedPassage = Pick<TranscriptPassage, "startMs" | "endMs" | "speaker">;
 export const sourceKey = (passage: Pick<TranscriptPassage, "text">) =>
   createHash("sha256").update(passage.text).digest("base64url").slice(0, 22);
 
-const spanOf = (passages: readonly TimedPassage[], index: number) => {
-  const passage = passages[index];
-  if (!passage) throw new Error("A translated passage has no source.");
-  const next = passages[index + 1];
-  const endMs = next ? Math.min(passage.endMs, next.startMs - 1) : passage.endMs;
-  return { startMs: passage.startMs, endMs: Math.max(passage.startMs, endMs) };
-};
+interface PassageSpan {
+  startMs: number;
+  endMs: number;
+}
+
+export function withSpans<P extends TimedPassage>(passages: readonly P[]) {
+  const starts: number[] = [];
+  for (const { startMs } of passages) starts.push(Math.max(startMs, (starts.at(-1) ?? -1) + 1));
+  return passages.map((passage, index) => {
+    const startMs = starts[index] ?? passage.startMs;
+    const next = starts[index + 1];
+    const endMs = next === undefined ? passage.endMs : Math.min(passage.endMs, next - 1);
+    return { ...passage, span: { startMs, endMs: Math.max(startMs, endMs) } };
+  });
+}
 
 export const translatedSources = (passages: readonly TranscriptPassage[]): TranslatedSource[] =>
-  passages.map((passage, index) => ({ key: sourceKey(passage), ...spanOf(passages, index) }));
+  withSpans(passages).map((passage) => ({ key: sourceKey(passage), ...passage.span }));
 
 const spokenBy = (speaker: number | undefined) => (speaker === undefined ? {} : { speaker });
 
 export function passageWords(
-  passages: readonly TimedPassage[],
-  index: number,
+  { startMs, endMs }: PassageSpan,
+  speaker: number | undefined,
   text: string,
 ): TranscriptWord[] {
-  const { startMs, endMs } = spanOf(passages, index);
-  const speaker = spokenBy(passages[index]?.speaker);
   const texts = wordTokens(text);
   const characters = texts.reduce((total, word) => total + word.length, 0) || 1;
   const at = (offset: number) => startMs + Math.round(((endMs - startMs) * offset) / characters);
@@ -36,7 +42,7 @@ export function passageWords(
   return texts.map((word) => {
     const wordStartMs = at(offset);
     offset += word.length;
-    return { startMs: wordStartMs, endMs: at(offset), text: word, ...speaker };
+    return { startMs: wordStartMs, endMs: at(offset), text: word, ...spokenBy(speaker) };
   });
 }
 
@@ -86,15 +92,15 @@ export function matchTranslation(
   let lastMatched = -1;
   let matched = 0;
   let respoken = 0;
-  passages.forEach((passage, index) => {
+  withSpans(passages).forEach((passage, index) => {
     const found = positions.get(sourceKey(passage))?.find((position) => position > lastMatched);
     const words = found === undefined ? undefined : groups[found];
     const from = found === undefined ? undefined : previous.sources[found];
-    if (found === undefined || !words?.length || !from) return;
+    if (found === undefined || !words || !from) return;
     lastMatched = found;
     matched++;
-    if (words[0]?.speaker !== passage.speaker) respoken++;
-    reused[index] = retimed(words, from, spanOf(passages, index), passage.speaker);
+    if (words.length > 0 && words[0]?.speaker !== passage.speaker) respoken++;
+    reused[index] = retimed(words, from, passage.span, passage.speaker);
   });
   return {
     reused,
