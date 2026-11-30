@@ -39,7 +39,7 @@ export function preparePassages(
       .update(JSON.stringify([passage.text, before, after]))
       .digest("hex");
     const inputCharacters = JSON.stringify([id, passage.text]).length;
-    const outputCharacters = passage.text.length * 1.4 + String(id).length + 8;
+    const outputCharacters = passage.text.length * expectedOutputGrowth + String(id).length + 8;
     return { passage, id, before, after, key, inputCharacters, outputCharacters };
   });
 }
@@ -137,6 +137,16 @@ export function translationMetrics() {
   };
 }
 
+const initialCharactersPerToken = 2.5;
+const expectedOutputGrowth = 1.4;
+
+function contextBudget(contextTokens: number | null) {
+  const context = contextTokens ?? 4096;
+  if (context < 1024)
+    throw new MediaError("unsupported", "This model's context is too small. Choose another model.");
+  return { context, margin: Math.min(256, Math.floor(context / 8)) };
+}
+
 const charactersPerToken = (characters: number, tokens: number | undefined, current: number) =>
   tokens && characters ? Math.min(6, Math.max(1, (characters / tokens) * 0.85)) : current;
 
@@ -202,13 +212,10 @@ export async function translatePassages({
     "Never return empty text. Return a passage that needs no translation, such as a name, a number or a sound label, unchanged.",
     "Return only a JSON array of [id, translated text] pairs, one for each requested id.",
   ].join(" ");
-  const context = contextTokens ?? 4096;
-  if (context < 1024)
-    throw new MediaError("unsupported", "This model's context is too small. Choose another model.");
+  const { context, margin } = contextBudget(contextTokens);
   const outputLimit = Math.min(4096, Math.floor(context / 2));
-  const margin = Math.min(256, Math.floor(context / 8));
-  let inputRatio = 2.5;
-  let outputRatio = 2.5;
+  let inputRatio = initialCharactersPerToken;
+  let outputRatio = initialCharactersPerToken;
   let maxBatchPassages = Infinity;
   const occurrences = new Map<string, number>();
   const pending = passages.filter(({ key }) => {
@@ -367,19 +374,61 @@ const decodeOverview = (source: OverviewSource) =>
     ),
   );
 
+export interface TranslatedOverview {
+  summary: string | null;
+  keyPoints: readonly string[];
+  chapters: { id: string; title: string }[];
+}
+
+const halve = <Item>(items: readonly Item[]) => {
+  const middle = Math.ceil(items.length / 2);
+  return [items.slice(0, middle), items.slice(middle)] as const;
+};
+
+function splitOverview(source: OverviewSource): readonly [OverviewSource, OverviewSource] | null {
+  const { summary, keyPoints, chapters } = source;
+  if (summary !== null && (keyPoints.length > 0 || chapters.length > 0))
+    return [
+      { summary, keyPoints: [], chapters: [] },
+      { summary: null, keyPoints, chapters },
+    ];
+  if (keyPoints.length > 0 && chapters.length > 0)
+    return [
+      { summary: null, keyPoints, chapters: [] },
+      { summary: null, keyPoints: [], chapters },
+    ];
+  if (keyPoints.length > 1) {
+    const [first, second] = halve(keyPoints);
+    return [
+      { summary: null, keyPoints: first, chapters: [] },
+      { summary: null, keyPoints: second, chapters: [] },
+    ];
+  }
+  if (chapters.length > 1) {
+    const [first, second] = halve(chapters);
+    return [
+      { summary: null, keyPoints: [], chapters: first },
+      { summary: null, keyPoints: [], chapters: second },
+    ];
+  }
+  return null;
+}
+
 export async function translateOverview({
   generate,
   source,
   language,
   sourceLanguage,
+  contextTokens,
   signal,
 }: {
   generate: (options: ModelRequest) => Promise<ModelResponse>;
   source: OverviewSource;
   language: TranslationLanguage;
   sourceLanguage: TranslationLanguage | null;
+  contextTokens: number | null;
   signal: AbortSignal;
-}) {
+}): Promise<TranslatedOverview> {
   const instructions = [
     ...instructionsFor(
       "Translate the recording summary, its key points and its chapter titles",
@@ -388,42 +437,52 @@ export async function translateOverview({
     ),
     "Keep the summary's paragraphs. Return only a JSON object with the same shape as the input: summary (or null), keyPoints in the same order, and chapters as [id, translated title] pairs.",
   ].join(" ");
-  const prompt = JSON.stringify({
-    summary: source.summary,
-    keyPoints: source.keyPoints,
-    chapters: source.chapters.map((chapter, index) => [index, chapter.title]),
-  });
-  const maxOutputTokens = Math.min(16384, Math.ceil(prompt.length * 1.4) + 1024);
-  async function attempt(retry: boolean): Promise<{
-    summary: string | null;
-    keyPoints: readonly string[];
-    chapters: { id: string; title: string }[];
-  }> {
+  const { context, margin } = contextBudget(contextTokens);
+
+  async function request(part: OverviewSource, retry: boolean): Promise<TranslatedOverview | null> {
     signal.throwIfAborted();
+    const prompt = JSON.stringify({
+      summary: part.summary,
+      keyPoints: part.keyPoints,
+      chapters: part.chapters.map((chapter, index) => [index, chapter.title]),
+    });
+    const requestInstructions = retry
+      ? `${instructions} The previous response had invalid JSON or a different shape.`
+      : instructions;
+    const inputTokens = Math.ceil(
+      (requestInstructions.length + prompt.length + 64) / initialCharactersPerToken,
+    );
+    const outputTokens = Math.ceil(
+      (prompt.length * expectedOutputGrowth + 64) / initialCharactersPerToken,
+    );
+    if (inputTokens + outputTokens + margin > context) return null;
+    const maxOutputTokens = Math.min(16384, context - margin - inputTokens);
     const response = await generate({
-      instructions: retry
-        ? `${instructions} The previous response had invalid JSON or a different shape.`
-        : instructions,
+      instructions: requestInstructions,
       prompt,
       abortSignal: signal,
       maxOutputTokens,
     }).catch((cause: unknown) => {
       signal.throwIfAborted();
       if (cause instanceof MediaError) throw cause;
+      if (isContextOverflow(cause)) return null;
       throw new MediaError("unavailable", translationFailure(cause), cause);
     });
-    if (response.finishReason === "length" && reasoningExhausted(response.usage, maxOutputTokens))
-      throw reasoningFailure();
+    if (!response) return null;
+    if (response.finishReason === "length") {
+      if (reasoningExhausted(response.usage, maxOutputTokens)) throw reasoningFailure();
+      return null;
+    }
     try {
       if (response.finishReason !== "stop") throw new Error("The model stopped early");
-      const output = decodeOverview(source)(
+      const output = decodeOverview(part)(
         response.text.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/iu, "$1"),
       );
       const titles = new Map(output.chapters.map(([index, title]) => [index, title]));
       return {
         summary: output.summary,
         keyPoints: output.keyPoints,
-        chapters: source.chapters.map((chapter, index) => {
+        chapters: part.chapters.map((chapter, index) => {
           const title = Schema.decodeUnknownSync(ChapterTitle)(
             chapterTitle(titles.get(index) ?? ""),
           );
@@ -431,7 +490,7 @@ export async function translateOverview({
         }),
       };
     } catch (cause) {
-      if (!retry) return attempt(true);
+      if (!retry) return request(part, true);
       throw new MediaError(
         "unsupported",
         "The model returned an incomplete translation of the summary. Try again or choose another model.",
@@ -439,5 +498,24 @@ export async function translateOverview({
       );
     }
   }
-  return attempt(false);
+
+  async function translatePart(part: OverviewSource): Promise<TranslatedOverview> {
+    const translated = await request(part, false);
+    if (translated) return translated;
+    const halves = splitOverview(part);
+    if (!halves)
+      throw new MediaError(
+        "unsupported",
+        "The summary is too long for this model's context. Choose a model with a larger context.",
+      );
+    const first = await translatePart(halves[0]);
+    const second = await translatePart(halves[1]);
+    return {
+      summary: first.summary ?? second.summary,
+      keyPoints: [...first.keyPoints, ...second.keyPoints],
+      chapters: [...first.chapters, ...second.chapters],
+    };
+  }
+
+  return translatePart(source);
 }

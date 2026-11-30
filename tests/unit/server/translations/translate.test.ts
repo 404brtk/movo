@@ -249,6 +249,7 @@ it("translates the summary, key points and chapter titles in one request and che
     },
     language: "en",
     sourceLanguage: "pl",
+    contextTokens: 4096,
     signal: new AbortController().signal,
   });
   expect(JSON.parse(prompts[0] ?? "")).toEqual({
@@ -262,4 +263,88 @@ it("translates the summary, key points and chapter titles in one request and che
     keyPoints: ["First point"],
     chapters: [{ id: "chapter-1", title: "Opening words" }],
   });
+});
+
+const overviewSource = {
+  summary: "Polskie podsumowanie. ".repeat(40).trim(),
+  keyPoints: Array.from({ length: 4 }, (_, index) => `Punkt ${index} ${"o".repeat(120)}`),
+  chapters: Array.from({ length: 4 }, (_, index) => ({
+    id: `chapter-${index}`,
+    title: `Rozdział ${index}`,
+  })),
+};
+
+const echoOverview = (requests: { prompt: string; maxOutputTokens: number | undefined }[]) =>
+  translationModel((options) => {
+    const content = options.prompt.findLast((message) => message.role === "user")?.content;
+    const text = content?.find((part) => part.type === "text");
+    const prompt = text?.type === "text" ? text.text : "";
+    requests.push({ prompt, maxOutputTokens: options.maxOutputTokens });
+    const source: { summary: string | null; keyPoints: string[]; chapters: [number, string][] } =
+      JSON.parse(prompt);
+    if (source.summary !== null && source.keyPoints.length > 0)
+      throw new APICallError({
+        message: "maximum context length",
+        url: "http://localhost",
+        requestBodyValues: {},
+        statusCode: 400,
+      });
+    return JSON.stringify({
+      summary: source.summary && `EN ${source.summary}`,
+      keyPoints: source.keyPoints.map((point) => `EN ${point}`),
+      chapters: source.chapters.map(([index, title]) => [index, `EN ${title}`]),
+    });
+  });
+
+it("splits the summary request to fit a small model context and keeps every part in order", async () => {
+  const requests: { prompt: string; maxOutputTokens: number | undefined }[] = [];
+  const result = await translateOverview({
+    generate: generateWith(echoOverview(requests)),
+    source: overviewSource,
+    language: "en",
+    sourceLanguage: "pl",
+    contextTokens: 1536,
+    signal: new AbortController().signal,
+  });
+  expect(
+    requests.map(({ prompt }) =>
+      Object.entries(JSON.parse(prompt))
+        .filter(([, value]) => value !== null && (!Array.isArray(value) || value.length > 0))
+        .map(([key]) => key),
+    ),
+  ).toEqual([["summary"], ["keyPoints", "chapters"]]);
+  expect(requests.every(({ maxOutputTokens = Infinity }) => maxOutputTokens < 1536)).toBe(true);
+  expect(result).toEqual({
+    summary: `EN ${overviewSource.summary}`,
+    keyPoints: overviewSource.keyPoints.map((point) => `EN ${point}`),
+    chapters: overviewSource.chapters.map(({ id, title }) => ({ id, title: `EN ${title}` })),
+  });
+});
+
+it("splits the summary request when the model reports a full context", async () => {
+  const requests: { prompt: string; maxOutputTokens: number | undefined }[] = [];
+  const result = await translateOverview({
+    generate: generateWith(echoOverview(requests)),
+    source: overviewSource,
+    language: "en",
+    sourceLanguage: "pl",
+    contextTokens: 32768,
+    signal: new AbortController().signal,
+  });
+  expect(requests).toHaveLength(2 + 1);
+  expect(result.summary).toBe(`EN ${overviewSource.summary}`);
+  expect(result.keyPoints).toHaveLength(4);
+});
+
+it("explains a summary too long for the model's context", async () => {
+  await expect(
+    translateOverview({
+      generate: generateWith(echoOverview([])),
+      source: { summary: "Bardzo długie podsumowanie. ".repeat(200), keyPoints: [], chapters: [] },
+      language: "en",
+      sourceLanguage: "pl",
+      contextTokens: 1024,
+      signal: new AbortController().signal,
+    }),
+  ).rejects.toThrow("The summary is too long for this model's context.");
 });

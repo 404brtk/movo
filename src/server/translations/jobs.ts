@@ -382,6 +382,7 @@ export function createTranslations(database: AppDatabase, createModel = language
         },
         language: job.language,
         sourceLanguage: job.sourceLanguage,
+        contextTokens: job.contextTokens,
         signal,
       });
       return {
