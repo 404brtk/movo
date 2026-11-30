@@ -543,7 +543,7 @@ export function createTranslations(database: AppDatabase, createModel = language
       }),
     );
 
-  const enqueue = (mediaId: string, request: TranslationRequest) =>
+  const queue = (mediaId: string, request: TranslationRequest, continues: boolean) =>
     storage(() => {
       requireMedia(mediaId);
       const queued = database.transaction((transaction) => {
@@ -583,7 +583,7 @@ export function createTranslations(database: AppDatabase, createModel = language
           staleness(transaction, existing, source, readOverview(transaction, mediaId)) === null
         )
           return false;
-        if (request.fresh)
+        if (request.fresh && !continues)
           transaction
             .delete(translationPassages)
             .where(forCheckpoints({ mediaId, language: request.language }))
@@ -639,7 +639,7 @@ export function createTranslations(database: AppDatabase, createModel = language
         requireMedia(mediaId);
         return translationView(database, mediaId, language);
       }),
-    enqueue,
+    enqueue: (mediaId: string, request: TranslationRequest) => queue(mediaId, request, false),
     resume: (mediaId: string, language: TranslationLanguage) =>
       Effect.flatMap(
         storage(() => {
@@ -658,7 +658,7 @@ export function createTranslations(database: AppDatabase, createModel = language
             sourceRevision: source.revision,
             language,
             sourceLanguage: row.sourceLanguage,
-            fresh: false,
+            fresh: row.fresh && row.status !== "completed",
             model: {
               connectionId: row.connectionId,
               modelId: row.modelId,
@@ -667,7 +667,7 @@ export function createTranslations(database: AppDatabase, createModel = language
             },
           };
         }),
-        (request) => enqueue(mediaId, request),
+        (request) => queue(mediaId, request, true),
       ),
     retrySummary: (mediaId: string, language: TranslationLanguage) =>
       storage(() => {

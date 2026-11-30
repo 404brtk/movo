@@ -359,6 +359,22 @@ it("stops only the attempt it was asked to stop and continues from saved passage
     });
     await expect.poll(async () => (await translation.status())?.status).toBe("completed");
     expect(await translation.text()).toBe("Changed sentence. Second sentence.");
+
+    const again = Deferred.makeUnsafe<void>();
+    harness.hold(again);
+    harness.reply((options) =>
+      JSON.stringify(requestedPassages(options).map(([id, text]) => [id, `Again: ${text}`])),
+    );
+    expect((await translation.start(true)).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("running");
+    expect((await cancel((await translation.status())?.attempt ?? "")).status).toBe(200);
+    harness.hold(undefined);
+    await Effect.runPromise(Deferred.succeed(again, undefined));
+    expect(
+      (await app.request(`${translation.translations}/en/resume`, { method: "POST" })).status,
+    ).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(await translation.text()).toBe("Again: Zmienione zdanie. Again: Drugie zdanie.");
   });
 });
 
