@@ -721,3 +721,34 @@ it("asks the model again instead of reusing a saved passage a transcript would r
     expect(await translation.text()).toBe("First sentence. Second sentence.");
   });
 });
+
+it("translates a summary rewritten while its earlier version was being translated", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    const writeSummary = (text: string) =>
+      app.request(`${translation.api}/summary`, json("PUT", { text, keyPoints: [] }));
+    await writeSummary("Pierwsze podsumowanie.");
+    const asked = Deferred.makeUnsafe<void>();
+    const answer = Deferred.makeUnsafe<void>();
+    harness.reply(async (options) => {
+      if (!isOverviewRequest(options)) return passagesReply(options);
+      await Effect.runPromise(Deferred.succeed(asked, undefined));
+      await Effect.runPromise(Deferred.await(answer));
+      const source = Schema.decodeUnknownSync(OverviewPrompt)(userText(options));
+      return JSON.stringify({ summary: `English: ${source.summary}`, keyPoints: [], chapters: [] });
+    });
+    expect((await translation.start()).status).toBe(202);
+    await Effect.runPromise(Deferred.await(asked));
+    expect((await writeSummary("Drugie podsumowanie.")).status).toBe(200);
+    await Effect.runPromise(Deferred.succeed(answer, undefined));
+
+    await expect
+      .poll(async () => (await translation.view()).summary?.text)
+      .toBe("English: Drugie podsumowanie.");
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect((await translation.status())?.stale).toBeNull();
+  });
+});

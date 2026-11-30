@@ -412,13 +412,14 @@ export function createTranslations(database: AppDatabase, createModel = language
           : null;
       const summary = await translateSummary(job, model, abortSignal);
       abortSignal.throwIfAborted();
-      database.transaction((transaction) => {
+      const summaryQueued = database.transaction((transaction) => {
         if (
           job.scope === "all" &&
           sourceTranscript(transaction, job.mediaId)?.revision !== job.sourceRevision
         )
           throw changed();
         const current = readOverview(transaction, job.mediaId);
+        const summaryCurrent = current.summaryUpdatedAt === summary.basedOn;
         const chapters = summary.chapters.filter((chapter) =>
           current.chapters.some(
             ({ id, title }) => id === chapter.id && title === chapter.sourceTitle,
@@ -429,7 +430,7 @@ export function createTranslations(database: AppDatabase, createModel = language
           .set({
             status: "completed",
             error: null,
-            ...(current.summaryUpdatedAt === summary.basedOn ? summary.fields : {}),
+            ...(summaryCurrent ? summary.fields : {}),
             ...(result
               ? {
                   transcript: result.transcript,
@@ -466,7 +467,13 @@ export function createTranslations(database: AppDatabase, createModel = language
             })
             .run();
         setSearchTranslations(transaction, job.mediaId);
+        return (
+          !summaryCurrent &&
+          current.summary !== null &&
+          queueSummary(transaction, job.mediaId, job.language)
+        );
       });
+      if (summaryQueued) wake();
     } catch (cause) {
       if (signal.aborted) outcome = "interrupted";
       else if (controller.signal.aborted) outcome = "cancelled";
