@@ -7,7 +7,7 @@ import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import { APICallError } from "ai";
 import { eq } from "drizzle-orm";
 import { Deferred, Effect, Schema } from "effect";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { aiConnections } from "../../../../src/server/ask/ask.schema.ts";
 import { openDatabase, type AppDatabase } from "../../../../src/server/db/database.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
@@ -70,100 +70,102 @@ interface Harness {
   modelKeys: (string | null)[];
 }
 
-async function withTranslations(run: (harness: Harness) => Promise<void>) {
+async function withTranslations(signal: AbortSignal, run: (harness: Harness) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), "movo-translation-http-"));
-  try {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const database = yield* openDatabase(join(directory, "app.sqlite"));
-          const config = { dataDirectory: directory };
-          const tools = createMediaTools(config);
-          const library = createMediaLibrary(database, directory, () => tools.resolve("ffprobe"));
-          const audio = readFileSync(new URL("../../../fixtures/tone.wav", import.meta.url));
-          const media = yield* library.import(
-            new Response(audio).body,
-            "recording.wav",
-            audio.length,
-          );
-          const transcriptions = createTranscriptions(database, config, tools, {
-            check: () => Effect.void,
-            transcribe: () =>
-              Effect.succeed({
-                language: "pl",
-                words: [
-                  ...timedWords(100, 900, "Pierwsze zdanie."),
-                  ...timedWords(1000, 1800, "Drugie zdanie."),
-                ],
-              }),
-          });
-          const connectionId = randomUUID();
-          database
-            .insert(aiConnections)
-            .values({
-              id: connectionId,
-              kind: "server",
-              baseUrl: "http://127.0.0.1:11434",
-              createdAt: 1,
-              verifiedAt: 1,
-            })
-            .run();
-          let reply: Reply = passagesReply;
-          let calls = 0;
-          let gate: Deferred.Deferred<void> | undefined;
-          const model = translationModel(async (options) => {
-            calls++;
-            if (gate)
-              await Effect.runPromise(
-                Deferred.await(gate),
-                options.abortSignal ? { signal: options.abortSignal } : undefined,
-              );
-            return reply(options);
-          });
-          let modelFailure: Error | undefined;
-          const modelKeys: (string | null)[] = [];
-          const translations = createTranslations(database, (connection) => {
-            modelKeys.push(connection.apiKey);
-            if (modelFailure) throw modelFailure;
-            return model;
-          });
-          const app = createApp(database, config, undefined, {
-            tools,
+  const running = Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const database = yield* openDatabase(join(directory, "app.sqlite"));
+        const config = { dataDirectory: directory };
+        const tools = createMediaTools(config);
+        const library = createMediaLibrary(database, directory, () => tools.resolve("ffprobe"));
+        const audio = readFileSync(new URL("../../../fixtures/tone.wav", import.meta.url));
+        const media = yield* library.import(
+          new Response(audio).body,
+          "recording.wav",
+          audio.length,
+        );
+        const transcriptions = createTranscriptions(database, config, tools, {
+          check: () => Effect.void,
+          transcribe: () =>
+            Effect.succeed({
+              language: "pl",
+              words: [
+                ...timedWords(100, 900, "Pierwsze zdanie."),
+                ...timedWords(1000, 1800, "Drugie zdanie."),
+              ],
+            }),
+        });
+        const connectionId = randomUUID();
+        database
+          .insert(aiConnections)
+          .values({
+            id: connectionId,
+            kind: "server",
+            baseUrl: "http://127.0.0.1:11434",
+            createdAt: 1,
+            verifiedAt: 1,
+          })
+          .run();
+        let reply: Reply = passagesReply;
+        let calls = 0;
+        let gate: Deferred.Deferred<void> | undefined;
+        const model = translationModel(async (options) => {
+          calls++;
+          if (gate)
+            await Effect.runPromise(
+              Deferred.await(gate),
+              options.abortSignal ? { signal: options.abortSignal } : undefined,
+            );
+          return reply(options);
+        });
+        let modelFailure: Error | undefined;
+        const modelKeys: (string | null)[] = [];
+        const translations = createTranslations(database, (connection) => {
+          modelKeys.push(connection.apiKey);
+          if (modelFailure) throw modelFailure;
+          return model;
+        });
+        const app = createApp(database, config, undefined, {
+          tools,
+          transcriptions,
+          translations,
+        });
+        yield* transcriptions.start();
+        yield* translations.start();
+        yield* transcriptions.enqueue(media.id);
+        yield* Effect.promise(async () => {
+          await expect
+            .poll(async () => (await Effect.runPromise(transcriptions.get(media.id)))?.status)
+            .toBe("completed");
+          await run({
+            app,
+            database,
             transcriptions,
-            translations,
+            mediaId: media.id,
+            connectionId,
+            calls: () => calls,
+            reply: (next) => {
+              reply = next;
+            },
+            hold: (next) => {
+              gate = next;
+            },
+            failModel: (error) => {
+              modelFailure = error;
+            },
+            modelKeys,
           });
-          yield* transcriptions.start();
-          yield* translations.start();
-          yield* transcriptions.enqueue(media.id);
-          yield* Effect.promise(async () => {
-            await expect
-              .poll(async () => (await Effect.runPromise(transcriptions.get(media.id)))?.status)
-              .toBe("completed");
-            await run({
-              app,
-              database,
-              transcriptions,
-              mediaId: media.id,
-              connectionId,
-              calls: () => calls,
-              reply: (next) => {
-                reply = next;
-              },
-              hold: (next) => {
-                gate = next;
-              },
-              failModel: (error) => {
-                modelFailure = error;
-              },
-              modelKeys,
-            });
-          });
-        }),
-      ),
-    );
-  } finally {
+        });
+      }),
+    ),
+    { signal },
+  );
+  onTestFinished(async () => {
+    await running.catch(() => undefined);
     await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  }
+  });
+  await running;
 }
 
 function client({ app, mediaId, connectionId, transcriptions }: Harness) {
@@ -213,8 +215,10 @@ function client({ app, mediaId, connectionId, transcriptions }: Harness) {
   };
 }
 
-it("translates a recording, keeps own edits through an update and translates only what changed", async () => {
-  await withTranslations(async (harness) => {
+it("translates a recording, keeps own edits through an update and translates only what changed", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
     const { app } = harness;
     const translation = client(harness);
     const original = await translation.original();
@@ -317,8 +321,10 @@ it("translates a recording, keeps own edits through an update and translates onl
   });
 });
 
-it("stops only the attempt it was asked to stop and continues from saved passages", async () => {
-  await withTranslations(async (harness) => {
+it("stops only the attempt it was asked to stop and continues from saved passages", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
     const { app } = harness;
     const translation = client(harness);
     const cancel = (attempt: string) =>
@@ -356,8 +362,10 @@ it("stops only the attempt it was asked to stop and continues from saved passage
   });
 });
 
-it("fails on an unexpected error, retries a renewed key once and survives a transcript edit mid-request", async () => {
-  await withTranslations(async (harness) => {
+it("fails on an unexpected error, retries a renewed key once and survives a transcript edit mid-request", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
     const translation = client(harness);
     harness.failModel(new Error("The model factory broke."));
     expect((await translation.start()).status).toBe(202);
@@ -437,8 +445,10 @@ const OverviewPrompt = Schema.fromJsonString(
   }),
 );
 
-it("translates the summary and chapters with the transcript and keeps every language in step", async () => {
-  await withTranslations(async (harness) => {
+it("translates the summary and chapters with the transcript and keeps every language in step", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
     const { app } = harness;
     const translation = client(harness);
     await overview(
