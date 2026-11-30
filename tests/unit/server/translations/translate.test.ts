@@ -180,6 +180,23 @@ it("asks again when a passage comes back empty and explains why", async () => {
   expect(used.metrics.responseRetries).toBe(1);
 });
 
+it("asks again instead of saving a word longer than a transcript allows", async () => {
+  const saved: string[] = [];
+  const used = {
+    ...input(4096),
+    passages: preparePassages(original.slice(0, 1), ["en"]),
+    saveBatch: (batch: readonly { text: string }[]) => {
+      saved.push(...batch.map(({ text }) => text));
+    },
+  };
+  let replies = 0;
+  const model = translationModel(() =>
+    JSON.stringify([[0, replies++ === 0 ? "a".repeat(1025) : "Fixed"]]),
+  );
+  expect(await translatePassages({ ...used, generate: generateWith(model) })).toEqual(["Fixed"]);
+  expect(saved).toEqual(["Fixed"]);
+});
+
 it("asks for a full translation without a length target", async () => {
   const used = { ...input(4096), passages: preparePassages(original.slice(0, 1), ["en"]) };
   const instructions: string[] = [];

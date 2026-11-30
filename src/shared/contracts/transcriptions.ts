@@ -144,7 +144,7 @@ export type TranscriptionRetry = typeof TranscriptionRetry.Type;
 
 const Revision = Count;
 const overlongWord = new RegExp(String.raw`\S{${maxWordCharacters + 1}}`, "u");
-const wordText = (maxLength: number) =>
+export const wordText = (maxLength: number) =>
   Schema.String.check(
     Schema.isMaxLength(maxLength),
     Schema.makeFilter(

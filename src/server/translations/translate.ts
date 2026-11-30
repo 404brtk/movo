@@ -7,6 +7,7 @@ import {
   TranslatedSummaryText,
 } from "../../shared/contracts/translations.ts";
 import { type TranslationLanguage } from "../../shared/contracts/languages.ts";
+import { wordText } from "../../shared/contracts/transcriptions.ts";
 import { passageBreakSilenceMs, type TranscriptPassage } from "../../shared/transcript-passages.ts";
 import { languageName } from "../../shared/translation-languages.ts";
 import { isContextOverflow, providerError } from "../ask/model-errors.ts";
@@ -14,12 +15,7 @@ import { MediaError } from "../media/error.ts";
 import { chapterTitle } from "../overview/chapters.ts";
 
 const Response = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Tuple([
-      Schema.Number.check(Schema.isInt()),
-      Schema.String.check(Schema.isMaxLength(12000)),
-    ]),
-  ),
+  Schema.Array(Schema.Tuple([Schema.Number.check(Schema.isInt()), wordText(12000)])),
 );
 
 export function preparePassages(
