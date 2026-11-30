@@ -90,3 +90,15 @@ export const translationChapters = sqliteTable(
     }).onDelete("cascade"),
   ],
 );
+
+export const deletedTranslationRevisions = sqliteTable(
+  "deleted_translation_revisions",
+  {
+    mediaId: text("media_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
+    language: text("language", { enum: translationLanguages }).notNull(),
+    revision: integer("revision").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.mediaId, table.language] })],
+);

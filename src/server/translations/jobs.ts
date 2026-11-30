@@ -33,7 +33,12 @@ import {
   translationMetrics,
   type ModelRequest,
 } from "./translate.ts";
-import { translationChapters, translationPassages, translations } from "./translations.schema.ts";
+import {
+  deletedTranslationRevisions,
+  translationChapters,
+  translationPassages,
+  translations,
+} from "./translations.schema.ts";
 import { matchTranslation, passageWords, withSpans, translatedSources } from "./versions.ts";
 
 const activeStatuses = ["queued", "running"] as const;
@@ -62,7 +67,21 @@ const storage = <A>(operation: () => A) =>
 type TranslationJob = typeof translations.$inferSelect;
 type SourceTranscript = NonNullable<ReturnType<typeof sourceTranscript>>;
 
-const revisionPastDeletedTranslations = () => Date.now();
+const deletedRevision = (
+  database: Pick<AppDatabase, "select">,
+  mediaId: string,
+  language: TranslationLanguage,
+) =>
+  database
+    .select({ revision: deletedTranslationRevisions.revision })
+    .from(deletedTranslationRevisions)
+    .where(
+      and(
+        eq(deletedTranslationRevisions.mediaId, mediaId),
+        eq(deletedTranslationRevisions.language, language),
+      ),
+    )
+    .get()?.revision ?? 0;
 
 const forAttempt = (job: Pick<TranslationJob, "mediaId" | "language" | "attempt">) =>
   and(
@@ -619,7 +638,7 @@ export function createTranslations(database: AppDatabase, createModel = language
           .values({
             mediaId,
             language: request.language,
-            revision: revisionPastDeletedTranslations(),
+            revision: deletedRevision(transaction, mediaId, request.language),
             ...next,
           })
           .onConflictDoUpdate({
@@ -762,9 +781,17 @@ export function createTranslations(database: AppDatabase, createModel = language
           const row = transaction
             .delete(translations)
             .where(forTranslation(mediaId, language))
-            .returning({ attempt: translations.attempt })
+            .returning({ attempt: translations.attempt, revision: translations.revision })
             .get();
           if (!row) throw new MediaError("notFound", "This translation no longer exists.");
+          transaction
+            .insert(deletedTranslationRevisions)
+            .values({ mediaId, language, revision: row.revision })
+            .onConflictDoUpdate({
+              target: [deletedTranslationRevisions.mediaId, deletedTranslationRevisions.language],
+              set: { revision: row.revision },
+            })
+            .run();
           clearVersionHistory(transaction, { mediaId, version: language });
           setSearchTranslations(transaction, mediaId);
           return row;

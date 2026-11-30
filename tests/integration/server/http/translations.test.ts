@@ -302,6 +302,7 @@ it("translates a recording, keeps own edits through an update and translates onl
     expect((await translation.start(true)).status).toBe(202);
     await expect.poll(async () => (await translation.status())?.status).toBe("completed");
     expect(await translation.text()).toBe("Changed sentence. Second sentence.");
+    const lastBeforeDeletion = (await translation.view()).revision;
 
     expect((await app.request(`${translation.translations}/en`, { method: "DELETE" })).status).toBe(
       200,
@@ -315,16 +316,14 @@ it("translates a recording, keeps own edits through an update and translates onl
 
     expect((await translation.start()).status).toBe(202);
     await expect.poll(async () => (await translation.status())?.status).toBe("completed");
-    const staleEdit = await app.request(
-      `${translation.translations}/en/edit`,
-      json("POST", {
-        revision: firstPublished?.revision,
-        firstWord: 0,
-        wordCount: 1,
-        text: "Stale",
-      }),
-    );
-    expect(staleEdit.status).toBe(409);
+    for (const revision of [firstPublished?.revision, lastBeforeDeletion]) {
+      const staleEdit = await app.request(
+        `${translation.translations}/en/edit`,
+        json("POST", { revision, firstWord: 0, wordCount: 1, text: "Stale" }),
+      );
+      expect(staleEdit.status).toBe(409);
+    }
+    expect((await translation.view()).revision).toBe(lastBeforeDeletion + 1);
     expect(await translation.text()).toBe("Changed sentence. Second sentence.");
   });
 });
