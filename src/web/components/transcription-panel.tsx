@@ -318,9 +318,14 @@ export function TranscriptionPanel({
     <>
       <TranslationStatusLine />
       {recordingLanguage.viewError ? (
-        <p role="alert" className="text-[13px]/5 wrap-anywhere text-destructive">
-          {recordingLanguage.viewError.message}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-[13px]/5 wrap-anywhere text-destructive">
+            {recordingLanguage.viewError.message}
+          </p>
+          <Button variant="outline" size="sm" onClick={recordingLanguage.retryView}>
+            Try again
+          </Button>
+        </div>
       ) : null}
       {query.isPending ? (
         <output aria-label="Loading transcript" className="grid gap-3 opacity-50">
@@ -409,7 +414,14 @@ export function TranscriptionPanel({
       ) : (
         <>
           <ToolsZone>
-            <ToolsRow end={toolbarAction} />
+            <ToolsRow
+              end={
+                <>
+                  {transcript ? <LanguageMenu /> : null}
+                  {toolbarAction}
+                </>
+              }
+            />
           </ToolsZone>
           <div className={statusClassName}>{status}</div>
         </>

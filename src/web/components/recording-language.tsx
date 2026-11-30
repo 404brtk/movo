@@ -50,6 +50,7 @@ export interface RecordingLanguage {
   statusOf: (language: TranslationLanguage) => TranslationStatus | undefined;
   view: TranslationView | undefined;
   viewError: Error | null;
+  retryView: () => void;
   localize: <Chapter extends { id: string; title: string }>(
     chapters: readonly Chapter[],
   ) => readonly Chapter[];
@@ -96,6 +97,7 @@ export function RecordingLanguageProvider({
       ? wanted
       : null;
   const view = useQuery(translationOptions(mediaId, language));
+  const refetchView = view.refetch;
   const reading = translations.find((translation) => translation.language === language);
   const published = reading
     ? `${reading.revision}:${reading.status}:${reading.summaryError}:${reading.stale?.chapters}`
@@ -134,6 +136,7 @@ export function RecordingLanguageProvider({
       statusOf: (code) => translations.find((translation) => translation.language === code),
       view: language ? view.data : undefined,
       viewError: language ? view.error : null,
+      retryView: () => void refetchView(),
       localize: (chapters) => {
         const titles = new Map(
           (language ? view.data?.chapters : undefined)?.map(({ id, title }) => [id, title]),
@@ -161,6 +164,7 @@ export function RecordingLanguageProvider({
       saved,
       view.data,
       view.error,
+      refetchView,
       choose,
       translating,
     ],

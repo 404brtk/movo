@@ -246,3 +246,46 @@ test("restores a chapter deleted while reading a translation in every language",
   await page.goto(`${recording.url}?language=original`);
   await expect(chapters.getByRole("button", { name: "0:00 Początek", exact: true })).toBeVisible();
 });
+
+test("keeps the language menu and offers a retry when a translation fails to load", async ({
+  page,
+  recording,
+}) => {
+  const api = recording.url.replace("/media/", "/api/media/");
+  const job: TranscriptionJob = await (await page.request.get(`${api}/transcription`)).json();
+  const started = await page.request.post(`${api}/translations`, {
+    data: {
+      sourceRevision: job.revision,
+      language: "en",
+      sourceLanguage: "pl",
+      fresh: false,
+      model: (await (
+        await page.request.get(`${recording.origin}/api/ask/default`)
+      ).json()) as unknown,
+    },
+  });
+  expect(started.status()).toBe(202);
+  await expect
+    .poll(async () => (await page.request.get(`${api}/translations/en`)).status())
+    .toBe(200);
+  let failing = true;
+  await page.route("**/api/media/*/translations/en", (route) =>
+    failing
+      ? route.fulfill({ status: 503, json: { error: "The translation could not be read." } })
+      : route.fallback(),
+  );
+  await page.goto(`${recording.url}?language=en`);
+  const panel = panelOf(page);
+  await expect(panel.getByText("The translation could not be read.")).toBeVisible();
+  await expect(languageMenu(page)).toHaveAccessibleName("Language: English");
+
+  failing = false;
+  await panel.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(panel.getByText("Good morning everyone.", { exact: true })).toBeVisible();
+
+  failing = true;
+  await page.goto(`${recording.url}?language=en`);
+  await languageMenu(page).click();
+  await page.getByRole("menuitemradio", { name: /^Polish/u }).click();
+  await expect(panel.getByText("Dzień dobry wszystkim.", { exact: true })).toBeVisible();
+});
