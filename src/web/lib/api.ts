@@ -30,6 +30,7 @@ import {
 } from "../../shared/contracts/dictionary.ts";
 import { LibraryList, type LibraryQuery } from "../../shared/contracts/library.ts";
 import {
+  ChapterRemoval,
   RecordingOverview,
   type ChapterCreate,
   type ChapterUpdate,
@@ -415,7 +416,7 @@ export const updateChapter = (
 export const deleteChapter = (id: string, chapterId: string) =>
   readResponse(
     client.api.media[":id"].chapters[":chapterId"].$delete({ param: { id, chapterId } }),
-    RecordingOverview,
+    ChapterRemoval,
   );
 export const deleteChapters = (id: string) =>
   readResponse(client.api.media[":id"].chapters.$delete({ param: { id } }), RecordingOverview);

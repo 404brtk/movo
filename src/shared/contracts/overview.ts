@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { failureKinds } from "./ask.ts";
+import { TranslationLanguage, translationLanguages } from "./languages.ts";
 
 export const maxSummaryCharacters = 4000;
 export const maxKeyPoints = 12;
@@ -77,12 +78,26 @@ export const SummaryEdit = Schema.Struct({
   keyPoints: Schema.Array(KeyPoint).check(Schema.isMaxLength(maxKeyPoints)),
 });
 export type SummaryEdit = typeof SummaryEdit.Type;
+export const ChapterTranslation = Schema.Struct({
+  language: TranslationLanguage,
+  title: ChapterTitle,
+  sourceTitle: ChapterTitle,
+});
+export type ChapterTranslation = typeof ChapterTranslation.Type;
 export const ChapterCreate = Schema.Struct({
   id: Schema.optional(ChapterId),
   startMs: Milliseconds,
   title: ChapterTitle,
+  translations: Schema.optional(
+    Schema.Array(ChapterTranslation).check(Schema.isMaxLength(translationLanguages.length)),
+  ),
 });
 export type ChapterCreate = typeof ChapterCreate.Type;
+export const ChapterRemoval = Schema.Struct({
+  overview: RecordingOverview,
+  removed: ChapterCreate,
+});
+export type ChapterRemoval = typeof ChapterRemoval.Type;
 export const ChapterUpdate = Schema.Struct({
   startMs: Schema.optional(Milliseconds),
   title: Schema.optional(ChapterTitle),

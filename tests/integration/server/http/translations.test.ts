@@ -19,7 +19,7 @@ import {
 } from "../../../../src/server/transcriptions/jobs.ts";
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { LibraryList } from "../../../../src/shared/contracts/library.ts";
-import { RecordingOverview } from "../../../../src/shared/contracts/overview.ts";
+import { ChapterRemoval, RecordingOverview } from "../../../../src/shared/contracts/overview.ts";
 import { TranscriptHistory } from "../../../../src/shared/contracts/transcriptions.ts";
 import {
   TranslationList,
@@ -27,7 +27,12 @@ import {
   TranslationView,
 } from "../../../../src/shared/contracts/translations.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
-import { requestedPassages, translationModel } from "../../../helpers/translation-model.ts";
+import {
+  isOverviewRequest,
+  requestedPassages,
+  translationModel,
+  userText,
+} from "../../../helpers/translation-model.ts";
 
 const json = (method: string, body: unknown) => ({
   method,
@@ -36,15 +41,6 @@ const json = (method: string, body: unknown) => ({
 });
 
 type Reply = (options: LanguageModelV4CallOptions) => string | Promise<string>;
-
-const userText = (options: LanguageModelV4CallOptions) => {
-  const content = options.prompt.findLast((message) => message.role === "user")?.content;
-  const part = content?.find((entry) => entry.type === "text");
-  return part?.type === "text" ? part.text : "";
-};
-
-const isOverviewRequest = (options: LanguageModelV4CallOptions) =>
-  userText(options).startsWith('{"summary"');
 
 const english: Record<string, string> = {
   "Pierwsze zdanie.": "First sentence.",
@@ -635,5 +631,49 @@ it("keeps a summary or chapter removed while the model translates it removed", a
     await removeWhileTranslating(true, `chapters/${chapterId}`);
     expect(await translation.view()).toMatchObject({ summary: null, chapters: [] });
     expect(await translation.text()).toBe("First sentence. Second sentence.");
+  });
+});
+
+it("restores a deleted chapter with its titles in every language", async ({ signal }) => {
+  await withTranslations(signal, async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    const { chapters } = await overview(
+      await app.request(
+        `${translation.api}/chapters`,
+        json("POST", { startMs: 0, title: "Początek" }),
+      ),
+    );
+    const chapterId = chapters[0]?.id ?? "";
+    harness.reply((options) =>
+      isOverviewRequest(options)
+        ? JSON.stringify({ summary: null, keyPoints: [], chapters: [[0, "Opening"]] })
+        : passagesReply(options),
+    );
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+
+    const deleted = await app.request(`${translation.api}/chapters/${chapterId}`, {
+      method: "DELETE",
+    });
+    const { removed } = Schema.decodeUnknownSync(ChapterRemoval)(await deleted.json());
+    expect(removed).toEqual({
+      id: chapterId,
+      startMs: 0,
+      title: "Początek",
+      translations: [{ language: "en", title: "Opening", sourceTitle: "Początek" }],
+    });
+    expect(
+      (await app.request(`${translation.api}/chapters/${chapterId}`, { method: "DELETE" })).status,
+    ).toBe(404);
+
+    const restored = await overview(
+      await app.request(`${translation.api}/chapters`, json("POST", removed)),
+    );
+    expect(restored.chapters).toEqual([
+      expect.objectContaining({ id: chapterId, title: "Początek" }),
+    ]);
+    expect((await translation.view()).chapters).toEqual([{ id: chapterId, title: "Opening" }]);
+    expect((await translation.status())?.stale).toBeNull();
   });
 });

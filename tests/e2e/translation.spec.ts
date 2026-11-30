@@ -15,7 +15,11 @@ import { createTranslations } from "../../src/server/translations/jobs.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
 import { timedWords } from "../helpers/timed-words.ts";
-import { requestedPassages, translationModel } from "../helpers/translation-model.ts";
+import {
+  isOverviewRequest,
+  requestedPassages,
+  translationModel,
+} from "../helpers/translation-model.ts";
 
 const english: Record<string, string> = {
   "Dzień dobry wszystkim.": "Good morning everyone.",
@@ -70,6 +74,12 @@ const test = base.extend<{ recording: { title: string; url: string; origin: stri
             const translations = createTranslations(database, () =>
               translationModel(async (options) => {
                 await new Promise((resolveDelay) => setTimeout(resolveDelay, 400));
+                if (isOverviewRequest(options))
+                  return JSON.stringify({
+                    summary: null,
+                    keyPoints: [],
+                    chapters: [[0, "Opening"]],
+                  });
                 return JSON.stringify(
                   requestedPassages(options).map(([id, text]) => [id, english[text] ?? text]),
                 );
@@ -197,4 +207,42 @@ test("fits the language menu and the English page on a narrow phone", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
+});
+
+test("restores a chapter deleted while reading a translation in every language", async ({
+  page,
+  recording,
+}) => {
+  const api = recording.url.replace("/media/", "/api/media/");
+  expect(
+    (
+      await page.request.post(`${api}/chapters`, { data: { startMs: 0, title: "Początek" } })
+    ).status(),
+  ).toBe(201);
+  const job: TranscriptionJob = await (await page.request.get(`${api}/transcription`)).json();
+  const started = await page.request.post(`${api}/translations`, {
+    data: {
+      sourceRevision: job.revision,
+      language: "en",
+      sourceLanguage: "pl",
+      fresh: false,
+      model: (await (
+        await page.request.get(`${recording.origin}/api/ask/default`)
+      ).json()) as unknown,
+    },
+  });
+  expect(started.status()).toBe(202);
+  await page.goto(`${recording.url}?language=en`);
+  const chapters = page.getByRole("navigation", { name: "Chapters" });
+  const opening = chapters.getByRole("button", { name: "0:00 Opening", exact: true });
+  await expect(opening).toBeVisible();
+
+  await opening.focus();
+  await page.keyboard.press("Delete");
+  await expect(opening).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(opening).toBeVisible();
+
+  await page.goto(`${recording.url}?language=original`);
+  await expect(chapters.getByRole("button", { name: "0:00 Początek", exact: true })).toBeVisible();
 });

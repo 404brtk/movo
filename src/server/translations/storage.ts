@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { Schema } from "effect";
+import type { ChapterTranslation } from "../../shared/contracts/overview.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { TranslationView } from "../../shared/contracts/translations.ts";
 import { type TranslationLanguage } from "../../shared/contracts/languages.ts";
@@ -105,6 +106,26 @@ export function clearTranslatedSummaries(database: TranslationDatabase, mediaId:
   setSearchTranslations(database, mediaId);
 }
 
+function saveChapterTitle(
+  database: TranslationDatabase,
+  mediaId: string,
+  chapterId: string,
+  { language, title, sourceTitle }: ChapterTranslation,
+) {
+  database
+    .insert(translationChapters)
+    .values({ mediaId, language, chapterId, title, sourceTitle })
+    .onConflictDoUpdate({
+      target: [
+        translationChapters.mediaId,
+        translationChapters.language,
+        translationChapters.chapterId,
+      ],
+      set: { title, sourceTitle },
+    })
+    .run();
+}
+
 export function setTranslatedChapter(
   database: TranslationDatabase,
   mediaId: string,
@@ -114,16 +135,33 @@ export function setTranslatedChapter(
 ) {
   if (!translationRow(database, mediaId, language)?.transcript)
     throw new MediaError("notFound", "This translation no longer exists.");
+  saveChapterTitle(database, mediaId, chapterId, { language, title, sourceTitle: title });
+}
+
+export const chapterTranslations = (
+  database: Pick<AppDatabase, "select">,
+  mediaId: string,
+  chapterId: string,
+): ChapterTranslation[] =>
   database
-    .insert(translationChapters)
-    .values({ mediaId, language, chapterId, title, sourceTitle: title })
-    .onConflictDoUpdate({
-      target: [
-        translationChapters.mediaId,
-        translationChapters.language,
-        translationChapters.chapterId,
-      ],
-      set: { title, sourceTitle: title },
+    .select({
+      language: translationChapters.language,
+      title: translationChapters.title,
+      sourceTitle: translationChapters.sourceTitle,
     })
-    .run();
+    .from(translationChapters)
+    .where(
+      and(eq(translationChapters.mediaId, mediaId), eq(translationChapters.chapterId, chapterId)),
+    )
+    .all();
+
+export function restoreChapterTranslations(
+  database: TranslationDatabase,
+  mediaId: string,
+  chapterId: string,
+  titles: readonly ChapterTranslation[],
+) {
+  for (const title of titles)
+    if (translationRow(database, mediaId, title.language)?.transcript)
+      saveChapterTitle(database, mediaId, chapterId, title);
 }

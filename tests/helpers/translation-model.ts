@@ -9,11 +9,19 @@ const ModelPrompt = Schema.fromJsonString(
   }),
 );
 
-export function requestedPassages({ prompt }: LanguageModelV4CallOptions) {
-  const content = prompt.findLast((message) => message.role === "user")?.content;
-  const text = content?.find((part) => part.type === "text");
+export const userText = (options: LanguageModelV4CallOptions) => {
+  const content = options.prompt.findLast((message) => message.role === "user")?.content;
+  const part = content?.find((entry) => entry.type === "text");
+  return part?.type === "text" ? part.text : "";
+};
+
+export const isOverviewRequest = (options: LanguageModelV4CallOptions) =>
+  userText(options).startsWith('{"summary"');
+
+export function requestedPassages(options: LanguageModelV4CallOptions) {
+  const text = userText(options);
   if (!text) throw new Error("The model did not receive translation passages.");
-  return Schema.decodeUnknownSync(ModelPrompt)(text.text).passages;
+  return Schema.decodeUnknownSync(ModelPrompt)(text).passages;
 }
 
 export function translationModel(

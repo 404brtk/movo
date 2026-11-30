@@ -5,15 +5,19 @@ import { mediaListKey, overviewOptions, translationsOptions } from "./api.ts";
 
 const expandedKey = "movo.summary.expanded";
 
-export function useOverviewChange<Input>(
+type OverviewResult = RecordingOverview | { overview: RecordingOverview };
+
+const overviewOf = (result: OverviewResult) => ("overview" in result ? result.overview : result);
+
+export function useOverviewChange<Input, Output extends OverviewResult>(
   mediaId: string,
-  change: (input: Input) => Promise<RecordingOverview>,
+  change: (input: Input) => Promise<Output>,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: change,
-    onSuccess: async (overview) => {
-      queryClient.setQueryData(overviewOptions(mediaId).queryKey, overview);
+    onSuccess: async (result) => {
+      queryClient.setQueryData(overviewOptions(mediaId).queryKey, overviewOf(result));
       void queryClient.invalidateQueries({ queryKey: translationsOptions(mediaId).queryKey });
       await queryClient.invalidateQueries({ queryKey: mediaListKey });
     },
