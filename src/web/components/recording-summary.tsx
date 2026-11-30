@@ -24,7 +24,7 @@ import {
   type RecordingOverview,
   type RecordingSummary as Summary,
 } from "../../shared/contracts/overview.ts";
-import type { TranslatedSummary } from "../../shared/contracts/translations.ts";
+import { translationActive, type TranslatedSummary } from "../../shared/contracts/translations.ts";
 import {
   defaultModelOptions,
   deleteSummary,
@@ -447,11 +447,9 @@ function useTranslatedSummary() {
     },
     onSuccess: settle,
   });
-  const translating =
-    status !== undefined &&
-    (status.status === "queued" || status.status === "running") &&
-    (status.scope === "overview" || status.done >= status.total);
-  return { language, view, status, retry, update, translating };
+  const busy = status !== undefined && translationActive(status);
+  const translating = busy && (status.scope === "overview" || status.done >= status.total);
+  return { language, view, status, retry, update, translating, busy };
 }
 
 type DraftPoint = { key: number; startMs: number; time: string; text: string };
@@ -944,7 +942,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
               <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[208px]">
-              <DropdownMenuItem onClick={() => setEditing(true)}>
+              <DropdownMenuItem disabled={translated.busy} onClick={() => setEditing(true)}>
                 <MenuIcon icon={Edit02Icon} />
                 Edit summary
               </DropdownMenuItem>

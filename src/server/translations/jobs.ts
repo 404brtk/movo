@@ -736,6 +736,11 @@ export function createTranslations(database: AppDatabase, createModel = language
           const row = translationRow(transaction, mediaId, language);
           if (!row?.summary || !row.keyPoints)
             throw new MediaError("notFound", "This summary has no translation to edit.");
+          if (translationActive(row))
+            throw new MediaError(
+              "conflict",
+              "Wait for the translation to finish, or stop it, before editing the summary.",
+            );
           if (edit.keyPoints.length !== row.keyPoints.length)
             throw new MediaError(
               "invalid",

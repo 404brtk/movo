@@ -751,3 +751,37 @@ it("translates a summary rewritten while its earlier version was being translate
     expect((await translation.status())?.stale).toBeNull();
   });
 });
+
+it("keeps the translated summary closed for edits while a translation could replace it", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    await app.request(
+      `${translation.api}/summary`,
+      json("PUT", { text: "Polskie podsumowanie.", keyPoints: [] }),
+    );
+    harness.reply((options) =>
+      isOverviewRequest(options)
+        ? JSON.stringify({ summary: "English summary.", keyPoints: [], chapters: [] })
+        : passagesReply(options),
+    );
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    const editSummary = (text: string) =>
+      app.request(`${translation.translations}/en/summary`, json("PUT", { text, keyPoints: [] }));
+
+    const gate = Deferred.makeUnsafe<void>();
+    harness.hold(gate);
+    expect((await translation.start(true)).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("running");
+    expect((await editSummary("My summary.")).status).toBe(409);
+    harness.hold(undefined);
+    await Effect.runPromise(Deferred.succeed(gate, undefined));
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+
+    expect((await editSummary("My summary.")).status).toBe(200);
+    expect((await translation.view()).summary?.text).toBe("My summary.");
+  });
+});
