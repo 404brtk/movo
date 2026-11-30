@@ -1,4 +1,5 @@
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { translationLanguages } from "../../shared/contracts/languages.ts";
 import { mediaItems } from "./media.schema.ts";
 
 export const searchIndex = sqliteTable("search_index", {
@@ -12,6 +13,7 @@ export const searchPassages = sqliteTable(
     mediaId: text("media_id")
       .notNull()
       .references(() => mediaItems.id),
+    language: text("language", { enum: translationLanguages }),
     startMs: integer("start_ms").notNull(),
     text: text("text").notNull(),
     searchText: text("search_text").notNull(),

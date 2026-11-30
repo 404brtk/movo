@@ -44,7 +44,12 @@ import {
   tagIdsIn,
   UpdateTag,
 } from "../../shared/contracts/tags.ts";
-import { TranslationLanguage, TranslationRequest } from "../../shared/contracts/translations.ts";
+import {
+  TranslatedSummaryEdit,
+  TranslationCancel,
+  TranslationRequest,
+} from "../../shared/contracts/translations.ts";
+import { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import {
   defaultHistoryPage,
   maxHistoryPage,
@@ -191,11 +196,26 @@ const overviewLimit = bodyLimit({
 });
 
 const chapterMessage = `Provide a time inside the recording and a single-line title of at most ${maxChapterTitleCharacters} characters.`;
+const historyQueryMessage = `Request between 1 and ${maxHistoryPage} changes with a non-negative offset.`;
+const passageEditMessage = `Provide the transcript revision, a word range and its new text. Words can have at most ${maxWordCharacters} characters.`;
+const replaceMessage =
+  "Provide the transcript revision, the text to find, its replacement and optionally speaker ids.";
+const restoreMessage = "Provide the transcript revision and the version to restore.";
+
 function readTranslationLanguage(value: string) {
   if (!Schema.is(TranslationLanguage)(value))
     throw new MediaError("invalid", "Choose a supported translation language.");
   return value;
 }
+
+const inLanguage = sValidator(
+  "query",
+  Schema.toStandardSchemaV1(Schema.Struct({ language: Schema.optional(TranslationLanguage) })),
+  (result) => {
+    if (!result.success)
+      throw new MediaError("invalid", "Choose a supported translation language.");
+  },
+);
 
 export function createApp(
   database: AppDatabase,
@@ -234,10 +254,12 @@ export function createApp(
   const library = createMediaLibrary(database, config.dataDirectory, () =>
     tools.resolve("ffprobe"),
   );
-  const overviews = overviewService ?? createOverviews(database, { library, transcriptions });
+  const overviews =
+    overviewService ?? createOverviews(database, { library, transcriptions, translations });
   const tags = createTags(database, library);
   const ask =
-    askService ?? createAsk(database, { library, downloads, transcriptions, overviews, tags });
+    askService ??
+    createAsk(database, { library, downloads, transcriptions, overviews, translations, tags });
   const dictionary = createDictionary(database, transcriptions);
   const app = new Hono();
   app.use("*", async (context, next) => {
@@ -427,7 +449,7 @@ export function createApp(
         if (!result.success)
           throw new MediaError(
             "invalid",
-            "Place speaker names at each turn, on every line or nowhere, and choose true or false for timestamps.",
+            "Place speaker names at each turn, on every line or nowhere, choose true or false for timestamps, and choose a supported language.",
           );
       }),
       async (context) => {
@@ -447,10 +469,9 @@ export function createApp(
         } = context.req.valid("query");
         const options = { speakers, timestamps: timestamps === "true" };
         const id = context.req.param("id");
-        const requested = context.req.query("language");
-        const language = requested === undefined ? undefined : readTranslationLanguage(requested);
+        const { language } = context.req.valid("query");
         const transcript = language
-          ? await runMedia(translations.result(id, language))
+          ? (await runMedia(translations.view(id, language))).transcript
           : (await runMedia(transcriptions.get(id)))?.transcript;
         if (!transcript)
           throw new MediaError("invalid", "Complete the transcription before downloading it.");
@@ -498,31 +519,127 @@ export function createApp(
       context.header("Cache-Control", "private, no-store");
       return context.json(
         await runMedia(
-          translations.result(
+          translations.view(
             context.req.param("id"),
             readTranslationLanguage(context.req.param("language")),
           ),
         ),
       );
     })
-    .post("/media/:id/translations/:language/cancel", async (context) =>
-      context.json(
+    .delete("/media/:id/translations/:language", async (context) => {
+      await runMedia(
+        translations.remove(
+          context.req.param("id"),
+          readTranslationLanguage(context.req.param("language")),
+        ),
+      );
+      return context.json(await runMedia(translations.list(context.req.param("id"))));
+    })
+    .post("/media/:id/translations/:language/cancel", async (context) => {
+      const { attempt } = await readJson(
+        context.req.json(),
+        TranslationCancel,
+        "Provide the translation attempt to stop.",
+      );
+      return context.json(
         await runMedia(
           translations.cancel(
             context.req.param("id"),
             readTranslationLanguage(context.req.param("language")),
+            attempt,
           ),
         ),
+      );
+    })
+    .post("/media/:id/translations/:language/resume", async (context) =>
+      context.json(
+        await runMedia(
+          translations.resume(
+            context.req.param("id"),
+            readTranslationLanguage(context.req.param("language")),
+          ),
+        ),
+        202,
       ),
     )
+    .post("/media/:id/translations/:language/summary/retry", async (context) =>
+      context.json(
+        await runMedia(
+          translations.retrySummary(
+            context.req.param("id"),
+            readTranslationLanguage(context.req.param("language")),
+          ),
+        ),
+        202,
+      ),
+    )
+    .put("/media/:id/translations/:language/summary", overviewLimit, async (context) => {
+      const edit = await readJson(
+        context.req.json(),
+        TranslatedSummaryEdit,
+        "Provide the summary text and one text for each key point.",
+      );
+      return context.json(
+        await runMedia(
+          translations.editSummary(
+            context.req.param("id"),
+            readTranslationLanguage(context.req.param("language")),
+            edit,
+          ),
+        ),
+      );
+    })
+    .get(
+      "/media/:id/translations/:language/changes",
+      sValidator("query", Schema.toStandardSchemaV1(TranscriptHistoryQuery), (result) => {
+        if (!result.success) throw new MediaError("invalid", historyQueryMessage);
+      }),
+      async (context) => {
+        const { limit = defaultHistoryPage, offset = 0 } = context.req.valid("query");
+        context.header("Cache-Control", "no-store");
+        return context.json(
+          await runMedia(
+            transcriptions
+              .translation(readTranslationLanguage(context.req.param("language")))
+              .history(context.req.param("id"), { limit, offset }),
+          ),
+        );
+      },
+    )
+    .post("/media/:id/translations/:language/edit", transcriptChangeLimit, async (context) => {
+      const request = await readJson(context.req.json(), PassageEdit, passageEditMessage);
+      return context.json(
+        await runMedia(
+          transcriptions
+            .translation(readTranslationLanguage(context.req.param("language")))
+            .edit(context.req.param("id"), request, "app"),
+        ),
+      );
+    })
+    .post("/media/:id/translations/:language/replace", transcriptChangeLimit, async (context) => {
+      const request = await readJson(context.req.json(), TranscriptReplace, replaceMessage);
+      return context.json(
+        await runMedia(
+          transcriptions
+            .translation(readTranslationLanguage(context.req.param("language")))
+            .replace(context.req.param("id"), request, "app"),
+        ),
+      );
+    })
+    .post("/media/:id/translations/:language/restore", transcriptChangeLimit, async (context) => {
+      const request = await readJson(context.req.json(), TranscriptRestore, restoreMessage);
+      return context.json(
+        await runMedia(
+          transcriptions
+            .translation(readTranslationLanguage(context.req.param("language")))
+            .restore(context.req.param("id"), request, "app"),
+        ),
+      );
+    })
     .get(
       "/media/:id/transcription/changes",
       sValidator("query", Schema.toStandardSchemaV1(TranscriptHistoryQuery), (result) => {
-        if (!result.success)
-          throw new MediaError(
-            "invalid",
-            `Request between 1 and ${maxHistoryPage} changes with a non-negative offset.`,
-          );
+        if (!result.success) throw new MediaError("invalid", historyQueryMessage);
       }),
       async (context) => {
         const { limit = defaultHistoryPage, offset = 0 } = context.req.valid("query");
@@ -533,31 +650,19 @@ export function createApp(
       },
     )
     .post("/media/:id/transcription/edit", transcriptChangeLimit, async (context) => {
-      const request = await readJson(
-        context.req.json(),
-        PassageEdit,
-        `Provide the transcript revision, a word range and its new text. Words can have at most ${maxWordCharacters} characters.`,
-      );
+      const request = await readJson(context.req.json(), PassageEdit, passageEditMessage);
       return context.json(
         await runMedia(transcriptions.edit(context.req.param("id"), request, "app")),
       );
     })
     .post("/media/:id/transcription/replace", transcriptChangeLimit, async (context) => {
-      const request = await readJson(
-        context.req.json(),
-        TranscriptReplace,
-        "Provide the transcript revision, the text to find, its replacement and optionally speaker ids.",
-      );
+      const request = await readJson(context.req.json(), TranscriptReplace, replaceMessage);
       return context.json(
         await runMedia(transcriptions.replace(context.req.param("id"), request, "app")),
       );
     })
     .post("/media/:id/transcription/restore", transcriptChangeLimit, async (context) => {
-      const request = await readJson(
-        context.req.json(),
-        TranscriptRestore,
-        "Provide the transcript revision and the version to restore.",
-      );
+      const request = await readJson(context.req.json(), TranscriptRestore, restoreMessage);
       return context.json(
         await runMedia(transcriptions.restore(context.req.param("id"), request, "app")),
       );
@@ -618,21 +723,32 @@ export function createApp(
     .delete("/media/:id/summary", async (context) =>
       context.json(await runMedia(overviews.deleteSummary(context.req.param("id")))),
     )
-    .post("/media/:id/chapters", overviewLimit, async (context) => {
+    .post("/media/:id/chapters", overviewLimit, inLanguage, async (context) => {
       const chapter = await readJson(context.req.json(), ChapterCreate, chapterMessage);
       return context.json(
-        await runMedia(overviews.createChapter(context.req.param("id"), chapter)),
+        await runMedia(
+          overviews.createChapter(
+            context.req.param("id"),
+            chapter,
+            context.req.valid("query").language,
+          ),
+        ),
         201,
       );
     })
     .delete("/media/:id/chapters", async (context) =>
       context.json(await runMedia(overviews.deleteChapters(context.req.param("id")))),
     )
-    .patch("/media/:id/chapters/:chapterId", overviewLimit, async (context) => {
+    .patch("/media/:id/chapters/:chapterId", overviewLimit, inLanguage, async (context) => {
       const update = await readJson(context.req.json(), ChapterUpdate, chapterMessage);
       return context.json(
         await runMedia(
-          overviews.updateChapter(context.req.param("id"), context.req.param("chapterId"), update),
+          overviews.updateChapter(
+            context.req.param("id"),
+            context.req.param("chapterId"),
+            update,
+            context.req.valid("query").language,
+          ),
         ),
       );
     })
@@ -758,7 +874,14 @@ export function createApp(
         "Write a question of up to 8,000 characters.",
       );
       return context.json(
-        await runMedia(ask.ask(context.req.param("id"), request.text, request.passage ?? null)),
+        await runMedia(
+          ask.ask(
+            context.req.param("id"),
+            request.text,
+            request.passage ?? null,
+            request.language ?? null,
+          ),
+        ),
         202,
       );
     })

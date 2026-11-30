@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Schema } from "effect";
 import {
   defaultTranscriptExportOptions,
+  type Transcript,
   TranscriptExportOptions,
 } from "../../shared/contracts/transcriptions.ts";
 import { transcriptText } from "../../shared/transcript-export.ts";
@@ -65,19 +66,16 @@ export const transcriptFormatNames = {
 };
 
 type CopyState = "copying" | "copied" | "failed";
-type CopyableTranscript = Parameters<typeof transcriptText>[0];
 
 export const copyFailureMessage =
   "Could not copy text. Allow clipboard access in your browser, or download TXT.";
 
 export function useCopyTranscript(
-  transcript: CopyableTranscript | null | undefined,
+  transcript: Transcript | null | undefined,
   spokenBy?: readonly number[],
 ) {
   const options = useTranscriptExportOptions();
-  const [copy, setCopy] = useState<{ state: CopyState; transcript: CopyableTranscript } | null>(
-    null,
-  );
+  const [copy, setCopy] = useState<{ state: CopyState; transcript: Transcript } | null>(null);
   const state = transcript && copy?.transcript === transcript ? copy.state : "idle";
 
   useEffect(() => {
@@ -86,7 +84,7 @@ export function useCopyTranscript(
     return () => clearTimeout(timer);
   }, [copy]);
 
-  function finishCopy(copied: CopyableTranscript, next: "copied" | "failed") {
+  function finishCopy(copied: Transcript, next: "copied" | "failed") {
     setCopy((current) =>
       current?.transcript === copied ? { state: next, transcript: copied } : current,
     );

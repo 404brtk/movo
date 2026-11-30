@@ -22,6 +22,8 @@ import {
   recordingOverviews,
 } from "../../../../src/server/overview/overview.schema.ts";
 import { createOverviews, type Overviews } from "../../../../src/server/overview/overviews.ts";
+import { createTranslations } from "../../../../src/server/translations/jobs.ts";
+import { translations } from "../../../../src/server/translations/translations.schema.ts";
 import { createTranscriptions } from "../../../../src/server/transcriptions/jobs.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
 
@@ -84,7 +86,7 @@ function withOverviews(
             });
             const overviews = createOverviews(
               database,
-              { library, transcriptions },
+              { library, transcriptions, translations: createTranslations(database) },
               {
                 languageModel: () =>
                   new MockLanguageModelV4({
@@ -516,6 +518,60 @@ it(
       expect(await Effect.runPromise(overviews.get(without.id))).toMatchObject({
         chaptersSource: null,
         chapters: [],
+      });
+    },
+  ),
+);
+
+it(
+  "queues the summary and chapters of every saved translation in the same action",
+  withOverviews(
+    async () => overviewAnswer,
+    async ({ request, mediaId, settled, database }) => {
+      const saved = {
+        mediaId,
+        sourceLanguage: null,
+        attempt: randomUUID(),
+        connectionId: "connection",
+        modelId: "model-a",
+        modelName: "Model A",
+        contextTokens: null,
+        scope: "all" as const,
+        fresh: false,
+        status: "completed" as const,
+        done: 3,
+        total: 3,
+        queuedAt: 1,
+        sourceRevision: 0,
+        transcript: { language: "de", words: timedWords(0, 3000, "Willkommen.") },
+      };
+      database
+        .insert(translations)
+        .values([
+          { ...saved, language: "de" },
+          { ...saved, language: "fr", status: "running" },
+          { ...saved, language: "es", transcript: null },
+        ])
+        .run();
+      expect(
+        (await request(`/media/${mediaId}/overview/write`, json({ scope: "all" }))).status,
+      ).toBe(202);
+      await settled();
+      const states = new Map(
+        database
+          .select({
+            language: translations.language,
+            scope: translations.scope,
+            status: translations.status,
+          })
+          .from(translations)
+          .all()
+          .map(({ language, ...state }) => [language, state]),
+      );
+      expect(Object.fromEntries(states)).toEqual({
+        de: { scope: "overview", status: "queued" },
+        fr: { scope: "all", status: "running" },
+        es: { scope: "all", status: "completed" },
       });
     },
   ),

@@ -19,7 +19,7 @@ export function speakersInOrder(passages: readonly TranscriptPassage[]) {
 }
 
 export function transcriptRows(
-  passages: readonly { readonly speaker?: number | undefined }[],
+  passages: readonly TranscriptPassage[],
   chosen: readonly number[] | undefined,
 ): TranscriptRow[] {
   const rows: TranscriptRow[] = [];

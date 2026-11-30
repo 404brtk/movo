@@ -28,6 +28,8 @@ import {
   replaceWords,
 } from "../../shared/transcript-edits.ts";
 import type { DictionaryEntry } from "../../shared/contracts/dictionary.ts";
+import type { TranslationView } from "../../shared/contracts/translations.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import { dictionaryFixes } from "../../shared/transcript-dictionary.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { MediaId } from "../../shared/contracts/media.ts";
@@ -39,6 +41,12 @@ import { MediaError } from "../media/error.ts";
 import type { MediaTools } from "../media-tools/tools.ts";
 import { setSearchTranscript } from "../media/search.ts";
 import {
+  editableTranslation,
+  saveTranslatedTranscript,
+  translationView,
+} from "../translations/storage.ts";
+import {
+  type HistoryScope,
   hasVersion,
   latestRestore,
   listChanges,
@@ -50,6 +58,29 @@ import {
 import { addFixes, applyDictionary } from "./dictionary-store.ts";
 import { queueTranscription } from "./queue.ts";
 import { transcriptionJobs, type transcriptChanges } from "./transcriptions.schema.ts";
+
+type TranscriptWriter = Pick<
+  AppDatabase,
+  "select" | "update" | "insert" | "delete" | "run" | "all"
+>;
+
+interface TranscriptStore<Result> {
+  scope: HistoryScope;
+  check: Effect.Effect<unknown, MediaError>;
+  load: Effect.Effect<
+    { transcript: Transcript; revision: number; resultRevision: number },
+    MediaError
+  >;
+  save: (transaction: TranscriptWriter, transcript: Transcript, revision: number) => void;
+  result: Effect.Effect<Result, MediaError>;
+}
+
+type ChangePlan = Effect.Effect<
+  Pick<typeof transcriptChanges.$inferInsert, "kind" | "restoredRevision" | "patch"> & {
+    replacing?: { revision: number; words: Transcript["words"] } | undefined;
+  },
+  MediaError
+>;
 
 export interface TranscriptionRequest {
   path: string;
@@ -299,22 +330,42 @@ export function createTranscriptions(
         );
       return { ...job, transcript: job.transcript };
     });
-  const change = (
-    id: string,
+  const originalStore = (id: string): TranscriptStore<TranscriptionJob | null> => ({
+    scope: { mediaId: id, version: "original" },
+    check: get(id),
+    load: editable(id),
+    save: (transaction, transcript, revision) => {
+      transaction
+        .update(transcriptionJobs)
+        .set({ transcript, revision, updatedAt: Date.now() })
+        .where(eq(transcriptionJobs.mediaId, id))
+        .run();
+      setSearchTranscript(transaction, id, transcript);
+    },
+    result: read(id),
+  });
+  const translationStore =
+    (language: TranslationLanguage) =>
+    (id: string): TranscriptStore<TranslationView> => ({
+      scope: { mediaId: id, version: language },
+      check: Effect.andThen(library.get(id), () =>
+        storage(() => translationView(database, id, language)),
+      ),
+      load: Effect.andThen(library.get(id), () =>
+        storage(() => editableTranslation(database, id, language)),
+      ),
+      save: (transaction, transcript, revision) =>
+        saveTranslatedTranscript(transaction, id, language, transcript, revision),
+      result: storage(() => translationView(database, id, language)),
+    });
+  const change = <Result>(
+    store: TranscriptStore<Result>,
     revision: number,
     source: TranscriptChangeSource,
-    plan: (
-      transcript: Transcript,
-      resultRevision: number,
-    ) => Effect.Effect<
-      Pick<typeof transcriptChanges.$inferInsert, "kind" | "restoredRevision" | "patch"> & {
-        replacing?: { revision: number; words: Transcript["words"] } | undefined;
-      },
-      MediaError
-    >,
+    plan: (transcript: Transcript, resultRevision: number) => ChangePlan,
   ) =>
     Effect.gen(function* () {
-      const job = yield* editable(id);
+      const job = yield* store.load;
       if (job.revision !== revision)
         return yield* Effect.fail(
           new MediaError(
@@ -323,7 +374,7 @@ export function createTranscriptions(
           ),
         );
       const { patch, replacing, ...description } = yield* plan(job.transcript, job.resultRevision);
-      if (patch.length === 0 && !replacing) return job;
+      if (patch.length === 0 && !replacing) return yield* store.result;
       const previous = job.transcript;
       const words = yield* storage(() => applyPatch(replacing?.words ?? previous.words, patch));
       if (words.length > maxTranscriptWords)
@@ -336,25 +387,81 @@ export function createTranscriptions(
       yield* storage(() => {
         const transcript = Schema.decodeUnknownSync(Transcript)({ ...previous, words });
         database.transaction((transaction) => {
-          transaction
-            .update(transcriptionJobs)
-            .set({ transcript, revision: revision + 1, updatedAt: Date.now() })
-            .where(eq(transcriptionJobs.mediaId, id))
-            .run();
-          if (replacing) removeChange(transaction, id, replacing.revision);
+          store.save(transaction, transcript, revision + 1);
+          if (replacing) removeChange(transaction, store.scope, replacing.revision);
           if (patch.length > 0)
             recordChange(transaction, {
-              mediaId: id,
+              ...store.scope,
               revision: revision + 1,
               source,
               patch,
               ...description,
             });
-          setSearchTranscript(transaction, id, transcript);
         });
       });
-      return yield* read(id);
+      return yield* store.result;
     }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions));
+  const editing = <Result>(storeOf: (id: string) => TranscriptStore<Result>) => ({
+    history: (id: string, page: { limit: number; offset: number }) => {
+      const store = storeOf(id);
+      return Effect.andThen(store.check, () =>
+        storage(() => listChanges(database, store.scope, page)),
+      );
+    },
+    edit: (id: string, request: PassageEdit, source: TranscriptChangeSource) =>
+      change(storeOf(id), request.revision, source, ({ words }) =>
+        request.firstWord + request.wordCount > words.length
+          ? Effect.fail(new MediaError("invalid", "Choose words inside the transcript."))
+          : Effect.succeed({
+              kind: "edit",
+              restoredRevision: null,
+              patch: editWords(words, request.firstWord, request.wordCount, request.text),
+            }),
+      ),
+    replace: (id: string, request: TranscriptReplace, source: TranscriptChangeSource) =>
+      change(storeOf(id), request.revision, source, (transcript) =>
+        request.speakers?.some((speaker) => !transcriptSpeakers(transcript).ids.includes(speaker))
+          ? Effect.fail(new MediaError("invalid", "Choose speakers who speak in the transcript."))
+          : Effect.succeed({
+              kind: "replace",
+              restoredRevision: null,
+              patch: replaceWords(
+                transcript.words,
+                request.find,
+                request.replacement,
+                request.speakers,
+              ),
+            }),
+      ),
+    restore: (id: string, request: TranscriptRestore, source: TranscriptChangeSource) => {
+      const store = storeOf(id);
+      return change(store, request.revision, source, ({ words }, resultRevision) =>
+        storage(() => {
+          if (
+            ![resultRevision, request.revision].includes(request.target) &&
+            !hasVersion(database, store.scope, request.target)
+          )
+            throw new MediaError("invalid", "Choose a version from the transcript history.");
+          const restored = patchesBackTo(database, store.scope, request.target).reduce(
+            applyPatch,
+            words,
+          );
+          const description = { kind: "restore" as const, restoredRevision: request.target };
+          if (diffWords(words, restored).length === 0) return { ...description, patch: [] };
+          const previousRestore = latestRestore(database, store.scope);
+          const replacing = previousRestore && {
+            revision: previousRestore.revision,
+            words: applyPatch(words, invertPatch(previousRestore.patch)),
+          };
+          return {
+            ...description,
+            patch: diffWords(replacing?.words ?? words, restored),
+            replacing,
+          };
+        }),
+      );
+    },
+  });
   const chosenSpeakerModel = () => storage(() => readSpeakerModelId(database));
   const check = () => Effect.flatMap(chosenSpeakerModel(), engine.check);
   return {
@@ -367,21 +474,8 @@ export function createTranscriptions(
           yield* Fiber.interrupt(active.fiber);
         return yield* library.remove(id);
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
-    history: (id: string, page: { limit: number; offset: number }) =>
-      Effect.gen(function* () {
-        yield* get(id);
-        return yield* storage(() => listChanges(database, id, page));
-      }),
-    edit: (id: string, request: PassageEdit, source: TranscriptChangeSource) =>
-      change(id, request.revision, source, ({ words }) =>
-        request.firstWord + request.wordCount > words.length
-          ? Effect.fail(new MediaError("invalid", "Choose words inside the transcript."))
-          : Effect.succeed({
-              kind: "edit",
-              restoredRevision: null,
-              patch: editWords(words, request.firstWord, request.wordCount, request.text),
-            }),
-      ),
+    ...editing(originalStore),
+    translation: (language: TranslationLanguage) => editing(translationStore(language)),
     fixDictionary: (
       id: string,
       revision: number,
@@ -391,7 +485,7 @@ export function createTranscriptions(
     ) =>
       Effect.gen(function* () {
         const fixes: ReturnType<typeof dictionaryFixes> = [];
-        const job = yield* change(id, revision, "app", ({ words }) => {
+        const job = yield* change(originalStore(id), revision, "app", ({ words }) => {
           fixes.push(
             ...dictionaryFixes(words, entries).filter(
               (fix) => fix.entry === entry && !skip.has(fix.firstWord),
@@ -406,46 +500,8 @@ export function createTranscriptions(
         yield* storage(() => addFixes(database, entries, fixes));
         return { job, fixed: fixes.length };
       }),
-    replace: (id: string, request: TranscriptReplace, source: TranscriptChangeSource) =>
-      change(id, request.revision, source, (transcript) =>
-        request.speakers?.some((speaker) => !transcriptSpeakers(transcript).ids.includes(speaker))
-          ? Effect.fail(new MediaError("invalid", "Choose speakers who speak in the transcript."))
-          : Effect.succeed({
-              kind: "replace",
-              restoredRevision: null,
-              patch: replaceWords(
-                transcript.words,
-                request.find,
-                request.replacement,
-                request.speakers,
-              ),
-            }),
-      ),
-    restore: (id: string, request: TranscriptRestore, source: TranscriptChangeSource) =>
-      change(id, request.revision, source, ({ words }, resultRevision) =>
-        storage(() => {
-          if (
-            ![resultRevision, request.revision].includes(request.target) &&
-            !hasVersion(database, id, request.target)
-          )
-            throw new MediaError("invalid", "Choose a version from the transcript history.");
-          const restored = patchesBackTo(database, id, request.target).reduce(applyPatch, words);
-          const description = { kind: "restore" as const, restoredRevision: request.target };
-          if (diffWords(words, restored).length === 0) return { ...description, patch: [] };
-          const previousRestore = latestRestore(database, id);
-          const replacing = previousRestore && {
-            revision: previousRestore.revision,
-            words: applyPatch(words, invertPatch(previousRestore.patch)),
-          };
-          return {
-            ...description,
-            patch: diffWords(replacing?.words ?? words, restored),
-            replacing,
-          };
-        }),
-      ),
     assignSpeaker: (id: string, request: SpeakerAssignment, source: TranscriptChangeSource) =>
-      change(id, request.revision, source, (transcript) => {
+      change(originalStore(id), request.revision, source, (transcript) => {
         const speakers = transcriptSpeakers(transcript);
         if (request.firstWord + request.wordCount > transcript.words.length)
           return Effect.fail(new MediaError("invalid", "Choose words inside the transcript."));
@@ -468,7 +524,7 @@ export function createTranscriptions(
         });
       }),
     mergeSpeakers: (id: string, request: SpeakerMerge, source: TranscriptChangeSource) =>
-      change(id, request.revision, source, (transcript) => {
+      change(originalStore(id), request.revision, source, (transcript) => {
         const speakers = transcriptSpeakers(transcript);
         if (!speakers.ids.includes(request.speaker))
           return Effect.fail(

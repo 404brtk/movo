@@ -14,6 +14,7 @@ import { createMcpHandler } from "../../../../src/server/mcp/server.ts";
 import { TranscriptionSummary } from "../../../../src/server/mcp/tools.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 import { createOverviews } from "../../../../src/server/overview/overviews.ts";
+import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
 import { createTags } from "../../../../src/server/tags/tags.ts";
@@ -119,7 +120,8 @@ function withMovo(
               preview: (url) => Effect.succeed({ url, title: "A source", durationSeconds: 2 }),
               download: () => Effect.never,
             });
-            const overviews = createOverviews(database, { library, transcriptions });
+            const translations = createTranslations(database);
+            const overviews = createOverviews(database, { library, transcriptions, translations });
             const mcp = yield* Effect.acquireRelease(
               Effect.sync(() =>
                 createMcpHandler({
@@ -127,6 +129,7 @@ function withMovo(
                   downloads,
                   transcriptions,
                   overviews,
+                  translations,
                   tags: createTags(database, library),
                   port: 4310,
                 }),

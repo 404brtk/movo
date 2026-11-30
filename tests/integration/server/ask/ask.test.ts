@@ -25,6 +25,7 @@ import { createDownloads } from "../../../../src/server/downloads/jobs.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 import { createOverviews, type Overviews } from "../../../../src/server/overview/overviews.ts";
+import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
 import { createTags } from "../../../../src/server/tags/tags.ts";
@@ -159,7 +160,12 @@ function withAsk(
                     },
                   })),
             };
-            const overviews = createOverviews(database, { library, transcriptions }, boundaries);
+            const translations = createTranslations(database);
+            const overviews = createOverviews(
+              database,
+              { library, transcriptions, translations },
+              boundaries,
+            );
             const ask = yield* Effect.acquireRelease(
               Effect.sync(() =>
                 createAsk(
@@ -169,6 +175,7 @@ function withAsk(
                     downloads,
                     transcriptions,
                     overviews,
+                    translations,
                     tags: createTags(database, library),
                   },
                   boundaries,

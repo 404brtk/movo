@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2cb886a5-a53f-4880-a1c8-4bfb0cea9c3b",
+  "id": "c2c51f24-625e-41f5-9b03-090691a4cef0",
   "prevId": "4c266dfe-4cec-4c4b-83e7-ccadf0c23d3e",
   "tables": {
     "ai_connections": {
@@ -652,6 +652,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "start_ms": {
           "name": "start_ms",
           "type": "integer",
@@ -1171,6 +1178,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "version": {
+          "name": "version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "revision": {
           "name": "revision",
           "type": "integer",
@@ -1227,9 +1241,9 @@
         }
       },
       "compositePrimaryKeys": {
-        "transcript_changes_media_id_revision_pk": {
-          "columns": ["media_id", "revision"],
-          "name": "transcript_changes_media_id_revision_pk"
+        "transcript_changes_media_id_version_revision_pk": {
+          "columns": ["media_id", "version", "revision"],
+          "name": "transcript_changes_media_id_version_revision_pk"
         }
       },
       "uniqueConstraints": {},
@@ -1389,6 +1403,128 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "translation_chapters": {
+      "name": "translation_chapters",
+      "columns": {
+        "media_id": {
+          "name": "media_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "chapter_id": {
+          "name": "chapter_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_title": {
+          "name": "source_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "translation_chapters_chapter_id_recording_chapters_id_fk": {
+          "name": "translation_chapters_chapter_id_recording_chapters_id_fk",
+          "tableFrom": "translation_chapters",
+          "tableTo": "recording_chapters",
+          "columnsFrom": ["chapter_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "translation_chapters_media_id_language_transcript_translations_media_id_language_fk": {
+          "name": "translation_chapters_media_id_language_transcript_translations_media_id_language_fk",
+          "tableFrom": "translation_chapters",
+          "tableTo": "transcript_translations",
+          "columnsFrom": ["media_id", "language"],
+          "columnsTo": ["media_id", "language"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "translation_chapters_media_id_language_chapter_id_pk": {
+          "columns": ["media_id", "language", "chapter_id"],
+          "name": "translation_chapters_media_id_language_chapter_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "translation_passages": {
+      "name": "translation_passages",
+      "columns": {
+        "media_id": {
+          "name": "media_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "translation_passages_media_id_language_transcript_translations_media_id_language_fk": {
+          "name": "translation_passages_media_id_language_transcript_translations_media_id_language_fk",
+          "tableFrom": "translation_passages",
+          "tableTo": "transcript_translations",
+          "columnsFrom": ["media_id", "language"],
+          "columnsTo": ["media_id", "language"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "translation_passages_media_id_language_key_pk": {
+          "columns": ["media_id", "language", "key"],
+          "name": "translation_passages_media_id_language_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "transcript_translations": {
       "name": "transcript_translations",
       "columns": {
@@ -1413,13 +1549,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
         "attempt": {
           "name": "attempt",
           "type": "text",
@@ -1441,11 +1570,32 @@
           "notNull": true,
           "autoincrement": false
         },
+        "model_name": {
+          "name": "model_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "context_tokens": {
           "name": "context_tokens",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fresh": {
+          "name": "fresh",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
           "autoincrement": false
         },
         "status": {
@@ -1476,25 +1626,97 @@
           "notNull": false,
           "autoincrement": false
         },
-        "result_revision": {
-          "name": "result_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "result": {
-          "name": "result",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "queued_at": {
           "name": "queued_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "source_revision": {
+          "name": "source_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transcript": {
+          "name": "transcript",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "result_revision": {
+          "name": "result_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "result_source_revision": {
+          "name": "result_source_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sources": {
+          "name": "sources",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "translated_at": {
+          "name": "translated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "translated_by": {
+          "name": "translated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "key_points": {
+          "name": "key_points",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "summary_source_at": {
+          "name": "summary_source_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "summary_error": {
+          "name": "summary_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },

@@ -146,7 +146,7 @@ export function useRecordingActions({
               Export transcript
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56">
-              <TranscriptExportItems mediaId={item.id} transcript={transcript} />
+              <TranscriptExportItems mediaId={item.id} transcript={transcript} language={null} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         </>

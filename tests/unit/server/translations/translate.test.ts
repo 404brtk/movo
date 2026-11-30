@@ -4,6 +4,7 @@ import {
   modelOutputTimeout,
   preparePassages,
   streamResponse,
+  translateOverview,
   translatePassages,
   translationMetrics,
 } from "../../../../src/server/translations/translate.ts";
@@ -22,6 +23,7 @@ const original = Array.from({ length: 600 }, (_, index): TranscriptPassage => ({
 const input = (contextTokens: number) => ({
   passages: preparePassages(original, ["en", "pl", "translation model"]),
   saved: new Map<string, string>(),
+  done: 0,
   language: "en" as const,
   sourceLanguage: "pl" as const,
   contextTokens,
@@ -52,7 +54,7 @@ it("uses bigger batches for a larger model window, with the same complete result
   expect(larger.metrics.inputTokens).toBeGreaterThan(0);
 });
 
-it("reuses passages whose text, context and reading time are unchanged", async () => {
+it("reuses passages whose text and context are unchanged", async () => {
   const planned = input(4096);
   await translatePassages({ ...planned, generate });
   const edited = original.map((part, index) =>
@@ -78,8 +80,8 @@ it("reuses passages whose text, context and reading time are unchanged", async (
   });
   expect(requestedIds).toEqual([99, 100, 101]);
   expect(next.metrics.reusedPassages).toBe(597);
-  expect(result[98]?.text).toBe("Translation 98");
-  expect(result[100]?.text).toBe("New translation 100");
+  expect(result[98]).toBe("Translation 98");
+  expect(result[100]).toBe("New translation 100");
 });
 
 it("recovers from a full context and a broken JSON answer without resending accepted batches", async () => {
@@ -117,7 +119,7 @@ it("recovers from a full context and a broken JSON answer without resending acce
     [2, 3],
   ]);
   expect(progress).toEqual([0, 2, 4]);
-  expect(result[3]?.startMs).toBe(original[3]?.startMs);
+  expect(result[3]).toBe("Translation 3");
   expect(used.metrics).toMatchObject({ requests: 4, responseRetries: 1, splits: 1 });
 });
 
@@ -138,9 +140,7 @@ it("starts up to two simultaneous batches and keeps the original passage order",
     generate: generateWith(model),
   });
   expect(maximum).toBe(2);
-  expect(result.map(({ text }) => text)).toEqual(
-    original.map(({ firstWord }) => `Translation ${firstWord}`),
-  );
+  expect(result).toEqual(original.map(({ firstWord }) => `Translation ${firstWord}`));
 });
 
 it("waits for a slow model that keeps answering and stops a model that does not start", async () => {
@@ -172,10 +172,77 @@ it("asks again when a passage comes back empty and explains why", async () => {
     return instructions.length === 1 ? '[[0,""],[1,"Second"]]' : '[[0,"♪"],[1,"Second"]]';
   });
   const result = await translatePassages({ ...used, generate: generateWith(model) });
-  expect(result.map(({ text }) => text)).toEqual(["♪", "Second"]);
+  expect(result).toEqual(["♪", "Second"]);
   expect(instructions[0]).toContain("Never return empty text.");
   expect(instructions[1]).toContain(
     "The previous response had invalid JSON, wrong passage IDs or empty text.",
   );
   expect(used.metrics.responseRetries).toBe(1);
+});
+
+it("asks for a full translation without a length target", async () => {
+  const used = { ...input(4096), passages: preparePassages(original.slice(0, 1), ["en"]) };
+  const instructions: string[] = [];
+  const model = translationModel((options) => {
+    const system = options.prompt.find((message) => message.role === "system");
+    if (system?.role === "system") instructions.push(system.content);
+    return '[[0,"Line"]]';
+  });
+  await translatePassages({ ...used, generate: generateWith(model) });
+  expect(instructions[0]).toContain("without shortening");
+  expect(instructions[0]).not.toMatch(/character count|Aim for/u);
+});
+
+it("explains a model that spends its whole answer on reasoning instead of splitting forever", async () => {
+  const used = { ...input(4096), passages: preparePassages(original.slice(0, 4), ["en"]) };
+  let requests = 0;
+  const model = translationModel(
+    () => {
+      requests++;
+      return "";
+    },
+    { finishReason: "length", reasoningTokens: 4000 },
+  );
+  await expect(translatePassages({ ...used, generate: generateWith(model) })).rejects.toThrow(
+    "The model spent its whole answer on reasoning",
+  );
+  expect(requests).toBe(1);
+});
+
+it("translates the summary, key points and chapter titles in one request and checks the shape", async () => {
+  const prompts: string[] = [];
+  const model = translationModel((options) => {
+    const content = options.prompt.findLast((message) => message.role === "user")?.content;
+    const text = content?.find((part) => part.type === "text");
+    prompts.push(text?.type === "text" ? text.text : "");
+    return prompts.length === 1
+      ? '{"summary":"Only","keyPoints":[],"chapters":[]}'
+      : JSON.stringify({
+          summary: "English summary.",
+          keyPoints: ["First point"],
+          chapters: [[0, "  Opening\twords "]],
+        });
+  });
+  const result = await translateOverview({
+    generate: generateWith(model),
+    source: {
+      summary: "Polskie podsumowanie.",
+      keyPoints: ["Pierwszy punkt"],
+      chapters: [{ id: "chapter-1", title: "Początek" }],
+    },
+    language: "en",
+    sourceLanguage: "pl",
+    signal: new AbortController().signal,
+  });
+  expect(JSON.parse(prompts[0] ?? "")).toEqual({
+    summary: "Polskie podsumowanie.",
+    keyPoints: ["Pierwszy punkt"],
+    chapters: [[0, "Początek"]],
+  });
+  expect(prompts).toHaveLength(2);
+  expect(result).toEqual({
+    summary: "English summary.",
+    keyPoints: ["First point"],
+    chapters: [{ id: "chapter-1", title: "Opening words" }],
+  });
 });

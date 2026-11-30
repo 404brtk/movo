@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { searchTerms } from "../search-text.ts";
 import { MediaItem, mediaKinds } from "./media.ts";
 import { TagIdList } from "./tags.ts";
+import { TranslationLanguage } from "./languages.ts";
 
 export const librarySorts = ["relevance", "newest", "oldest", "title"] as const;
 export type LibrarySort = (typeof librarySorts)[number];
@@ -33,6 +34,7 @@ const PassageMatch = Schema.Struct({
   startMs: Offset,
   text: Schema.String,
   ranges: Schema.Array(TextRange),
+  language: Schema.optionalKey(TranslationLanguage),
   speaker: Schema.optionalKey(
     Schema.Struct({ name: Schema.String, ranges: Schema.Array(TextRange) }),
   ),

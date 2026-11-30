@@ -1,0 +1,85 @@
+import { expect, it } from "vitest";
+import {
+  matchTranslation,
+  passageWords,
+  translatedSources,
+} from "../../../../src/server/translations/versions.ts";
+import { transcriptPassages } from "../../../../src/shared/transcript-passages.ts";
+import { timedWords } from "../../../helpers/timed-words.ts";
+
+const original = [
+  ...timedWords(0, 2000, "Dzień dobry wszystkim."),
+  ...timedWords(2000, 4000, "Zaczynamy spotkanie."),
+  ...timedWords(8000, 10000, "Dziękuję."),
+];
+
+const translate = (passages: ReturnType<typeof transcriptPassages>, texts: readonly string[]) =>
+  passages.flatMap((_, index) => passageWords(passages, index, texts[index] ?? ""));
+
+it("spreads translated words over their passage without reaching the next one", () => {
+  const passages = transcriptPassages(original);
+  const words = translate(passages, ["Good morning everyone.", "We start the meeting.", "Thanks."]);
+  expect(words.map(({ text }) => text).join(" ")).toBe(
+    "Good morning everyone. We start the meeting. Thanks.",
+  );
+  expect(
+    words.every((word, index) => index === 0 || word.startMs >= (words[index - 1]?.startMs ?? 0)),
+  ).toBe(true);
+  const second = passages[1]?.startMs ?? 0;
+  expect(words.filter((word) => word.startMs < second).map(({ text }) => text)).toEqual([
+    "Good",
+    "morning",
+    "everyone.",
+  ]);
+  expect(Math.max(...words.slice(0, 3).map(({ endMs }) => endMs))).toBeLessThan(second);
+});
+
+it("keeps the wording of unchanged passages, edits included, and counts what changed", () => {
+  const passages = transcriptPassages(original);
+  const words = translate(passages, ["Good morning everyone.", "We start the meeting.", "Thanks."]);
+  const edited = words.map((word) => (word.text === "morning" ? { ...word, text: "day" } : word));
+  const changed = transcriptPassages(
+    original.map((word) => (word.text === "spotkanie." ? { ...word, text: "naradę." } : word)),
+  );
+  const { reused, changes } = matchTranslation(
+    { sources: translatedSources(passages), words: edited },
+    changed,
+  );
+  expect(changes).toBe(1);
+  expect(reused[0]?.map(({ text }) => text)).toEqual(["Good", "day", "everyone."]);
+  expect(reused[0]).toEqual(edited.slice(0, 3));
+  expect(reused[1]).toBeUndefined();
+  expect(reused[2]?.map(({ text }) => text)).toEqual(["Thanks."]);
+});
+
+it("moves a kept passage to its new time and matches repeated text in order", () => {
+  const repeated = [
+    ...timedWords(0, 1000, "Tak."),
+    ...timedWords(5000, 6000, "Nie."),
+    ...timedWords(10000, 11000, "Tak."),
+  ];
+  const passages = transcriptPassages(repeated);
+  const words = translate(passages, ["Yes one.", "No.", "Yes two."]);
+  const shifted = transcriptPassages([
+    ...timedWords(0, 1000, "Tak."),
+    ...timedWords(20000, 22000, "Tak."),
+  ]);
+  const { reused, changes } = matchTranslation(
+    { sources: translatedSources(passages), words },
+    shifted,
+  );
+  expect(reused.map((kept) => kept?.map(({ text }) => text).join(" "))).toEqual([
+    "Yes one.",
+    "Yes two.",
+  ]);
+  expect(reused[1]?.[0]?.startMs).toBe(20000);
+  expect(changes).toBe(1);
+});
+
+it("translates everything when there is no earlier version", () => {
+  const passages = transcriptPassages(original);
+  expect(matchTranslation(null, passages)).toEqual({
+    reused: [undefined, undefined, undefined],
+    changes: 3,
+  });
+});

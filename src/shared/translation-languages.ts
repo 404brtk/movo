@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { TranslationLanguage } from "./contracts/translations.ts";
+import { TranslationLanguage } from "./contracts/languages.ts";
 
 const languageNames = new Intl.DisplayNames("en", { type: "language", fallback: "none" });
 

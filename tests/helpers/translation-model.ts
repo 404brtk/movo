@@ -5,7 +5,7 @@ import { Schema } from "effect";
 
 const ModelPrompt = Schema.fromJsonString(
   Schema.Struct({
-    passages: Schema.Array(Schema.Tuple([Schema.Number, Schema.String, Schema.Number])),
+    passages: Schema.Array(Schema.Tuple([Schema.Number, Schema.String])),
   }),
 );
 
@@ -18,7 +18,16 @@ export function requestedPassages({ prompt }: LanguageModelV4CallOptions) {
 
 export function translationModel(
   respond: (options: LanguageModelV4CallOptions) => string | Promise<string>,
-  delays: { initialDelayInMs?: number; chunkDelayInMs?: number } = {},
+  {
+    finishReason = "stop",
+    reasoningTokens,
+    ...delays
+  }: {
+    initialDelayInMs?: number;
+    chunkDelayInMs?: number;
+    finishReason?: "stop" | "length";
+    reasoningTokens?: number;
+  } = {},
 ) {
   return new MockLanguageModelV4({
     doStream: async (options) => {
@@ -34,7 +43,7 @@ export function translationModel(
             { type: "text-end", id: "t" },
             {
               type: "finish",
-              finishReason: { unified: "stop", raw: undefined },
+              finishReason: { unified: finishReason, raw: undefined },
               usage: {
                 inputTokens: {
                   total: 60,
@@ -42,7 +51,11 @@ export function translationModel(
                   cacheRead: undefined,
                   cacheWrite: undefined,
                 },
-                outputTokens: { total: 10, text: 10, reasoning: undefined },
+                outputTokens: {
+                  total: 10 + (reasoningTokens ?? 0),
+                  text: 10,
+                  reasoning: reasoningTokens,
+                },
               },
             },
           ],

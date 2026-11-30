@@ -12,7 +12,7 @@ export const overviewScopes = ["all", "summary", "chapters"] as const;
 
 const Milliseconds = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
 const Timestamp = Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0));
-const lineText = (maximum: number) =>
+export const lineText = (maximum: number) =>
   Schema.String.check(
     Schema.isMinLength(1),
     Schema.isMaxLength(maximum),
@@ -22,12 +22,14 @@ const lineText = (maximum: number) =>
 
 export const ChapterTitle = lineText(maxChapterTitleCharacters);
 export const KeyPointText = lineText(maxKeyPointCharacters);
-export const SummaryText = Schema.String.check(
-  Schema.isMinLength(1),
-  Schema.isMaxLength(maxSummaryCharacters),
-  Schema.isPattern(/\S/u),
-  Schema.isPattern(/^(?:[^\p{Cc}]|\n)+$/u),
-);
+export const paragraphsText = (maximum: number) =>
+  Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maximum),
+    Schema.isPattern(/\S/u),
+    Schema.isPattern(/^(?:[^\p{Cc}]|\n)+$/u),
+  );
+export const SummaryText = paragraphsText(maxSummaryCharacters);
 export const ChapterId = Schema.String.check(Schema.isUUID(4));
 export const OverviewScope = Schema.Literals(overviewScopes);
 export type OverviewScope = typeof OverviewScope.Type;

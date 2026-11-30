@@ -33,6 +33,8 @@ import {
   type TranscriptReading,
 } from "../../shared/contracts/ask.ts";
 import type { AppDatabase } from "../db/database.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
+import { languageName } from "../../shared/translation-languages.ts";
 import { MediaError } from "../media/error.ts";
 import { toolHandlers, type McpServices } from "../mcp/server.ts";
 import { readTagNames, requireTags } from "../tags/tags.ts";
@@ -502,18 +504,31 @@ const formatMoment = (milliseconds: number) => {
   return hours > 0 ? `${hours}:${minutes.padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
 };
 
-export const questionMessage = (text: string, passage: Passage | null): ModelMessage => ({
-  role: "user",
-  content: passage
-    ? [
-        {
-          type: "text",
-          text: `About the passage at ${formatMoment(passage.startMs)} (startMs ${passage.startMs}): "${passage.text}"`,
-        },
-        { type: "text", text },
-      ]
-    : text,
-});
+export function questionMessage(
+  text: string,
+  passage: Passage | null,
+  language: TranslationLanguage | null = null,
+): ModelMessage {
+  const context = [
+    ...(language
+      ? [
+          `I am reading this recording translated into ${languageName(language)}. Answer in ${languageName(language)}. The transcript tools return the original, so quote it in the original language only when the exact wording matters.`,
+        ]
+      : []),
+    ...(passage
+      ? [
+          `About the passage at ${formatMoment(passage.startMs)} (startMs ${passage.startMs}): "${passage.text}"`,
+        ]
+      : []),
+  ];
+  return {
+    role: "user",
+    content:
+      context.length > 0
+        ? [...context, text].map((part) => ({ type: "text" as const, text: part }))
+        : text,
+  };
+}
 
 const questionText = (messages: readonly ModelMessage[]) => {
   const content = messages[0]?.content;
@@ -1110,7 +1125,12 @@ export function createAsk(
         return yield* detail(id);
       }),
 
-    ask: (id: string, text: string, passage: Passage | null = null) =>
+    ask: (
+      id: string,
+      text: string,
+      passage: Passage | null = null,
+      language: TranslationLanguage | null = null,
+    ) =>
       Effect.gen(function* () {
         const chat = yield* requireChat(id);
         yield* ensureIdle(id);
@@ -1157,7 +1177,7 @@ export function createAsk(
                   chatId: id,
                   seq,
                   role: "user",
-                  messages: [questionMessage(text.trim(), passage)],
+                  messages: [questionMessage(text.trim(), passage, language)],
                   passage,
                   state: "done",
                   modelName: null,

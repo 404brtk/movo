@@ -62,21 +62,38 @@ const program = Effect.gen(function* () {
   const tags = createTags(database, library);
   const downloadWorker = yield* downloads.start();
   const transcriptionWorker = yield* transcriptions.start();
+  const translations = createTranslations(database);
+  const translationWorker = yield* translations.start();
   const overviews = yield* Effect.acquireRelease(
-    Effect.sync(() => createOverviews(database, { library, transcriptions })),
+    Effect.sync(() => createOverviews(database, { library, transcriptions, translations })),
     (service) => service.close(),
   );
   yield* overviews.recover();
-  const translations = createTranslations(database);
-  const translationWorker = yield* translations.start();
   const mcp = yield* Effect.acquireRelease(
     Effect.sync(() =>
-      createMcpHandler({ library, downloads, transcriptions, overviews, tags, port: config.port }),
+      createMcpHandler({
+        library,
+        downloads,
+        transcriptions,
+        overviews,
+        translations,
+        tags,
+        port: config.port,
+      }),
     ),
     (handler) => Effect.promise(() => handler.dispose()),
   );
   const ask = yield* Effect.acquireRelease(
-    Effect.sync(() => createAsk(database, { library, downloads, transcriptions, overviews, tags })),
+    Effect.sync(() =>
+      createAsk(database, {
+        library,
+        downloads,
+        transcriptions,
+        overviews,
+        translations,
+        tags,
+      }),
+    ),
     (service) => service.close(),
   );
   yield* ask.recover();

@@ -66,6 +66,7 @@ export function applyDictionary(
     .run();
   recordChange(database, {
     mediaId,
+    version: "original",
     revision,
     kind: "dictionary",
     source: "app",

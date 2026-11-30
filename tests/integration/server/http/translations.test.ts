@@ -3,33 +3,74 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import { APICallError } from "ai";
 import { eq } from "drizzle-orm";
 import { Deferred, Effect, Schema } from "effect";
 import { expect, it } from "vitest";
 import { aiConnections } from "../../../../src/server/ask/ask.schema.ts";
-import { openDatabase } from "../../../../src/server/db/database.ts";
+import { openDatabase, type AppDatabase } from "../../../../src/server/db/database.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
-import { createTranscriptions } from "../../../../src/server/transcriptions/jobs.ts";
+import {
+  createTranscriptions,
+  type Transcriptions,
+} from "../../../../src/server/transcriptions/jobs.ts";
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
-import { TranslationList } from "../../../../src/shared/contracts/translations.ts";
+import { LibraryList } from "../../../../src/shared/contracts/library.ts";
+import { RecordingOverview } from "../../../../src/shared/contracts/overview.ts";
+import { TranscriptHistory } from "../../../../src/shared/contracts/transcriptions.ts";
+import {
+  TranslationList,
+  TranslationStatus,
+  TranslationView,
+} from "../../../../src/shared/contracts/translations.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
 import { requestedPassages, translationModel } from "../../../helpers/translation-model.ts";
 
-const post = (body: unknown) => ({
-  method: "POST",
+const json = (method: string, body: unknown) => ({
+  method,
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
-const output = (first: string) =>
-  JSON.stringify([
-    [1, "Second sentence."],
-    [0, first],
-  ]);
 
-it("keeps the saved translation through edits, invalid model output, cancellation and refreshes", async () => {
+type Reply = (options: LanguageModelV4CallOptions) => string | Promise<string>;
+
+const userText = (options: LanguageModelV4CallOptions) => {
+  const content = options.prompt.findLast((message) => message.role === "user")?.content;
+  const part = content?.find((entry) => entry.type === "text");
+  return part?.type === "text" ? part.text : "";
+};
+
+const isOverviewRequest = (options: LanguageModelV4CallOptions) =>
+  userText(options).startsWith('{"summary"');
+
+const english: Record<string, string> = {
+  "Pierwsze zdanie.": "First sentence.",
+  "Drugie zdanie.": "Second sentence.",
+  "Zmienione zdanie.": "Changed sentence.",
+};
+
+const passagesReply: Reply = (options) =>
+  JSON.stringify(
+    requestedPassages(options).map(([id, text]) => [id, english[text] ?? `English ${text}`]),
+  );
+
+interface Harness {
+  app: ReturnType<typeof createApp>;
+  database: AppDatabase;
+  transcriptions: Transcriptions;
+  mediaId: string;
+  connectionId: string;
+  calls: () => number;
+  reply: (next: Reply) => void;
+  hold: (gate: Deferred.Deferred<void> | undefined) => void;
+  failModel: (error: Error | undefined) => void;
+  modelKeys: (string | null)[];
+}
+
+async function withTranslations(run: (harness: Harness) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), "movo-translation-http-"));
   try {
     await Effect.runPromise(
@@ -67,20 +108,17 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
               verifiedAt: 1,
             })
             .run();
-          let reply: string | ((ids: readonly number[]) => string) = output("First sentence.");
+          let reply: Reply = passagesReply;
           let calls = 0;
-          let deferred: Deferred.Deferred<void> | undefined;
+          let gate: Deferred.Deferred<void> | undefined;
           const model = translationModel(async (options) => {
             calls++;
-            const { abortSignal } = options;
-            if (deferred)
+            if (gate)
               await Effect.runPromise(
-                Deferred.await(deferred),
-                abortSignal ? { signal: abortSignal } : undefined,
+                Deferred.await(gate),
+                options.abortSignal ? { signal: options.abortSignal } : undefined,
               );
-            return typeof reply === "string"
-              ? reply
-              : reply(requestedPassages(options).map(([id]) => id));
+            return reply(options);
           });
           let modelFailure: Error | undefined;
           const modelKeys: (string | null)[] = [];
@@ -96,163 +134,29 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
           });
           yield* transcriptions.start();
           yield* translations.start();
-          const api = `http://127.0.0.1:4310/api/media/${media.id}`;
-          const translation = `${api}/translations`;
           yield* transcriptions.enqueue(media.id);
-          const transcript = () => Effect.runPromise(transcriptions.get(media.id));
-          const change = async (revision: number, find: string, replacement: string) => {
-            const changed = await Effect.runPromise(
-              transcriptions.replace(media.id, { revision, find, replacement }, "app"),
-            );
-            if (!changed) throw new Error("No edited transcript");
-            return changed.revision;
-          };
           yield* Effect.promise(async () => {
-            await expect.poll(async () => (await transcript())?.status).toBe("completed");
-            const original = await transcript();
-            if (!original) throw new Error("No transcript");
-            const request = {
-              revision: original.revision,
-              language: "en",
-              sourceLanguage: "pl",
-              model: {
-                connectionId,
-                modelId: "test-model",
-                modelName: "Test model",
-                contextTokens: 4096,
+            await expect
+              .poll(async () => (await Effect.runPromise(transcriptions.get(media.id)))?.status)
+              .toBe("completed");
+            await run({
+              app,
+              database,
+              transcriptions,
+              mediaId: media.id,
+              connectionId,
+              calls: () => calls,
+              reply: (next) => {
+                reply = next;
               },
-            };
-            const listed = async () =>
-              Schema.decodeUnknownSync(TranslationList)(
-                await (await app.request(translation)).json(),
-              )[0];
-            const status = async () => (await listed())?.status;
-            const start = (revision: number) =>
-              app.request(translation, post({ ...request, revision }));
-            const saved = async () => (await app.request(`${translation}/en`)).json();
-            const exportVtt = () => app.request(`${api}/transcription/export/vtt?language=en`);
-
-            expect((await start(request.revision + 1)).status).toBe(409);
-            expect((await start(request.revision)).status).toBe(202);
-            expect((await start(request.revision)).status).toBe(202);
-            await expect.poll(status).toBe("completed");
-            expect(calls).toBe(1);
-            expect(await saved()).toEqual({
-              language: "en",
-              revision: request.revision,
-              speakers: [],
-              passages: [
-                { startMs: 100, endMs: 900, text: "First sentence." },
-                { startMs: 1000, endMs: 1800, text: "Second sentence." },
-              ],
+              hold: (next) => {
+                gate = next;
+              },
+              failModel: (error) => {
+                modelFailure = error;
+              },
+              modelKeys,
             });
-            const exported = await exportVtt();
-            expect(exported.headers.get("content-disposition")).toContain("recording.en.vtt");
-            expect(await exported.text()).toContain(
-              "00:00:00.100 --> 00:00:00.900\nFirst sentence.",
-            );
-            expect((await transcript())?.transcript).toEqual(original.transcript);
-
-            const edited = await change(request.revision, "Pierwsze", "Zmienione");
-            reply = JSON.stringify([
-              [0, "Wrong"],
-              [0, "Duplicate"],
-            ]);
-            expect((await start(edited)).status).toBe(202);
-            await expect.poll(status).toBe("failed");
-            expect(await (await exportVtt()).text()).toContain("First sentence.");
-
-            const gate = Deferred.makeUnsafe<void>();
-            deferred = gate;
-            reply = output("Changed sentence.");
-            expect((await start(edited)).status).toBe(202);
-            await expect.poll(() => calls).toBe(4);
-            expect((await app.request(`${translation}/en/cancel`, { method: "POST" })).status).toBe(
-              200,
-            );
-            expect(await status()).toBe("cancelled");
-            deferred = undefined;
-            await Effect.runPromise(Deferred.succeed(gate, undefined));
-            expect(await (await exportVtt()).text()).toContain("First sentence.");
-
-            const inFlight = Deferred.makeUnsafe<void>();
-            deferred = inFlight;
-            expect((await start(edited)).status).toBe(202);
-            await expect.poll(() => calls).toBe(5);
-            const changedAgain = await change(edited, "Drugie", "Ostatnie");
-            deferred = undefined;
-            await Effect.runPromise(Deferred.succeed(inFlight, undefined));
-            await expect.poll(status).toBe("failed");
-            expect(await (await exportVtt()).text()).toContain("First sentence.");
-
-            expect((await start(changedAgain)).status).toBe(202);
-            await expect.poll(status).toBe("completed");
-            expect(await (await exportVtt()).text()).toContain("Changed sentence.");
-
-            const latest = await change(changedAgain, "Zmienione", "Najnowsze");
-            let failLast = true;
-            const seen: number[][] = [];
-            reply = (ids) => {
-              seen.push([...ids]);
-              if (ids.length > 1 || (ids[0] === 1 && failLast))
-                throw new APICallError({
-                  message: ids.length > 1 ? "maximum context length" : "model unavailable",
-                  url: "http://localhost",
-                  requestBodyValues: {},
-                  statusCode: ids.length > 1 ? 400 : 404,
-                });
-              return JSON.stringify(
-                ids.map((id) => [id, id === 0 ? "Latest sentence." : "Last sentence."]),
-              );
-            };
-            expect((await start(latest)).status).toBe(202);
-            await expect.poll(status).toBe("failed");
-            expect(seen).toEqual([[0, 1], [0], [1]]);
-            expect(await (await exportVtt()).text()).toContain("Changed sentence.");
-            seen.length = 0;
-            failLast = false;
-            expect((await start(latest)).status).toBe(202);
-            await expect.poll(status).toBe("completed");
-            expect(seen).toEqual([[1]]);
-            expect(await (await exportVtt()).text()).toContain("Latest sentence.");
-
-            const broken = await change(latest, "Ostatnie", "Popsute");
-            modelFailure = new Error("The model factory broke.");
-            expect((await start(broken)).status).toBe(202);
-            await expect.poll(status).toBe("failed");
-            expect((await listed())?.error).toBe(
-              "The translation stopped because of an unexpected error. Try again.",
-            );
-            modelFailure = undefined;
-            expect((await start(broken)).status).toBe(202);
-            await expect.poll(status).toBe("completed");
-
-            const renewed = await change(broken, "Popsute", "Odnowione");
-            const reconnecting = Deferred.makeUnsafe<void>();
-            deferred = reconnecting;
-            let answers = 0;
-            reply = (ids) => {
-              answers++;
-              return answers === 1
-                ? "not a translation"
-                : JSON.stringify(ids.map((id) => [id, `Renewed ${id}`]));
-            };
-            modelKeys.length = 0;
-            const callsBeforeReconnect = calls;
-            expect((await start(renewed)).status).toBe(202);
-            await expect.poll(() => calls).toBe(callsBeforeReconnect + 1);
-            database
-              .update(aiConnections)
-              .set({ apiKey: "renewed-key", verifiedAt: 2 })
-              .where(eq(aiConnections.id, connectionId))
-              .run();
-            deferred = undefined;
-            await Effect.runPromise(Deferred.succeed(reconnecting, undefined));
-            await expect.poll(status).toBe("completed");
-            expect(modelKeys).toEqual([null, "renewed-key"]);
-            expect(await (await exportVtt()).text()).toContain("Renewed 0");
-            expect((await app.request(api, { method: "DELETE" })).status).toBe(200);
-            expect((await exportVtt()).status).toBe(404);
           });
         }),
       ),
@@ -260,4 +164,385 @@ it("keeps the saved translation through edits, invalid model output, cancellatio
   } finally {
     await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
+}
+
+function client({ app, mediaId, connectionId, transcriptions }: Harness) {
+  const api = `http://127.0.0.1:4310/api/media/${mediaId}`;
+  const translations = `${api}/translations`;
+  const original = async () => {
+    const job = await Effect.runPromise(transcriptions.get(mediaId));
+    if (!job?.transcript) throw new Error("No transcript");
+    return job;
+  };
+  const status = async () =>
+    Schema.decodeUnknownSync(TranslationList)(await (await app.request(translations)).json())[0];
+  const view = async () =>
+    Schema.decodeUnknownSync(TranslationView)(
+      await (await app.request(`${translations}/en`)).json(),
+    );
+  return {
+    api,
+    translations,
+    original,
+    status,
+    view,
+    text: async () => (await view()).transcript.words.map((word) => word.text).join(" "),
+    start: async (fresh = false, sourceRevision?: number) =>
+      app.request(
+        translations,
+        json("POST", {
+          sourceRevision: sourceRevision ?? (await original()).revision,
+          language: "en",
+          sourceLanguage: "pl",
+          fresh,
+          model: {
+            connectionId,
+            modelId: "test-model",
+            modelName: "Test model",
+            contextTokens: 4096,
+          },
+        }),
+      ),
+    changeOriginal: async (find: string, replacement: string) => {
+      const { revision } = await original();
+      await Effect.runPromise(
+        transcriptions.replace(mediaId, { revision, find, replacement }, "app"),
+      );
+    },
+    exportVtt: () => app.request(`${api}/transcription/export/vtt?language=en`),
+  };
+}
+
+it("translates a recording, keeps own edits through an update and translates only what changed", async () => {
+  await withTranslations(async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    const original = await translation.original();
+
+    expect((await translation.start(false, original.revision + 1)).status).toBe(409);
+    expect((await translation.start()).status).toBe(202);
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(harness.calls()).toBe(1);
+    expect(await translation.text()).toBe("First sentence. Second sentence.");
+    expect(await translation.status()).toMatchObject({
+      translatedBy: "Test model",
+      revision: 1,
+      stale: null,
+    });
+    const exported = await translation.exportVtt();
+    expect(exported.headers.get("content-disposition")).toContain("recording.en.vtt");
+    expect(await exported.text()).toMatch(/00:00:00\.100 --> 00:00:00\.\d{3}\nFirst sentence\./u);
+    expect((await translation.original()).transcript).toEqual(original.transcript);
+
+    const before = await translation.view();
+    const secondWord = before.transcript.words.findIndex((word) => word.text === "Second");
+    const edited = await app.request(
+      `${translation.translations}/en/edit`,
+      json("POST", {
+        revision: before.revision,
+        firstWord: secondWord,
+        wordCount: 2,
+        text: "My second sentence.",
+      }),
+    );
+    expect(edited.status).toBe(200);
+    expect(await translation.text()).toBe("First sentence. My second sentence.");
+    const history = Schema.decodeUnknownSync(TranscriptHistory)(
+      await (await app.request(`${translation.translations}/en/changes`)).json(),
+    );
+    expect(history.total).toBe(1);
+    expect(
+      Schema.decodeUnknownSync(TranscriptHistory)(
+        await (await app.request(`${translation.api}/transcription/changes`)).json(),
+      ).total,
+    ).toBe(0);
+
+    await translation.changeOriginal("Pierwsze", "Zmienione");
+    expect((await translation.status())?.stale).toEqual({
+      passages: 1,
+      summary: false,
+      chapters: 0,
+    });
+    const requested: string[] = [];
+    harness.reply((options) => {
+      requested.push(...requestedPassages(options).map(([, text]) => text));
+      return passagesReply(options);
+    });
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(requested).toEqual(["Zmienione zdanie."]);
+    expect(await translation.text()).toBe("Changed sentence. My second sentence.");
+    expect((await translation.status())?.stale).toBeNull();
+    expect(
+      Schema.decodeUnknownSync(TranscriptHistory)(
+        await (await app.request(`${translation.translations}/en/changes`)).json(),
+      ).total,
+    ).toBe(0);
+    const stale = await app.request(
+      `${translation.translations}/en/edit`,
+      json("POST", { revision: before.revision, firstWord: 0, wordCount: 1, text: "Old" }),
+    );
+    expect(stale.status).toBe(409);
+
+    const callsBefore = harness.calls();
+    expect((await translation.start()).status).toBe(202);
+    expect(harness.calls()).toBe(callsBefore);
+
+    const found = Schema.decodeUnknownSync(LibraryList)(
+      await (await app.request("http://127.0.0.1:4310/api/media?q=second")).json(),
+    );
+    expect(found.items[0]?.match?.passages[0]).toMatchObject({
+      text: "My second sentence.",
+      language: "en",
+    });
+    const both = Schema.decodeUnknownSync(LibraryList)(
+      await (await app.request("http://127.0.0.1:4310/api/media?q=zdanie")).json(),
+    );
+    expect(both.items[0]?.match?.passages[0]?.language).toBeUndefined();
+
+    expect((await translation.start(true)).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(await translation.text()).toBe("Changed sentence. Second sentence.");
+
+    expect((await app.request(`${translation.translations}/en`, { method: "DELETE" })).status).toBe(
+      200,
+    );
+    expect(await translation.status()).toBeUndefined();
+    expect((await translation.exportVtt()).status).toBe(404);
+    const gone = Schema.decodeUnknownSync(LibraryList)(
+      await (await app.request("http://127.0.0.1:4310/api/media?q=second")).json(),
+    );
+    expect(gone.items).toEqual([]);
+  });
+});
+
+it("stops only the attempt it was asked to stop and continues from saved passages", async () => {
+  await withTranslations(async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    const cancel = (attempt: string) =>
+      app.request(`${translation.translations}/en/cancel`, json("POST", { attempt }));
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    const published = await translation.status();
+    await translation.changeOriginal("Pierwsze", "Zmienione");
+
+    const gate = Deferred.makeUnsafe<void>();
+    harness.hold(gate);
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(harness.calls).toBe(2);
+    const running = await translation.status();
+    expect(running?.status).toBe("running");
+    expect((await cancel(published?.attempt ?? "")).status).toBe(200);
+    expect((await translation.status())?.status).toBe("running");
+    const stopped = Schema.decodeUnknownSync(TranslationStatus)(
+      await (await cancel(running?.attempt ?? "")).json(),
+    );
+    expect(stopped.status).toBe("cancelled");
+    harness.hold(undefined);
+    await Effect.runPromise(Deferred.succeed(gate, undefined));
+    expect(await translation.text()).toBe("First sentence. Second sentence.");
+    expect((await translation.status())?.stale?.passages).toBe(1);
+
+    const resumed = await app.request(`${translation.translations}/en/resume`, { method: "POST" });
+    expect(resumed.status).toBe(202);
+    expect(Schema.decodeUnknownSync(TranslationStatus)(await resumed.json())).toMatchObject({
+      modelName: "Test model",
+      scope: "all",
+    });
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(await translation.text()).toBe("Changed sentence. Second sentence.");
+  });
+});
+
+it("fails on an unexpected error, retries a renewed key once and survives a transcript edit mid-request", async () => {
+  await withTranslations(async (harness) => {
+    const translation = client(harness);
+    harness.failModel(new Error("The model factory broke."));
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("failed");
+    expect((await translation.status())?.error).toBe(
+      "The translation stopped because of an unexpected error. Try again.",
+    );
+    harness.failModel(undefined);
+
+    let rejected = false;
+    harness.reply((options) => {
+      if (!rejected) {
+        rejected = true;
+        harness.database
+          .update(aiConnections)
+          .set({ apiKey: "renewed-key", verifiedAt: 2 })
+          .where(eq(aiConnections.id, harness.connectionId))
+          .run();
+        throw new APICallError({
+          message: "invalid key",
+          url: "http://localhost",
+          requestBodyValues: {},
+          statusCode: 401,
+        });
+      }
+      return passagesReply(options);
+    });
+    harness.modelKeys.length = 0;
+    expect((await translation.start()).status).toBe(202);
+    await expect
+      .poll(async () => (await translation.status())?.status)
+      .not.toMatch(/queued|running/u);
+    expect(await translation.status()).toMatchObject({ status: "completed", error: null });
+    expect(harness.modelKeys).toEqual([null, "renewed-key"]);
+    expect(await translation.text()).toBe("First sentence. Second sentence.");
+
+    harness.reply(() => {
+      throw new APICallError({
+        message: "invalid key",
+        url: "http://localhost",
+        requestBodyValues: {},
+        statusCode: 401,
+      });
+    });
+    await translation.changeOriginal("Pierwsze", "Zmienione");
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("failed");
+    expect((await translation.status())?.error).toBe(
+      "The model provider rejected your key. Update the connection and try again.",
+    );
+
+    const gate = Deferred.makeUnsafe<void>();
+    harness.hold(gate);
+    harness.reply(passagesReply);
+    const calls = harness.calls();
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(harness.calls).toBe(calls + 1);
+    await translation.changeOriginal("Drugie", "Ostatnie");
+    harness.hold(undefined);
+    await Effect.runPromise(Deferred.succeed(gate, undefined));
+    await expect.poll(async () => (await translation.status())?.status).toBe("failed");
+    expect((await translation.status())?.error).toBe(
+      "The original transcript changed. Translate the current transcript.",
+    );
+    expect(await translation.text()).toBe("First sentence. Second sentence.");
+  });
+});
+
+const overview = async (response: Response) =>
+  Schema.decodeUnknownSync(RecordingOverview)(await response.json());
+
+const OverviewPrompt = Schema.fromJsonString(
+  Schema.Struct({
+    summary: Schema.NullOr(Schema.String),
+    keyPoints: Schema.Array(Schema.String),
+    chapters: Schema.Array(Schema.Tuple([Schema.Number, Schema.String])),
+  }),
+);
+
+it("translates the summary and chapters with the transcript and keeps every language in step", async () => {
+  await withTranslations(async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    await overview(
+      await app.request(
+        `${translation.api}/summary`,
+        json("PUT", {
+          text: "Polskie podsumowanie.",
+          keyPoints: [{ startMs: 100, text: "Pierwszy punkt" }],
+        }),
+      ),
+    );
+    const { chapters } = await overview(
+      await app.request(
+        `${translation.api}/chapters`,
+        json("POST", { startMs: 0, title: "Początek" }),
+      ),
+    );
+    const chapterId = chapters[0]?.id ?? "";
+    let overviewReplies = 0;
+    let brokenOverview = false;
+    harness.reply((options) => {
+      if (!isOverviewRequest(options)) return passagesReply(options);
+      overviewReplies++;
+      if (brokenOverview) return "not json";
+      const source = Schema.decodeUnknownSync(OverviewPrompt)(userText(options));
+      return JSON.stringify({
+        summary: source.summary && `English: ${source.summary}`,
+        keyPoints: source.keyPoints.map((point) => `English: ${point}`),
+        chapters: source.chapters.map(([index, title]) => [index, `English: ${title}`]),
+      });
+    });
+
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(await translation.view()).toMatchObject({
+      summary: {
+        text: "English: Polskie podsumowanie.",
+        keyPoints: [{ startMs: 100, text: "English: Pierwszy punkt" }],
+      },
+      chapters: [{ id: chapterId, title: "English: Początek" }],
+    });
+    expect(overviewReplies).toBe(1);
+
+    const renamed = await app.request(
+      `${translation.api}/chapters/${chapterId}?language=en`,
+      json("PATCH", { title: "Opening" }),
+    );
+    expect((await overview(renamed)).chapters[0]?.title).toBe("Opening");
+    expect((await translation.view()).chapters).toEqual([{ id: chapterId, title: "Opening" }]);
+    expect((await translation.status())?.stale).toBeNull();
+
+    const view = await translation.view();
+    const summaryEdit = await app.request(
+      `${translation.translations}/en/summary`,
+      json("PUT", { text: "My summary.", keyPoints: ["My point"] }),
+    );
+    expect(summaryEdit.status).toBe(200);
+    expect((await translation.view()).summary).toEqual({
+      text: "My summary.",
+      keyPoints: [{ startMs: 100, text: "My point" }],
+    });
+    expect(
+      (
+        await app.request(
+          `${translation.translations}/en/summary`,
+          json("PUT", { text: "My summary.", keyPoints: [] }),
+        )
+      ).status,
+    ).toBe(400);
+    expect((await translation.view()).revision).toBe(view.revision);
+
+    await app.request(
+      `${translation.api}/summary`,
+      json("PUT", {
+        text: "Nowe podsumowanie.",
+        keyPoints: [{ startMs: 100, text: "Pierwszy punkt" }],
+      }),
+    );
+    expect((await translation.status())?.stale).toEqual({
+      passages: 0,
+      summary: true,
+      chapters: 0,
+    });
+
+    brokenOverview = true;
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect((await translation.status())?.summaryError).toBe(
+      "The model returned an incomplete translation of the summary. Try again or choose another model.",
+    );
+    expect((await translation.status())?.stale).toBeNull();
+
+    brokenOverview = false;
+    const calls = harness.calls();
+    expect(
+      (await app.request(`${translation.translations}/en/summary/retry`, { method: "POST" }))
+        .status,
+    ).toBe(202);
+    await expect.poll(async () => (await translation.status())?.summaryError).toBeNull();
+    expect(harness.calls()).toBe(calls + 1);
+    expect((await translation.view()).summary?.text).toBe("English: Nowe podsumowanie.");
+
+    await app.request(`${translation.api}/summary`, { method: "DELETE" });
+    expect((await translation.view()).summary).toBeNull();
+    expect((await translation.status())?.stale).toBeNull();
+  });
 });

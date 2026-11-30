@@ -1,25 +1,32 @@
-import { eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Schema } from "effect";
 import type { LibraryMatch } from "../../shared/contracts/library.ts";
 import type { MediaItem } from "../../shared/contracts/media.ts";
 import { Transcript } from "../../shared/contracts/transcriptions.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import { foldSearchText, matchedRanges } from "../../shared/search-text.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { recordingOverviews } from "../overview/overview.schema.ts";
 import { transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
+import { translations } from "../translations/translations.schema.ts";
 import { mediaItems } from "./media.schema.ts";
 import { searchIndex, searchPassages } from "./search.schema.ts";
 
-type SearchDatabase = Pick<AppDatabase, "run" | "all" | "insert" | "delete">;
+type SearchDatabase = Pick<AppDatabase, "run" | "all" | "insert" | "delete" | "select">;
 
-export const searchIndexVersion = 4;
+export const searchIndexVersion = 5;
 const maxPassageMatches = 3;
 const passagesPerInsert = 1000;
 
 interface FoundPassages {
-  passages: { startMs: number; text: string; speaker: string | null }[];
+  passages: {
+    startMs: number;
+    text: string;
+    speaker: string | null;
+    language: TranslationLanguage | null;
+  }[];
   total: number;
   everyWordTotal: number;
 }
@@ -29,7 +36,7 @@ const matchExpression = (terms: readonly string[], operator: " " | " OR ") =>
 
 export function addSearchEntry(database: SearchDatabase, item: Pick<MediaItem, "id" | "title">) {
   database.run(
-    sql`insert into media_search (media_id, title, transcript, speakers, summary) values (${item.id}, ${foldSearchText(item.title)}, '', '', '')`,
+    sql`insert into media_search (media_id, title, transcript, speakers, summary, translations) values (${item.id}, ${foldSearchText(item.title)}, '', '', '', '')`,
   );
 }
 
@@ -50,14 +57,20 @@ export function setSearchSummary(
   );
 }
 
-export function setSearchTranscript(database: SearchDatabase, id: string, transcript: Transcript) {
-  const speakers = transcriptSpeakers(transcript);
+function searchablePassages(
+  id: string,
+  transcript: Transcript,
+  language: TranslationLanguage | null,
+  named: Transcript = transcript,
+) {
+  const speakers = transcriptSpeakers(named);
   const speakerName = (speaker: number | undefined) =>
     speaker === undefined ? null : speakers.nameOf(speaker);
-  const passages = transcriptPassages(transcript.words).map((passage) => {
+  return transcriptPassages(transcript.words).map((passage) => {
     const speaker = speakerName(passage.speaker);
     return {
       mediaId: id,
+      language,
       startMs: passage.startMs,
       text: passage.text,
       searchText: foldSearchText(passage.text),
@@ -65,16 +78,69 @@ export function setSearchTranscript(database: SearchDatabase, id: string, transc
       speakerSearchText: speaker === null ? null : foldSearchText(speaker),
     };
   });
-  const speakerNames = speakers.ids.flatMap((speaker) => speakerName(speaker) ?? []);
-  database.run(
-    sql`update media_search set transcript = ${passages.map((passage) => passage.searchText).join(" ")}, speakers = ${foldSearchText(speakerNames.join(" "))} where media_id = ${id}`,
-  );
-  database.delete(searchPassages).where(eq(searchPassages.mediaId, id)).run();
+}
+
+function insertPassages(
+  database: SearchDatabase,
+  passages: readonly ReturnType<typeof searchablePassages>[number][],
+) {
   for (let first = 0; first < passages.length; first += passagesPerInsert)
     database
       .insert(searchPassages)
       .values(passages.slice(first, first + passagesPerInsert))
       .run();
+}
+
+export function setSearchTranscript(database: SearchDatabase, id: string, transcript: Transcript) {
+  const speakers = transcriptSpeakers(transcript);
+  const passages = searchablePassages(id, transcript, null);
+  const speakerNames = speakers.ids.flatMap((speaker) => speakers.nameOf(speaker) ?? []);
+  database.run(
+    sql`update media_search set transcript = ${passages.map((passage) => passage.searchText).join(" ")}, speakers = ${foldSearchText(speakerNames.join(" "))} where media_id = ${id}`,
+  );
+  database
+    .delete(searchPassages)
+    .where(and(eq(searchPassages.mediaId, id), isNull(searchPassages.language)))
+    .run();
+  insertPassages(database, passages);
+  setSearchTranslations(database, id, transcript);
+}
+
+export function setSearchTranslations(database: SearchDatabase, id: string, source?: Transcript) {
+  const named =
+    source ??
+    database
+      .select({ transcript: transcriptionJobs.transcript })
+      .from(transcriptionJobs)
+      .where(eq(transcriptionJobs.mediaId, id))
+      .get()?.transcript ??
+    undefined;
+  const translated = database
+    .select({
+      language: translations.language,
+      transcript: translations.transcript,
+      summary: translations.summary,
+      keyPoints: translations.keyPoints,
+    })
+    .from(translations)
+    .where(and(eq(translations.mediaId, id), isNotNull(translations.transcript)))
+    .all();
+  const passages = translated.flatMap(({ language, transcript }) =>
+    transcript ? searchablePassages(id, transcript, language, named ?? transcript) : [],
+  );
+  const summaries = translated.flatMap(({ summary, keyPoints }) =>
+    summary ? [summary, ...(keyPoints ?? []).map((point) => point.text)] : [],
+  );
+  const text = [
+    ...passages.map((passage) => passage.searchText),
+    foldSearchText(summaries.join(" ")),
+  ].join(" ");
+  database.run(sql`update media_search set translations = ${text} where media_id = ${id}`);
+  database
+    .delete(searchPassages)
+    .where(and(eq(searchPassages.mediaId, id), isNotNull(searchPassages.language)))
+    .run();
+  insertPassages(database, passages);
 }
 
 export function removeSearchEntry(database: SearchDatabase, id: string) {
@@ -119,13 +185,19 @@ export function syncSearchIndex(database: AppDatabase) {
       .where(isNotNull(recordingOverviews.summary))
       .all())
       setSearchSummary(transaction, mediaId, { text: text ?? "", keyPoints: keyPoints ?? [] });
+    for (const { mediaId } of transaction
+      .selectDistinct({ mediaId: translations.mediaId })
+      .from(translations)
+      .where(isNotNull(translations.transcript))
+      .all())
+      setSearchTranslations(transaction, mediaId);
     transaction.insert(searchIndex).values({ version: searchIndexVersion }).run();
   });
 }
 
 export function rankSearchMatches(database: SearchDatabase, terms: readonly string[]) {
   const matches = database.all<{ mediaId: string; rank: number }>(
-    sql`select media_id as mediaId, bm25(media_search, 0, 10, 1, 5, 2) as rank from media_search where media_search match ${matchExpression(terms, " ")}`,
+    sql`select media_id as mediaId, bm25(media_search, 0, 10, 1, 5, 2, 1) as rank from media_search where media_search match ${matchExpression(terms, " ")}`,
   );
   return new Map(matches.map((match) => [match.mediaId, match.rank]));
 }
@@ -140,16 +212,17 @@ export function findPassageMatches(
     startMs: number;
     text: string;
     speaker: string | null;
+    language: TranslationLanguage | null;
     total: number;
     everyWordTotal: number;
   }>(
-    sql`select media_id as mediaId, start_ms as startMs, text, speaker, total, every_word_total as everyWordTotal from (
-      select media_id, start_ms, text, speaker,
-        row_number() over (partition by media_id order by every_word desc, start_ms) as position,
+    sql`select media_id as mediaId, start_ms as startMs, text, speaker, language, total, every_word_total as everyWordTotal from (
+      select media_id, start_ms, text, speaker, language,
+        row_number() over (partition by media_id order by every_word desc, language is not null, start_ms) as position,
         count(*) over (partition by media_id) as total,
         sum(every_word) over (partition by media_id) as every_word_total
       from (
-        select ${searchPassages.mediaId}, ${searchPassages.startMs}, ${searchPassages.text}, ${searchPassages.speaker},
+        select ${searchPassages.mediaId}, ${searchPassages.startMs}, ${searchPassages.text}, ${searchPassages.speaker}, ${searchPassages.language},
           passage_search.rowid in (
             select rowid from passage_search where passage_search match ${matchExpression(terms, " ")}
           ) as every_word
@@ -166,7 +239,12 @@ export function findPassageMatches(
       total: row.total,
       everyWordTotal: row.everyWordTotal,
     };
-    match.passages.push({ startMs: row.startMs, text: row.text, speaker: row.speaker });
+    match.passages.push({
+      startMs: row.startMs,
+      text: row.text,
+      speaker: row.speaker,
+      language: row.language,
+    });
     matches.set(row.mediaId, match);
   }
   return matches;
@@ -179,9 +257,10 @@ export function describeMatch(
 ): LibraryMatch {
   return {
     title: matchedRanges(title, terms),
-    passages: (found?.passages ?? []).map(({ speaker, ...passage }) => ({
+    passages: (found?.passages ?? []).map(({ speaker, language, ...passage }) => ({
       ...passage,
       ranges: matchedRanges(passage.text, terms),
+      ...(language === null ? {} : { language }),
       ...(speaker === null
         ? {}
         : { speaker: { name: speaker, ranges: matchedRanges(speaker, terms) } }),

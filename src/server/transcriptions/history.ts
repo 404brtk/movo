@@ -5,6 +5,7 @@ import {
   TranscriptPatch,
   type TranscriptHistory,
 } from "../../shared/contracts/transcriptions.ts";
+import type { TranscriptVersion } from "../../shared/contracts/translations.ts";
 import { invertPatch } from "../../shared/transcript-edits.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { transcriptChanges, transcriptionJobs } from "./transcriptions.schema.ts";
@@ -13,7 +14,14 @@ type HistoryDatabase = Pick<AppDatabase, "select" | "insert" | "update" | "delet
 
 const decodePatch = Schema.decodeUnknownSync(TranscriptPatch);
 const decodeChange = Schema.decodeUnknownSync(TranscriptChange);
+export interface HistoryScope {
+  mediaId: string;
+  version: TranscriptVersion;
+}
+
 const forMedia = (mediaId: string) => eq(transcriptChanges.mediaId, mediaId);
+const forScope = ({ mediaId, version }: HistoryScope) =>
+  and(forMedia(mediaId), eq(transcriptChanges.version, version));
 
 export function recordChange(
   database: HistoryDatabase,
@@ -29,8 +37,12 @@ export function clearHistory(database: HistoryDatabase, mediaId: string) {
   database.delete(transcriptChanges).where(forMedia(mediaId)).run();
 }
 
+export function clearVersionHistory(database: HistoryDatabase, scope: HistoryScope) {
+  database.delete(transcriptChanges).where(forScope(scope)).run();
+}
+
 export function restartHistory(database: HistoryDatabase, mediaId: string) {
-  clearHistory(database, mediaId);
+  clearVersionHistory(database, { mediaId, version: "original" });
   database
     .update(transcriptionJobs)
     .set({
@@ -41,11 +53,11 @@ export function restartHistory(database: HistoryDatabase, mediaId: string) {
     .run();
 }
 
-export function patchesBackTo(database: HistoryDatabase, mediaId: string, revision: number) {
+export function patchesBackTo(database: HistoryDatabase, scope: HistoryScope, revision: number) {
   return database
     .select({ patch: transcriptChanges.patch })
     .from(transcriptChanges)
-    .where(and(forMedia(mediaId), gt(transcriptChanges.revision, revision)))
+    .where(and(forScope(scope), gt(transcriptChanges.revision, revision)))
     .orderBy(desc(transcriptChanges.revision))
     .all()
     .map((change) => invertPatch(decodePatch(change.patch)));
@@ -56,21 +68,21 @@ const joinedText = (words: readonly { text: string }[] = []) =>
 
 type ChangeRow = typeof transcriptChanges.$inferSelect;
 
-const changeAt = (database: HistoryDatabase, mediaId: string, revision: number) =>
+const changeAt = (database: HistoryDatabase, scope: HistoryScope, revision: number) =>
   database
     .select()
     .from(transcriptChanges)
-    .where(and(forMedia(mediaId), eq(transcriptChanges.revision, revision)))
+    .where(and(forScope(scope), eq(transcriptChanges.revision, revision)))
     .get();
 
-export const hasVersion = (database: HistoryDatabase, mediaId: string, revision: number) =>
-  changeAt(database, mediaId, revision) !== undefined;
+export const hasVersion = (database: HistoryDatabase, scope: HistoryScope, revision: number) =>
+  changeAt(database, scope, revision) !== undefined;
 
-export function latestRestore(database: HistoryDatabase, mediaId: string) {
+export function latestRestore(database: HistoryDatabase, scope: HistoryScope) {
   const latest = database
     .select()
     .from(transcriptChanges)
-    .where(forMedia(mediaId))
+    .where(forScope(scope))
     .orderBy(desc(transcriptChanges.revision))
     .limit(1)
     .get();
@@ -79,21 +91,21 @@ export function latestRestore(database: HistoryDatabase, mediaId: string) {
     : undefined;
 }
 
-export function removeChange(database: HistoryDatabase, mediaId: string, revision: number) {
+export function removeChange(database: HistoryDatabase, scope: HistoryScope, revision: number) {
   database
     .delete(transcriptChanges)
-    .where(and(forMedia(mediaId), eq(transcriptChanges.revision, revision)))
+    .where(and(forScope(scope), eq(transcriptChanges.revision, revision)))
     .run();
 }
 
 function originalVersion(
   database: HistoryDatabase,
-  mediaId: string,
+  scope: HistoryScope,
   revision: number,
 ): { revision: number; change: ChangeRow | undefined } {
-  const change = changeAt(database, mediaId, revision);
+  const change = changeAt(database, scope, revision);
   return change?.kind === "restore" && change.restoredRevision !== null
-    ? originalVersion(database, mediaId, change.restoredRevision)
+    ? originalVersion(database, scope, change.restoredRevision)
     : { revision, change };
 }
 
@@ -113,7 +125,11 @@ function summarize(database: HistoryDatabase, row: ChangeRow): TranscriptChange 
   const version = { revision: row.revision, source: row.source, createdAt: row.createdAt };
   if (row.kind !== "restore" || row.restoredRevision === null)
     return decodeChange({ ...version, ...describeEdit(row) });
-  const original = originalVersion(database, row.mediaId, row.restoredRevision);
+  const original = originalVersion(
+    database,
+    { mediaId: row.mediaId, version: row.version },
+    row.restoredRevision,
+  );
   return decodeChange({
     ...version,
     kind: row.kind,
@@ -124,21 +140,21 @@ function summarize(database: HistoryDatabase, row: ChangeRow): TranscriptChange 
 
 export function listChanges(
   database: HistoryDatabase,
-  mediaId: string,
+  scope: HistoryScope,
   page: { limit: number; offset: number },
 ): TranscriptHistory {
   return {
     changes: database
       .select()
       .from(transcriptChanges)
-      .where(forMedia(mediaId))
+      .where(forScope(scope))
       .orderBy(desc(transcriptChanges.revision))
       .limit(page.limit)
       .offset(page.offset)
       .all()
       .map((row) => summarize(database, row)),
     total:
-      database.select({ total: count() }).from(transcriptChanges).where(forMedia(mediaId)).get()
+      database.select({ total: count() }).from(transcriptChanges).where(forScope(scope)).get()
         ?.total ?? 0,
   };
 }

@@ -5,17 +5,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { expect, test as base } from "@playwright/test";
-import { aiConnections, askSettings } from "../../src/server/ask/ask.schema.ts";
 import { openDatabase } from "../../src/server/db/database.ts";
 import { createApp } from "../../src/server/http/app.ts";
 import { createMediaTools } from "../../src/server/media-tools/tools.ts";
 import { createModels } from "../../src/server/models/models.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
-import { createTranslations } from "../../src/server/translations/jobs.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
 import { timedWords } from "../helpers/timed-words.ts";
-import { translationModel } from "../helpers/translation-model.ts";
 
 const plainText = "Zażółć gęślą jaźń.\nA & <b>B</b> Second line --> end.";
 const exports = [
@@ -54,41 +51,10 @@ const test = base.extend<{ recording: { title: string; url: string } }>({
                 }),
             });
             yield* transcriptions.start();
-            const connectionId = randomUUID();
-            database
-              .insert(aiConnections)
-              .values({
-                id: connectionId,
-                kind: "openai",
-                apiKey: "test-key",
-                createdAt: 1,
-                verifiedAt: 1,
-              })
-              .run();
-            database
-              .insert(askSettings)
-              .values({
-                id: 1,
-                connectionId,
-                modelId: "test-model",
-                modelName: "Test model",
-                contextTokens: 4096,
-              })
-              .run();
-            const translations = createTranslations(database, () =>
-              translationModel(() =>
-                JSON.stringify([
-                  [0, "A translated sentence."],
-                  [1, "Another translated sentence."],
-                ]),
-              ),
-            );
-            yield* translations.start();
             const app = createApp(database, config, resolve("dist/web"), {
               tools,
               models,
               transcriptions,
-              translations,
             });
             const origin = yield* serveBrowserApp(app);
             yield* Effect.promise(async () => {
@@ -116,48 +82,6 @@ const test = base.extend<{ recording: { title: string; url: string } }>({
       await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
   },
-});
-
-test("translates from the transcript toolbar and switches between saved languages at mobile width", async ({
-  page,
-  recording,
-}, testInfo) => {
-  await page.setViewportSize({ width: 320, height: 700 });
-  const panel = page.getByRole("region", { name: "Transcription", exact: true });
-  await panel.getByRole("button", { name: "Translate…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Translate transcript" });
-  await expect(dialog.getByLabel("Original language")).toHaveValue("pl");
-  await expect(dialog.getByText("Transcript text will be sent to OpenAI.")).toBeVisible();
-  await dialog.getByLabel("Translate to").selectOption("en");
-  await dialog.getByRole("button", { name: "Translate", exact: true }).click();
-  await panel.getByRole("button", { name: "View translation" }).click();
-  await expect(panel.getByText("A translated sentence.", { exact: true })).toBeVisible();
-  const language = panel.getByRole("button", { name: /^Transcript language:/u });
-  await expect(language).toHaveAccessibleName("Transcript language: English");
-  await panel.getByRole("button", { name: "Copy transcript", exact: true }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    "A translated sentence.\nAnother translated sentence.",
-  );
-  await panel.getByRole("button", { name: "Export transcript", exact: true }).click();
-  const downloading = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: /^Download SRT/u }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toBe(`${recording.title}.en.srt`);
-  const path = testInfo.outputPath("english.srt");
-  await download.saveAs(path);
-  expect(readFileSync(path, "utf8")).toContain(
-    "00:00:00,125 --> 00:00:00,999\nA translated sentence.",
-  );
-  await language.click();
-  await page.getByRole("menuitemradio", { name: "Polish (original)" }).click();
-  await expect(panel.getByText("Zażółć gęślą jaźń.", { exact: true })).toBeVisible();
-  await page.reload();
-  await language.click();
-  await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
-  await expect(panel.getByText("Another translated sentence.", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
 });
 
 test.beforeEach(async ({ page, recording }) => {

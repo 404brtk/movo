@@ -25,6 +25,9 @@ import { mediaItems } from "../media/media.schema.ts";
 import { setSearchSummary } from "../media/search.ts";
 import { transcriptChanges, transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
+import type { Translations } from "../translations/jobs.ts";
+import { clearTranslatedSummaries, setTranslatedChapter } from "../translations/storage.ts";
 import { chapterTitle } from "./chapters.ts";
 import {
   normalizeOverview,
@@ -41,6 +44,7 @@ import { ensureOverview, replaceChapters, updateOverview } from "./storage.ts";
 export interface OverviewServices {
   library: Pick<ReturnType<typeof createMediaLibrary>, "get">;
   transcriptions: Pick<Transcriptions, "get">;
+  translations: Pick<Translations, "refreshSummaries" | "wake">;
 }
 
 const interruptedMessage = "Movo stopped before the summary was finished. Try again.";
@@ -112,7 +116,13 @@ export function createOverviews(
     database
       .select({ total: count() })
       .from(transcriptChanges)
-      .where(and(eq(transcriptChanges.mediaId, mediaId), gt(transcriptChanges.revision, revision)))
+      .where(
+        and(
+          eq(transcriptChanges.mediaId, mediaId),
+          eq(transcriptChanges.version, "original"),
+          gt(transcriptChanges.revision, revision),
+        ),
+      )
       .get()?.total ?? 0;
 
   const describe = (mediaId: string, job: TranscriptVersion | null) => {
@@ -273,8 +283,9 @@ export function createOverviews(
         item.durationSeconds * 1000,
       );
       signal.throwIfAborted();
-      database.transaction((transaction) => {
-        if (!transaction.select().from(mediaItems).where(eq(mediaItems.id, mediaId)).get()) return;
+      const queued = database.transaction((transaction) => {
+        if (!transaction.select().from(mediaItems).where(eq(mediaItems.id, mediaId)).get())
+          return false;
         if (writesSummary(scope) && written.summary) {
           updateOverview(transaction, mediaId, {
             summary: written.summary,
@@ -296,7 +307,9 @@ export function createOverviews(
           writingError: null,
           writingErrorKind: null,
         });
+        return services.translations.refreshSummaries(transaction, mediaId);
       });
+      if (queued) services.translations.wake();
     } catch (error) {
       if (!row(mediaId)) return;
       if (signal.aborted) {
@@ -409,9 +422,10 @@ export function createOverviews(
           summaryUpdatedAt: null,
         });
         setSearchSummary(database, mediaId, null);
+        clearTranslatedSummaries(database, mediaId);
       }),
 
-    createChapter: (mediaId: string, chapter: ChapterCreate) =>
+    createChapter: (mediaId: string, chapter: ChapterCreate, language?: TranslationLanguage) =>
       change(mediaId, "chapters", ({ durationMs }) => {
         requireChapterStart(chapter.startMs, durationMs);
         requireFreeStart(mediaId, chapter.startMs);
@@ -431,9 +445,16 @@ export function createOverviews(
           .run();
         if (!row(mediaId)?.chaptersSource)
           updateOverview(database, mediaId, { chaptersSource: "manual" });
+        if (language)
+          setTranslatedChapter(database, mediaId, language, id, chapterTitle(chapter.title));
       }),
 
-    updateChapter: (mediaId: string, chapterId: string, update: ChapterUpdate) =>
+    updateChapter: (
+      mediaId: string,
+      chapterId: string,
+      update: ChapterUpdate,
+      language?: TranslationLanguage,
+    ) =>
       change(mediaId, "chapters", ({ durationMs }) => {
         const existing = database
           .select()
@@ -445,14 +466,14 @@ export function createOverviews(
           requireChapterStart(update.startMs, durationMs);
           requireFreeStart(mediaId, update.startMs, chapterId);
         }
+        const title = update.title === undefined ? existing.title : chapterTitle(update.title);
         database
           .update(recordingChapters)
-          .set({
-            startMs: update.startMs ?? existing.startMs,
-            title: update.title === undefined ? existing.title : chapterTitle(update.title),
-          })
+          .set({ startMs: update.startMs ?? existing.startMs, title })
           .where(eq(recordingChapters.id, chapterId))
           .run();
+        if (language && update.title !== undefined)
+          setTranslatedChapter(database, mediaId, language, chapterId, title);
       }),
 
     deleteChapter: (mediaId: string, chapterId: string) =>

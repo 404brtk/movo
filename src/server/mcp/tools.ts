@@ -15,7 +15,7 @@ import {
   MediaList,
   MediaTitle,
 } from "../../shared/contracts/media.ts";
-import { ChapterTitle, KeyPoint, SummaryText } from "../../shared/contracts/overview.ts";
+import { ChapterTitle } from "../../shared/contracts/overview.ts";
 import {
   maxTaggedRecordings,
   maxTagsPerRecording,
@@ -38,6 +38,8 @@ import {
   TranscriptReplace,
   TranscriptRestore,
 } from "../../shared/contracts/transcriptions.ts";
+import { TranslationLanguage } from "../../shared/contracts/languages.ts";
+import { TranslatedSummary } from "../../shared/contracts/translations.ts";
 import { MediaError } from "../media/error.ts";
 import { maxPagePassages } from "./transcript-page.ts";
 
@@ -63,6 +65,10 @@ export const defaultListLimit = 20;
 const maxMcpDownloadLinks = 20;
 const Page = { limit: limit(100), offset: Schema.optional(Count) };
 const Recording = Schema.Struct({ mediaId: MediaId });
+const InLanguage = Schema.Struct({
+  ...Recording.fields,
+  language: Schema.optional(TranslationLanguage),
+});
 const Download = Schema.Struct({ downloadId: MediaId });
 const failure = Schema.instanceOf(MediaError);
 const TagNames = Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(
@@ -108,22 +114,27 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("get_recording", {
     description:
-      "Get a recording's details, the state of its transcription, its summary and its chapters. transcription is null when it was never transcribed. A completed transcript stays available while a new attempt runs. summary is null until the user writes one in Movo; its first sentence states the main point, and each key point and chapter starts at startMs. chapters is empty when the recording has none.",
-    parameters: Recording,
+      "Get a recording's details, the state of its transcription, its summary and its chapters. transcription is null when it was never transcribed. A completed transcript stays available while a new attempt runs. summary is null until the user writes one in Movo; its first sentence states the main point, and each key point and chapter starts at startMs. chapters is empty when the recording has none. translations lists the languages the user saved translations in; outdated is true when the original changed after the translation. Pass language to get the summary and chapter titles in a saved translation, and read the translated transcript with read_transcript and the same language.",
+    parameters: InLanguage,
     success: Schema.Struct({
       recording: MediaItem,
       transcription: TranscriptionSummary,
-      summary: Schema.NullOr(
-        Schema.Struct({ text: SummaryText, keyPoints: Schema.Array(KeyPoint) }),
+      translations: Schema.Array(
+        Schema.Struct({
+          language: TranslationLanguage,
+          translatedAt: Schema.Number,
+          outdated: Schema.Boolean,
+        }),
       ),
+      summary: Schema.NullOr(TranslatedSummary),
       chapters: Schema.Array(Schema.Struct({ startMs: Milliseconds, title: ChapterTitle })),
     }),
     failure,
   }).annotateMerge(reads),
   Tool.make("read_transcript", {
-    description: `Read a saved transcript as timestamped passages, starting at the first passage that begins at or after fromMs (default 0). Returns at most maxPassages passages (default 200, up to ${maxPagePassages}); continue with nextFromMs until it is null. Each passage has the firstWord and wordCount that edit_transcript accepts, and revision identifies the transcript version that edits must name. When speakers were identified, each passage has the id of its speaker and speakers lists every speaker with its name, or Speaker and the id when it has no name.`,
+    description: `Read a saved transcript as timestamped passages, starting at the first passage that begins at or after fromMs (default 0). Returns at most maxPassages passages (default 200, up to ${maxPagePassages}); continue with nextFromMs until it is null. Each passage has the firstWord and wordCount that edit_transcript accepts, and revision identifies the transcript version that edits must name. When speakers were identified, each passage has the id of its speaker and speakers lists every speaker with its name, or Speaker and the id when it has no name. Pass language to read a saved translation from get_recording instead of the original; edit tools change only the original.`,
     parameters: Schema.Struct({
-      ...Recording.fields,
+      ...InLanguage.fields,
       fromMs: Schema.optional(Milliseconds),
       maxPassages: limit(maxPagePassages),
     }),
