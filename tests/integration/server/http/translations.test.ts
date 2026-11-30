@@ -229,11 +229,8 @@ it("translates a recording, keeps own edits through an update and translates onl
     await expect.poll(async () => (await translation.status())?.status).toBe("completed");
     expect(harness.calls()).toBe(1);
     expect(await translation.text()).toBe("First sentence. Second sentence.");
-    expect(await translation.status()).toMatchObject({
-      translatedBy: "Test model",
-      revision: 1,
-      stale: null,
-    });
+    const firstPublished = await translation.status();
+    expect(firstPublished).toMatchObject({ translatedBy: "Test model", stale: null });
     const exported = await translation.exportVtt();
     expect(exported.headers.get("content-disposition")).toContain("recording.en.vtt");
     expect(await exported.text()).toMatch(/00:00:00\.100 --> 00:00:00\.\d{3}\nFirst sentence\./u);
@@ -318,6 +315,20 @@ it("translates a recording, keeps own edits through an update and translates onl
       await (await app.request("http://127.0.0.1:4310/api/media?q=second")).json(),
     );
     expect(gone.items).toEqual([]);
+
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    const staleEdit = await app.request(
+      `${translation.translations}/en/edit`,
+      json("POST", {
+        revision: firstPublished?.revision,
+        firstWord: 0,
+        wordCount: 1,
+        text: "Stale",
+      }),
+    );
+    expect(staleEdit.status).toBe(409);
+    expect(await translation.text()).toBe("Changed sentence. Second sentence.");
   });
 });
 

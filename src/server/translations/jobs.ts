@@ -61,6 +61,8 @@ const storage = <A>(operation: () => A) =>
 type TranslationJob = typeof translations.$inferSelect;
 type SourceTranscript = NonNullable<ReturnType<typeof sourceTranscript>>;
 
+const revisionPastDeletedTranslations = () => Date.now();
+
 const forAttempt = (job: Pick<TranslationJob, "mediaId" | "language" | "attempt">) =>
   and(
     forTranslation(job.mediaId, job.language),
@@ -606,7 +608,12 @@ export function createTranslations(database: AppDatabase, createModel = language
         };
         transaction
           .insert(translations)
-          .values({ mediaId, language: request.language, ...next })
+          .values({
+            mediaId,
+            language: request.language,
+            revision: revisionPastDeletedTranslations(),
+            ...next,
+          })
           .onConflictDoUpdate({
             target: [translations.mediaId, translations.language],
             set: next,
