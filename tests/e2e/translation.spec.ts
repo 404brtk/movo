@@ -134,7 +134,7 @@ test("translates the whole recording in the background and keeps the chosen lang
 
   await expect(panel.getByText(/^Translating to English…/u)).toBeVisible();
   await expect(panel.getByText("Dzień dobry wszystkim.", { exact: true })).toBeVisible();
-  await expect(panel.getByText("The English version is ready.")).toBeVisible();
+  await expect(panel.getByText("English is ready", { exact: true })).toBeVisible();
   await expect(panel.getByText("Dzień dobry wszystkim.", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Show English", exact: true }).click();
 

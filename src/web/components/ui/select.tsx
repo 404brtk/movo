@@ -61,10 +61,12 @@ function SelectContent({
       >
         <SelectPrimitive.Popup
           data-slot="select-content"
-          className={cn(menuPopupClassName, "max-h-72 w-(--anchor-width)", className)}
+          className={cn(menuPopupClassName, "w-(--anchor-width) overflow-hidden", className)}
           {...props}
         >
-          <SelectPrimitive.List>{children}</SelectPrimitive.List>
+          <SelectPrimitive.List className="max-h-[min(18rem,calc(var(--available-height)-0.5rem))] scroll-py-1 [scrollbar-width:thin] overflow-y-auto overscroll-contain">
+            {children}
+          </SelectPrimitive.List>
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>

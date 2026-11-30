@@ -3,7 +3,6 @@ import {
   Alert02Icon,
   AlertCircleIcon,
   Cancel01Icon,
-  CheckmarkCircle02Icon,
   PauseCircleIcon,
   RefreshIcon,
 } from "@hugeicons/core-free-icons";
@@ -15,9 +14,10 @@ import type {
   TranslationStatus,
 } from "../../shared/contracts/translations.ts";
 import { cancelTranslation, resumeTranslation, translationsOptions } from "../lib/api.ts";
-import { cn } from "../lib/utils.ts";
+import { AccentIcon } from "./accent-icon.tsx";
 import { useRecordingLanguage } from "./recording-language.tsx";
 import { Spinner } from "./spinner.tsx";
+import { StepMarker } from "./transcription-state.tsx";
 import { Button } from "./ui/button.tsx";
 import { Progress } from "./ui/progress.tsx";
 
@@ -40,19 +40,42 @@ export function describeStaleness({ passages, summary, chapters }: TranslationSt
   return `${listed.charAt(0).toUpperCase()}${listed.slice(1)} ${single ? "differs" : "differ"}.`;
 }
 
+type Marker = "working" | "ready" | "paused" | "changed" | "failed";
+
+const markerIcons = {
+  paused: PauseCircleIcon,
+  changed: Alert02Icon,
+  failed: AlertCircleIcon,
+} as const;
+
+function StatusMarker({ marker }: { marker: Marker }) {
+  if (marker === "working") return <StepMarker state="current" />;
+  if (marker === "ready") return <StepMarker state="done" />;
+  return (
+    <span className="mt-px grid size-[18px] shrink-0 place-items-center">
+      {marker === "failed" ? (
+        <AccentIcon icon={markerIcons.failed} size={18} tone="danger" />
+      ) : (
+        <HugeiconsIcon
+          icon={markerIcons[marker]}
+          size={18}
+          aria-hidden="true"
+          className={marker === "changed" ? "text-warning" : "text-muted-foreground"}
+        />
+      )}
+    </span>
+  );
+}
+
 function StatusRow({
-  tone,
-  icon,
-  busy,
+  marker,
   title,
   detail,
   progress,
   action,
   onDismiss,
 }: {
-  tone: "neutral" | "ready" | "warning" | "danger";
-  icon?: IconSvgElement;
-  busy?: boolean;
+  marker: Marker;
   title: string;
   detail: ReactNode;
   progress?: number | undefined;
@@ -60,51 +83,41 @@ function StatusRow({
   onDismiss?: (() => void) | undefined;
 }) {
   return (
-    <div
-      className={cn(
-        "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px]/5",
-        tone === "ready"
-          ? "bg-tint shadow-[inset_0_0_0_1px_oklch(0.62_0.195_257/0.14)]"
-          : "bg-subtle shadow-[inset_0_0_0_1px_var(--color-border)]",
-      )}
-    >
-      <span className="grid size-4 shrink-0 place-items-center self-start pt-0.5">
-        {busy ? (
-          <Spinner />
-        ) : icon ? (
-          <HugeiconsIcon
-            icon={icon}
-            aria-hidden="true"
-            className={cn(
-              "size-4",
-              tone === "ready" && "text-primary-strong",
-              tone === "warning" && "text-warning",
-              tone === "danger" && "text-destructive",
-              tone === "neutral" && "text-muted-foreground",
-            )}
-          />
-        ) : null}
-      </span>
-      <div className="min-w-0 flex-1">
-        <output className="block text-pretty wrap-anywhere">
-          <span className="font-medium">{title}</span>{" "}
-          <span className="text-muted-foreground">{detail}</span>
-        </output>
-        {progress === undefined ? null : (
-          <Progress aria-label={title} value={progress} className="mt-2" />
-        )}
+    <div className="flex items-center gap-3 rounded-xl px-4 py-3 shadow-card">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <StatusMarker marker={marker} />
+        <div className="min-w-0 flex-1">
+          <output className="grid gap-0.5">
+            <span className="text-[13.5px]/5 font-medium">{title}</span>
+            <span className="text-xs/[18px] text-pretty wrap-anywhere text-muted-foreground">
+              {detail}
+            </span>
+          </output>
+          {progress === undefined ? null : (
+            <div className="mt-2 flex max-w-[320px] items-center gap-2.5">
+              <Progress aria-label={title} value={progress} className="flex-1" />
+              <span className="w-[4ch] text-right text-xs text-muted-foreground tabular-nums">
+                {progress}%
+              </span>
+            </div>
+          )}
+        </div>
       </div>
-      {action}
-      {onDismiss ? (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Dismiss"
-          className="-mr-1.5 shrink-0"
-          onClick={onDismiss}
-        >
-          <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
-        </Button>
+      {action || onDismiss ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {action}
+          {onDismiss ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Dismiss"
+              className="-mr-1.5 text-muted-foreground"
+              onClick={onDismiss}
+            >
+              <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
@@ -146,15 +159,16 @@ function TranslationRow({
   const { stop, resume } = useTranslationActions(status.language);
   const name = nameOf(status.language);
   const failure = stop.error ?? resume.error;
-  const progress = status.total > 0 ? Math.round((status.done / status.total) * 100) : 0;
+  const passages = `${status.done.toLocaleString("en-US")} of ${count(status.total, "passage")}`;
   const stopButton = (
     <Button
-      variant="outline"
+      variant="ghost"
       size="sm"
       aria-busy={stop.isPending}
       disabled={stop.isPending}
       onClick={() => stop.mutate(status.attempt)}
     >
+      {stop.isPending ? <Spinner /> : null}
       Stop
     </Button>
   );
@@ -179,29 +193,41 @@ function TranslationRow({
       if (status.scope === "overview")
         return (
           <StatusRow
-            tone="neutral"
-            busy
+            marker="working"
             title={`Translating the summary to ${name}…`}
-            detail="Key points and chapter titles follow."
+            detail="Key points and chapter titles too."
             action={stopButton}
           />
         );
       const updating = status.revision !== null;
-      const queued = status.status === "queued" || status.total === 0;
-      const passages = `${status.done.toLocaleString("en-US")} of ${count(status.total, "passage")}`;
-      const remaining =
-        status.done >= status.total && !queued
-          ? "translating the summary and chapters"
-          : updating
-            ? "you are reading the previous version"
-            : "the summary and chapters come next";
+      if (status.status === "queued" || status.total === 0)
+        return (
+          <StatusRow
+            marker="working"
+            title={updating ? `Waiting to update ${name}` : `Waiting to translate to ${name}`}
+            detail="It starts as soon as the model is free."
+            action={stopButton}
+          />
+        );
+      if (status.done >= status.total)
+        return (
+          <StatusRow
+            marker="working"
+            title={updating ? `Updating ${name}…` : `Translating to ${name}…`}
+            detail="Translating the summary and chapter titles."
+            action={stopButton}
+          />
+        );
       return (
         <StatusRow
-          tone="neutral"
-          busy
+          marker="working"
           title={updating ? `Updating ${name}…` : `Translating to ${name}…`}
-          detail={queued ? "Waiting for the model." : `${passages} · ${remaining}`}
-          progress={queued ? undefined : progress}
+          detail={
+            updating
+              ? `${passages}. You can keep reading the current version.`
+              : `${passages}. The summary and chapters come next.`
+          }
+          progress={Math.round((status.done / status.total) * 100)}
           action={stopButton}
         />
       );
@@ -209,10 +235,9 @@ function TranslationRow({
     if (status.status === "failed")
       return (
         <StatusRow
-          tone="danger"
-          icon={AlertCircleIcon}
-          title={`${name} translation failed.`}
-          detail={status.error ?? "Try again."}
+          marker="failed"
+          title={`Couldn't translate to ${name}`}
+          detail={status.error ?? "The model stopped answering."}
           action={resumeButton("Try again")}
           onDismiss={onDismiss}
         />
@@ -220,13 +245,12 @@ function TranslationRow({
     if (status.status === "cancelled" || status.status === "interrupted")
       return (
         <StatusRow
-          tone="neutral"
-          icon={PauseCircleIcon}
-          title={`${name} translation stopped.`}
+          marker="paused"
+          title={`Translation to ${name} stopped`}
           detail={
             status.total > 0
-              ? `${status.done.toLocaleString("en-US")} of ${count(status.total, "passage")} are saved. Continue picks up from there.`
-              : "Continue picks up from there."
+              ? `${passages} are saved. Continue picks up from there.`
+              : "Nothing is translated yet."
           }
           action={resumeButton("Continue")}
           onDismiss={onDismiss}
@@ -235,9 +259,8 @@ function TranslationRow({
     if (reading && status.stale)
       return (
         <StatusRow
-          tone="warning"
-          icon={Alert02Icon}
-          title="The original changed after this translation."
+          marker="changed"
+          title="The original changed after this translation"
           detail={describeStaleness(status.stale)}
           action={resumeButton(`Update ${name}`, RefreshIcon)}
         />
@@ -245,10 +268,9 @@ function TranslationRow({
     if (!reading && justFinished && status.revision !== null)
       return (
         <StatusRow
-          tone="ready"
-          icon={CheckmarkCircle02Icon}
-          title={`The ${name} version is ready.`}
-          detail="Transcript, summary and chapters."
+          marker="ready"
+          title={`${name} is ready`}
+          detail="The transcript, summary and chapters."
           action={
             <Button size="sm" onClick={() => choose(status.language)}>
               Show {name}
