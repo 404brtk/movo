@@ -70,6 +70,12 @@ const InLanguage = Schema.Struct({
   language: Schema.optional(TranslationLanguage),
 });
 const Download = Schema.Struct({ downloadId: MediaId });
+export const OriginalTranscriptPage = Schema.Struct({
+  ...Recording.fields,
+  fromMs: Schema.optional(Milliseconds),
+  maxPassages: limit(maxPagePassages),
+});
+export const originalTranscriptDescription = `Read a saved transcript as timestamped passages, starting at the first passage that begins at or after fromMs (default 0). Returns at most maxPassages passages (default 200, up to ${maxPagePassages}); continue with nextFromMs until it is null. Each passage has the firstWord and wordCount that edit_transcript accepts, and revision identifies the transcript version that edits must name. When speakers were identified, each passage has the id of its speaker and speakers lists every speaker with its name, or Speaker and the id when it has no name.`;
 const failure = Schema.instanceOf(MediaError);
 const TagNames = Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(
   Schema.isMaxLength(maxTagsPerRecording),
@@ -132,12 +138,8 @@ export const movoTools = Toolkit.make(
     failure,
   }).annotateMerge(reads),
   Tool.make("read_transcript", {
-    description: `Read a saved transcript as timestamped passages, starting at the first passage that begins at or after fromMs (default 0). Returns at most maxPassages passages (default 200, up to ${maxPagePassages}); continue with nextFromMs until it is null. Each passage has the firstWord and wordCount that edit_transcript accepts, and revision identifies the transcript version that edits must name. When speakers were identified, each passage has the id of its speaker and speakers lists every speaker with its name, or Speaker and the id when it has no name. Pass language to read a saved translation from get_recording instead of the original; edit tools change only the original.`,
-    parameters: Schema.Struct({
-      ...InLanguage.fields,
-      fromMs: Schema.optional(Milliseconds),
-      maxPassages: limit(maxPagePassages),
-    }),
+    description: `${originalTranscriptDescription} Pass language to read a saved translation from get_recording instead of the original; edit tools change only the original.`,
+    parameters: Schema.Struct({ ...InLanguage.fields, ...OriginalTranscriptPage.fields }),
     success: Schema.Struct({
       language: Transcript.fields.language,
       revision: Count,

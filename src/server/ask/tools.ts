@@ -5,7 +5,12 @@ import type { ChatScope } from "../../shared/contracts/ask.ts";
 import type { MediaItem } from "../../shared/contracts/media.ts";
 import { MediaError } from "../media/error.ts";
 import type { toolHandlers } from "../mcp/server.ts";
-import { defaultListLimit, movoTools } from "../mcp/tools.ts";
+import {
+  defaultListLimit,
+  movoTools,
+  originalTranscriptDescription,
+  OriginalTranscriptPage,
+} from "../mcp/tools.ts";
 
 export const chatReadTools = [
   "search_library",
@@ -21,6 +26,16 @@ export const chatEditTools = [
   "rename_speaker",
 ] as const;
 type ChatToolName = (typeof chatReadTools)[number] | (typeof chatEditTools)[number];
+
+export const chatDefinitions = {
+  ...movoTools.tools,
+  read_transcript: Tool.make("read_transcript", {
+    description: originalTranscriptDescription,
+    parameters: OriginalTranscriptPage,
+    success: movoTools.tools.read_transcript.successSchema,
+    failure: movoTools.tools.read_transcript.failureSchema,
+  }),
+};
 type Handlers = ReturnType<typeof toolHandlers>;
 export interface ToolScope {
   mediaId: string | null;
@@ -105,7 +120,7 @@ const runners = (
       Effect.flatMap(handlers.get_recording),
     ),
   read_transcript: (input, scope) =>
-    decodeInput(movoTools.tools.read_transcript.parametersSchema, input).pipe(
+    decodeInput(chatDefinitions.read_transcript.parametersSchema, input).pipe(
       Effect.tap((request) => withinScope(scope, request.mediaId, find)),
       Effect.flatMap((request) =>
         handlers.read_transcript({
@@ -219,7 +234,7 @@ export function chatTools(handlers: Handlers, find: FindRecording, scope: ToolSc
   const run = runners(handlers, find);
   return Object.fromEntries(
     chatToolNames(scope.mediaId).map((name) => {
-      const definition = movoTools.tools[name];
+      const definition = chatDefinitions[name];
       return [
         name,
         tool({

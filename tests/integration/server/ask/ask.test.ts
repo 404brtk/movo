@@ -755,6 +755,24 @@ it(
 );
 
 it(
+  "reads only the original transcript, whose word positions the edit tools accept",
+  withAsk(
+    (_options, index, { mediaId }) => {
+      if (index === 0) return stream(call("read_transcript", { mediaId, language: "pl" }));
+      return stream(text("Anna presents."));
+    },
+    async ({ request, mediaId, calls }) => {
+      const chatId = await connectAndCreateChat(request, mediaId);
+      await request(`/chats/${chatId}/messages`, json({ text: "Who presents?" }));
+      expect(parts(await settled(request, chatId))).toEqual(["done", "text"]);
+      expect(JSON.stringify(calls[1]?.prompt.at(-1))).toContain("Anna presents the numbers.");
+      const reader = calls[0]?.tools?.find((tool) => tool.name === "read_transcript");
+      expect(JSON.stringify(reader)).not.toContain("language");
+    },
+  ),
+);
+
+it(
   "keeps a library chat to the recordings and the kind the user chose",
   withAsk(
     (_options, index, { mediaId }) => {

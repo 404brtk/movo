@@ -38,7 +38,6 @@ import { languageName } from "../../shared/translation-languages.ts";
 import { MediaError } from "../media/error.ts";
 import { toolHandlers, type McpServices } from "../mcp/server.ts";
 import { readTagNames, requireTags } from "../tags/tags.ts";
-import { movoTools } from "../mcp/tools.ts";
 import { citedMoments } from "../../shared/citations.ts";
 import { serverReach } from "../../shared/server-address.ts";
 import { readServerAddress } from "./address.ts";
@@ -58,6 +57,7 @@ import {
 } from "./providers.ts";
 import { scanTranscript } from "./scan.ts";
 import {
+  chatDefinitions,
   chatTools,
   chatToolNames,
   scanTranscriptDefinition,
@@ -539,7 +539,7 @@ const questionText = (messages: readonly ModelMessage[]) => {
 
 const chatToolCharacters = (mediaId: string | null, reading: TranscriptReading | null) =>
   chatToolNames(mediaId).reduce(
-    (total, name) => total + toolDefinitionCharacters(movoTools.tools[name]),
+    (total, name) => total + toolDefinitionCharacters(chatDefinitions[name]),
     reading === "parts" ? toolDefinitionCharacters(scanTranscriptDefinition) : 0,
   );
 
