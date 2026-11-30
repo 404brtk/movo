@@ -822,3 +822,67 @@ it("translates the summary again when retrying a failed Translate again", async 
     expect((await translation.view()).summary?.text).toBe("Second summary.");
   });
 });
+
+it("continues a stopped summary retry without touching the fixed transcript", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    await app.request(
+      `${translation.api}/summary`,
+      json("PUT", { text: "Polskie podsumowanie.", keyPoints: [] }),
+    );
+    let summaryReply: string | null = null;
+    let held: Deferred.Deferred<void> | undefined;
+    const asked = Deferred.makeUnsafe<void>();
+    harness.reply(async (options) => {
+      if (!isOverviewRequest(options)) return passagesReply(options);
+      if (held) {
+        await Effect.runPromise(Deferred.succeed(asked, undefined));
+        await Effect.runPromise(Deferred.await(held));
+      }
+      return summaryReply === null
+        ? "not json"
+        : JSON.stringify({ summary: summaryReply, keyPoints: [], chapters: [] });
+    });
+    expect((await translation.start(true)).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect((await translation.status())?.summaryError).not.toBeNull();
+
+    const before = await translation.view();
+    const edited = await app.request(
+      `${translation.translations}/en/edit`,
+      json("POST", { revision: before.revision, firstWord: 0, wordCount: 2, text: "My first." }),
+    );
+    expect(edited.status).toBe(200);
+
+    held = Deferred.makeUnsafe<void>();
+    summaryReply = "English summary.";
+    expect(
+      (await app.request(`${translation.translations}/en/summary/retry`, { method: "POST" }))
+        .status,
+    ).toBe(202);
+    await Effect.runPromise(Deferred.await(asked));
+    const attempt = (await translation.status())?.attempt ?? "";
+    expect(
+      (await app.request(`${translation.translations}/en/cancel`, json("POST", { attempt })))
+        .status,
+    ).toBe(200);
+    await Effect.runPromise(Deferred.succeed(held, undefined));
+    held = undefined;
+
+    expect(
+      (await app.request(`${translation.translations}/en/resume`, { method: "POST" })).status,
+    ).toBe(202);
+    await expect
+      .poll(async () => (await translation.view()).summary?.text)
+      .toBe("English summary.");
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(await translation.text()).toBe("My first. Second sentence.");
+    const history = Schema.decodeUnknownSync(TranscriptHistory)(
+      await (await app.request(`${translation.translations}/en/changes`)).json(),
+    );
+    expect(history.changes.length).toBeGreaterThan(0);
+  });
+});

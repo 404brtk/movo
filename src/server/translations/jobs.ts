@@ -654,6 +654,22 @@ export function createTranslations(database: AppDatabase, createModel = language
       return statusOf(mediaId, request.language);
     });
 
+  const retrySummary = (mediaId: string, language: TranslationLanguage) =>
+    storage(() => {
+      requireMedia(mediaId);
+      const row = translationRow(database, mediaId, language);
+      if (!row?.transcript) throw new MediaError("notFound", "This translation is not ready.");
+      if (!translationActive(row)) {
+        if (!row.connectionId)
+          throw new MediaError(
+            "unavailable",
+            "The model connection was removed. Translate again with another model.",
+          );
+        if (queueSummary(database, mediaId, language, row.fresh)) wake();
+      }
+      return statusOf(mediaId, language);
+    });
+
   return {
     list: (mediaId: string) =>
       storage(() => {
@@ -687,6 +703,7 @@ export function createTranslations(database: AppDatabase, createModel = language
               "unavailable",
               "The model connection was removed. Translate again with another model.",
             );
+          if (row.scope === "overview" && row.status !== "completed") return null;
           const source = sourceTranscript(database, mediaId);
           if (!source)
             throw new MediaError("invalid", "Complete a transcript before translating it.");
@@ -703,23 +720,9 @@ export function createTranslations(database: AppDatabase, createModel = language
             },
           };
         }),
-        (request) => queue(mediaId, request, true),
+        (request) => (request ? queue(mediaId, request, true) : retrySummary(mediaId, language)),
       ),
-    retrySummary: (mediaId: string, language: TranslationLanguage) =>
-      storage(() => {
-        requireMedia(mediaId);
-        const row = translationRow(database, mediaId, language);
-        if (!row?.transcript) throw new MediaError("notFound", "This translation is not ready.");
-        if (!translationActive(row)) {
-          if (!row.connectionId)
-            throw new MediaError(
-              "unavailable",
-              "The model connection was removed. Translate again with another model.",
-            );
-          if (queueSummary(database, mediaId, language, row.fresh)) wake();
-        }
-        return statusOf(mediaId, language);
-      }),
+    retrySummary,
     refreshSummaries: (transaction: Pick<AppDatabase, "select" | "update">, mediaId: string) => {
       let queued = false;
       for (const { language } of transaction
