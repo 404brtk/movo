@@ -342,8 +342,13 @@ export function createTranslations(database: AppDatabase, createModel = language
       (chapter) => job.fresh || translated.get(chapter.id)?.sourceTitle !== chapter.title,
     );
     const cleared = { summary: null, keyPoints: null, summarySourceAt: null, summaryError: null };
+    const basedOn = overview.summaryUpdatedAt;
     if (!writesSummary && chapters.length === 0)
-      return { fields: overview.summary === null ? cleared : { summaryError: null }, chapters: [] };
+      return {
+        basedOn,
+        fields: overview.summary === null ? cleared : { summaryError: null },
+        chapters: [],
+      };
     try {
       const output = await translateOverview({
         generate: model.generate,
@@ -357,6 +362,7 @@ export function createTranslations(database: AppDatabase, createModel = language
         signal,
       });
       return {
+        basedOn,
         fields:
           overview.summary === null
             ? cleared
@@ -379,7 +385,7 @@ export function createTranslations(database: AppDatabase, createModel = language
     } catch (cause) {
       signal.throwIfAborted();
       if (!(cause instanceof MediaError) || cause.reason === "conflict") throw cause;
-      return { fields: { summaryError: cause.message }, chapters: [] };
+      return { basedOn, fields: { summaryError: cause.message }, chapters: [] };
     }
   }
 
@@ -409,12 +415,18 @@ export function createTranslations(database: AppDatabase, createModel = language
           sourceTranscript(transaction, job.mediaId)?.revision !== job.sourceRevision
         )
           throw changed();
+        const current = readOverview(transaction, job.mediaId);
+        const chapters = summary.chapters.filter((chapter) =>
+          current.chapters.some(
+            ({ id, title }) => id === chapter.id && title === chapter.sourceTitle,
+          ),
+        );
         const published = transaction
           .update(translations)
           .set({
             status: "completed",
             error: null,
-            ...summary.fields,
+            ...(current.summaryUpdatedAt === summary.basedOn ? summary.fields : {}),
             ...(result
               ? {
                   transcript: result.transcript,
@@ -432,7 +444,7 @@ export function createTranslations(database: AppDatabase, createModel = language
         if (!published.changes) throw notRunning();
         if (result)
           clearVersionHistory(transaction, { mediaId: job.mediaId, version: job.language });
-        for (const chapter of summary.chapters)
+        for (const chapter of chapters)
           transaction
             .insert(translationChapters)
             .values({

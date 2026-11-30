@@ -556,3 +556,57 @@ it("translates the summary and chapters with the transcript and keeps every lang
     expect((await translation.status())?.stale).toBeNull();
   });
 });
+
+it("keeps a summary or chapter removed while the model translates it removed", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    await app.request(
+      `${translation.api}/summary`,
+      json("PUT", { text: "Polskie podsumowanie.", keyPoints: [] }),
+    );
+    const { chapters } = await overview(
+      await app.request(
+        `${translation.api}/chapters`,
+        json("POST", { startMs: 0, title: "Początek" }),
+      ),
+    );
+    const chapterId = chapters[0]?.id ?? "";
+    let asked = Deferred.makeUnsafe<void>();
+    let answer = Deferred.makeUnsafe<void>();
+    harness.reply(async (options) => {
+      if (!isOverviewRequest(options)) return passagesReply(options);
+      await Effect.runPromise(Deferred.succeed(asked, undefined));
+      await Effect.runPromise(Deferred.await(answer));
+      const source = Schema.decodeUnknownSync(OverviewPrompt)(userText(options));
+      return JSON.stringify({
+        summary: source.summary && "English summary.",
+        keyPoints: [],
+        chapters: source.chapters.map(([index]) => [index, "Opening"]),
+      });
+    });
+    const removeWhileTranslating = async (fresh: boolean, path: string) => {
+      asked = Deferred.makeUnsafe();
+      answer = Deferred.makeUnsafe();
+      expect((await translation.start(fresh)).status).toBe(202);
+      await Effect.runPromise(Deferred.await(asked));
+      expect((await app.request(`${translation.api}/${path}`, { method: "DELETE" })).status).toBe(
+        200,
+      );
+      await Effect.runPromise(Deferred.succeed(answer, undefined));
+      await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    };
+
+    await removeWhileTranslating(false, "summary");
+    expect(await translation.view()).toMatchObject({
+      summary: null,
+      chapters: [{ id: chapterId, title: "Opening" }],
+    });
+
+    await removeWhileTranslating(true, `chapters/${chapterId}`);
+    expect(await translation.view()).toMatchObject({ summary: null, chapters: [] });
+    expect(await translation.text()).toBe("First sentence. Second sentence.");
+  });
+});
