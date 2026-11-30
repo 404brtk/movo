@@ -785,3 +785,40 @@ it("keeps the translated summary closed for edits while a translation could repl
     expect((await translation.view()).summary?.text).toBe("My summary.");
   });
 });
+
+it("translates the summary again when retrying a failed Translate again", async ({ signal }) => {
+  await withTranslations(signal, async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    await app.request(
+      `${translation.api}/summary`,
+      json("PUT", { text: "Polskie podsumowanie.", keyPoints: [] }),
+    );
+    let summaryReply: string | null = "First summary.";
+    harness.reply((options) =>
+      isOverviewRequest(options)
+        ? summaryReply === null
+          ? "not json"
+          : JSON.stringify({ summary: summaryReply, keyPoints: [], chapters: [] })
+        : passagesReply(options),
+    );
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+
+    summaryReply = null;
+    expect((await translation.start(true)).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.summaryError).not.toBeNull();
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+
+    summaryReply = "Second summary.";
+    const calls = harness.calls();
+    expect(
+      (await app.request(`${translation.translations}/en/summary/retry`, { method: "POST" }))
+        .status,
+    ).toBe(202);
+    await expect.poll(async () => (await translation.status())?.summaryError).toBeNull();
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(harness.calls()).toBe(calls + 1);
+    expect((await translation.view()).summary?.text).toBe("Second summary.");
+  });
+});

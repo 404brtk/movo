@@ -146,12 +146,13 @@ const queueSummary = (
   transaction: Pick<AppDatabase, "update">,
   mediaId: string,
   language: TranslationLanguage,
+  fresh = false,
 ) =>
   transaction
     .update(translations)
     .set({
       scope: "overview",
-      fresh: false,
+      fresh,
       attempt: randomUUID(),
       status: "queued",
       error: null,
@@ -714,7 +715,7 @@ export function createTranslations(database: AppDatabase, createModel = language
               "unavailable",
               "The model connection was removed. Translate again with another model.",
             );
-          if (queueSummary(database, mediaId, language)) wake();
+          if (queueSummary(database, mediaId, language, row.fresh)) wake();
         }
         return statusOf(mediaId, language);
       }),
