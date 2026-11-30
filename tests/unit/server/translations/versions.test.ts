@@ -83,3 +83,17 @@ it("translates everything when there is no earlier version", () => {
     changes: 3,
   });
 });
+
+it("counts a passage given to another speaker as changed and keeps its wording", () => {
+  const passages = transcriptPassages(original);
+  const words = translate(passages, ["Good morning everyone.", "We start the meeting.", "Thanks."]);
+  const respoken = transcriptPassages(
+    original.map((word) => (word.startMs >= 8000 ? { ...word, speaker: 1 } : word)),
+  );
+  const { reused, changes } = matchTranslation(
+    { sources: translatedSources(passages), words },
+    respoken,
+  );
+  expect(changes).toBe(1);
+  expect(reused[2]).toEqual([expect.objectContaining({ text: "Thanks.", speaker: 1 })]);
+});

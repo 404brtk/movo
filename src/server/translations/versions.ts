@@ -85,6 +85,7 @@ export function matchTranslation(
   );
   let lastMatched = -1;
   let matched = 0;
+  let respoken = 0;
   passages.forEach((passage, index) => {
     const found = positions.get(sourceKey(passage))?.find((position) => position > lastMatched);
     const words = found === undefined ? undefined : groups[found];
@@ -92,10 +93,11 @@ export function matchTranslation(
     if (found === undefined || !words?.length || !from) return;
     lastMatched = found;
     matched++;
+    if (words[0]?.speaker !== passage.speaker) respoken++;
     reused[index] = retimed(words, from, spanOf(passages, index), passage.speaker);
   });
   return {
     reused,
-    changes: Math.max(passages.length - matched, previous.sources.length - matched),
+    changes: Math.max(passages.length - matched, previous.sources.length - matched) + respoken,
   };
 }
