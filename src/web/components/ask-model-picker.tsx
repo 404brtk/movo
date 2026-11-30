@@ -47,7 +47,7 @@ export function ModelPicker({
   disabled?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  field?: { label: string };
+  field?: { label: string; wide?: boolean };
   requiresTools?: boolean;
 }) {
   const [search, setSearch] = useState("");
@@ -117,7 +117,9 @@ export function ModelPicker({
           aria-label={`${field.label}: ${value?.modelName ?? "Choose a model"}`}
           className={cn(
             buttonVariants({ variant: "outline" }),
-            "max-w-[320px] min-w-[200px] justify-start font-normal max-sm:w-full max-sm:max-w-none",
+            field.wide
+              ? "w-full justify-start font-normal"
+              : "max-w-[320px] min-w-[200px] justify-start font-normal max-sm:w-full max-sm:max-w-none",
           )}
         >
           <span className="min-w-0 truncate font-medium">

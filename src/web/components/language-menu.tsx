@@ -36,13 +36,15 @@ export const chosenLanguage = (value: unknown) =>
   Schema.is(TranslationLanguage)(value) ? value : null;
 
 export function LanguageRadioItems() {
-  const { saved, nameOf } = useRecordingLanguage();
+  const { saved, nameOf, originalLanguage } = useRecordingLanguage();
   return (
     <>
       <DropdownMenuRadioItem value={originalValue} closeOnClick>
         <span className="grid gap-0.5 py-0.5">
           {nameOf(null)}
-          <span className="text-[11.5px] text-muted-foreground">Original</span>
+          {originalLanguage ? (
+            <span className="text-[11.5px] text-muted-foreground">Original</span>
+          ) : null}
         </span>
       </DropdownMenuRadioItem>
       {saved.map((translation) => (

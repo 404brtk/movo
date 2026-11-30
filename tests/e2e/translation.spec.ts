@@ -125,12 +125,10 @@ test("translates the whole recording in the background and keeps the chosen lang
   await languageMenu(page).click();
   await page.getByRole("menuitem", { name: "Translate to another language…" }).click();
   const dialog = page.getByRole("dialog", { name: "Translate this recording" });
-  await expect(dialog.getByLabel("Original language")).toHaveValue("pl");
-  await expect(
-    dialog.getByText("The transcript, summary and chapters will be sent to OpenAI."),
-  ).toBeVisible();
-  await expect(dialog.getByText(/Includes 2 passages\./u)).toBeVisible();
-  await dialog.getByLabel("Translate to").selectOption("en");
+  await expect(dialog.getByText("Sends 2 passages to OpenAI.")).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Translate to" }).click();
+  await page.getByRole("option", { name: "English", exact: true }).click();
+  await expect(dialog.getByRole("combobox", { name: "Translate to" })).toHaveText("English");
   await dialog.getByRole("button", { name: "Translate", exact: true }).click();
   await expect(dialog).toBeHidden();
 
