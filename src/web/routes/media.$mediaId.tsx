@@ -2,15 +2,21 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Add01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { Schema } from "effect";
+import { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import { maxSearchLength } from "../../shared/contracts/library.ts";
+import { detectedLanguage } from "../../shared/translation-languages.ts";
 import type { MediaItem } from "../../shared/contracts/media.ts";
 import { SpeakerId, type TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import { AskButton, AskPanel, useAskPanelOpen } from "../components/ask-panel.tsx";
 import { BackToLibrary } from "../components/back-to-library.tsx";
 import { MediaPlayer } from "../components/media-player.tsx";
 import { NotFound } from "../components/not-found.tsx";
+import {
+  RecordingLanguageProvider,
+  useRecordingLanguage,
+} from "../components/recording-language.tsx";
 import { RecordingMenu } from "../components/recording-menu.tsx";
 import { SourceLink } from "../components/source-site.tsx";
 import { TagChip } from "../components/tag-chip.tsx";
@@ -44,6 +50,7 @@ export const Route = createFileRoute("/media/$mediaId")({
       q: Schema.optional(Schema.String.check(Schema.isMaxLength(maxSearchLength))),
       speakers: Schema.optional(Schema.Array(SpeakerId)),
       only: Schema.optional(Schema.Boolean),
+      language: Schema.optional(Schema.Union([TranslationLanguage, Schema.Literal("original")])),
     }),
   ),
   remountDeps: ({ params }) => params.mediaId,
@@ -286,8 +293,12 @@ function RecordingWorkspace({
     previousRevision.current = job?.revision;
   }, [job?.revision, refetchOverview]);
   const durationMs = item.durationSeconds * 1000;
+  const { localize, language, view } = useRecordingLanguage();
   const chapters = overview.data?.chapters;
-  const ranges = useMemo(() => chapterRanges(chapters ?? [], durationMs), [chapters, durationMs]);
+  const ranges = useMemo(
+    () => chapterRanges(localize(chapters ?? []), durationMs),
+    [chapters, durationMs, localize],
+  );
   const chapterContext: ChapterContext = {
     mediaId: item.id,
     durationMs,
@@ -339,7 +350,7 @@ function RecordingWorkspace({
         {fileAvailable ? (
           <MediaPlayer
             item={item}
-            transcript={job?.transcript}
+            transcript={language ? view?.transcript : job?.transcript}
             layout={split ? "split" : "single"}
             className={split ? undefined : "mt-5"}
             playerRef={sync.playerRef}
@@ -395,7 +406,21 @@ function RecordingWorkspace({
 
 function MediaDetail() {
   const { mediaId } = Route.useParams();
-  const { startMs } = Route.useSearch();
+  const { startMs, language } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const chooseLanguage = useCallback(
+    (next: TranslationLanguage | null) =>
+      void navigate({
+        search: (previous) => ({ ...previous, language: next ?? undefined }),
+        replace: true,
+        resetScroll: false,
+      }),
+    [navigate],
+  );
+  const transcriptLanguage = useQuery({
+    ...transcriptionOptions(mediaId),
+    select: (job) => detectedLanguage(job?.transcript?.language ?? null),
+  }).data;
   const moment = useLocation({ select: (location) => location.state.moment });
   const media = useQuery(mediaItemOptions(mediaId));
   const transcribe = useTranscriptionAction(mediaId);
@@ -408,44 +433,51 @@ function MediaDetail() {
       <NotFound description="The recording may have been deleted, or the link is out of date." />
     );
   return (
-    <div
-      className={cn(
-        "pr-(--ask-inset) transition-[padding] duration-260 ease-move [--app-header:0px] [--ask-inset:0px] [--back-row:3rem] [--compact-player:4.5rem] motion-reduce:transition-none sm:[--app-header:3.5rem]",
-        askOpen && item && "min-[60rem]:[--ask-inset:clamp(0px,2040px_-_100%,424px)]",
-      )}
+    <RecordingLanguageProvider
+      mediaId={mediaId}
+      requested={language === "original" ? null : language}
+      originalLanguage={transcriptLanguage ?? null}
+      onChoose={chooseLanguage}
     >
-      {item ? (
-        <RecordingWorkspace
-          item={item}
-          split={split}
-          transcribe={transcribe}
-          askButton={askButton}
-          startMs={startMs}
-          moment={moment}
-        />
-      ) : (
-        <main className="mx-auto max-w-[720px] px-5 pt-2.5 pb-16">
-          <BackRow split={false} />
-          {media.isPending ? (
-            <output aria-label="Loading recording" className="mt-1 grid gap-3 opacity-50">
-              <Skeleton className="h-7 w-2/3 rounded-full" />
-              <Skeleton className="h-3 w-1/3 rounded-full" />
-            </output>
-          ) : null}
-          {media.isError ? (
-            <div role="alert" className="mt-3 space-y-4 rounded-lg border p-6">
-              <h1 className="text-lg font-semibold">Could not load this recording</h1>
-              <p className="text-sm text-muted-foreground">{media.error.message}</p>
-              <Button variant="outline" onClick={() => void media.refetch()}>
-                Try again
-              </Button>
-            </div>
-          ) : null}
-        </main>
-      )}
-      {item ? (
-        <AskPanel item={item} open={askOpen} onOpenChange={setAskOpen} transcribe={transcribe} />
-      ) : null}
-    </div>
+      <div
+        className={cn(
+          "pr-(--ask-inset) transition-[padding] duration-260 ease-move [--app-header:0px] [--ask-inset:0px] [--back-row:3rem] [--compact-player:4.5rem] motion-reduce:transition-none sm:[--app-header:3.5rem]",
+          askOpen && item && "min-[60rem]:[--ask-inset:clamp(0px,2040px_-_100%,424px)]",
+        )}
+      >
+        {item ? (
+          <RecordingWorkspace
+            item={item}
+            split={split}
+            transcribe={transcribe}
+            askButton={askButton}
+            startMs={startMs}
+            moment={moment}
+          />
+        ) : (
+          <main className="mx-auto max-w-[720px] px-5 pt-2.5 pb-16">
+            <BackRow split={false} />
+            {media.isPending ? (
+              <output aria-label="Loading recording" className="mt-1 grid gap-3 opacity-50">
+                <Skeleton className="h-7 w-2/3 rounded-full" />
+                <Skeleton className="h-3 w-1/3 rounded-full" />
+              </output>
+            ) : null}
+            {media.isError ? (
+              <div role="alert" className="mt-3 space-y-4 rounded-lg border p-6">
+                <h1 className="text-lg font-semibold">Could not load this recording</h1>
+                <p className="text-sm text-muted-foreground">{media.error.message}</p>
+                <Button variant="outline" onClick={() => void media.refetch()}>
+                  Try again
+                </Button>
+              </div>
+            ) : null}
+          </main>
+        )}
+        {item ? (
+          <AskPanel item={item} open={askOpen} onOpenChange={setAskOpen} transcribe={transcribe} />
+        ) : null}
+      </div>
+    </RecordingLanguageProvider>
   );
 }

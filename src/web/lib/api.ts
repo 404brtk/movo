@@ -1,6 +1,11 @@
 import { Result, Schema } from "effect";
 import { hc } from "hono/client";
-import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  skipToken,
+} from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
 import {
   AiConnection,
@@ -66,7 +71,6 @@ import {
   SpeakerLabels,
 } from "../../shared/contracts/models.ts";
 import {
-  defaultHistoryPage,
   TranscriptHistory,
   TranscriptionJob,
   TranscriptionStatus,
@@ -426,17 +430,19 @@ export const translationsOptions = (id: string) =>
     refetchInterval: (query) => (query.state.data?.some(translationActive) ? 1000 : false),
     retry: false,
   });
-export const translationOptions = (id: string, language: TranslationLanguage) =>
+export const translationOptions = (id: string, language: TranslationLanguage | null) =>
   queryOptions({
     queryKey: [...translationsOptions(id).queryKey, language],
-    queryFn: ({ signal }) =>
-      readResponse(
-        client.api.media[":id"].translations[":language"].$get(
-          { param: { id, language } },
-          { init: { signal } },
-        ),
-        TranslationView,
-      ),
+    queryFn: language
+      ? ({ signal }) =>
+          readResponse(
+            client.api.media[":id"].translations[":language"].$get(
+              { param: { id, language } },
+              { init: { signal } },
+            ),
+            TranslationView,
+          )
+      : skipToken,
     retry: false,
   });
 export const enqueueTranslation = (id: string, request: TranslationRequest) =>
@@ -456,6 +462,11 @@ export const deleteTranslation = (id: string, language: TranslationLanguage) =>
   readResponse(
     client.api.media[":id"].translations[":language"].$delete({ param: { id, language } }),
     TranslationList,
+  );
+export const resumeTranslation = (id: string, language: TranslationLanguage) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].resume.$post({ param: { id, language } }),
+    TranslationStatus,
   );
 export const retryTranslatedSummary = (id: string, language: TranslationLanguage) =>
   readResponse(
@@ -551,19 +562,6 @@ export const readTranscriptChanges = (
     ),
     TranscriptHistory,
   );
-export const transcriptHistoryOptions = (id: string, revision: number) =>
-  infiniteQueryOptions({
-    queryKey: [...transcriptionOptions(id).queryKey, "changes", revision],
-    queryFn: ({ pageParam, signal }) =>
-      readTranscriptChanges(id, { limit: defaultHistoryPage, offset: pageParam }, signal),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((total, page) => total + page.changes.length, 0);
-      return loaded < last.total ? loaded : undefined;
-    },
-    placeholderData: keepPreviousData,
-    retry: false,
-  });
 export const editTranscript = (id: string, edit: PassageEdit) =>
   readResponse(
     client.api.media[":id"].transcription.edit.$post({ param: { id } }, jsonBody(edit)),
@@ -699,11 +697,16 @@ export const chatOptions = (id: string) =>
   });
 export const createChat = (mediaId: string | null, scope: ChatScope | null = null) =>
   readResponse(client.api.ask.chats.$post({}, jsonBody({ mediaId, scope })), ChatDetail);
-export const askQuestion = (id: string, text: string, passage: Passage | null) =>
+export const askQuestion = (
+  id: string,
+  text: string,
+  passage: Passage | null,
+  language: TranslationLanguage | null = null,
+) =>
   readResponse(
     client.api.ask.chats[":id"].messages.$post(
       { param: { id } },
-      jsonBody(passage ? { text, passage } : { text }),
+      jsonBody({ text, ...(passage ? { passage } : {}), ...(language ? { language } : {}) }),
     ),
     ChatDetail,
   );

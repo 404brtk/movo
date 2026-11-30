@@ -1,23 +1,27 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
-import { ApiError, mediaListKey, transcriptionOptions } from "./api.ts";
+import { ApiError, mediaListKey, translationsOptions } from "./api.ts";
+import type { TranscriptVersion } from "./transcript-version.ts";
 
-export function useTranscriptChange<Request>(
-  mediaId: string,
-  change: (request: Request) => Promise<TranscriptionJob>,
+export function useTranscriptChange<Request, Result>(
+  version: Pick<TranscriptVersion, "mediaId" | "queryKey">,
+  change: (request: Request) => Promise<Result>,
   outcome: {
-    onSuccess?: (job: TranscriptionJob, request: Request) => void;
+    onSuccess?: (result: Result, request: Request) => void;
     onError?: (error: Error, request: Request) => void;
   } = {},
 ) {
   const client = useQueryClient();
-  const { queryKey } = transcriptionOptions(mediaId);
+  const { queryKey } = version;
   return useMutation({
     mutationFn: change,
     onMutate: () => client.cancelQueries({ queryKey, exact: true }),
-    onSuccess: async (job, request) => {
-      client.setQueryData(queryKey, job);
-      outcome.onSuccess?.(job, request);
+    onSuccess: async (result, request) => {
+      client.setQueryData(queryKey, result);
+      outcome.onSuccess?.(result, request);
+      void client.invalidateQueries({
+        queryKey: translationsOptions(version.mediaId).queryKey,
+        exact: true,
+      });
       await Promise.all([
         client.invalidateQueries({ queryKey }),
         client.invalidateQueries({ queryKey: mediaListKey }),

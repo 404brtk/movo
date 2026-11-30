@@ -68,13 +68,19 @@ const subtitleTracks = (player: Locator) =>
 
 const videoPlayer = (page: Page) => page.getByRole("region", { name: "Video player", exact: true });
 
+const subtitlesMenu = (page: Page) =>
+  videoPlayer(page).getByRole("button", { name: /^Subtitles:/u });
+
+const chooseSubtitles = async (page: Page, choice: string | RegExp) => {
+  await subtitlesMenu(page).click();
+  await page.getByRole("menuitemradio", { name: choice }).click();
+};
+
 const caption = (page: Page, text: string) => videoPlayer(page).getByText(text, { exact: true });
 
 const captionClearsControls = async (page: Page, text: string) => {
   const captionBox = await caption(page, text).boundingBox();
-  const controlBox = await videoPlayer(page)
-    .getByRole("button", { name: "Subtitles", exact: true })
-    .boundingBox();
+  const controlBox = await subtitlesMenu(page).boundingBox();
   return captionBox && controlBox ? captionBox.y + captionBox.height <= controlBox.y : false;
 };
 
@@ -129,22 +135,20 @@ test("shows the transcript as video subtitles and replaces them after transcribi
     };
     await expect(panel.getByText(text, { exact: true })).toBeVisible();
   };
-  const subtitlesToggle = page.getByRole("button", { name: "Subtitles", exact: true });
-
   await transcribeAgain("Nowa transkrypcja.");
   await expect.poll(() => subtitleTracks(video)).toEqual(singleCueTrack("Nowa transkrypcja."));
   await expect(caption(page, "Nowa transkrypcja.")).toBeVisible();
   await expect.poll(() => captionClearsControls(page, "Nowa transkrypcja.")).toBe(true);
 
-  await expect(subtitlesToggle).toHaveAttribute("aria-pressed", "true");
-  await subtitlesToggle.click();
-  await expect(subtitlesToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(subtitlesMenu(page)).toHaveAccessibleName("Subtitles: Polish");
+  await chooseSubtitles(page, "Off");
+  await expect(subtitlesMenu(page)).toHaveAccessibleName("Subtitles: off");
   await expect.poll(() => subtitleTracks(video)).toEqual(singleCueTrack("Nowa transkrypcja."));
   await expect(caption(page, "Nowa transkrypcja.")).toBeHidden();
   await transcribeAgain("Kolejna wersja.");
   await expect.poll(() => subtitleTracks(video)).toEqual(singleCueTrack("Kolejna wersja."));
   await expect(caption(page, "Kolejna wersja.")).toBeHidden();
-  await subtitlesToggle.click();
+  await chooseSubtitles(page, /^Polish/u);
   await expect.poll(() => subtitleTracks(video)).toEqual(singleCueTrack("Kolejna wersja."));
   await expect(caption(page, "Kolejna wersja.")).toBeVisible();
 });
@@ -196,14 +200,12 @@ test("starts with subtitles turned off on narrow screens", async ({ page, reques
     language: "pl",
     words: timedWords(0, 1500, "Wąski ekran."),
   });
-  const subtitlesToggle = page.getByRole("button", { name: "Subtitles", exact: true });
-
-  await expect(subtitlesToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(subtitlesMenu(page)).toHaveAccessibleName("Subtitles: off");
   await expect
     .poll(() => subtitleTracks(page.locator("video")))
     .toEqual(singleCueTrack("Wąski ekran."));
   await expect(caption(page, "Wąski ekran.")).toBeHidden();
-  await subtitlesToggle.click();
+  await chooseSubtitles(page, /^Polish/u);
   await expect(caption(page, "Wąski ekran.")).toBeVisible();
 });
 

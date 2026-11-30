@@ -2,14 +2,17 @@ import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import type { LibraryItem } from "../../shared/contracts/library.ts";
+import { languageName } from "../../shared/translation-languages.ts";
 import { formatDuration } from "../lib/format.ts";
 import { HighlightedText } from "./highlighted-text.tsx";
 import { LibraryRow } from "./library-row.tsx";
+import { languageOfMatch } from "./recording-language.tsx";
 
 function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
   const passages = item.match?.passages ?? [];
   const moreInRecording = (item.match?.everyWordPassageCount ?? 0) > passages.length;
   const untranscribed = item.transcription === "none" || item.transcription === "stopped";
+  const matchedLanguage = languageOfMatch(item.id, passages[0]?.language);
   return (
     <li>
       <LibraryRow
@@ -30,13 +33,21 @@ function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
               <Link
                 to="/media/$mediaId"
                 params={{ mediaId: item.id }}
-                search={{ startMs: passage.startMs }}
+                search={{
+                  startMs: passage.startMs,
+                  language: languageOfMatch(item.id, passage.language),
+                }}
                 className="-mx-2.5 grid grid-cols-[44px_minmax(0,1fr)] gap-2.5 rounded-lg px-2.5 py-[7px] text-[13.5px]/[21px] hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span className="text-xs/[21px] text-muted-foreground tabular-nums">
                   {formatDuration(passage.startMs / 1000)}
                 </span>
-                <span className="wrap-anywhere">
+                <span className="wrap-anywhere" lang={passage.language}>
+                  {passage.language ? (
+                    <span className="mr-1.5 rounded-[5px] bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground">
+                      {languageName(passage.language)}
+                    </span>
+                  ) : null}
                   {passage.speaker ? (
                     <>
                       <span className="font-semibold">
@@ -59,7 +70,7 @@ function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
         <Link
           to="/media/$mediaId"
           params={{ mediaId: item.id }}
-          search={{ q: query }}
+          search={{ q: query, language: matchedLanguage }}
           className="ml-12 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[12.5px] font-medium text-primary-strong hover:bg-tint focus-visible:outline-2 focus-visible:outline-ring"
         >
           Search in this recording
