@@ -14,8 +14,10 @@ import { isContextOverflow, providerError } from "../ask/model-errors.ts";
 import { MediaError } from "../media/error.ts";
 import { chapterTitle } from "../overview/chapters.ts";
 
+export const TranslatedPassageText = wordText(12000);
+
 const Response = Schema.fromJsonString(
-  Schema.Array(Schema.Tuple([Schema.Number.check(Schema.isInt()), wordText(12000)])),
+  Schema.Array(Schema.Tuple([Schema.Number.check(Schema.isInt()), TranslatedPassageText])),
 );
 
 export function preparePassages(

@@ -27,6 +27,7 @@ import {
   modelOutputTimeout,
   preparePassages,
   streamResponse,
+  TranslatedPassageText,
   translateOverview,
   translatePassages,
   translationMetrics,
@@ -188,7 +189,7 @@ export function createTranslations(database: AppDatabase, createModel = language
     const saved = new Map<string, string>();
     const expired: string[] = [];
     for (const { key, text } of entries) {
-      if (keys.has(key)) saved.set(key, text);
+      if (keys.has(key) && Schema.is(TranslatedPassageText)(text)) saved.set(key, text);
       else expired.push(key);
     }
     if (expired.length)

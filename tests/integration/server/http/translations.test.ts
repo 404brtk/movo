@@ -18,6 +18,7 @@ import {
   type Transcriptions,
 } from "../../../../src/server/transcriptions/jobs.ts";
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
+import { translationPassages } from "../../../../src/server/translations/translations.schema.ts";
 import { LibraryList } from "../../../../src/shared/contracts/library.ts";
 import { ChapterRemoval, RecordingOverview } from "../../../../src/shared/contracts/overview.ts";
 import { TranscriptHistory } from "../../../../src/shared/contracts/transcriptions.ts";
@@ -675,5 +676,48 @@ it("restores a deleted chapter with its titles in every language", async ({ sign
     ]);
     expect((await translation.view()).chapters).toEqual([{ id: chapterId, title: "Opening" }]);
     expect((await translation.status())?.stale).toBeNull();
+  });
+});
+
+it("asks the model again instead of reusing a saved passage a transcript would reject", async ({
+  signal,
+}) => {
+  await withTranslations(signal, async (harness) => {
+    const { app } = harness;
+    const translation = client(harness);
+    await app.request(
+      `${translation.api}/summary`,
+      json("PUT", { text: "Polskie podsumowanie.", keyPoints: [] }),
+    );
+    const asked = Deferred.makeUnsafe<void>();
+    const answer = Deferred.makeUnsafe<void>();
+    harness.reply(async (options) => {
+      if (!isOverviewRequest(options)) return passagesReply(options);
+      await Effect.runPromise(Deferred.succeed(asked, undefined));
+      await Effect.runPromise(Deferred.await(answer));
+      return JSON.stringify({ summary: "English summary.", keyPoints: [], chapters: [] });
+    });
+    expect((await translation.start()).status).toBe(202);
+    await Effect.runPromise(Deferred.await(asked));
+    const attempt = (await translation.status())?.attempt ?? "";
+    expect(
+      (await app.request(`${translation.translations}/en/cancel`, json("POST", { attempt })))
+        .status,
+    ).toBe(200);
+    await Effect.runPromise(Deferred.succeed(answer, undefined));
+    expect(harness.database.select().from(translationPassages).all()).toHaveLength(2);
+    harness.database
+      .update(translationPassages)
+      .set({ text: "a".repeat(1025) })
+      .where(eq(translationPassages.mediaId, harness.mediaId))
+      .run();
+
+    const calls = harness.calls();
+    expect(
+      (await app.request(`${translation.translations}/en/resume`, { method: "POST" })).status,
+    ).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect(harness.calls()).toBe(calls + 2);
+    expect(await translation.text()).toBe("First sentence. Second sentence.");
   });
 });
