@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   matchTranslation,
   passageWords,
+  translatedOriginals,
   translatedSources,
   withSpans,
 } from "../../../../src/server/translations/versions.ts";
@@ -125,4 +126,29 @@ it("keeps a passage whose translation was cleared on purpose empty", () => {
   );
   expect(reused[1]).toEqual([]);
   expect(changes).toBe(0);
+});
+
+it("pairs each translated passage with its original whatever its time", () => {
+  const passages = transcriptPassages([
+    { startMs: 1000, endMs: 1000, text: "Tak.", speaker: 0 },
+    { startMs: 1000, endMs: 1000, text: "Nie.", speaker: 1 },
+    { startMs: 1001, endMs: 1500, text: "Może.", speaker: 0 },
+  ]);
+  const sources = translatedSources(passages);
+  expect(sources.map(({ startMs }) => startMs)).toEqual([1000, 1001, 1002]);
+  expect(translatedOriginals(sources, passages).map(({ text }) => text)).toEqual([
+    "Tak.",
+    "Nie.",
+    "Może.",
+  ]);
+  const changed = transcriptPassages([
+    { startMs: 1000, endMs: 1000, text: "Tak.", speaker: 0 },
+    { startMs: 1000, endMs: 1000, text: "Nigdy.", speaker: 1 },
+    { startMs: 1001, endMs: 1500, text: "Może.", speaker: 0 },
+  ]);
+  expect(translatedOriginals(sources, changed).map(({ text }) => text)).toEqual([
+    "Tak.",
+    null,
+    "Może.",
+  ]);
 });

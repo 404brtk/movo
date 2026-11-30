@@ -78,6 +78,36 @@ function retimed(
   }));
 }
 
+function matchSources(
+  sources: readonly Pick<TranslatedSource, "key">[],
+  passages: readonly Pick<TranscriptPassage, "text">[],
+) {
+  const positions = new Map<string, number[]>();
+  sources.forEach(({ key }, index) => positions.set(key, [...(positions.get(key) ?? []), index]));
+  let lastMatched = -1;
+  return passages.map((passage) => {
+    const found = positions.get(sourceKey(passage))?.find((position) => position > lastMatched);
+    if (found !== undefined) lastMatched = found;
+    return found;
+  });
+}
+
+export function translatedOriginals(
+  sources: readonly TranslatedSource[],
+  passages: readonly Pick<TranscriptPassage, "text">[],
+) {
+  const texts = new Map<number, string>();
+  matchSources(sources, passages).forEach((found, index) => {
+    const text = passages[index]?.text;
+    if (found !== undefined && text !== undefined) texts.set(found, text);
+  });
+  return sources.map(({ startMs, endMs }, index) => ({
+    startMs,
+    endMs,
+    text: texts.get(index) ?? null,
+  }));
+}
+
 export function matchTranslation(
   previous: { sources: readonly TranslatedSource[]; words: readonly TranscriptWord[] } | null,
   passages: readonly TranscriptPassage[],
@@ -85,19 +115,14 @@ export function matchTranslation(
   const reused: (TranscriptWord[] | undefined)[] = passages.map(() => undefined);
   if (!previous) return { reused, changes: passages.length };
   const groups = wordsBySource(previous.sources, previous.words);
-  const positions = new Map<string, number[]>();
-  previous.sources.forEach(({ key }, index) =>
-    positions.set(key, [...(positions.get(key) ?? []), index]),
-  );
-  let lastMatched = -1;
+  const matches = matchSources(previous.sources, passages);
   let matched = 0;
   let respoken = 0;
   withSpans(passages).forEach((passage, index) => {
-    const found = positions.get(sourceKey(passage))?.find((position) => position > lastMatched);
+    const found = matches[index];
     const words = found === undefined ? undefined : groups[found];
     const from = found === undefined ? undefined : previous.sources[found];
     if (found === undefined || !words || !from) return;
-    lastMatched = found;
     matched++;
     if (words.length > 0 && words[0]?.speaker !== passage.speaker) respoken++;
     reused[index] = retimed(words, from, passage.span, passage.speaker);

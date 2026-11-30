@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { maxSearchLength } from "../../shared/contracts/library.ts";
 import type { ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
+import type { TranslationView } from "../../shared/contracts/translations.ts";
 import { transcriptionOptions } from "../lib/api.ts";
 import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
@@ -423,10 +424,10 @@ export function TranscriptionPanel({
   );
 }
 
-function sourceText(transcript: Transcript, startMs: number, endMs: number) {
-  return transcript.words
-    .filter((word) => word.startMs >= startMs && word.startMs <= endMs)
-    .map((word) => word.text)
+function originalText(originals: TranslationView["originals"], startMs: number, endMs: number) {
+  return originals
+    .filter((original) => original.startMs <= endMs && original.endMs >= startMs)
+    .flatMap((original) => (original.text === null ? [] : [original.text]))
     .join(" ");
 }
 
@@ -434,16 +435,17 @@ function useShownVersion(job: TranscriptionJob | null | undefined): ShownVersion
   const describeResult = useResultDescription();
   const { mediaId, language, view, nameOf, statusOf } = useRecordingLanguage();
   const transcript = job?.transcript;
+  const originals = view?.originals;
   const original = useMemo<TranslationSource | undefined>(
     () =>
-      transcript && language
+      originals && language
         ? {
             originalName: nameOf(null),
             translationName: nameOf(language),
-            textAt: (startMs, endMs) => sourceText(transcript, startMs, endMs),
+            textAt: (startMs, endMs) => originalText(originals, startMs, endMs),
           }
         : undefined,
-    [transcript, language, nameOf],
+    [originals, language, nameOf],
   );
   const version = useMemo(() => transcriptVersion(mediaId, language), [mediaId, language]);
   if (!job || !transcript) return null;

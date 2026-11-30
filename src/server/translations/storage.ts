@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import type { ChapterTranslation } from "../../shared/contracts/overview.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { TranslationView } from "../../shared/contracts/translations.ts";
+import { transcriptPassages } from "../../shared/transcript-passages.ts";
 import { type TranslationLanguage } from "../../shared/contracts/languages.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { MediaError } from "../media/error.ts";
@@ -10,6 +11,7 @@ import { setSearchTranslations } from "../media/search.ts";
 import { recordingChapters } from "../overview/overview.schema.ts";
 import { transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
 import { translationChapters, translations } from "./translations.schema.ts";
+import { translatedOriginals } from "./versions.ts";
 
 type TranslationDatabase = Pick<
   AppDatabase,
@@ -44,7 +46,8 @@ export function translationView(
 ) {
   const row = translationRow(database, mediaId, language);
   if (!row?.transcript) throw missing();
-  const speakers = sourceTranscript(database, mediaId)?.transcript?.speakers;
+  const source = sourceTranscript(database, mediaId)?.transcript;
+  const speakers = source?.speakers;
   const chapters = database
     .select({ id: translationChapters.chapterId, title: translationChapters.title })
     .from(translationChapters)
@@ -64,6 +67,10 @@ export function translationView(
     },
     summary: row.summary === null ? null : { text: row.summary, keyPoints: row.keyPoints ?? [] },
     chapters,
+    originals: translatedOriginals(
+      row.sources ?? [],
+      source ? transcriptPassages(source.words) : [],
+    ),
   });
 }
 

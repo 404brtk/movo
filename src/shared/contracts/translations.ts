@@ -74,6 +74,12 @@ export type TranslatedSummary = typeof TranslatedSummary.Type;
 export const TranslatedChapter = Schema.Struct({ id: ChapterId, title: ChapterTitle });
 export type TranslatedChapter = typeof TranslatedChapter.Type;
 
+const TranslatedOriginal = Schema.Struct({
+  startMs: Count,
+  endMs: Count,
+  text: Schema.NullOr(Schema.String),
+});
+
 export const TranslationView = Schema.Struct({
   language: TranslationLanguage,
   revision: Count,
@@ -81,6 +87,7 @@ export const TranslationView = Schema.Struct({
   transcript: Transcript,
   summary: Schema.NullOr(TranslatedSummary),
   chapters: Schema.Array(TranslatedChapter),
+  originals: Schema.Array(TranslatedOriginal),
 });
 export type TranslationView = typeof TranslationView.Type;
 
