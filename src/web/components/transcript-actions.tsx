@@ -8,6 +8,7 @@ import {
   transcriptExportFormats,
   type Transcript,
 } from "../../shared/contracts/transcriptions.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { transcriptionExportUrl } from "../lib/api.ts";
 import {
@@ -46,9 +47,11 @@ const speakerNamePlacementLabels: Record<SpeakerNamePlacement, string> = {
 export function TranscriptExportItems({
   mediaId,
   transcript,
+  language,
 }: {
   mediaId: string;
   transcript: Transcript;
+  language: TranslationLanguage | null;
 }) {
   const options = useTranscriptExportOptions();
   return (
@@ -57,7 +60,11 @@ export function TranscriptExportItems({
         <DropdownMenuItem
           key={format}
           render={({ children, ...props }) => (
-            <a {...props} href={transcriptionExportUrl(mediaId, format, options)} download>
+            <a
+              {...props}
+              href={transcriptionExportUrl(mediaId, format, options, language)}
+              download
+            >
               {children}
             </a>
           )}
@@ -100,10 +107,12 @@ export function TranscriptExportItems({
 export function TranscriptActions({
   mediaId,
   transcript,
+  language,
   filter,
 }: {
   mediaId: string;
   transcript: Transcript;
+  language: TranslationLanguage | null;
   filter: Pick<SpeakerFilter, "chosen" | "owner">;
 }) {
   const { chosen, owner } = filter;
@@ -161,7 +170,7 @@ export function TranscriptActions({
             <TooltipContent>Export transcript</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end" className="w-56">
-            <TranscriptExportItems mediaId={mediaId} transcript={transcript} />
+            <TranscriptExportItems mediaId={mediaId} transcript={transcript} language={language} />
           </DropdownMenuContent>
         </DropdownMenu>
       </TooltipProvider>

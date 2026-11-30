@@ -25,6 +25,7 @@ import { createDownloads } from "../../../../src/server/downloads/jobs.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 import { createOverviews, type Overviews } from "../../../../src/server/overview/overviews.ts";
+import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
 import { createTags } from "../../../../src/server/tags/tags.ts";
@@ -159,7 +160,12 @@ function withAsk(
                     },
                   })),
             };
-            const overviews = createOverviews(database, { library, transcriptions }, boundaries);
+            const translations = createTranslations(database);
+            const overviews = createOverviews(
+              database,
+              { library, transcriptions, translations },
+              boundaries,
+            );
             const ask = yield* Effect.acquireRelease(
               Effect.sync(() =>
                 createAsk(
@@ -169,6 +175,7 @@ function withAsk(
                     downloads,
                     transcriptions,
                     overviews,
+                    translations,
                     tags: createTags(database, library),
                   },
                   boundaries,
@@ -743,6 +750,24 @@ it(
       const result = JSON.stringify(calls[1]?.prompt.at(-1));
       expect(result).toContain('"total":2');
       expect([mediaId, otherMediaId].filter((id) => result.includes(id))).toHaveLength(1);
+    },
+  ),
+);
+
+it(
+  "reads only the original transcript, whose word positions the edit tools accept",
+  withAsk(
+    (_options, index, { mediaId }) => {
+      if (index === 0) return stream(call("read_transcript", { mediaId, language: "pl" }));
+      return stream(text("Anna presents."));
+    },
+    async ({ request, mediaId, calls }) => {
+      const chatId = await connectAndCreateChat(request, mediaId);
+      await request(`/chats/${chatId}/messages`, json({ text: "Who presents?" }));
+      expect(parts(await settled(request, chatId))).toEqual(["done", "text"]);
+      expect(JSON.stringify(calls[1]?.prompt.at(-1))).toContain("Anna presents the numbers.");
+      const reader = calls[0]?.tools?.find((tool) => tool.name === "read_transcript");
+      expect(JSON.stringify(reader)).not.toContain("language");
     },
   ),
 );

@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { MediaId, mediaKinds } from "./media.ts";
+import { TranslationLanguage } from "./languages.ts";
 import { TagIds } from "./tags.ts";
 
 export const providerKinds = ["anthropic", "openai", "openrouter"] as const;
@@ -103,6 +104,7 @@ export const ChatQuestion = Schema.Struct({
     Schema.makeFilter((text) => text.trim().length > 0 || "Write a question first."),
   ),
   passage: Schema.optional(Passage),
+  language: Schema.optional(TranslationLanguage),
 });
 export const maxScopeRecordings = 200;
 export const ChatScope = Schema.Struct({

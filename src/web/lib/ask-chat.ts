@@ -9,6 +9,7 @@ import {
   type ModelChoice,
   type Passage,
 } from "../../shared/contracts/ask.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import {
   askKey,
   askQuestion,
@@ -76,11 +77,13 @@ export function useAskChat({
   chatId,
   onChatChange,
   scope = null,
+  language = null,
 }: {
   mediaId: string | null;
   chatId: string | null;
   onChatChange: (chatId: string) => void;
   scope?: ChatScope | null;
+  language?: TranslationLanguage | null;
 }) {
   const queryClient = useQueryClient();
   const chat = useQuery({
@@ -102,7 +105,7 @@ export function useAskChat({
   };
   const send = useMutation({
     mutationFn: async ({ text, passage }: { text: string; passage: Passage | null }) =>
-      askQuestion(chatId ?? (await createChat(mediaId, scope)).chat.id, text, passage),
+      askQuestion(chatId ?? (await createChat(mediaId, scope)).chat.id, text, passage, language),
     onSuccess: store,
   });
   const stop = useMutation({ mutationFn: () => stopAnswer(chatId ?? ""), onSuccess: store });

@@ -8,6 +8,7 @@ import type { TranscriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { assignSpeaker, mergeSpeakers, renameSpeaker } from "../lib/api.ts";
 import { formatDuration } from "../lib/format.ts";
 import { useTranscriptChange } from "../lib/transcript-change.ts";
+import { originalVersion } from "../lib/transcript-version.ts";
 import { HighlightedText } from "./highlighted-text.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
@@ -60,7 +61,7 @@ function SpeakerNameDialog({
 }) {
   const [name, setName] = useState(speakers.nameOf(speaker) ?? "");
   const input = useRef<HTMLInputElement>(null);
-  const rename = useTranscriptChange(mediaId, (value: string) =>
+  const rename = useTranscriptChange(originalVersion(mediaId), (value: string) =>
     renameSpeaker(mediaId, { speaker, name: value }),
   );
   const errorId = `speaker-name-error-${speaker}`;
@@ -158,7 +159,7 @@ function EditableSpeakerHeading({
   ranges: readonly TextRange[];
 }) {
   const [naming, setNaming] = useState(false);
-  const merge = useTranscriptChange(editing.mediaId, (into: number) =>
+  const merge = useTranscriptChange(originalVersion(editing.mediaId), (into: number) =>
     mergeSpeakers(editing.mediaId, { revision: editing.revision, speaker, into }),
   );
   const others = editing.speakers.ids.filter((id) => id !== speaker);
@@ -223,7 +224,7 @@ export function PassageSpeakerMenu({
   className: string;
 }) {
   const time = formatDuration(passage.startMs / 1000);
-  const assign = useTranscriptChange(editing.mediaId, (speaker: number) =>
+  const assign = useTranscriptChange(originalVersion(editing.mediaId), (speaker: number) =>
     assignSpeaker(editing.mediaId, {
       revision: editing.revision,
       firstWord: passage.firstWord,

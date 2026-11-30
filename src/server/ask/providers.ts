@@ -52,6 +52,7 @@ const OpenRouterModels = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       name: Schema.String,
+      supported_parameters: Schema.Array(Schema.String),
       context_length: Schema.optional(Schema.NullOr(Schema.Number)),
       top_provider: Schema.optional(
         Schema.NullOr(
@@ -183,7 +184,7 @@ async function listOpenRouter(apiKey: string, signal?: AbortSignal) {
     requestJson("OpenRouter", "https://openrouter.ai/api/v1/key", request, Schema.Unknown),
     requestJson(
       "OpenRouter",
-      "https://openrouter.ai/api/v1/models?supported_parameters=tools",
+      "https://openrouter.ai/api/v1/models?output_modalities=text",
       request,
       OpenRouterModels,
     ),
@@ -192,7 +193,7 @@ async function listOpenRouter(apiKey: string, signal?: AbortSignal) {
     id: model.id,
     name: model.name,
     contextTokens: model.top_provider?.context_length ?? model.context_length ?? null,
-    tools: "yes",
+    tools: model.supported_parameters.includes("tools") ? "yes" : "no",
   }));
 }
 

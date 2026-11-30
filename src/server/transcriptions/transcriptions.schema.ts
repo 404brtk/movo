@@ -9,6 +9,7 @@ import {
   type TranscriptionDevice,
   type TranscriptPatch,
 } from "../../shared/contracts/transcriptions.ts";
+import { transcriptVersions } from "../../shared/contracts/translations.ts";
 import { mediaItems } from "../media/media.schema.ts";
 
 export const transcriptionJobs = sqliteTable(
@@ -46,6 +47,7 @@ export const transcriptChanges = sqliteTable(
     mediaId: text("media_id")
       .notNull()
       .references(() => transcriptionJobs.mediaId),
+    version: text("version", { enum: transcriptVersions }).notNull(),
     revision: integer("revision").notNull(),
     kind: text("kind", { enum: transcriptChangeKinds }).notNull(),
     source: text("source", { enum: transcriptChangeSources }).notNull(),
@@ -53,5 +55,5 @@ export const transcriptChanges = sqliteTable(
     patch: text("patch", { mode: "json" }).$type<TranscriptPatch>().notNull(),
     createdAt: integer("created_at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.mediaId, table.revision] })],
+  (table) => [primaryKey({ columns: [table.mediaId, table.version, table.revision] })],
 );

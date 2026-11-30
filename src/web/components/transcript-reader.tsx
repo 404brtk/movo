@@ -9,7 +9,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { formatMoment, type ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import {
-  currentWordIndex,
+  currentTimedIndex,
   transcriptPassages,
   type TranscriptPassage,
 } from "../../shared/transcript-passages.ts";
@@ -20,9 +20,10 @@ import { marksByPassage, type PassageMark, type TranscriptMatches } from "../lib
 import { transcriptRows } from "../lib/speaker-filter.ts";
 import { pinnedHeight, useTranscriptFollow } from "../lib/transcript-follow.ts";
 import type { PassageHit, TranscriptFound } from "../lib/transcript-search.ts";
+import type { TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { HighlightedText } from "./highlighted-text.tsx";
-import { PassageEditor } from "./passage-editor.tsx";
+import { PassageEditor, type TranslationSource } from "./passage-editor.tsx";
 import { PassageSpeakerMenu, SpeakerHeading, type SpeakerEditing } from "./speaker-controls.tsx";
 import { Button } from "./ui/button.tsx";
 
@@ -45,8 +46,9 @@ export interface TranscriptPlayback {
 }
 
 export interface TranscriptEditing {
-  mediaId: string;
+  version: TranscriptVersion;
   revision: number;
+  original?: TranslationSource | undefined;
 }
 
 interface EditedPassage {
@@ -189,8 +191,9 @@ const Passage = memo(function Passage({
       </div>
       {editing && edited?.open ? (
         <PassageEditor
-          mediaId={editing.mediaId}
+          version={editing.version}
           revision={editing.revision}
+          original={editing.original}
           passage={passage}
           onClose={() => onEdited({ firstWord: passage.firstWord, open: false })}
         />
@@ -327,6 +330,7 @@ const contains = (passage: TranscriptPassage, word: number) =>
   word >= passage.firstWord && word < passage.firstWord + passage.words.length;
 
 export function TranscriptReader({
+  wordTiming = true,
   transcript,
   playback,
   revealMs,
@@ -338,6 +342,7 @@ export function TranscriptReader({
   found,
   chapters = [],
 }: {
+  wordTiming?: boolean;
   chapters?: readonly ChapterRange[] | undefined;
   transcript: Transcript;
   playback?: TranscriptPlayback | undefined;
@@ -356,14 +361,14 @@ export function TranscriptReader({
   const speakers = useMemo(() => transcriptSpeakers(transcript), [transcript]);
   const speakerEditing = useMemo(
     () =>
-      editing && speakers.ids.length > 0
-        ? { mediaId: editing.mediaId, revision: editing.revision, speakers }
+      editing && editing.version.language === null && speakers.ids.length > 0
+        ? { mediaId: editing.version.mediaId, revision: editing.revision, speakers }
         : undefined,
     [editing, speakers],
   );
   const marks = useMemo(() => marksByPassage(passages, matches), [passages, matches]);
-  const currentWord = playback ? currentWordIndex(transcript.words, playback.positionMs) : -1;
-  const revealedWord = revealMs === undefined ? -1 : currentWordIndex(transcript.words, revealMs);
+  const currentWord = playback ? currentTimedIndex(transcript.words, playback.positionMs) : -1;
+  const revealedWord = revealMs === undefined ? -1 : currentTimedIndex(transcript.words, revealMs);
   const list = useRef<HTMLOListElement>(null);
   const currentIndex = passages.findIndex((passage) => contains(passage, currentWord));
   const currentPassage = passages[currentIndex];
@@ -400,7 +405,7 @@ export function TranscriptReader({
     if (foldWord !== undefined && !expanded.has(foldWord))
       setExpanded(new Set(expanded).add(foldWord));
   }
-  const openingWord = currentWordIndex(transcript.words, revealMs ?? 0);
+  const openingWord = currentTimedIndex(transcript.words, revealMs ?? 0);
   const openingPassage = passages.find((passage) => contains(passage, openingWord));
   const suspended = searching || Boolean(edited?.open);
   const reveal = found?.reveal;
@@ -454,7 +459,7 @@ export function TranscriptReader({
         }
         hit={found?.hits.get(passage.firstWord)}
         searchCurrent={found?.current === passage.firstWord}
-        markCurrentWord={!searching}
+        markCurrentWord={!searching && wordTiming}
       />
     );
   };

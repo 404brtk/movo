@@ -1,25 +1,25 @@
-import type { TranscriptionJob, TranscriptReplace } from "../../shared/contracts/transcriptions.ts";
-import { readTranscriptChanges, replaceInTranscript, restoreTranscript } from "./api.ts";
+import type { TranscriptReplace } from "../../shared/contracts/transcriptions.ts";
 import { toastManager } from "./toasts.ts";
 import { useTranscriptChange } from "./transcript-change.ts";
+import type { TranscriptVersion, VersionContent } from "./transcript-version.ts";
 
 interface Replacement {
   request: TranscriptReplace;
   notice: { title: string; description?: string };
 }
 
-async function undoReplacement(mediaId: string, replaced: TranscriptionJob) {
-  const { changes } = await readTranscriptChanges(mediaId, { limit: 2, offset: 0 });
-  return restoreTranscript(mediaId, {
+async function undoReplacement(version: TranscriptVersion, replaced: VersionContent) {
+  const { changes } = await version.readChanges({ limit: 2, offset: 0 });
+  return version.restore({
     revision: replaced.revision,
     target: changes[1]?.revision ?? replaced.resultRevision,
   });
 }
 
-export function useReplaceAll(mediaId: string) {
+export function useReplaceAll(version: TranscriptVersion) {
   const undo = useTranscriptChange(
-    mediaId,
-    (replaced: TranscriptionJob) => undoReplacement(mediaId, replaced),
+    version,
+    (replaced: VersionContent) => undoReplacement(version, replaced),
     {
       onError: (error) =>
         toastManager.add({
@@ -30,8 +30,8 @@ export function useReplaceAll(mediaId: string) {
     },
   );
   const replace = useTranscriptChange(
-    mediaId,
-    ({ request }: Replacement) => replaceInTranscript(mediaId, request),
+    version,
+    ({ request }: Replacement) => version.replace(request),
     {
       onError: (error) =>
         toastManager.add({

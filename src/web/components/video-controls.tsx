@@ -7,6 +7,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { formatDuration } from "../lib/format.ts";
+import { chosenLanguage, LanguageRadioItems, originalValue } from "./language-menu.tsx";
 import {
   type MediaPlayback,
   overlayButtonClassName,
@@ -14,9 +15,66 @@ import {
   SeekSlider,
   SpeedMenu,
 } from "./playback-controls.tsx";
+import { useRecordingLanguage } from "./recording-language.tsx";
 import { Button } from "./ui/button.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu.tsx";
 
 const timeClassName = "text-xs tabular-nums";
+const offValue = "off";
+
+export interface Subtitles {
+  showing: boolean;
+  setShowing: (showing: boolean) => void;
+}
+
+function SubtitlesMenu({ subtitles }: { subtitles: Subtitles }) {
+  const { language, nameOf, choose } = useRecordingLanguage();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={`${overlayButtonClassName} data-active:bg-white/20`}
+          />
+        }
+        aria-label={subtitles.showing ? `Subtitles: ${nameOf(language)}` : "Subtitles: off"}
+        data-active={subtitles.showing ? "" : undefined}
+      >
+        <HugeiconsIcon icon={ClosedCaptionIcon} aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto max-w-64 min-w-52">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Subtitles</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={subtitles.showing ? (language ?? originalValue) : offValue}
+            onValueChange={(value) => {
+              subtitles.setShowing(value !== offValue);
+              if (value !== offValue) choose(chosenLanguage(value));
+            }}
+          >
+            <DropdownMenuRadioItem value={offValue} closeOnClick>
+              Off
+            </DropdownMenuRadioItem>
+            <LanguageRadioItems />
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <p className="px-2 pt-1 pb-1.5 text-[11.5px]/4 text-pretty text-muted-foreground">
+          Also changes the language of the page.
+        </p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 export function VideoControls({
   playback,
@@ -25,7 +83,7 @@ export function VideoControls({
 }: {
   playback: MediaPlayback;
   frame: RefObject<HTMLElement | null>;
-  subtitles: { showing: boolean; toggle: () => void } | null;
+  subtitles: Subtitles | null;
 }) {
   const { state, controls } = playback;
   return (
@@ -53,18 +111,7 @@ export function VideoControls({
       >
         <HugeiconsIcon icon={state.muted ? VolumeMute02Icon : VolumeHighIcon} aria-hidden="true" />
       </Button>
-      {subtitles ? (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Subtitles"
-          aria-pressed={subtitles.showing}
-          className={overlayButtonClassName}
-          onClick={subtitles.toggle}
-        >
-          <HugeiconsIcon icon={ClosedCaptionIcon} aria-hidden="true" />
-        </Button>
-      ) : null}
+      {subtitles ? <SubtitlesMenu subtitles={subtitles} /> : null}
       <SpeedMenu playback={playback} className={overlayButtonClassName} />
       <Button
         variant="ghost"

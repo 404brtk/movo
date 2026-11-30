@@ -16,6 +16,7 @@ import { tagIdList } from "../../shared/contracts/tags.ts";
 import type { Overviews } from "../overview/overviews.ts";
 import type { Tags } from "../tags/tags.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
+import type { Translations } from "../translations/jobs.ts";
 import { defaultListLimit, movoTools } from "./tools.ts";
 import { defaultPagePassages, transcriptPage } from "./transcript-page.ts";
 
@@ -24,6 +25,7 @@ export interface McpServices {
   downloads: Downloads;
   transcriptions: Transcriptions;
   overviews: Pick<Overviews, "get">;
+  translations: Pick<Translations, "list" | "view">;
   tags: Tags;
   port: number;
 }
@@ -51,7 +53,7 @@ const reported = <A>(operation: Effect.Effect<A, MediaError>) =>
 const changeRequest = Schema.decodeUnknownEffect(ChangeRecordingTags);
 
 export const toolHandlers = (
-  { library, downloads, transcriptions, overviews, tags }: Omit<McpServices, "port">,
+  { library, downloads, transcriptions, overviews, translations, tags }: Omit<McpServices, "port">,
   source: TranscriptChangeSource,
   scopeTagIds: readonly string[] = [],
 ) =>
@@ -72,37 +74,61 @@ export const toolHandlers = (
           })),
         ),
       ),
-    get_recording: ({ mediaId }) =>
+    get_recording: ({ mediaId, language }) =>
       reported(
         Effect.all({
           recording: library.get(mediaId),
           transcription: transcriptions.get(mediaId).pipe(Effect.map(summarize)),
           overview: overviews.get(mediaId),
+          saved: translations.list(mediaId),
+          translation: language ? translations.view(mediaId, language) : Effect.succeed(null),
         }).pipe(
-          Effect.map(({ recording, transcription, overview }) => ({
-            recording,
-            transcription,
-            summary: overview.summary && {
-              text: overview.summary.text,
-              keyPoints: overview.summary.keyPoints,
-            },
-            chapters: overview.chapters.map(({ startMs, title }) => ({ startMs, title })),
-          })),
+          Effect.map(({ recording, transcription, overview, saved, translation }) => {
+            const titles = new Map(translation?.chapters.map(({ id, title }) => [id, title]));
+            const summary = translation ? translation.summary : overview.summary;
+            return {
+              recording,
+              transcription,
+              translations: saved.flatMap((entry) =>
+                entry.translatedAt === null
+                  ? []
+                  : [
+                      {
+                        language: entry.language,
+                        translatedAt: entry.translatedAt,
+                        outdated: entry.stale !== null,
+                      },
+                    ],
+              ),
+              summary: summary && { text: summary.text, keyPoints: summary.keyPoints },
+              chapters: overview.chapters.map(({ id, startMs, title }) => ({
+                startMs,
+                title: titles.get(id) ?? title,
+              })),
+            };
+          }),
         ),
       ),
-    read_transcript: ({ mediaId, fromMs = 0, maxPassages = defaultPagePassages }) =>
+    read_transcript: ({ mediaId, language, fromMs = 0, maxPassages = defaultPagePassages }) =>
       reported(
-        Effect.flatMap(transcriptions.get(mediaId), (job) =>
-          job?.transcript
-            ? Effect.succeed({
-                language: job.transcript.language,
-                revision: job.revision,
-                speakers: speakerList(job.transcript),
-                ...transcriptPage(job.transcript.words, fromMs, maxPassages),
-              })
-            : Effect.fail(
-                new MediaError("invalid", "Complete the transcription before reading it."),
-              ),
+        Effect.gen(function* () {
+          if (language) {
+            const { transcript, revision } = yield* translations.view(mediaId, language);
+            return { transcript, revision };
+          }
+          const job = yield* transcriptions.get(mediaId);
+          if (!job?.transcript)
+            return yield* Effect.fail(
+              new MediaError("invalid", "Complete the transcription before reading it."),
+            );
+          return { transcript: job.transcript, revision: job.revision };
+        }).pipe(
+          Effect.map(({ transcript, revision }) => ({
+            language: transcript.language,
+            revision,
+            speakers: speakerList(transcript),
+            ...transcriptPage(transcript.words, fromMs, maxPassages),
+          })),
         ),
       ),
     list_downloads: ({ limit = defaultListLimit, offset = 0 }) =>

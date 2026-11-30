@@ -1,6 +1,11 @@
 import { Result, Schema } from "effect";
 import { hc } from "hono/client";
-import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  skipToken,
+} from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
 import {
   AiConnection,
@@ -25,6 +30,7 @@ import {
 } from "../../shared/contracts/dictionary.ts";
 import { LibraryList, type LibraryQuery } from "../../shared/contracts/library.ts";
 import {
+  ChapterRemoval,
   RecordingOverview,
   type ChapterCreate,
   type ChapterUpdate,
@@ -66,7 +72,6 @@ import {
   SpeakerLabels,
 } from "../../shared/contracts/models.ts";
 import {
-  defaultHistoryPage,
   TranscriptHistory,
   TranscriptionJob,
   TranscriptionStatus,
@@ -80,6 +85,15 @@ import {
   type TranscriptReplace,
   type TranscriptRestore,
 } from "../../shared/contracts/transcriptions.ts";
+import {
+  TranslationList,
+  TranslationStatus,
+  TranslationView,
+  translationActive,
+  type TranslatedSummaryEdit,
+  type TranslationRequest,
+} from "../../shared/contracts/translations.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 
 const client = hc<AppType>("/");
 const jsonBody = (body: unknown) => ({
@@ -235,10 +249,12 @@ export const transcriptionExportUrl = (
   id: string,
   format: TranscriptExportFormat,
   { speakers, timestamps }: TranscriptExportOptions,
+  language: TranslationLanguage | null,
 ) =>
   `/api/media/${encodeURIComponent(id)}/transcription/export/${format}?${new URLSearchParams({
     speakers,
     timestamps: String(timestamps),
+    ...(language ? { language } : {}),
   })}`;
 
 export const tagsOptions = queryOptions({
@@ -371,15 +387,28 @@ export const editSummary = (id: string, edit: SummaryEdit) =>
   );
 export const deleteSummary = (id: string) =>
   readResponse(client.api.media[":id"].summary.$delete({ param: { id } }), RecordingOverview);
-export const createChapter = (id: string, chapter: ChapterCreate) =>
+const languageQuery = (language: TranslationLanguage | null) => (language ? { language } : {});
+export const createChapter = (
+  id: string,
+  chapter: ChapterCreate,
+  language: TranslationLanguage | null = null,
+) =>
   readResponse(
-    client.api.media[":id"].chapters.$post({ param: { id } }, jsonBody(chapter)),
+    client.api.media[":id"].chapters.$post(
+      { param: { id }, query: languageQuery(language) },
+      jsonBody(chapter),
+    ),
     RecordingOverview,
   );
-export const updateChapter = (id: string, chapterId: string, update: ChapterUpdate) =>
+export const updateChapter = (
+  id: string,
+  chapterId: string,
+  update: ChapterUpdate,
+  language: TranslationLanguage | null = null,
+) =>
   readResponse(
     client.api.media[":id"].chapters[":chapterId"].$patch(
-      { param: { id, chapterId } },
+      { param: { id, chapterId }, query: languageQuery(language) },
       jsonBody(update),
     ),
     RecordingOverview,
@@ -387,10 +416,126 @@ export const updateChapter = (id: string, chapterId: string, update: ChapterUpda
 export const deleteChapter = (id: string, chapterId: string) =>
   readResponse(
     client.api.media[":id"].chapters[":chapterId"].$delete({ param: { id, chapterId } }),
-    RecordingOverview,
+    ChapterRemoval,
   );
 export const deleteChapters = (id: string) =>
   readResponse(client.api.media[":id"].chapters.$delete({ param: { id } }), RecordingOverview);
+export const translationsOptions = (id: string) =>
+  queryOptions({
+    queryKey: ["translations", id],
+    queryFn: ({ signal }) =>
+      readResponse(
+        client.api.media[":id"].translations.$get({ param: { id } }, { init: { signal } }),
+        TranslationList,
+      ),
+    refetchInterval: (query) => (query.state.data?.some(translationActive) ? 1000 : false),
+    retry: false,
+  });
+export const translationOptions = (id: string, language: TranslationLanguage | null) =>
+  queryOptions({
+    queryKey: [...translationsOptions(id).queryKey, language],
+    queryFn: language
+      ? ({ signal }) =>
+          readResponse(
+            client.api.media[":id"].translations[":language"].$get(
+              { param: { id, language } },
+              { init: { signal } },
+            ),
+            TranslationView,
+          )
+      : skipToken,
+    retry: false,
+  });
+export const enqueueTranslation = (id: string, request: TranslationRequest) =>
+  readResponse(
+    client.api.media[":id"].translations.$post({ param: { id } }, jsonBody(request)),
+    TranslationStatus,
+  );
+export const cancelTranslation = (id: string, language: TranslationLanguage, attempt: string) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].cancel.$post(
+      { param: { id, language } },
+      jsonBody({ attempt }),
+    ),
+    TranslationStatus,
+  );
+export const deleteTranslation = (id: string, language: TranslationLanguage) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].$delete({ param: { id, language } }),
+    TranslationList,
+  );
+export const resumeTranslation = (id: string, language: TranslationLanguage) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].resume.$post({ param: { id, language } }),
+    TranslationStatus,
+  );
+export const retryTranslatedSummary = (id: string, language: TranslationLanguage) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].summary.retry.$post({
+      param: { id, language },
+    }),
+    TranslationStatus,
+  );
+export const editTranslatedSummary = (
+  id: string,
+  language: TranslationLanguage,
+  edit: TranslatedSummaryEdit,
+) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].summary.$put(
+      { param: { id, language } },
+      jsonBody(edit),
+    ),
+    TranslationView,
+  );
+export const editTranslation = (id: string, language: TranslationLanguage, edit: PassageEdit) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].edit.$post(
+      { param: { id, language } },
+      jsonBody(edit),
+    ),
+    TranslationView,
+  );
+export const replaceInTranslation = (
+  id: string,
+  language: TranslationLanguage,
+  replace: TranscriptReplace,
+) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].replace.$post(
+      { param: { id, language } },
+      jsonBody(replace),
+    ),
+    TranslationView,
+  );
+export const restoreTranslation = (
+  id: string,
+  language: TranslationLanguage,
+  restore: TranscriptRestore,
+) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].restore.$post(
+      { param: { id, language } },
+      jsonBody(restore),
+    ),
+    TranslationView,
+  );
+export const readTranslationChanges = (
+  id: string,
+  language: TranslationLanguage,
+  page: { limit: number; offset: number },
+  signal: AbortSignal | null = null,
+) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].changes.$get(
+      {
+        param: { id, language },
+        query: { limit: String(page.limit), offset: String(page.offset) },
+      },
+      { init: { signal } },
+    ),
+    TranscriptHistory,
+  );
 export const enqueueTranscription = (id: string) =>
   readResponse(client.api.media[":id"].transcription.$post({ param: { id } }), TranscriptionJob);
 export const cancelTranscription = (id: string) =>
@@ -418,19 +563,6 @@ export const readTranscriptChanges = (
     ),
     TranscriptHistory,
   );
-export const transcriptHistoryOptions = (id: string, revision: number) =>
-  infiniteQueryOptions({
-    queryKey: [...transcriptionOptions(id).queryKey, "changes", revision],
-    queryFn: ({ pageParam, signal }) =>
-      readTranscriptChanges(id, { limit: defaultHistoryPage, offset: pageParam }, signal),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((total, page) => total + page.changes.length, 0);
-      return loaded < last.total ? loaded : undefined;
-    },
-    placeholderData: keepPreviousData,
-    retry: false,
-  });
 export const editTranscript = (id: string, edit: PassageEdit) =>
   readResponse(
     client.api.media[":id"].transcription.edit.$post({ param: { id } }, jsonBody(edit)),
@@ -566,11 +698,16 @@ export const chatOptions = (id: string) =>
   });
 export const createChat = (mediaId: string | null, scope: ChatScope | null = null) =>
   readResponse(client.api.ask.chats.$post({}, jsonBody({ mediaId, scope })), ChatDetail);
-export const askQuestion = (id: string, text: string, passage: Passage | null) =>
+export const askQuestion = (
+  id: string,
+  text: string,
+  passage: Passage | null,
+  language: TranslationLanguage | null = null,
+) =>
   readResponse(
     client.api.ask.chats[":id"].messages.$post(
       { param: { id } },
-      jsonBody(passage ? { text, passage } : { text }),
+      jsonBody({ text, ...(passage ? { passage } : {}), ...(language ? { language } : {}) }),
     ),
     ChatDetail,
   );

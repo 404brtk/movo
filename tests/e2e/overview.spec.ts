@@ -121,10 +121,14 @@ async function openRecording(
       }
       if (path.startsWith("/chapters/") && request.method() === "DELETE") {
         const id = path.slice("/chapters/".length);
+        const removed = state.overview.chapters.find((chapter) => chapter.id === id);
         state.overview = {
           ...state.overview,
           chapters: state.overview.chapters.filter((chapter) => chapter.id !== id),
         };
+        return route.fulfill({
+          json: { overview: state.overview, removed: { ...removed, translations: [] } },
+        });
       }
       if (path === "/chapters" && request.method() === "POST") {
         const created: Chapter = { id: randomUUID(), ...request.postDataJSON() };
@@ -310,7 +314,7 @@ test("seeks from the chapter list, shows chapter names on the timeline and edits
   expect(state.requests.at(-1)).toEqual({
     method: "POST",
     path: "/chapters",
-    body: { id: chapters[1]?.id, startMs: 1100, title: "Budget and hiring" },
+    body: { id: chapters[1]?.id, startMs: 1100, title: "Budget and hiring", translations: [] },
   });
 });
 

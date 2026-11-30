@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { TranslationLanguage } from "./languages.ts";
 import { MediaId } from "./media.ts";
 import { ModelId, SpeakerModelId } from "./models.ts";
 
@@ -105,6 +106,7 @@ export const defaultTranscriptExportOptions: TranscriptExportOptions = {
 export const TranscriptExportQuery = Schema.Struct({
   speakers: Schema.optional(SpeakerNamePlacement),
   timestamps: Schema.optional(Schema.Literals(["true", "false"])),
+  language: Schema.optional(TranslationLanguage),
 });
 export const TranscriptionJob = Schema.Struct({
   mediaId: MediaId,
@@ -142,7 +144,7 @@ export type TranscriptionRetry = typeof TranscriptionRetry.Type;
 
 const Revision = Count;
 const overlongWord = new RegExp(String.raw`\S{${maxWordCharacters + 1}}`, "u");
-const wordText = (maxLength: number) =>
+export const wordText = (maxLength: number) =>
   Schema.String.check(
     Schema.isMaxLength(maxLength),
     Schema.makeFilter(

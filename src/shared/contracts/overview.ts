@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { failureKinds } from "./ask.ts";
+import { TranslationLanguage, translationLanguages } from "./languages.ts";
 
 export const maxSummaryCharacters = 4000;
 export const maxKeyPoints = 12;
@@ -12,7 +13,7 @@ export const overviewScopes = ["all", "summary", "chapters"] as const;
 
 const Milliseconds = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
 const Timestamp = Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0));
-const lineText = (maximum: number) =>
+export const lineText = (maximum: number) =>
   Schema.String.check(
     Schema.isMinLength(1),
     Schema.isMaxLength(maximum),
@@ -22,12 +23,14 @@ const lineText = (maximum: number) =>
 
 export const ChapterTitle = lineText(maxChapterTitleCharacters);
 export const KeyPointText = lineText(maxKeyPointCharacters);
-export const SummaryText = Schema.String.check(
-  Schema.isMinLength(1),
-  Schema.isMaxLength(maxSummaryCharacters),
-  Schema.isPattern(/\S/u),
-  Schema.isPattern(/^(?:[^\p{Cc}]|\n)+$/u),
-);
+export const paragraphsText = (maximum: number) =>
+  Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maximum),
+    Schema.isPattern(/\S/u),
+    Schema.isPattern(/^(?:[^\p{Cc}]|\n)+$/u),
+  );
+export const SummaryText = paragraphsText(maxSummaryCharacters);
 export const ChapterId = Schema.String.check(Schema.isUUID(4));
 export const OverviewScope = Schema.Literals(overviewScopes);
 export type OverviewScope = typeof OverviewScope.Type;
@@ -75,12 +78,26 @@ export const SummaryEdit = Schema.Struct({
   keyPoints: Schema.Array(KeyPoint).check(Schema.isMaxLength(maxKeyPoints)),
 });
 export type SummaryEdit = typeof SummaryEdit.Type;
+export const ChapterTranslation = Schema.Struct({
+  language: TranslationLanguage,
+  title: ChapterTitle,
+  sourceTitle: ChapterTitle,
+});
+export type ChapterTranslation = typeof ChapterTranslation.Type;
 export const ChapterCreate = Schema.Struct({
   id: Schema.optional(ChapterId),
   startMs: Milliseconds,
   title: ChapterTitle,
+  translations: Schema.optional(
+    Schema.Array(ChapterTranslation).check(Schema.isMaxLength(translationLanguages.length)),
+  ),
 });
 export type ChapterCreate = typeof ChapterCreate.Type;
+export const ChapterRemoval = Schema.Struct({
+  overview: RecordingOverview,
+  removed: ChapterCreate,
+});
+export type ChapterRemoval = typeof ChapterRemoval.Type;
 export const ChapterUpdate = Schema.Struct({
   startMs: Schema.optional(Milliseconds),
   title: Schema.optional(ChapterTitle),

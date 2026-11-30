@@ -20,6 +20,7 @@ import {
   transcriptionOptions,
 } from "../lib/api.ts";
 import { useAskChat } from "../lib/ask-chat.ts";
+import { useRecordingLanguage } from "./recording-language.tsx";
 import {
   hasEdits,
   isActiveTranscription,
@@ -291,7 +292,8 @@ export function AskPanel({
   const defaultModel = useQuery(defaultModelOptions);
   const transcription = useQuery(transcriptionOptions(item.id));
   const chatId = selected === undefined ? (chats.data?.[0]?.id ?? null) : selected;
-  const state = useAskChat({ mediaId: item.id, chatId, onChatChange: setSelected });
+  const { language } = useRecordingLanguage();
+  const state = useAskChat({ mediaId: item.id, chatId, onChatChange: setSelected, language });
   const selection = useTranscriptSelection();
 
   const change = useCallback(

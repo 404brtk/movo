@@ -14,6 +14,7 @@ import {
 import type { TranscriptionActionMutation } from "../lib/transcription-actions.ts";
 import { copyFailureMessage } from "../lib/transcript-sharing.ts";
 import { useRecordingActions } from "./recording-actions.tsx";
+import { useRecordingLanguage } from "./recording-language.tsx";
 import { RenameRecordingDialog } from "./rename-recording-dialog.tsx";
 import { Button } from "./ui/button.tsx";
 import {
@@ -53,8 +54,10 @@ export function RecordingMenu({
       queryClient.invalidateQueries({ queryKey: downloadsOptions.queryKey }),
     ]);
   };
+  const { language, view } = useRecordingLanguage();
   const actions = useRecordingActions({
     item,
+    translation: language && view ? { language, transcript: view.transcript } : undefined,
     transcribe,
     loadTranscription: true,
     returnFocus: trigger,

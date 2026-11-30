@@ -13,12 +13,8 @@ import { formatMoment } from "../../shared/chapters.ts";
 import type { TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { aiConnections, askSettings } from "../ask/ask.schema.ts";
-import {
-  describeFailure,
-  fallbackContextTokens,
-  isContextOverflow,
-  type AskBoundaries,
-} from "../ask/ask.ts";
+import { describeFailure, fallbackContextTokens, type AskBoundaries } from "../ask/ask.ts";
+import { isContextOverflow } from "../ask/model-errors.ts";
 import { calibratedCharactersPerToken, trimThreshold } from "../ask/prompt.ts";
 import { languageModel } from "../ask/providers.ts";
 import { answerFromTranscriptParts } from "../ask/scan.ts";
@@ -29,6 +25,14 @@ import { mediaItems } from "../media/media.schema.ts";
 import { setSearchSummary } from "../media/search.ts";
 import { transcriptChanges, transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
+import type { Translations } from "../translations/jobs.ts";
+import {
+  chapterTranslations,
+  clearTranslatedSummaries,
+  restoreChapterTranslations,
+  setTranslatedChapter,
+} from "../translations/storage.ts";
 import { chapterTitle } from "./chapters.ts";
 import {
   normalizeOverview,
@@ -45,6 +49,7 @@ import { ensureOverview, replaceChapters, updateOverview } from "./storage.ts";
 export interface OverviewServices {
   library: Pick<ReturnType<typeof createMediaLibrary>, "get">;
   transcriptions: Pick<Transcriptions, "get">;
+  translations: Pick<Translations, "refreshSummaries" | "wake">;
 }
 
 const interruptedMessage = "Movo stopped before the summary was finished. Try again.";
@@ -116,7 +121,13 @@ export function createOverviews(
     database
       .select({ total: count() })
       .from(transcriptChanges)
-      .where(and(eq(transcriptChanges.mediaId, mediaId), gt(transcriptChanges.revision, revision)))
+      .where(
+        and(
+          eq(transcriptChanges.mediaId, mediaId),
+          eq(transcriptChanges.version, "original"),
+          gt(transcriptChanges.revision, revision),
+        ),
+      )
       .get()?.total ?? 0;
 
   const describe = (mediaId: string, job: TranscriptVersion | null) => {
@@ -173,22 +184,28 @@ export function createOverviews(
       }),
     );
 
-  const change = (
+  const changeReturning = <Applied>(
     mediaId: string,
     part: "summary" | "chapters",
-    apply: (context: { durationMs: number; job: TranscriptionJob | null }) => void,
+    apply: (context: { durationMs: number; job: TranscriptionJob | null }) => Applied,
   ) =>
     Effect.gen(function* () {
       const { item, job } = yield* recording(mediaId);
       return yield* storage(() => {
-        database.transaction(() => {
+        const applied = database.transaction(() => {
           if (overlaps(activeScope(row(mediaId)), part))
             throw new MediaError("conflict", writingConflict);
-          apply({ durationMs: item.durationSeconds * 1000, job });
+          return apply({ durationMs: item.durationSeconds * 1000, job });
         });
-        return describe(mediaId, job);
+        return { overview: describe(mediaId, job), applied };
       });
     });
+
+  const change = (
+    mediaId: string,
+    part: "summary" | "chapters",
+    apply: (context: { durationMs: number; job: TranscriptionJob | null }) => void,
+  ) => changeReturning(mediaId, part, apply).pipe(Effect.map((changed) => changed.overview));
 
   const requireFreeStart = (mediaId: string, startMs: number, exceptId?: string) => {
     const taken = database
@@ -277,8 +294,9 @@ export function createOverviews(
         item.durationSeconds * 1000,
       );
       signal.throwIfAborted();
-      database.transaction((transaction) => {
-        if (!transaction.select().from(mediaItems).where(eq(mediaItems.id, mediaId)).get()) return;
+      const queued = database.transaction((transaction) => {
+        if (!transaction.select().from(mediaItems).where(eq(mediaItems.id, mediaId)).get())
+          return false;
         if (writesSummary(scope) && written.summary) {
           updateOverview(transaction, mediaId, {
             summary: written.summary,
@@ -300,7 +318,9 @@ export function createOverviews(
           writingError: null,
           writingErrorKind: null,
         });
+        return services.translations.refreshSummaries(transaction, mediaId);
       });
+      if (queued) services.translations.wake();
     } catch (error) {
       if (!row(mediaId)) return;
       if (signal.aborted) {
@@ -413,9 +433,10 @@ export function createOverviews(
           summaryUpdatedAt: null,
         });
         setSearchSummary(database, mediaId, null);
+        clearTranslatedSummaries(database, mediaId);
       }),
 
-    createChapter: (mediaId: string, chapter: ChapterCreate) =>
+    createChapter: (mediaId: string, chapter: ChapterCreate, language?: TranslationLanguage) =>
       change(mediaId, "chapters", ({ durationMs }) => {
         requireChapterStart(chapter.startMs, durationMs);
         requireFreeStart(mediaId, chapter.startMs);
@@ -435,9 +456,17 @@ export function createOverviews(
           .run();
         if (!row(mediaId)?.chaptersSource)
           updateOverview(database, mediaId, { chaptersSource: "manual" });
+        restoreChapterTranslations(database, mediaId, id, chapter.translations ?? []);
+        if (language)
+          setTranslatedChapter(database, mediaId, language, id, chapterTitle(chapter.title));
       }),
 
-    updateChapter: (mediaId: string, chapterId: string, update: ChapterUpdate) =>
+    updateChapter: (
+      mediaId: string,
+      chapterId: string,
+      update: ChapterUpdate,
+      language?: TranslationLanguage,
+    ) =>
       change(mediaId, "chapters", ({ durationMs }) => {
         const existing = database
           .select()
@@ -449,25 +478,33 @@ export function createOverviews(
           requireChapterStart(update.startMs, durationMs);
           requireFreeStart(mediaId, update.startMs, chapterId);
         }
+        const title = update.title === undefined ? existing.title : chapterTitle(update.title);
         database
           .update(recordingChapters)
-          .set({
-            startMs: update.startMs ?? existing.startMs,
-            title: update.title === undefined ? existing.title : chapterTitle(update.title),
-          })
+          .set({ startMs: update.startMs ?? existing.startMs, title })
           .where(eq(recordingChapters.id, chapterId))
           .run();
+        if (language && update.title !== undefined)
+          setTranslatedChapter(database, mediaId, language, chapterId, title);
       }),
 
     deleteChapter: (mediaId: string, chapterId: string) =>
-      change(mediaId, "chapters", () => {
-        database
+      changeReturning(mediaId, "chapters", (): ChapterCreate => {
+        const translations = chapterTranslations(database, mediaId, chapterId);
+        const chapter = database
           .delete(recordingChapters)
           .where(and(eq(recordingChapters.mediaId, mediaId), eq(recordingChapters.id, chapterId)))
-          .run();
+          .returning({
+            id: recordingChapters.id,
+            startMs: recordingChapters.startMs,
+            title: recordingChapters.title,
+          })
+          .get();
+        if (!chapter) throw new MediaError("notFound", "This chapter no longer exists.");
         if (chapters(mediaId).length === 0)
           updateOverview(database, mediaId, { chaptersSource: null });
-      }),
+        return { ...chapter, translations };
+      }).pipe(Effect.map((changed) => ({ overview: changed.overview, removed: changed.applied }))),
 
     deleteChapters: (mediaId: string) =>
       change(mediaId, "chapters", () => replaceChapters(database, mediaId, [], "manual")),

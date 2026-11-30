@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import {
   Add01Icon,
   ArrowRight01Icon,
@@ -17,7 +17,7 @@ import {
   parseMoment,
   videoDescriptionChapters,
 } from "../../shared/chapters.ts";
-import type { Chapter, ChapterUpdate } from "../../shared/contracts/overview.ts";
+import type { Chapter, ChapterCreate, ChapterUpdate } from "../../shared/contracts/overview.ts";
 import {
   createChapter,
   defaultModelOptions,
@@ -30,6 +30,7 @@ import {
 } from "../lib/api.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
 import { useOverviewChange } from "../lib/overview.ts";
+import { useRecordingLanguage } from "./recording-language.tsx";
 import { rowMenuTriggerClassName } from "../lib/row-menu.ts";
 import { sourceSite } from "../lib/source-sites.ts";
 import { copyFailureMessage } from "../lib/transcript-sharing.ts";
@@ -169,17 +170,24 @@ export function ChapterList({
   const list = useRef<HTMLOListElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const overview = useQuery(overviewOptions(mediaId));
+  const { language, localize } = useRecordingLanguage();
+  const sourceChapters = overview.data?.chapters;
+  const chapters = useMemo(() => localize(sourceChapters ?? []), [sourceChapters, localize]);
   const defaultModel = useQuery(defaultModelOptions);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   const savingDraft = useRef(false);
   const [dialog, setDialog] = useState<"write" | "delete" | null>(null);
   const create = useOverviewChange(mediaId, (chapter: Parameters<typeof createChapter>[1]) =>
-    createChapter(mediaId, chapter),
+    createChapter(mediaId, chapter, language),
   );
   const update = useOverviewChange(
     mediaId,
-    ({ id, change }: { id: string; change: ChapterUpdate }) => updateChapter(mediaId, id, change),
+    ({ id, change }: { id: string; change: ChapterUpdate }) =>
+      updateChapter(mediaId, id, change, language),
+  );
+  const restore = useOverviewChange(mediaId, (chapter: ChapterCreate) =>
+    createChapter(mediaId, chapter),
   );
   const remove = useOverviewChange(mediaId, (id: string) => deleteChapter(mediaId, id));
   const removeAll = useOverviewChange(mediaId, () => deleteChapters(mediaId));
@@ -187,7 +195,8 @@ export function ChapterList({
   const stop = useOverviewChange(mediaId, () => stopOverview(mediaId));
   const data = overview.data;
   if (!data) return null;
-  const { chapters, chaptersSource } = data;
+  const { chaptersSource } = data;
+
   const writing = data.writing?.scope === "all" || data.writing?.scope === "chapters";
   const chapterFailure = data.failure?.scope === "chapters" ? data.failure : null;
   if (
@@ -255,15 +264,15 @@ export function ChapterList({
     if (Object.keys(change).length === 0) return closeDraft();
     settleDraft(() => update.mutateAsync({ id: existing.id, change }));
   };
-  const restoreChapter = (chapter: Chapter) =>
-    create.mutateAsync(chapter).catch((failure: Error) =>
+  const restoreChapter = (removed: ChapterCreate) =>
+    restore.mutateAsync(removed).catch((failure: Error) =>
       addToast({
         title: "Could not restore the chapter",
         description: failure.message,
         priority: "high",
       }),
     );
-  const offerUndo = (chapter: Chapter) => {
+  const offerUndo = (chapter: Chapter, removed: ChapterCreate) => {
     let restoring = false;
     const toastId = addToast({
       title: `Deleted “${chapter.title}”`,
@@ -273,14 +282,14 @@ export function ChapterList({
           if (restoring) return;
           restoring = true;
           closeToast(toastId);
-          void restoreChapter(chapter);
+          void restoreChapter(removed);
         },
       },
     });
   };
   const removeChapter = (chapter: Chapter) => {
     void remove.mutateAsync(chapter.id).then(
-      () => offerUndo(chapter),
+      ({ removed }) => offerUndo(chapter, removed),
       () => undefined,
     );
   };

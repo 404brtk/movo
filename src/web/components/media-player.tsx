@@ -298,7 +298,7 @@ export function MediaPlayer({
               ? null
               : {
                   showing: subtitlesShowing,
-                  toggle: () => setSubtitlesShowing(!subtitlesShowing),
+                  setShowing: setSubtitlesShowing,
                 }
           }
         />

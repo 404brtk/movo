@@ -201,7 +201,7 @@ it("downloads saved transcripts as UTF-8 attachments, including during a replace
               expect(rejected.status).toBe(400);
               expect(await rejected.json()).toMatchObject({
                 error:
-                  "Place speaker names at each turn, on every line or nowhere, and choose true or false for timestamps.",
+                  "Place speaker names at each turn, on every line or nowhere, choose true or false for timestamps, and choose a supported language.",
               });
             }
             expect(

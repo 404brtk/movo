@@ -5,7 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { maxSearchLength } from "../../shared/contracts/library.ts";
 import type { ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
+import type { TranslationView } from "../../shared/contracts/translations.ts";
 import { transcriptionOptions } from "../lib/api.ts";
+import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
 import { useReplaceAll } from "../lib/replace-all.ts";
 import { pinTranscriptBelow } from "../lib/transcript-follow.ts";
@@ -16,9 +18,14 @@ import {
   type TranscriptionActionMutation,
   useResultDescription,
 } from "../lib/transcription-actions.ts";
-import { ChangeHistory } from "./change-history.tsx";
+import { ChangeHistory, type VersionResult } from "./change-history.tsx";
 import { ReplaceEditsDialog } from "./confirm-dialog.tsx";
 import { useFindAndReplace } from "./find-and-replace.tsx";
+import { LanguageMenu, translatedBy } from "./language-menu.tsx";
+import type { TranslationSource } from "./passage-editor.tsx";
+import { useRecordingLanguage } from "./recording-language.tsx";
+import { TranslateDialog } from "./translate-dialog.tsx";
+import { TranslationStatusLine } from "./translation-status.tsx";
 import { SpeakerFilterMenu, useSpeakerFilter } from "./speaker-filter.tsx";
 import { TranscriptActions } from "./transcript-actions.tsx";
 import { findBarSelector, type FindTool, TranscriptFindBar } from "./transcript-find-bar.tsx";
@@ -64,10 +71,18 @@ function ToolsRow({ start, end }: { start?: ReactNode; end: ReactNode }) {
   );
 }
 
+interface ShownVersion {
+  version: TranscriptVersion;
+  transcript: Transcript;
+  revision: number;
+  resultRevision: number;
+  editable: boolean;
+  result: VersionResult;
+  original: TranslationSource | undefined;
+}
+
 function TranscriptView({
-  mediaId,
-  job,
-  transcript,
+  shown: { version, transcript, revision, resultRevision, editable, result, original },
   playback,
   revealMs,
   toolbarAction,
@@ -75,17 +90,15 @@ function TranscriptView({
   summary,
   chapters,
 }: {
+  shown: ShownVersion;
   summary: ReactNode;
   chapters: readonly ChapterRange[] | undefined;
-  mediaId: string;
-  job: TranscriptionJob;
-  transcript: Transcript;
   playback: TranscriptPlayback | undefined;
   revealMs: number | undefined;
   toolbarAction: ReactNode;
   status: ReactNode;
 }) {
-  const describeResult = useResultDescription();
+  const { mediaId, language } = version;
   const filter = useSpeakerFilter(transcript);
   const search = useTranscriptSearch(transcript, filter.chosen);
   const [tool, setTool] = useState<FindTool | null>(search.query === undefined ? null : "search");
@@ -99,15 +112,13 @@ function TranscriptView({
     }
   }
   const find = useFindAndReplace(transcript, filter.chosen);
-  const replace = useReplaceAll(mediaId);
+  const replace = useReplaceAll(version);
   const field = useRef<HTMLInputElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const { revision, resultRevision } = job;
-  const edited = hasEdits(job);
-  const editable = !isActiveTranscription(job);
+  const edited = revision > resultRevision;
   const editing = useMemo<TranscriptEditing | undefined>(
-    () => (editable ? { mediaId, revision } : undefined),
-    [editable, mediaId, revision],
+    () => (editable ? { version, revision, original } : undefined),
+    [editable, version, revision, original],
   );
   const hasWords = transcript.words.length > 0;
   const canReplace = editable && hasWords;
@@ -153,10 +164,10 @@ function TranscriptView({
   const history = (withTrigger: boolean) =>
     editable && (hasWords || edited) ? (
       <ChangeHistory
-        mediaId={mediaId}
+        version={version}
         revision={revision}
         resultRevision={resultRevision}
-        resultDetails={describeResult(job, { devices: true })}
+        result={result}
         open={historyOpen}
         onOpenChange={setHistoryOpen}
         withTrigger={withTrigger}
@@ -182,9 +193,15 @@ function TranscriptView({
           <ToolsRow
             end={
               <>
+                <LanguageMenu />
                 {toolbarAction}
                 {hasWords ? (
-                  <TranscriptActions mediaId={mediaId} transcript={transcript} filter={filter} />
+                  <TranscriptActions
+                    mediaId={mediaId}
+                    transcript={transcript}
+                    language={language}
+                    filter={filter}
+                  />
                 ) : null}
               </>
             }
@@ -249,6 +266,7 @@ function TranscriptView({
       {hasWords ? summary : null}
       {hasWords ? (
         <TranscriptReader
+          wordTiming={language === null}
           chapters={chapters}
           transcript={transcript}
           playback={playback}
@@ -294,8 +312,21 @@ export function TranscriptionPanel({
   const fileAvailable = playback !== undefined;
   const transcript = job?.transcript;
   const active = isActiveTranscription(job);
+  const shown = useShownVersion(job);
+  const recordingLanguage = useRecordingLanguage();
   const status = (
     <>
+      <TranslationStatusLine />
+      {recordingLanguage.viewError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-[13px]/5 wrap-anywhere text-destructive">
+            {recordingLanguage.viewError.message}
+          </p>
+          <Button variant="outline" size="sm" onClick={recordingLanguage.retryView}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
       {query.isPending ? (
         <output aria-label="Loading transcript" className="grid gap-3 opacity-50">
           <Skeleton className="h-3 w-12 rounded-full" />
@@ -369,11 +400,10 @@ export function TranscriptionPanel({
   );
   return (
     <section aria-label="Transcription">
-      {job && transcript ? (
+      {shown ? (
         <TranscriptView
-          mediaId={mediaId}
-          job={job}
-          transcript={transcript}
+          key={shown.version.language ?? "original"}
+          shown={shown}
           playback={playback}
           revealMs={revealMs}
           toolbarAction={toolbarAction}
@@ -384,7 +414,14 @@ export function TranscriptionPanel({
       ) : (
         <>
           <ToolsZone>
-            <ToolsRow end={toolbarAction} />
+            <ToolsRow
+              end={
+                <>
+                  {transcript ? <LanguageMenu /> : null}
+                  {toolbarAction}
+                </>
+              }
+            />
           </ToolsZone>
           <div className={statusClassName}>{status}</div>
         </>
@@ -394,6 +431,58 @@ export function TranscriptionPanel({
         onOpenChange={setConfirmingRetry}
         transcribe={action}
       />
+      <TranslateDialog />
     </section>
   );
+}
+
+function originalText(originals: TranslationView["originals"], startMs: number, endMs: number) {
+  return originals
+    .filter((original) => original.startMs <= endMs && original.endMs >= startMs)
+    .flatMap((original) => (original.text === null ? [] : [original.text]))
+    .join(" ");
+}
+
+function useShownVersion(job: TranscriptionJob | null | undefined): ShownVersion | null {
+  const describeResult = useResultDescription();
+  const { mediaId, language, view, nameOf, statusOf } = useRecordingLanguage();
+  const transcript = job?.transcript;
+  const originals = view?.originals;
+  const original = useMemo<TranslationSource | undefined>(
+    () =>
+      originals && language
+        ? {
+            originalName: nameOf(null),
+            translationName: nameOf(language),
+            textAt: (startMs, endMs) => originalText(originals, startMs, endMs),
+          }
+        : undefined,
+    [originals, language, nameOf],
+  );
+  const version = useMemo(() => transcriptVersion(mediaId, language), [mediaId, language]);
+  if (!job || !transcript) return null;
+  if (language === null)
+    return {
+      version,
+      transcript,
+      revision: job.revision,
+      resultRevision: job.resultRevision,
+      editable: !isActiveTranscription(job),
+      result: { name: "transcription result", details: describeResult(job, { devices: true }) },
+      original: undefined,
+    };
+  if (!view) return null;
+  const status = statusOf(language);
+  return {
+    version,
+    transcript: view.transcript,
+    revision: view.revision,
+    resultRevision: view.resultRevision,
+    editable: !(status?.scope === "all" && ["queued", "running"].includes(status.status)),
+    result: {
+      name: `${nameOf(language)} translation`,
+      details: status ? translatedBy(status) : "",
+    },
+    original,
+  };
 }

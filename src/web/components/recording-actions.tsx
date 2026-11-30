@@ -16,6 +16,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Schema } from "effect";
 import type { MediaDeletion, MediaItem } from "../../shared/contracts/media.ts";
 import { SpeakerModelId } from "../../shared/contracts/models.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
+import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { mediaFileUrl, modelsOptions, transcriptionOptions } from "../lib/api.ts";
 import { speakerLabelsTitle } from "../lib/speaker-labels.ts";
 import { useDeleteRecording, useRemoveSavedCopy } from "../lib/recording-mutations.ts";
@@ -66,7 +68,9 @@ export function useRecordingActions({
   onDeleted,
   deletionNotice,
   library,
+  translation,
 }: {
+  translation?: { language: TranslationLanguage; transcript: Transcript } | undefined;
   item: MediaItem;
   transcribe: TranscriptionActionMutation;
   loadTranscription: boolean;
@@ -85,7 +89,8 @@ export function useRecordingActions({
   );
   const transcription = useQuery({ ...transcriptionOptions(item.id), enabled: loadTranscription });
   const job = transcription.data;
-  const transcript = job?.transcript ?? null;
+  const originalTranscript = job?.transcript ?? null;
+  const transcript = translation?.transcript ?? originalTranscript;
   const fileAvailable = item.fileRemovedAt === null;
   const edited = job ? hasEdits(job) : false;
   const hasWords = (transcript?.words.length ?? 0) > 0;
@@ -95,7 +100,8 @@ export function useRecordingActions({
     onDeleted(deletion);
   });
   const removeFile = useRemoveSavedCopy(item);
-  const canReplaceTranscript = fileAvailable && transcript !== null && !isActiveTranscription(job);
+  const canReplaceTranscript =
+    fileAvailable && originalTranscript !== null && !isActiveTranscription(job);
   const openDialog = (next: RecordingDialog) => () => {
     remove.reset();
     removeFile.reset();
@@ -146,7 +152,11 @@ export function useRecordingActions({
               Export transcript
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56">
-              <TranscriptExportItems mediaId={item.id} transcript={transcript} />
+              <TranscriptExportItems
+                mediaId={item.id}
+                transcript={transcript}
+                language={translation?.language ?? null}
+              />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         </>

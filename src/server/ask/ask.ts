@@ -33,10 +33,11 @@ import {
   type TranscriptReading,
 } from "../../shared/contracts/ask.ts";
 import type { AppDatabase } from "../db/database.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
+import { languageName } from "../../shared/translation-languages.ts";
 import { MediaError } from "../media/error.ts";
 import { toolHandlers, type McpServices } from "../mcp/server.ts";
 import { readTagNames, requireTags } from "../tags/tags.ts";
-import { movoTools } from "../mcp/tools.ts";
 import { citedMoments } from "../../shared/citations.ts";
 import { serverReach } from "../../shared/server-address.ts";
 import { readServerAddress } from "./address.ts";
@@ -56,6 +57,7 @@ import {
 } from "./providers.ts";
 import { scanTranscript } from "./scan.ts";
 import {
+  chatDefinitions,
   chatTools,
   chatToolNames,
   scanTranscriptDefinition,
@@ -67,6 +69,8 @@ import {
   transcriptContext,
   type TranscriptContext,
 } from "./transcript-context.ts";
+import { findConnection } from "./connections.ts";
+import { isContextOverflow } from "./model-errors.ts";
 
 export interface AskBoundaries {
   listModels: (connection: ConnectionSecret, signal?: AbortSignal) => Promise<AiModel[]>;
@@ -401,14 +405,6 @@ const serverName = (baseUrl: string | null) =>
 const refusedConnection = /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|fetch failed/u;
 const toolsUnsupported =
   /does not support tools|tool use is not supported|tools? (?:are|is) not supported/iu;
-const contextOverflow =
-  /prompt is too long|context[ _]length|maximum context|context window|context size|too many tokens/iu;
-
-export const isContextOverflow = (error: unknown) =>
-  APICallError.isInstance(error) &&
-  (error.statusCode === 400 || error.statusCode === 413) &&
-  contextOverflow.test(`${error.message} ${error.responseBody ?? ""}`);
-
 export function describeFailure(
   error: unknown,
   connection: { kind: ConnectionKind; baseUrl: string | null },
@@ -508,18 +504,31 @@ const formatMoment = (milliseconds: number) => {
   return hours > 0 ? `${hours}:${minutes.padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
 };
 
-export const questionMessage = (text: string, passage: Passage | null): ModelMessage => ({
-  role: "user",
-  content: passage
-    ? [
-        {
-          type: "text",
-          text: `About the passage at ${formatMoment(passage.startMs)} (startMs ${passage.startMs}): "${passage.text}"`,
-        },
-        { type: "text", text },
-      ]
-    : text,
-});
+export function questionMessage(
+  text: string,
+  passage: Passage | null,
+  language: TranslationLanguage | null = null,
+): ModelMessage {
+  const context = [
+    ...(language
+      ? [
+          `I am reading this recording translated into ${languageName(language)}. Answer in ${languageName(language)}. The transcript tools return the original, so quote it in the original language only when the exact wording matters.`,
+        ]
+      : []),
+    ...(passage
+      ? [
+          `About the passage at ${formatMoment(passage.startMs)} (startMs ${passage.startMs}): "${passage.text}"`,
+        ]
+      : []),
+  ];
+  return {
+    role: "user",
+    content:
+      context.length > 0
+        ? [...context, text].map((part) => ({ type: "text" as const, text: part }))
+        : text,
+  };
+}
 
 const questionText = (messages: readonly ModelMessage[]) => {
   const content = messages[0]?.content;
@@ -530,7 +539,7 @@ const questionText = (messages: readonly ModelMessage[]) => {
 
 const chatToolCharacters = (mediaId: string | null, reading: TranscriptReading | null) =>
   chatToolNames(mediaId).reduce(
-    (total, name) => total + toolDefinitionCharacters(movoTools.tools[name]),
+    (total, name) => total + toolDefinitionCharacters(chatDefinitions[name]),
     reading === "parts" ? toolDefinitionCharacters(scanTranscriptDefinition) : 0,
   );
 
@@ -558,11 +567,9 @@ export function createAsk(
   const live = new Map<string, LiveAnswer>();
   const rejectedWholePrompts = new Map<string, Map<string, number>>();
 
-  const connectionRow = (id: string) =>
-    database.select().from(aiConnections).where(eq(aiConnections.id, id)).get();
   const requireConnection = (id: string) =>
     storage(() => {
-      const row = connectionRow(id);
+      const row = findConnection(database, id);
       if (!row)
         throw new MediaError(
           "notFound",
@@ -676,7 +683,7 @@ export function createAsk(
     if (!chat || !row) return;
     const base = row.messages;
     let completed: ModelMessage[] = [];
-    const connection = chat.connectionId ? connectionRow(chat.connectionId) : undefined;
+    const connection = chat.connectionId ? findConnection(database, chat.connectionId) : undefined;
     if (!connection) {
       updateAnswer(chatId, seq, {
         state: "failed",
@@ -1118,7 +1125,12 @@ export function createAsk(
         return yield* detail(id);
       }),
 
-    ask: (id: string, text: string, passage: Passage | null = null) =>
+    ask: (
+      id: string,
+      text: string,
+      passage: Passage | null = null,
+      language: TranslationLanguage | null = null,
+    ) =>
       Effect.gen(function* () {
         const chat = yield* requireChat(id);
         yield* ensureIdle(id);
@@ -1165,7 +1177,7 @@ export function createAsk(
                   chatId: id,
                   seq,
                   role: "user",
-                  messages: [questionMessage(text.trim(), passage)],
+                  messages: [questionMessage(text.trim(), passage, language)],
                   passage,
                   state: "done",
                   modelName: null,

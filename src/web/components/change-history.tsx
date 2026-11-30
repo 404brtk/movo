@@ -3,10 +3,10 @@ import { Clock01Icon, Undo02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { TranscriptChange, TranscriptEdit } from "../../shared/contracts/transcriptions.ts";
-import { restoreTranscript, transcriptHistoryOptions } from "../lib/api.ts";
 import { formatDuration } from "../lib/format.ts";
 import { formatDayAndTime } from "../lib/library-view.ts";
 import { useTranscriptChange } from "../lib/transcript-change.ts";
+import { versionHistoryOptions, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
@@ -20,8 +20,13 @@ import {
 } from "./ui/sheet.tsx";
 
 const quoted = (text: string) => `“${text}”`;
-const restoredVersion = (isResult: boolean) =>
-  isResult ? "Restored the transcription result" : "Restored an earlier version";
+export interface VersionResult {
+  name: string;
+  details: string;
+}
+
+const restoredVersion = (isResult: boolean, result: VersionResult) =>
+  isResult ? `Restored the ${result.name}` : "Restored an earlier version";
 
 function describeEdit(change: TranscriptEdit) {
   if (change.kind === "replace")
@@ -41,8 +46,10 @@ function describeEdit(change: TranscriptEdit) {
   return change.after ? `Edited passage${at}` : `Removed passage${at}`;
 }
 
-const describeChange = (change: TranscriptChange) =>
-  change.kind === "restore" ? restoredVersion(change.restored === null) : describeEdit(change);
+const describeChange = (change: TranscriptChange, result: VersionResult) =>
+  change.kind === "restore"
+    ? restoredVersion(change.restored === null, result)
+    : describeEdit(change);
 
 function describeDetails(change: TranscriptChange) {
   const target =
@@ -58,19 +65,19 @@ function describeDetails(change: TranscriptChange) {
 }
 
 function HistoryVersions({
-  mediaId,
+  version: target,
   revision,
   resultRevision,
-  resultDetails,
+  result,
 }: {
-  mediaId: string;
+  version: TranscriptVersion;
   revision: number;
   resultRevision: number;
-  resultDetails: string;
+  result: VersionResult;
 }) {
-  const history = useInfiniteQuery(transcriptHistoryOptions(mediaId, revision));
-  const restore = useTranscriptChange(mediaId, (target: number) =>
-    restoreTranscript(mediaId, { revision, target }),
+  const history = useInfiniteQuery(versionHistoryOptions(target, revision));
+  const restore = useTranscriptChange(target, (restored: number) =>
+    target.restore({ revision, target: restored }),
   );
   const [restored, setRestored] = useState<number | null>(null);
   const reloading = history.isPlaceholderData;
@@ -78,17 +85,23 @@ function HistoryVersions({
   const versions = [
     ...changes.map((change) => ({
       revision: change.revision,
-      description: describeChange(change),
+      description: describeChange(change, result),
       details: describeDetails(change),
     })),
     ...(history.isSuccess && !history.hasNextPage
-      ? [{ revision: resultRevision, description: "Transcription result", details: resultDetails }]
+      ? [
+          {
+            revision: resultRevision,
+            description: result.name.charAt(0).toUpperCase() + result.name.slice(1),
+            details: result.details,
+          },
+        ]
       : []),
   ];
   return (
     <>
       <output aria-live="polite" className="sr-only">
-        {restored !== null ? `${restoredVersion(restored === resultRevision)}.` : ""}
+        {restored !== null ? `${restoredVersion(restored === resultRevision, result)}.` : ""}
       </output>
       {restore.isError ? (
         <p role="alert" className="mx-5 mt-3 text-xs wrap-anywhere text-destructive">
@@ -190,10 +203,10 @@ export function ChangeHistory({
   withTrigger,
   ...props
 }: {
-  mediaId: string;
+  version: TranscriptVersion;
   revision: number;
   resultRevision: number;
-  resultDetails: string;
+  result: VersionResult;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   withTrigger: boolean;

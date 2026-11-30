@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TranscriptWord } from "../../../src/shared/contracts/transcriptions.ts";
 import {
-  currentWordIndex,
+  currentTimedIndex,
   maxPassageCharacters,
   maxPassageMs,
   passageBreakSilenceMs,
@@ -26,6 +26,16 @@ const longSentence = (clauseEnd: number) =>
   );
 
 describe("transcript passages", () => {
+  it("groups a long unpunctuated turn without overflowing the argument stack", () => {
+    const speech = Array.from({ length: 150000 }, (_, index) => ({
+      text: "word",
+      startMs: index * 250,
+      endMs: index * 250 + 200,
+    }));
+    const grouped = transcriptPassages(speech);
+    expect(grouped.reduce((count, part) => count + part.words.length, 0)).toBe(speech.length);
+    expect(grouped.at(-1)?.endMs).toBe(speech.at(-1)?.endMs);
+  });
   it("returns no passages without words", () => {
     expect(transcriptPassages([])).toEqual([]);
   });
@@ -179,17 +189,17 @@ describe("current word", () => {
     [900, 3],
     [60000, 3],
   ])("selects the last word started by %i ms", (positionMs, expected) => {
-    expect(currentWordIndex(timeline, positionMs)).toBe(expected);
+    expect(currentTimedIndex(timeline, positionMs)).toBe(expected);
   });
 
   it("finds no word in an empty transcript", () => {
-    expect(currentWordIndex([], 1000)).toBe(-1);
+    expect(currentTimedIndex([], 1000)).toBe(-1);
   });
 
   it("matches a linear search across a long transcript", () => {
     const long = words(Array.from({ length: 1001 }, (_, index) => `w${index}`).join(" "), 250);
     for (let positionMs = -1; positionMs <= 251000; positionMs += 97)
-      expect(currentWordIndex(long, positionMs)).toBe(
+      expect(currentTimedIndex(long, positionMs)).toBe(
         long.findLastIndex((word) => word.startMs <= positionMs),
       );
   });

@@ -88,7 +88,7 @@ export function NoTranscriptCard({
   );
 }
 
-function StepMarker({ state }: { state: "done" | "current" | "pending" }) {
+export function StepMarker({ state }: { state: "done" | "current" | "pending" }) {
   return (
     <span className="mt-px grid size-[18px] shrink-0 place-items-center">
       {state === "done" ? (
