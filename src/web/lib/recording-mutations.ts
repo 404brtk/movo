@@ -78,8 +78,11 @@ export function useSetPinned(item: MediaItem) {
   return useMutation({
     mutationFn: (pinned: boolean) => pinMedia(item.id, pinned),
     onMutate: () => queryClient.cancelQueries({ queryKey: mediaListKey }),
-    onSuccess: async (updated) => {
-      queryClient.setQueryData(mediaItemOptions(item.id).queryKey, updated);
+    onSuccess: async ({ pinnedAt }) => {
+      queryClient.setQueryData(
+        mediaItemOptions(item.id).queryKey,
+        (current) => current && { ...current, pinnedAt },
+      );
       await queryClient.invalidateQueries({ queryKey: mediaListKey });
       requestAnimationFrame(() => {
         if (document.activeElement !== document.body) return;
