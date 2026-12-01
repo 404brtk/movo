@@ -7,6 +7,7 @@ import { MediaThumbnail } from "./media-thumbnail.tsx";
 export function MediaRow({
   item,
   title,
+  titleSuffix,
   details,
   status,
   leading,
@@ -17,6 +18,7 @@ export function MediaRow({
 }: Omit<ComponentProps<"div">, "title"> & {
   item: LibraryItem;
   title: ReactNode;
+  titleSuffix?: ReactNode;
   details: ReactNode;
   status: ReactNode;
   leading?: ReactNode;
@@ -39,11 +41,12 @@ export function MediaRow({
               ref={linkRef}
               to="/media/$mediaId"
               params={{ mediaId: item.id }}
-              aria-label={`Open ${item.title}`}
-              data-row-link=""
-              className="block truncate text-sm/5 font-medium outline-none after:absolute after:inset-0 after:rounded-[10px]"
+              aria-label={`Open ${item.title}${item.pinnedAt === null ? "" : ", pinned"}`}
+              data-row-link={item.id}
+              className="flex items-center gap-1.5 text-sm/5 font-medium outline-none after:absolute after:inset-0 after:rounded-[10px]"
             >
-              {title}
+              <span className="truncate">{title}</span>
+              {titleSuffix}
             </Link>
             <div className="-my-0.5 truncate py-0.5 text-xs/[normal] text-muted-foreground tabular-nums">
               {details}

@@ -1170,6 +1170,7 @@ test("keeps long recording titles inside the Choose recordings dialog", async ({
       sourceUrl: null,
       tags: [],
       fileRemovedAt: null,
+      pinnedAt: null,
       transcription: "done",
     })),
     transcribing: false,
@@ -1312,6 +1313,7 @@ test("asks across the library within a chosen scope and shows the sources groupe
     sourceUrl: null,
     tags: [],
     fileRemovedAt: null,
+    pinnedAt: null,
   };
   const library: LibraryList = {
     items: [{ ...recording, transcription: "done" }],

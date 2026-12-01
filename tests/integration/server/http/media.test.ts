@@ -84,6 +84,36 @@ describe("media HTTP interface", () => {
     });
   });
 
+  it("lists pinned recordings first in browsing order but not in search results", async () => {
+    await withApp(async (app) => {
+      const older = await importWave(app);
+      const newer = await importWave(app);
+      const listedIds = async (query: string) =>
+        Schema.decodeUnknownSync(LibraryList)(
+          await (await app.request(`${base}${query}`)).json(),
+        ).items.map((item) => item.id);
+      const pin = (id: string, method: "PUT" | "DELETE") =>
+        app.request(`${base}/${id}/pin`, { method });
+
+      const pinned = await pin(older.id, "PUT");
+      expect(pinned.status).toBe(200);
+      const { pinnedAt } = Schema.decodeUnknownSync(MediaItem)(await pinned.json());
+      expect(pinnedAt).toBeGreaterThan(0);
+      expect(
+        Schema.decodeUnknownSync(MediaItem)(await (await pin(older.id, "PUT")).json()).pinnedAt,
+      ).toBe(pinnedAt);
+      expect(await listedIds("")).toEqual([older.id, newer.id]);
+      expect(await listedIds("?sort=oldest")).toEqual([older.id, newer.id]);
+      expect(await listedIds("?sort=title")).toEqual([older.id, newer.id]);
+      expect(await listedIds("?q=PROBKA")).toEqual([newer.id, older.id]);
+
+      const unpinned = await pin(older.id, "DELETE");
+      expect(await unpinned.json()).toEqual({ ...older, pinnedAt: null });
+      expect(await listedIds("")).toEqual([newer.id, older.id]);
+      expect((await pin("8f7f2c1e-5a43-4c1b-9b8e-3a2d1c0b9a87", "PUT")).status).toBe(404);
+    });
+  });
+
   it("searches and filters the library through validated query parameters", async () => {
     await withApp(async (app) => {
       const item = await importWave(app);

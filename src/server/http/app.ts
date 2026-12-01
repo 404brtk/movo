@@ -436,6 +436,12 @@ export function createApp(
         return context.json(await runMedia(library.rename(context.req.param("id"), request.title)));
       },
     )
+    .put("/media/:id/pin", async (context) =>
+      context.json(await runMedia(library.setPinned(context.req.param("id"), true))),
+    )
+    .delete("/media/:id/pin", async (context) =>
+      context.json(await runMedia(library.setPinned(context.req.param("id"), false))),
+    )
     .delete("/media/:id", async (context) =>
       context.json(await runMedia(transcriptions.removeMedia(context.req.param("id")))),
     )

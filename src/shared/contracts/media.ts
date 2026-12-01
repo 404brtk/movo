@@ -53,6 +53,7 @@ export const MediaItem = Schema.Struct({
   sourceUrl: Schema.NullOr(Schema.String),
   fileRemovedAt: Schema.NullOr(Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0))),
   tags: Schema.Array(TagRef),
+  pinnedAt: Schema.NullOr(Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0))),
 });
 export type MediaItem = typeof MediaItem.Type;
 export const MediaDeletion = Schema.Struct({

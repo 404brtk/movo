@@ -17,6 +17,7 @@ export const mediaItems = sqliteTable(
     sourceUrl: text("source_url"),
     sourcePreset: text("source_preset").$type<DownloadPreset>(),
     fileRemovedAt: integer("file_removed_at"),
+    pinnedAt: integer("pinned_at"),
   },
   (table) => [
     check("media_positive_size", sql`${table.byteSize} > 0`),

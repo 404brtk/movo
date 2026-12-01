@@ -241,6 +241,13 @@ export async function importMedia(
 export const mediaFileUrl = (id: string) => `/api/media/${encodeURIComponent(id)}/file`;
 export const renameMedia = (id: string, title: string) =>
   readResponse(client.api.media[":id"].$patch({ param: { id } }, jsonBody({ title })), MediaItem);
+export const pinMedia = (id: string, pinned: boolean) =>
+  readResponse(
+    pinned
+      ? client.api.media[":id"].pin.$put({ param: { id } })
+      : client.api.media[":id"].pin.$delete({ param: { id } }),
+    MediaItem,
+  );
 export const deleteMedia = (id: string) =>
   readResponse(client.api.media[":id"].$delete({ param: { id } }), MediaDeletion);
 export const removeMediaFile = (id: string) =>

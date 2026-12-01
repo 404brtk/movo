@@ -25,6 +25,7 @@ const listed = (
   sourceUrl: null,
   tags: [],
   fileRemovedAt: null,
+  pinnedAt: null,
   transcription,
   ...overrides,
 });
@@ -189,6 +190,7 @@ test("opens the row menu with a right click, moves between rows with arrows and 
     "Transcribe",
     /Rename recording/u,
     /Tags…/u,
+    /Pin recording/u,
     "Save a copy",
     "View original source",
     "Copy link",
@@ -383,4 +385,53 @@ test("shows the cleanup warning after deleting the last recording", async ({ pag
   await expect(notice).toHaveCount(0);
   await expect(row(page, last.title)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Import files", exact: true })).toBeVisible();
+});
+
+test("pins recordings from the row menu, the keyboard and the selection bar", async ({ page }) => {
+  const items = [listed("Alpha", "none"), listed("Bravo", "none"), listed("Charlie", "none")];
+  const [alpha, bravo, charlie] = items;
+  const library = await serveLibrary(page, items);
+  const pinRequests: string[] = [];
+  await page.route("**/api/media/*/pin", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/")[3];
+    const pinned = route.request().method() === "PUT";
+    pinRequests.push(`${pinned ? "pin" : "unpin"}:${id}`);
+    library.items = library.items
+      .map((entry) =>
+        entry.id === id ? { ...entry, pinnedAt: pinned ? Date.now() : null } : entry,
+      )
+      .toSorted(
+        (first, second) => Number(second.pinnedAt !== null) - Number(first.pinnedAt !== null),
+      );
+    return route.fulfill({ json: library.items.find((entry) => entry.id === id) });
+  });
+  const pinnedRow = (title: string) =>
+    page.getByRole("link", { name: `Open ${title}, pinned`, exact: true });
+  const firstRow = page.locator("[data-row-link]").first();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Pinned" })).toHaveCount(0);
+
+  await row(page, charlie?.title ?? "").hover();
+  await page.getByRole("button", { name: `More actions for ${charlie?.title}` }).click();
+  await page.getByRole("menuitem", { name: "Pin recording" }).click();
+  await expect(page.getByRole("heading", { name: "Pinned", exact: true })).toBeVisible();
+  await expect(firstRow).toHaveAccessibleName(`Open ${charlie?.title}, pinned`);
+
+  await row(page, alpha?.title ?? "").focus();
+  await page.keyboard.press("p");
+  await expect(pinnedRow(alpha?.title ?? "")).toBeFocused();
+  await page.keyboard.press("p");
+  await expect(row(page, alpha?.title ?? "")).toBeFocused();
+  expect(pinRequests).toEqual([`pin:${charlie?.id}`, `pin:${alpha?.id}`, `unpin:${alpha?.id}`]);
+
+  await row(page, bravo?.title ?? "").hover();
+  await page.getByRole("checkbox", { name: `Select ${bravo?.title}` }).click();
+  await page.getByRole("checkbox", { name: `Select ${charlie?.title}` }).click();
+  const bar = page.getByRole("group", { name: "Selected recordings" });
+  await bar.getByRole("button", { name: "Pin 1" }).click();
+  await expect(pinnedRow(bravo?.title ?? "")).toBeVisible();
+  await expect(bar.getByRole("status")).toHaveText("2 of 3 selected");
+  await bar.getByRole("button", { name: "Unpin 2" }).click();
+  await expect(page.getByRole("heading", { name: "Pinned" })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Pin 2" })).toBeVisible();
 });

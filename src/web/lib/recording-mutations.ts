@@ -8,6 +8,7 @@ import {
   downloadsOptions,
   mediaItemOptions,
   mediaListKey,
+  pinMedia,
   removeMediaFile,
   renameMedia,
   transcriptionOptions,
@@ -68,6 +69,24 @@ export function useRemoveSavedCopy(item: MediaItem) {
         (current) => current && { ...current, fileRemovedAt },
       );
       await queryClient.invalidateQueries({ queryKey: mediaListKey });
+    },
+  });
+}
+
+export function useSetPinned(item: MediaItem) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (pinned: boolean) => pinMedia(item.id, pinned),
+    onMutate: () => queryClient.cancelQueries({ queryKey: mediaListKey }),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(mediaItemOptions(item.id).queryKey, updated);
+      await queryClient.invalidateQueries({ queryKey: mediaListKey });
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        document
+          .querySelector<HTMLElement>(`[data-row-link="${CSS.escape(item.id)}"]`)
+          ?.focus({ preventScroll: true });
+      });
     },
   });
 }

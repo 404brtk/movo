@@ -78,6 +78,14 @@ export function RecordingMenu({
       });
   }, [actions.copyState, addToast]);
   useEffect(() => {
+    if (actions.pinError)
+      addToast({
+        title: item.pinnedAt === null ? "Could not pin recording" : "Could not unpin recording",
+        description: actions.pinError,
+        priority: "high",
+      });
+  }, [actions.pinError, addToast, item.pinnedAt]);
+  useEffect(() => {
     const renameOnF2 = (event: KeyboardEvent) => {
       const target = event.target;
       if (

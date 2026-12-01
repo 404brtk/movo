@@ -164,11 +164,13 @@ function SelectionBox({ item, revealOnHover }: { item: LibraryItem; revealOnHove
 export function LibraryRow({
   item,
   title,
+  titleSuffix,
   detailed,
   className,
 }: {
   item: LibraryItem;
   title?: ReactNode;
+  titleSuffix?: ReactNode;
   detailed: boolean;
   className?: string;
 }) {
@@ -218,6 +220,14 @@ export function LibraryRow({
     ) {
       event.preventDefault();
       setTagging(true);
+    } else if (
+      event.key.toLowerCase() === "p" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      actions.togglePin();
     } else if (event.key === "Delete" || (event.key === "Backspace" && event.metaKey)) {
       event.preventDefault();
       actions.confirmDelete();
@@ -227,6 +237,10 @@ export function LibraryRow({
   const details = transcribe.isError ? (
     <span role="alert" className="text-destructive">
       {transcribe.error.message}
+    </span>
+  ) : actions.pinError ? (
+    <span role="alert" className="text-destructive">
+      {actions.pinError}
     </span>
   ) : actions.copyState === "failed" ? (
     <span role="alert" className="text-destructive">
@@ -263,6 +277,7 @@ export function LibraryRow({
               item={item}
               linkRef={rowLink}
               title={title ?? item.title}
+              titleSuffix={titleSuffix}
               details={details}
               data-selected={management.selected.has(item.id) || undefined}
               data-popup-open={tagging || undefined}

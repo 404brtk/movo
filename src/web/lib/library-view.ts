@@ -55,6 +55,22 @@ export function groupByImportPeriod<Item extends { importedAt: number }>(
   return groups;
 }
 
+export function groupLibraryItems(
+  items: readonly LibraryItem[],
+  sort: LibrarySort,
+  now = Date.now(),
+): { label: string | null; items: readonly LibraryItem[] }[] {
+  const pinned = items.filter((item) => item.pinnedAt !== null);
+  const others = items.filter((item) => item.pinnedAt === null);
+  const datedGroups = sort === "newest" || sort === "oldest";
+  const otherGroups = datedGroups
+    ? groupByImportPeriod(others, now)
+    : others.length > 0
+      ? [{ label: pinned.length > 0 ? "Other recordings" : null, items: others }]
+      : [];
+  return pinned.length > 0 ? [{ label: "Pinned", items: pinned }, ...otherGroups] : otherGroups;
+}
+
 export const canStartTranscription = (item: LibraryItem) =>
   (item.transcription === "none" || item.transcription === "stopped") &&
   item.fileRemovedAt === null;
