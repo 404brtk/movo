@@ -81,8 +81,13 @@ function useBulkPinning() {
   return useMutation({
     mutationFn: ({ targets, pinned }: { targets: readonly LibraryItem[]; pinned: boolean }) =>
       applyInOrder(targets, (target) => pinMedia(target.id, pinned)),
-    onSuccess: async ({ done, failure }) => {
-      if (failure) management.deselect(done);
+    onSuccess: async ({ done, failure }, { targets }) => {
+      if (failure) {
+        const retry = new Set(targets.slice(done.length).map((target) => target.id));
+        management.deselect(
+          management.selectedItems.filter((item) => !retry.has(item.id)).map((item) => item.id),
+        );
+      }
       await queryClient.invalidateQueries({ queryKey: mediaListKey });
     },
   });

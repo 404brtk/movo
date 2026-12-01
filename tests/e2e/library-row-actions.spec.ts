@@ -449,4 +449,15 @@ test("pins recordings from the row menu, the keyboard and the selection bar", as
   await expect(row(page, bravo?.title ?? "")).toBeVisible();
   await expect(bar.getByRole("status")).toHaveText("1 of 3 selected");
   await expect(bar.getByRole("button", { name: "Unpin 1" })).toBeVisible();
+
+  const [pinnedFirst, failingSecond] = library.items.filter((entry) => entry.pinnedAt === null);
+  failingId = failingSecond?.id;
+  await row(page, alpha?.title ?? "").hover();
+  await page.getByRole("checkbox", { name: `Select ${alpha?.title}` }).click();
+  await page.getByRole("checkbox", { name: `Select ${bravo?.title}` }).click();
+  await expect(bar.getByRole("status")).toHaveText("3 of 3 selected");
+  await bar.getByRole("button", { name: "Pin 2" }).click();
+  await expect(pinnedRow(pinnedFirst?.title ?? "")).toBeVisible();
+  await expect(bar.getByRole("status")).toHaveText("1 of 3 selected");
+  await expect(bar.getByRole("button", { name: "Pin 1" })).toBeVisible();
 });
