@@ -84,12 +84,6 @@ export function useSetPinned(item: MediaItem) {
         (current) => current && { ...current, pinnedAt },
       );
       await queryClient.invalidateQueries({ queryKey: mediaListKey });
-      requestAnimationFrame(() => {
-        if (document.activeElement !== document.body) return;
-        document
-          .querySelector<HTMLElement>(`[data-row-link="${CSS.escape(item.id)}"]`)
-          ?.focus({ preventScroll: true });
-      });
     },
   });
 }

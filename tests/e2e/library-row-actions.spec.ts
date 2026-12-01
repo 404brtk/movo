@@ -420,6 +420,7 @@ test("pins recordings from the row menu, the keyboard and the selection bar", as
   await page.getByRole("menuitem", { name: "Pin recording" }).click();
   await expect(page.getByRole("heading", { name: "Pinned", exact: true })).toBeVisible();
   await expect(firstRow).toHaveAccessibleName(`Open ${charlie?.title}, pinned`);
+  await expect(firstRow).toBeFocused();
 
   await row(page, alpha?.title ?? "").focus();
   await page.keyboard.press("p");

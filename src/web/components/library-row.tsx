@@ -2,6 +2,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -31,6 +32,8 @@ import { Kbd } from "./ui/kbd.tsx";
 
 const withShift = (event: unknown) =>
   (event instanceof MouseEvent || event instanceof KeyboardEvent) && event.shiftKey;
+
+let rowKeepingFocus: string | null = null;
 
 const rowLinks = () => [...document.querySelectorAll<HTMLElement>("[data-row-link]")];
 
@@ -181,6 +184,22 @@ export function LibraryRow({
   const [tagging, setTagging] = useState(false);
   const rowLink = useRef<HTMLAnchorElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const link = rowLink.current;
+    const trigger = menuTrigger.current;
+    if (rowKeepingFocus === item.id) {
+      rowKeepingFocus = null;
+      link?.focus();
+    }
+    return () => {
+      const focused = document.activeElement;
+      if (focused !== link && focused !== trigger && !focused?.closest("[role=menu]")) return;
+      rowKeepingFocus = item.id;
+      requestAnimationFrame(() => {
+        if (rowKeepingFocus === item.id) rowKeepingFocus = null;
+      });
+    };
+  }, [item.id]);
   const actions = useRecordingActions({
     item,
     transcribe,

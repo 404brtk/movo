@@ -42,7 +42,7 @@ export function MediaRow({
               to="/media/$mediaId"
               params={{ mediaId: item.id }}
               aria-label={`Open ${item.title}${item.pinnedAt === null ? "" : ", pinned"}`}
-              data-row-link={item.id}
+              data-row-link=""
               className="flex items-center gap-1.5 text-sm/5 font-medium outline-none after:absolute after:inset-0 after:rounded-[10px]"
             >
               <span className="truncate">{title}</span>
