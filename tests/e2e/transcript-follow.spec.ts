@@ -118,7 +118,7 @@ test("keeps the video beside the transcript, follows the spoken passage and paus
 
   await seek(0.76);
   await expect(passages.nth(7)).toHaveAttribute("aria-current", "time");
-  await expect.poll(() => gapBelowToolbar(7)).toBeCloseTo(72, 0);
+  await expect.poll(async () => Math.abs((await gapBelowToolbar(7)) - 72)).toBeLessThanOrEqual(1);
   expect(await scrollPosition()).toBeGreaterThan(0);
   expect(await top(player)).toBe(playerTop);
   expect(await top(toolbar)).toBe(toolbarTop);

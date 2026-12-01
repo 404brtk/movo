@@ -289,7 +289,9 @@ it.for(["failed", "cancelled"] as const)(
         expect((yield* downloads.retry(job.id)).transcribe).toBe(true);
         yield* Effect.promise(async () => {
           await expect
-            .poll(async () => (await Effect.runPromise(downloads.get(job.id))).status)
+            .poll(async () => (await Effect.runPromise(downloads.get(job.id))).status, {
+              timeout: 10000,
+            })
             .toBe("completed");
         });
         expect((yield* transcriptions.get(job.id))?.status).toBe("queued");

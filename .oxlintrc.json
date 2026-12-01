@@ -23,6 +23,8 @@
     "dist",
     ".bootstrap",
     ".agent-notes",
+    ".worktrees/**",
+    ".claude/worktrees/**",
     "playwright-report",
     "test-results",
     "src/web/routeTree.gen.ts"
