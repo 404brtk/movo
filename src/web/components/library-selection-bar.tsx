@@ -2,6 +2,8 @@ import { useId, useState } from "react";
 import {
   Cancel01Icon,
   Delete02Icon,
+  PinIcon,
+  PinOffIcon,
   SpeechToTextIcon,
   Tag01Icon,
 } from "@hugeicons/core-free-icons";
@@ -14,6 +16,7 @@ import {
   downloadsOptions,
   enqueueTranscription,
   mediaListKey,
+  pinMedia,
   retryTranscription,
   transcriptionOptions,
 } from "../lib/api.ts";
@@ -34,25 +37,33 @@ import { Checkbox } from "./ui/checkbox.tsx";
 const failureMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong.";
 
+async function applyInOrder(
+  targets: readonly LibraryItem[],
+  action: (target: LibraryItem) => Promise<unknown>,
+) {
+  const done: string[] = [];
+  try {
+    for (const target of targets) {
+      await action(target);
+      done.push(target.id);
+    }
+    return { done, failure: null };
+  } catch (error) {
+    return { done, failure: failureMessage(error) };
+  }
+}
+
 function useBulkTranscription() {
   const queryClient = useQueryClient();
   const management = useLibraryManagement();
   return useMutation({
-    mutationFn: async (targets: readonly LibraryItem[]) => {
-      const started: string[] = [];
-      try {
-        for (const target of targets) {
-          await (target.transcription === "stopped"
-            ? retryTranscription(target.id)
-            : enqueueTranscription(target.id));
-          started.push(target.id);
-        }
-        return { started, failure: null };
-      } catch (error) {
-        return { started, failure: failureMessage(error) };
-      }
-    },
-    onSuccess: async ({ started }) => {
+    mutationFn: (targets: readonly LibraryItem[]) =>
+      applyInOrder(targets, (target) =>
+        target.transcription === "stopped"
+          ? retryTranscription(target.id)
+          : enqueueTranscription(target.id),
+      ),
+    onSuccess: async ({ done: started }) => {
       management.deselect(started);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: mediaListKey }),
@@ -60,6 +71,24 @@ function useBulkTranscription() {
           queryClient.invalidateQueries({ queryKey: transcriptionOptions(id).queryKey }),
         ),
       ]);
+    },
+  });
+}
+
+function useBulkPinning() {
+  const queryClient = useQueryClient();
+  const management = useLibraryManagement();
+  return useMutation({
+    mutationFn: ({ targets, pinned }: { targets: readonly LibraryItem[]; pinned: boolean }) =>
+      applyInOrder(targets, (target) => pinMedia(target.id, pinned)),
+    onSuccess: async ({ done, failure }, { targets }) => {
+      if (failure) {
+        const retry = new Set(targets.slice(done.length).map((target) => target.id));
+        management.deselect(
+          management.selectedItems.filter((item) => !retry.has(item.id)).map((item) => item.id),
+        );
+      }
+      await queryClient.invalidateQueries({ queryKey: mediaListKey });
     },
   });
 }
@@ -104,6 +133,10 @@ export function LibrarySelectionBar() {
   const [confirming, setConfirming] = useState(false);
   const transcribable = management.selectedItems.filter(canStartTranscription);
   const transcribe = useBulkTranscription();
+  const pin = useBulkPinning();
+  const unpinned = management.selectedItems.filter((item) => item.pinnedAt === null);
+  const pinning = unpinned.length > 0;
+  const pinTargets = pinning ? unpinned : management.selectedItems;
   const remove = useBulkDeletion((failures) => {
     if (failures.length > 0) return;
     setConfirming(false);
@@ -185,6 +218,31 @@ export function LibrarySelectionBar() {
           </Button>
         ) : null}
         <Button
+          variant="outline"
+          size="sm"
+          className="max-sm:w-7 max-sm:px-0"
+          aria-busy={pin.isPending}
+          disabled={pin.isPending}
+          onClick={() => pin.mutate({ targets: pinTargets, pinned: pinning })}
+        >
+          {pin.isPending ? (
+            <Spinner />
+          ) : (
+            <HugeiconsIcon
+              icon={pinning ? PinIcon : PinOffIcon}
+              data-icon="inline-start"
+              aria-hidden="true"
+            />
+          )}
+          <span className="max-sm:sr-only">
+            {pin.isPending
+              ? pin.variables.pinned
+                ? "Pinning…"
+                : "Unpinning…"
+              : `${pinning ? "Pin" : "Unpin"} ${pinTargets.length}`}
+          </span>
+        </Button>
+        <Button
           variant="destructive"
           size="sm"
           className="max-sm:w-7 max-sm:px-0"
@@ -213,11 +271,13 @@ export function LibrarySelectionBar() {
           </span>
         ) : null}
       </output>
-      {transcribe.data?.failure ? (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {transcribe.data.failure}
-        </p>
-      ) : null}
+      {[transcribe.data?.failure, pin.data?.failure].map((failure, index) =>
+        failure ? (
+          <p key={index} role="alert" className="mt-2 text-xs text-destructive">
+            {failure}
+          </p>
+        ) : null,
+      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

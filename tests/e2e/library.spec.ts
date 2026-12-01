@@ -378,6 +378,7 @@ const listedRecording = (id: string, title: string, transcription: "none" | "don
   sourceUrl: null,
   tags: [],
   fileRemovedAt: null,
+  pinnedAt: null,
   transcription,
 });
 

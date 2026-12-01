@@ -8,6 +8,7 @@ import {
   downloadsOptions,
   mediaItemOptions,
   mediaListKey,
+  pinMedia,
   removeMediaFile,
   renameMedia,
   transcriptionOptions,
@@ -66,6 +67,21 @@ export function useRemoveSavedCopy(item: MediaItem) {
       queryClient.setQueryData(
         mediaItemOptions(item.id).queryKey,
         (current) => current && { ...current, fileRemovedAt },
+      );
+      await queryClient.invalidateQueries({ queryKey: mediaListKey });
+    },
+  });
+}
+
+export function useSetPinned(item: MediaItem) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (pinned: boolean) => pinMedia(item.id, pinned),
+    onMutate: () => queryClient.cancelQueries({ queryKey: mediaListKey }),
+    onSuccess: async ({ pinnedAt }) => {
+      queryClient.setQueryData(
+        mediaItemOptions(item.id).queryKey,
+        (current) => current && { ...current, pinnedAt },
       );
       await queryClient.invalidateQueries({ queryKey: mediaListKey });
     },

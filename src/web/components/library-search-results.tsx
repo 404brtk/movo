@@ -1,4 +1,4 @@
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, PinIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import type { LibraryItem } from "../../shared/contracts/library.ts";
@@ -18,6 +18,16 @@ function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
       <LibraryRow
         item={item}
         title={<HighlightedText text={item.title} ranges={item.match?.title ?? []} />}
+        titleSuffix={
+          item.pinnedAt === null ? undefined : (
+            <HugeiconsIcon
+              icon={PinIcon}
+              strokeWidth={2}
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+          )
+        }
         detailed={false}
         className="-mx-2.5 h-14"
       />

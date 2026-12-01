@@ -7,6 +7,8 @@ import {
   Edit02Icon,
   FileExportIcon,
   FileRemoveIcon,
+  PinIcon,
+  PinOffIcon,
   RefreshIcon,
   SpeechToTextIcon,
   Tag01Icon,
@@ -20,7 +22,11 @@ import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { mediaFileUrl, modelsOptions, transcriptionOptions } from "../lib/api.ts";
 import { speakerLabelsTitle } from "../lib/speaker-labels.ts";
-import { useDeleteRecording, useRemoveSavedCopy } from "../lib/recording-mutations.ts";
+import {
+  useDeleteRecording,
+  useRemoveSavedCopy,
+  useSetPinned,
+} from "../lib/recording-mutations.ts";
 import { useCopyTranscript } from "../lib/transcript-sharing.ts";
 import {
   hasEdits,
@@ -100,6 +106,11 @@ export function useRecordingActions({
     onDeleted(deletion);
   });
   const removeFile = useRemoveSavedCopy(item);
+  const pin = useSetPinned(item);
+  const pinned = item.pinnedAt !== null;
+  const togglePin = () => {
+    if (!pin.isPending) pin.mutate(!pinned);
+  };
   const canReplaceTranscript =
     fileAvailable && originalTranscript !== null && !isActiveTranscription(job);
   const openDialog = (next: RecordingDialog) => () => {
@@ -130,6 +141,15 @@ export function useRecordingActions({
         <MenuIcon icon={Tag01Icon} />
         Tags…
         {library ? <KeyHint>T</KeyHint> : null}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        aria-keyshortcuts={library ? "P" : undefined}
+        disabled={pin.isPending}
+        onClick={togglePin}
+      >
+        <MenuIcon icon={pinned ? PinOffIcon : PinIcon} />
+        {pinned ? "Unpin recording" : "Pin recording"}
+        {library ? <KeyHint>P</KeyHint> : null}
       </DropdownMenuItem>
       {transcription.isPending && loadTranscription ? (
         <DropdownMenuItem disabled>
@@ -304,5 +324,7 @@ export function useRecordingActions({
     copyState: copy.state,
     busy: remove.isPending || removeFile.isPending,
     confirmDelete: openDialog("delete"),
+    togglePin,
+    pinError: pin.error?.message ?? null,
   };
 }

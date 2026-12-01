@@ -2,6 +2,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -31,6 +32,8 @@ import { Kbd } from "./ui/kbd.tsx";
 
 const withShift = (event: unknown) =>
   (event instanceof MouseEvent || event instanceof KeyboardEvent) && event.shiftKey;
+
+let rowKeepingFocus: string | null = null;
 
 const rowLinks = () => [...document.querySelectorAll<HTMLElement>("[data-row-link]")];
 
@@ -164,11 +167,13 @@ function SelectionBox({ item, revealOnHover }: { item: LibraryItem; revealOnHove
 export function LibraryRow({
   item,
   title,
+  titleSuffix,
   detailed,
   className,
 }: {
   item: LibraryItem;
   title?: ReactNode;
+  titleSuffix?: ReactNode;
   detailed: boolean;
   className?: string;
 }) {
@@ -179,6 +184,22 @@ export function LibraryRow({
   const [tagging, setTagging] = useState(false);
   const rowLink = useRef<HTMLAnchorElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const link = rowLink.current;
+    const trigger = menuTrigger.current;
+    if (rowKeepingFocus === item.id) {
+      rowKeepingFocus = null;
+      link?.focus();
+    }
+    return () => {
+      const focused = document.activeElement;
+      if (focused !== link && focused !== trigger && !focused?.closest("[role=menu]")) return;
+      rowKeepingFocus = item.id;
+      requestAnimationFrame(() => {
+        if (rowKeepingFocus === item.id) rowKeepingFocus = null;
+      });
+    };
+  }, [item.id]);
   const actions = useRecordingActions({
     item,
     transcribe,
@@ -218,6 +239,14 @@ export function LibraryRow({
     ) {
       event.preventDefault();
       setTagging(true);
+    } else if (
+      event.key.toLowerCase() === "p" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      actions.togglePin();
     } else if (event.key === "Delete" || (event.key === "Backspace" && event.metaKey)) {
       event.preventDefault();
       actions.confirmDelete();
@@ -227,6 +256,10 @@ export function LibraryRow({
   const details = transcribe.isError ? (
     <span role="alert" className="text-destructive">
       {transcribe.error.message}
+    </span>
+  ) : actions.pinError ? (
+    <span role="alert" className="text-destructive">
+      {actions.pinError}
     </span>
   ) : actions.copyState === "failed" ? (
     <span role="alert" className="text-destructive">
@@ -263,6 +296,7 @@ export function LibraryRow({
               item={item}
               linkRef={rowLink}
               title={title ?? item.title}
+              titleSuffix={titleSuffix}
               details={details}
               data-selected={management.selected.has(item.id) || undefined}
               data-popup-open={tagging || undefined}

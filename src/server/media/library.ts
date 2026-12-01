@@ -80,7 +80,12 @@ function compareItems(sort: LibrarySort, ranks: ReadonlyMap<string, number> | nu
     title: (first, second) =>
       titleOrder.compare(first.title, second.title) || newestFirst(first, second),
   };
-  return comparators[sort];
+  const compare = comparators[sort];
+  return ranks
+    ? compare
+    : (first: MediaItem, second: MediaItem) =>
+        Number(second.pinnedAt !== null) - Number(first.pinnedAt !== null) ||
+        compare(first, second);
 }
 
 function describeTranscription(
@@ -264,6 +269,7 @@ export function createMediaLibrary(
             sourceUrl: source?.url ?? null,
             fileRemovedAt: null,
             tags: [],
+            pinnedAt: null,
             byteSize,
             importedAt: Date.now(),
             ...details,
@@ -555,6 +561,16 @@ export function createMediaLibrary(
             setSearchTitle(transaction, id, trimmed);
           });
           return { ...item, title: trimmed };
+        },
+        catch: storageError,
+      }),
+    setPinned: (id: string, pinned: boolean) =>
+      Effect.try({
+        try: () => {
+          const item = read(id);
+          const pinnedAt = pinned ? (item.pinnedAt ?? Date.now()) : null;
+          database.update(mediaItems).set({ pinnedAt }).where(eq(mediaItems.id, id)).run();
+          return { ...item, pinnedAt };
         },
         catch: storageError,
       }),

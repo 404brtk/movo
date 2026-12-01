@@ -5,6 +5,7 @@ import {
   describeNoMatches,
   formatImportDay,
   groupByImportPeriod,
+  groupLibraryItems,
   importPeriod,
 } from "../../../../src/web/lib/library-view.ts";
 
@@ -24,8 +25,15 @@ const item: LibraryItem = {
   sourceUrl: "https://www.youtube.com/watch?v=8pDqJVdNa44",
   tags: [],
   fileRemovedAt: null,
+  pinnedAt: null,
   transcription: "done",
 };
+
+const summary = (sort: "newest" | "title", items: LibraryItem[]) =>
+  groupLibraryItems(items, sort, now).map((group) => [
+    group.label,
+    group.items.map((entry) => entry.id),
+  ]);
 
 describe("library import dates", () => {
   it.each([
@@ -45,6 +53,23 @@ describe("library import dates", () => {
     [at(2025, 12, 1), "December 2025"],
   ] as const)("names the period of %s", (timestamp, expected) => {
     expect(importPeriod(timestamp, now)).toBe(expected);
+  });
+
+  it("puts pinned recordings in their own group ahead of the rest", () => {
+    const pinned = { ...item, id: "pinned", pinnedAt: at(2026, 10, 1) };
+    const recent = { ...item, id: "recent", importedAt: at(2026, 10, 13) };
+    const older = { ...item, id: "older", importedAt: at(2026, 9, 21) };
+    expect(summary("newest", [pinned, recent, older])).toEqual([
+      ["Pinned", ["pinned"]],
+      ["Last 7 days", ["recent"]],
+      ["September", ["older"]],
+    ]);
+    expect(summary("title", [pinned, recent, older])).toEqual([
+      ["Pinned", ["pinned"]],
+      ["Other recordings", ["recent", "older"]],
+    ]);
+    expect(summary("title", [recent, older])).toEqual([[null, ["recent", "older"]]]);
+    expect(summary("title", [pinned])).toEqual([["Pinned", ["pinned"]]]);
   });
 
   it("groups consecutive items that share a period", () => {

@@ -144,6 +144,7 @@ test("shares transcript actions and their order with the library and exports fro
   const actions = [
     /Rename recording/u,
     /Tags…/u,
+    /Pin recording/u,
     "Copy transcript",
     "Export transcript",
     "Save a copy",
@@ -181,9 +182,9 @@ test("shares transcript actions and their order with the library and exports fro
     .getByRole("button", { name: `More actions for ${recording.title}`, exact: true })
     .click();
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
-    ...actions.slice(0, 6),
+    ...actions.slice(0, 7),
     "Select",
-    ...actions.slice(6),
+    ...actions.slice(7),
   ]);
 });
 
