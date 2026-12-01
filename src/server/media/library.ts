@@ -81,7 +81,7 @@ function compareItems(sort: LibrarySort, ranks: ReadonlyMap<string, number> | nu
       titleOrder.compare(first.title, second.title) || newestFirst(first, second),
   };
   const compare = comparators[sort];
-  return sort === "relevance"
+  return ranks
     ? compare
     : (first: MediaItem, second: MediaItem) =>
         Number(second.pinnedAt !== null) - Number(first.pinnedAt !== null) ||

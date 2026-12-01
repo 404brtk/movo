@@ -106,6 +106,7 @@ describe("media HTTP interface", () => {
       expect(await listedIds("?sort=oldest")).toEqual([older.id, newer.id]);
       expect(await listedIds("?sort=title")).toEqual([older.id, newer.id]);
       expect(await listedIds("?q=PROBKA")).toEqual([newer.id, older.id]);
+      expect(await listedIds("?q=PROBKA&sort=newest")).toEqual([newer.id, older.id]);
 
       const unpinned = await pin(older.id, "DELETE");
       expect(await unpinned.json()).toEqual({ ...older, pinnedAt: null });
