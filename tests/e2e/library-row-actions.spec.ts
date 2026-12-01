@@ -392,10 +392,14 @@ test("pins recordings from the row menu, the keyboard and the selection bar", as
   const [alpha, bravo, charlie] = items;
   const library = await serveLibrary(page, items);
   const pinRequests: string[] = [];
+  let failingId: string | undefined;
   await page.route("**/api/media/*/pin", (route) => {
     const id = new URL(route.request().url()).pathname.split("/")[3];
     const pinned = route.request().method() === "PUT";
     pinRequests.push(`${pinned ? "pin" : "unpin"}:${id}`);
+    if (id === failingId) {
+      return route.fulfill({ status: 500, json: { error: "Could not save the change." } });
+    }
     library.items = library.items
       .map((entry) =>
         entry.id === id ? { ...entry, pinnedAt: pinned ? Date.now() : null } : entry,
@@ -433,5 +437,15 @@ test("pins recordings from the row menu, the keyboard and the selection bar", as
   await expect(bar.getByRole("status")).toHaveText("2 of 3 selected");
   await bar.getByRole("button", { name: "Unpin 2" }).click();
   await expect(page.getByRole("heading", { name: "Pinned" })).toHaveCount(0);
-  await expect(bar.getByRole("button", { name: "Pin 2" })).toBeVisible();
+  await bar.getByRole("button", { name: "Pin 2" }).click();
+  await expect(pinnedRow(charlie?.title ?? "")).toBeVisible();
+
+  failingId = charlie?.id;
+  await bar.getByRole("button", { name: "Unpin 2" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not save" })).toHaveText(
+    "Could not save the change.",
+  );
+  await expect(row(page, bravo?.title ?? "")).toBeVisible();
+  await expect(bar.getByRole("status")).toHaveText("1 of 3 selected");
+  await expect(bar.getByRole("button", { name: "Unpin 1" })).toBeVisible();
 });

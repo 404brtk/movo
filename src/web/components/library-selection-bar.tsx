@@ -77,10 +77,14 @@ function useBulkTranscription() {
 
 function useBulkPinning() {
   const queryClient = useQueryClient();
+  const management = useLibraryManagement();
   return useMutation({
     mutationFn: ({ targets, pinned }: { targets: readonly LibraryItem[]; pinned: boolean }) =>
       applyInOrder(targets, (target) => pinMedia(target.id, pinned)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: mediaListKey }),
+    onSuccess: async ({ done, failure }) => {
+      if (failure) management.deselect(done);
+      await queryClient.invalidateQueries({ queryKey: mediaListKey });
+    },
   });
 }
 
