@@ -2,10 +2,7 @@ import type { ServerReach } from "./contracts/ask.ts";
 
 const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u;
 
-function ipv4Reach(host: string): ServerReach | null | undefined {
-  const octets = ipv4.exec(host)?.slice(1).map(Number);
-  if (!octets || octets.some((octet) => octet > 255)) return undefined;
-  const [first = -1, second = -1] = octets;
+function ipv4Reach(first: number, second: number): ServerReach | null {
   if (first === 127) return "this-computer";
   if (first === 10) return "network";
   if (first === 172 && second >= 16 && second <= 31) return "network";
@@ -14,26 +11,49 @@ function ipv4Reach(host: string): ServerReach | null | undefined {
 }
 
 function ipv6Reach(host: string): ServerReach | null {
-  if (host === "::1") return "this-computer";
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/u.exec(host)?.[1];
-  if (mapped) return ipv4Reach(mapped) ?? null;
-  return /^f[cd][0-9a-f]{2}:/u.test(host) ? "network" : null;
+  const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+  if (!/^[\da-f:.]+$/u.test(bare)) return null;
+  const hostname = URL.parse(`http://[${bare}]/`)?.hostname;
+  if (!hostname) return null;
+  if (hostname === "[::1]") return "this-computer";
+  const mappedPrefix = /^\[::ffff:([\da-f]+):/u.exec(hostname)?.[1];
+  if (mappedPrefix) {
+    const prefix = Number.parseInt(mappedPrefix, 16);
+    return ipv4Reach(Math.floor(prefix / 256), prefix % 256);
+  }
+  return /^\[f[cd][\da-f]{2}:/u.test(hostname) ? "network" : null;
 }
 
 export function serverReach(host: string): ServerReach | null {
-  const bare = host.replace(/^\[|\]$/gu, "").toLowerCase();
-  if (bare === "localhost" || bare.endsWith(".localhost")) return "this-computer";
-  const v4 = ipv4Reach(bare);
-  if (v4 !== undefined) return v4;
-  if (bare.includes(":")) return ipv6Reach(bare);
-  return bare.endsWith(".local") && bare.length > ".local".length ? "network" : null;
+  const name = host.toLowerCase();
+  if (name.includes(":")) return ipv6Reach(name);
+  if (name === "localhost" || name.endsWith(".localhost")) return "this-computer";
+  if (name.endsWith(".local") && name.length > ".local".length) return "network";
+  const octets = ipv4.exec(name)?.slice(1).map(Number);
+  if (!octets || octets.some((octet) => octet > 255)) return null;
+  const [first = -1, second = -1] = octets;
+  return ipv4Reach(first, second);
 }
 
-export function addressReach(address: string) {
+type ParsedServerAddress = { url: URL; reach: ServerReach } | { error: string; cause?: unknown };
+
+export function parseServerAddress(address: string): ParsedServerAddress {
   const trimmed = address.trim();
-  if (!trimmed) return null;
-  const url = URL.parse(/^[a-z][a-z\d+.-]*:\/\//iu.test(trimmed) ? trimmed : `http://${trimmed}`);
-  if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return null;
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z\d+.-]*:\/\//iu.test(trimmed) ? trimmed : `http://${trimmed}`);
+  } catch (cause) {
+    return { error: "Enter an address like http://192.168.1.20:11434.", cause };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+    return { error: "Use an http:// or https:// address." };
+  if (url.username || url.password || url.search || url.hash)
+    return { error: "Enter only the server's address, without a login or query." };
   const reach = serverReach(url.hostname);
-  return reach ? { reach, encrypted: url.protocol === "https:" } : null;
+  if (!reach)
+    return {
+      error:
+        "Only servers on this computer or your home network can be added here. Add internet services with an API key.",
+    };
+  return { url, reach };
 }

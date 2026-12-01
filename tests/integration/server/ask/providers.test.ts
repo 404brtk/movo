@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { streamText } from "ai";
+import { generateText, streamText } from "ai";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { isContextOverflow } from "../../../../src/server/ask/model-errors.ts";
 import { languageModel, listModels } from "../../../../src/server/ask/providers.ts";
@@ -115,7 +115,27 @@ describe("OpenRouter", () => {
   });
 });
 
-describe("own server model lists", () => {
+describe("own servers", () => {
+  it("disallows HTTP redirects for model requests", async () => {
+    const request = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({ error: { message: "Access denied" } }, { status: 401 }),
+      );
+    const baseUrl = "http://127.0.0.1:1234";
+    await expect(
+      generateText({
+        model: languageModel({ kind: "server", baseUrl, apiKey: null }, "local-model"),
+        prompt: "Hello",
+        maxRetries: 0,
+      }),
+    ).rejects.toThrow("Access denied");
+    expect(request).toHaveBeenCalledWith(
+      `${baseUrl}/v1/chat/completions`,
+      expect.objectContaining({ redirect: "error" }),
+    );
+  });
+
   it("reads tool support and the loaded context from LM Studio", async () => {
     const { baseUrl } = await serve((path) => {
       if (path === "/v1/models") return openAiList(["qwen2.5-7b-instruct", "tiny-model"]);

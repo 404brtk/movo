@@ -182,12 +182,20 @@ test("connects an API key on the Settings page after a rejected key and picks th
   await expect(page.getByRole("button", { name: "New chats answer with: Model B" })).toBeVisible();
   expect(await page.evaluate(() => document.body.innerText)).not.toContain("sk-good-1234");
   await page.getByRole("button", { name: "Add address" }).click();
-  await page.getByLabel("Server address").fill("192.168.1.20:11434");
+  const serverAddress = page.getByLabel("Server address");
+  await serverAddress.fill("192.168.1.20:11434");
   await expect(
     page.getByText("Your network · questions cross it unencrypted over http"),
   ).toBeVisible();
-  await page.getByLabel("Server address").fill("api.example.com");
-  await expect(page.getByText(/^Only this computer or your home network/u)).toBeVisible();
+  await serverAddress.fill("http://localhost/?x=1");
+  await expect(
+    page.getByText("Enter only the server's address, without a login or query."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
+  await serverAddress.fill("api.example.com");
+  await expect(
+    page.getByText(/^Only servers on this computer or your home network/u),
+  ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => noHorizontalScroll(page)).toBe(true);
 });

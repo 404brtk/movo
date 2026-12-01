@@ -88,6 +88,9 @@ const LmStudioModels = Schema.Struct({
   ),
 });
 
+const fetchWithoutRedirects: typeof fetch = (input, init) =>
+  fetch(input, { ...init, redirect: "error" });
+
 async function requestJson<S extends Schema.ConstraintDecoder<unknown>>(
   source: string,
   url: string,
@@ -98,9 +101,8 @@ async function requestJson<S extends Schema.ConstraintDecoder<unknown>>(
   const timeout = AbortSignal.timeout(timeoutMs);
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchWithoutRedirects(url, {
       ...request,
-      redirect: "error",
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch (cause) {
@@ -386,6 +388,7 @@ const modelFactories: Record<
     createOpenAICompatible({
       name: "server",
       baseURL: `${connection.baseUrl}/v1`,
+      fetch: fetchWithoutRedirects,
       ...keyOf(connection),
     })(modelId),
 };

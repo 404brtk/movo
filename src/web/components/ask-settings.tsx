@@ -18,7 +18,7 @@ import {
   type LocalServer,
   type ProviderKind,
 } from "../../shared/contracts/ask.ts";
-import { addressReach } from "../../shared/server-address.ts";
+import { parseServerAddress } from "../../shared/server-address.ts";
 import { connectionModelsOptions, defaultModelOptions, localServersOptions } from "../lib/api.ts";
 import {
   useConnectService,
@@ -298,7 +298,8 @@ function AnotherServer() {
   const [address, setAddress] = useState("");
   const [apiKey, setApiKey] = useState("");
   const connect = useConnectService();
-  const reach = addressReach(address);
+  const parsed = parseServerAddress(address);
+  const invalid = "error" in parsed;
   const close = () => {
     setOpen(false);
     setAddress("");
@@ -307,11 +308,11 @@ function AnotherServer() {
   };
   const hint = !address.trim()
     ? "This computer or your home network"
-    : !reach
-      ? "Only this computer or your home network. Add internet services with an API key."
-      : reach.reach === "this-computer"
+    : invalid
+      ? parsed.error
+      : parsed.reach === "this-computer"
         ? "This computer"
-        : reach.encrypted
+        : parsed.url.protocol === "https:"
           ? "Your network"
           : "Your network · questions cross it unencrypted over http";
   return (
@@ -351,7 +352,7 @@ function AnotherServer() {
             spellCheck={false}
             required
             className="h-9 font-mono text-[12.5px]"
-            aria-invalid={connect.isError || (address.trim() !== "" && !reach) || undefined}
+            aria-invalid={connect.isError || (address.trim() !== "" && invalid) || undefined}
           />
           <label htmlFor={keyId} className="sr-only">
             Key, if the server asks for one
@@ -380,7 +381,7 @@ function AnotherServer() {
               type="submit"
               size="sm"
               aria-busy={connect.isPending}
-              disabled={connect.isPending || !reach}
+              disabled={connect.isPending || invalid}
             >
               {connect.isPending ? <Spinner /> : null}
               {connect.isPending ? "Checking…" : "Connect"}

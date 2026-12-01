@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readServerAddress } from "../../../../src/server/ask/address.ts";
-import { addressReach, serverReach } from "../../../../src/shared/server-address.ts";
+import { parseServerAddress, serverReach } from "../../../../src/shared/server-address.ts";
 import { isOpenAiChatModel } from "../../../../src/server/ask/providers.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 
@@ -16,6 +16,7 @@ describe("server addresses", () => {
     ["nas.local", "network"],
     ["[fd12:3456::1]", "network"],
     ["[::ffff:192.168.1.2]", "network"],
+    ["fd12:invalid", null],
     ["172.32.0.1", null],
     ["169.254.169.254", null],
     ["8.8.8.8", null],
@@ -26,14 +27,16 @@ describe("server addresses", () => {
   });
 
   it("describes an address while it is typed", () => {
-    expect(addressReach("192.168.1.20:11434")).toEqual({ reach: "network", encrypted: false });
-    expect(addressReach("https://localhost:1234")).toEqual({
-      reach: "this-computer",
-      encrypted: true,
+    expect(parseServerAddress("192.168.1.20:11434")).toEqual({
+      reach: "network",
+      url: new URL("http://192.168.1.20:11434"),
     });
-    expect(addressReach("api.example.com")).toBeNull();
-    expect(addressReach("999.1.1.1")).toBeNull();
-    expect(addressReach("")).toBeNull();
+    expect(parseServerAddress("https://localhost:1234")).toEqual({
+      reach: "this-computer",
+      url: new URL("https://localhost:1234"),
+    });
+    expect(parseServerAddress("999.1.1.1")).toHaveProperty("error");
+    expect(parseServerAddress("")).toHaveProperty("error");
   });
 
   it("normalizes an address to its base URL", () => {
@@ -46,12 +49,23 @@ describe("server addresses", () => {
   });
 
   it.each([
+    ["http://[::ffff:127.0.0.1]:11434", "http://[::ffff:7f00:1]:11434", "this-computer"],
+    ["http://[::ffff:192.168.1.20]:11434", "http://[::ffff:c0a8:114]:11434", "network"],
+  ])("recognizes the scope of %s after URL normalization", (address, baseUrl, reach) => {
+    expect(parseServerAddress(address)).toEqual({ reach, url: new URL(baseUrl) });
+    expect(readServerAddress(address)).toEqual({ baseUrl, reach });
+  });
+
+  it.each([
     "ftp://192.168.1.2",
     "http://user:secret@192.168.1.2",
     "http://192.168.1.2/?q=1",
+    "http://localhost/#fragment",
+    "http://[::ffff:8.8.8.8]",
     "http://api.example.com",
     "http://",
   ])("rejects %s", (address) => {
+    expect(parseServerAddress(address)).toHaveProperty("error");
     expect(() => readServerAddress(address)).toThrow(MediaError);
   });
 });
