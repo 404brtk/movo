@@ -1,0 +1,61 @@
+import { useEffect, useState } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { correctionActive, type CorrectionStatus } from "../../shared/contracts/corrections.ts";
+import {
+  cancelCorrection,
+  correctionOptions,
+  mediaListKey,
+  startCorrection,
+  transcriptionOptions,
+} from "./api.ts";
+
+const correctionKey = (mediaId: string) => ["correction", mediaId];
+export const startingCorrection = (mediaId: string) => ["start-correction", mediaId];
+
+function useSettle(mediaId: string) {
+  const client = useQueryClient();
+  return (status: CorrectionStatus | null) => {
+    client.setQueriesData({ queryKey: correctionKey(mediaId) }, status);
+    void client.invalidateQueries({ queryKey: correctionKey(mediaId) });
+  };
+}
+
+export function useStartCorrection(mediaId: string) {
+  return useMutation({
+    mutationKey: startingCorrection(mediaId),
+    mutationFn: () => startCorrection(mediaId),
+    onSuccess: useSettle(mediaId),
+  });
+}
+
+export function useCorrection(mediaId: string, revision: number | undefined) {
+  const client = useQueryClient();
+  const correction = useQuery(correctionOptions(mediaId, revision));
+  const status = correction.data ?? null;
+  const [seenActive, setSeenActive] = useState<ReadonlySet<string>>(() => new Set());
+  if (status && correctionActive(status) && !seenActive.has(status.attempt))
+    setSeenActive(new Set([...seenActive, status.attempt]));
+  const justFinished =
+    status !== null && !correctionActive(status) && seenActive.has(status.attempt);
+  const finished = justFinished ? `${status.attempt}:${status.status}` : null;
+  useEffect(() => {
+    if (finished === null) return;
+    void client.invalidateQueries({ queryKey: transcriptionOptions(mediaId).queryKey });
+    void client.invalidateQueries({ queryKey: mediaListKey });
+  }, [client, finished, mediaId]);
+  const settle = useSettle(mediaId);
+  const startError = useMutationState({
+    filters: { mutationKey: startingCorrection(mediaId) },
+    select: (mutation) => mutation.state.error,
+  }).at(-1);
+  return {
+    status,
+    justFinished,
+    startError: startError ?? null,
+    start: useStartCorrection(mediaId),
+    stop: useMutation({
+      mutationFn: (attempt: string) => cancelCorrection(mediaId, attempt),
+      onSuccess: settle,
+    }),
+  };
+}

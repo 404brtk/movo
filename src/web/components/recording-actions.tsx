@@ -1,5 +1,6 @@
 import { type RefObject, useState } from "react";
 import {
+  AiEditingIcon,
   CheckmarkSquare02Icon,
   Copy01Icon,
   Delete02Icon,
@@ -20,7 +21,15 @@ import type { MediaDeletion, MediaItem } from "../../shared/contracts/media.ts";
 import { SpeakerModelId } from "../../shared/contracts/models.ts";
 import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
-import { mediaFileUrl, modelsOptions, transcriptionOptions } from "../lib/api.ts";
+import { correctionActive } from "../../shared/contracts/corrections.ts";
+import {
+  correctionOptions,
+  defaultModelOptions,
+  mediaFileUrl,
+  modelsOptions,
+  transcriptionOptions,
+} from "../lib/api.ts";
+import { useStartCorrection } from "../lib/correction.ts";
 import { speakerLabelsTitle } from "../lib/speaker-labels.ts";
 import {
   useDeleteRecording,
@@ -113,6 +122,19 @@ export function useRecordingActions({
   };
   const canReplaceTranscript =
     fileAvailable && originalTranscript !== null && !isActiveTranscription(job);
+  const canCorrect =
+    (originalTranscript?.words.length ?? 0) > 0 && !isActiveTranscription(job) && !translation;
+  const correction = useQuery({
+    ...correctionOptions(item.id, job?.revision),
+    enabled: loadTranscription && canCorrect,
+  });
+  const defaultModel = useQuery({
+    ...defaultModelOptions,
+    enabled: loadTranscription && canCorrect,
+  });
+  const startCorrection = useStartCorrection(item.id);
+  const correcting = correction.data ? correctionActive(correction.data) : false;
+  const noModel = defaultModel.isSuccess && defaultModel.data === null;
   const openDialog = (next: RecordingDialog) => () => {
     remove.reset();
     removeFile.reset();
@@ -237,6 +259,16 @@ export function useRecordingActions({
             </DropdownMenuGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+      ) : null}
+      {canCorrect ? (
+        <DropdownMenuItem
+          disabled={correcting || noModel || startCorrection.isPending}
+          onClick={() => startCorrection.mutate()}
+        >
+          <MenuIcon icon={AiEditingIcon} />
+          {correcting ? "Correcting with AI…" : "Correct with AI"}
+          {noModel ? <DropdownMenuShortcut>Connect a model</DropdownMenuShortcut> : null}
+        </DropdownMenuItem>
       ) : null}
       {library ? (
         <DropdownMenuItem onClick={library.onSelect}>

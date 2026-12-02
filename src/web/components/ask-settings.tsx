@@ -116,7 +116,7 @@ function DefaultModelField() {
           ) : groups.length === 0 ? (
             "Connect a model below to start asking."
           ) : (
-            "Also used to write recording summaries. Each chat can switch models."
+            "Also writes summaries and corrects transcripts. Each chat can switch."
           )
         }
         trailing={

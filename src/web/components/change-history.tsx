@@ -78,19 +78,23 @@ function HistoryVersions({
   resultRevision,
   result,
   onSeek,
+  expandedRevision,
 }: {
   version: TranscriptVersion;
   revision: number;
   resultRevision: number;
   result: VersionResult;
   onSeek: ((milliseconds: number) => void) | undefined;
+  expandedRevision: number | null;
 }) {
   const history = useInfiniteQuery(versionHistoryOptions(target, revision));
   const restore = useTranscriptChange(target, (restored: number) =>
     target.restore({ revision, target: restored }),
   );
   const [restored, setRestored] = useState<number | null>(null);
-  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(
+    () => new Set(expandedRevision === null ? [] : [expandedRevision]),
+  );
   const toggle = (shown: number) =>
     setExpanded((current) => {
       const next = new Set(current);
@@ -247,6 +251,7 @@ export function ChangeHistory({
   resultRevision: number;
   result: VersionResult;
   onSeek: ((milliseconds: number) => void) | undefined;
+  expandedRevision: number | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   withTrigger: boolean;

@@ -1,0 +1,190 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Effect } from "effect";
+import { expect, test as base, type Page } from "@playwright/test";
+import { aiConnections, askSettings } from "../../src/server/ask/ask.schema.ts";
+import { createCorrections } from "../../src/server/corrections/corrections.ts";
+import { openDatabase } from "../../src/server/db/database.ts";
+import { createApp } from "../../src/server/http/app.ts";
+import { createMediaTools } from "../../src/server/media-tools/tools.ts";
+import { createModels } from "../../src/server/models/models.ts";
+import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
+import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
+import { serveBrowserApp } from "../helpers/browser-server.ts";
+import { timedWords } from "../helpers/timed-words.ts";
+import { requestedPassages, translationModel } from "../helpers/translation-model.ts";
+
+function gate() {
+  const opener = { open: () => undefined as void };
+  const released = new Promise<void>((resolveGate) => {
+    opener.open = resolveGate;
+  });
+  return { released, release: () => opener.open() };
+}
+
+const test = base.extend<{
+  recording: { origin: string; url: string; release: () => void };
+}>({
+  recording: async ({ request }, use) => {
+    const directory = await mkdtemp(join(tmpdir(), "movo-browser-correction-"));
+    const { released, release } = gate();
+    try {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const database = yield* openDatabase(join(directory, "app.sqlite"));
+            const config = { dataDirectory: directory };
+            const tools = createMediaTools(config);
+            const models = createModels({ database, cacheDirectory: join(directory, "hf-cache") });
+            yield* Effect.addFinalizer(() => models.close());
+            const transcriptions = createTranscriptions(
+              database,
+              config,
+              tools,
+              {
+                check: () => Effect.void,
+                transcribe: (_request, report) =>
+                  Effect.sync(() => {
+                    report.device({ backend: "cpu", name: "Test CPU" });
+                    return {
+                      language: "en",
+                      words: [
+                        ...timedWords(0, 900, "We deploy kubernetis daily."),
+                        ...timedWords(1000, 1900, "Kubernetis keeps running."),
+                      ],
+                    };
+                  }),
+              },
+              { wakeCorrections: () => corrections.wake() },
+            );
+            const connectionId = randomUUID();
+            database
+              .insert(aiConnections)
+              .values({
+                id: connectionId,
+                kind: "openai",
+                apiKey: "test-key",
+                createdAt: 1,
+                verifiedAt: 1,
+              })
+              .run();
+            database
+              .insert(askSettings)
+              .values({ id: 1, connectionId, modelId: "test-model", modelName: "Test model" })
+              .run();
+            const model = translationModel(async (options) => {
+              await released;
+              return JSON.stringify(
+                requestedPassages(options).map(([id, text]) => [
+                  id,
+                  text.replace(/kubernetis/giu, "Kubernetes"),
+                ]),
+              );
+            });
+            const corrections = createCorrections(database, transcriptions, () => model);
+            yield* transcriptions.start();
+            yield* corrections.start();
+            const app = createApp(database, config, resolve("dist/web"), {
+              tools,
+              models,
+              transcriptions,
+              corrections,
+            });
+            const origin = yield* serveBrowserApp(app);
+            yield* Effect.promise(async () => {
+              const uploaded = await request.post(`${origin}/api/media`, {
+                data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+                headers: { "x-file-name": encodeURIComponent(`Correction ${randomUUID()}.wav`) },
+              });
+              expect(uploaded.status()).toBe(201);
+              const media: { id: string } = await uploaded.json();
+              const statusUrl = `${origin}/api/media/${media.id}/transcription`;
+              expect((await request.post(statusUrl)).status()).toBe(202);
+              await expect
+                .poll(async () => {
+                  const job: TranscriptionJob = await (await request.get(statusUrl)).json();
+                  return job.status;
+                })
+                .toBe("completed");
+              await use({ origin, url: `${origin}/media/${media.id}`, release });
+            });
+          }),
+        ),
+      );
+    } finally {
+      release();
+      await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
+  },
+});
+
+const passages = (page: Page) =>
+  page
+    .getByRole("region", { name: "Transcription", exact: true })
+    .getByRole("list", { name: "Timestamped passages" })
+    .getByRole("listitem");
+
+test("corrects the transcript from More actions and lists every correction in History", async ({
+  page,
+  recording,
+}) => {
+  await page.goto(recording.url);
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Correct with AI" }).click();
+  await expect(page.getByText("Correcting the transcript…")).toBeVisible();
+  await expect(
+    page.getByText("0 of 2 passages checked by Test model.", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Correcting with AI…" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  recording.release();
+  await expect(page.getByText("Corrected 2 places")).toBeVisible();
+  await expect(passages(page)).toHaveText([
+    /We deploy Kubernetes daily\./u,
+    /Kubernetes keeps running\./u,
+  ]);
+  await page.getByRole("button", { name: "Show changes" }).click();
+  const history = page.getByRole("dialog", { name: "History" });
+  await expect(
+    history.getByRole("list", { name: "Transcript versions" }).getByRole("listitem").first(),
+  ).toContainText(/^Corrected with AI2 corrections · /u);
+  await expect(
+    history.getByRole("list", { name: "Changed places" }).getByRole("listitem"),
+  ).toHaveText(["0:00kubernetis → Kubernetes", "0:01Kubernetis → Kubernetes"]);
+});
+
+test("corrects a new transcript automatically once Settings turn it on", async ({
+  page,
+  recording,
+}) => {
+  recording.release();
+  await page.goto(`${recording.origin}/settings`);
+  const toggle = page.getByRole("switch", { name: "Correct with AI" });
+  await expect(
+    page.getByText("After each transcription, Test model fixes misheard names"),
+  ).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await page.reload();
+  await expect(toggle).toBeChecked();
+
+  await page.goto(recording.url);
+  await expect(passages(page).first()).toContainText("We deploy kubernetis daily.");
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Transcribe again", exact: true }).click();
+  await page.getByRole("menuitem", { name: "No speaker labels", exact: true }).click();
+  await expect(passages(page).first()).toContainText("We deploy Kubernetes daily.");
+  await page
+    .getByRole("region", { name: "Transcription", exact: true })
+    .getByRole("button", { name: "History" })
+    .click();
+  await expect(
+    page.getByRole("list", { name: "Transcript versions" }).getByRole("listitem").first(),
+  ).toContainText("Corrected with AI");
+});

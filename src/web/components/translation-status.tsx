@@ -67,7 +67,7 @@ function StatusMarker({ marker }: { marker: Marker }) {
   );
 }
 
-function StatusRow({
+export function StatusRow({
   marker,
   title,
   detail,

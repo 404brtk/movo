@@ -7,6 +7,7 @@ import {
   skipToken,
 } from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
+import { correctionActive, CorrectionView } from "../../shared/contracts/corrections.ts";
 import {
   AiConnection,
   AiConnectionList,
@@ -68,6 +69,7 @@ import {
   activeModelPhases,
   ModelCatalog,
   ModelStatus,
+  CorrectionSetting,
   SpeakerLabels,
 } from "../../shared/contracts/models.ts";
 import {
@@ -292,6 +294,8 @@ export const installModel = (id: string) =>
   readResponse(client.api.models[":id"].install.$post({ param: { id } }), ModelStatus);
 export const cancelModelInstallation = (id: string) =>
   readResponse(client.api.models[":id"].cancel.$post({ param: { id } }), ModelStatus);
+export const chooseCorrection = (choice: CorrectionSetting) =>
+  readResponse(client.api.models.correction.$put({}, jsonBody(choice)), CorrectionSetting);
 export const chooseSpeakerLabels = (choice: SpeakerLabels) =>
   readResponse(client.api.models["speaker-labels"].$put({}, jsonBody(choice)), SpeakerLabels);
 
@@ -457,6 +461,28 @@ export const enqueueTranslation = (id: string, request: TranslationRequest) =>
   readResponse(
     client.api.media[":id"].translations.$post({ param: { id } }, jsonBody(request)),
     TranslationStatus,
+  );
+export const correctionOptions = (id: string, revision: number | undefined) =>
+  queryOptions({
+    queryKey: ["correction", id, revision],
+    queryFn: ({ signal }) =>
+      readResponse(
+        client.api.media[":id"].correction.$get({ param: { id } }, { init: { signal } }),
+        CorrectionView,
+      ),
+    refetchInterval: (query) => {
+      const status = query.state.data;
+      return status && correctionActive(status) ? 1000 : false;
+    },
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+export const startCorrection = (id: string) =>
+  readResponse(client.api.media[":id"].correction.$post({ param: { id } }), CorrectionView);
+export const cancelCorrection = (id: string, attempt: string) =>
+  readResponse(
+    client.api.media[":id"].correction.cancel.$post({ param: { id } }, jsonBody({ attempt })),
+    CorrectionView,
   );
 export const cancelTranslation = (id: string, language: TranslationLanguage, attempt: string) =>
   readResponse(
