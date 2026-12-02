@@ -11,7 +11,7 @@ import {
   isEditTool,
   mediaLink,
   modelChanges,
-  proposedChange,
+  proposedChanges,
   revealHiddenCharacters,
   stepReceipt,
   toolLabel,
@@ -200,41 +200,63 @@ describe("answer receipts", () => {
       "Merged speakers",
       "Named a speaker",
     ]);
-    expect([assign, merge, rename].map((part) => proposedChange(part, job))).toEqual([
-      { context: "1:01 “Fine, thanks.”", before: "Bob", after: "Speaker 3" },
-      { context: null, before: "Bob", after: "Speaker 1" },
-      { context: null, before: "Bob", after: "Ann" },
+    expect([assign, merge, rename].map((part) => proposedChanges(part, job))).toEqual([
+      [{ context: "1:01 “Fine, thanks.”", before: "Bob", after: "Speaker 3" }],
+      [{ context: null, before: "Bob", after: "Speaker 1" }],
+      [{ context: null, before: "Bob", after: "Ann" }],
     ]);
-    expect(proposedChange(tool("rename_speaker", { speaker: 2, name: "" }), job).after).toBe(
-      "Speaker 2",
-    );
+    expect(proposedChanges(tool("rename_speaker", { speaker: 2, name: "" }), job)).toEqual([
+      { context: null, before: "Bob", after: "Speaker 2" },
+    ]);
     expect([assign, merge, rename].map(editRevision)).toEqual([4, 4, null]);
     expect(stepReceipt([assign, merge, rename], false)).toEqual([]);
   });
 
   it("names only the word range of a speaker change it cannot read in the current transcript", () => {
     const assign = tool("assign_speaker", { revision: 4, firstWord: 0, wordCount: 14, speaker: 2 });
-    expect(proposedChange(assign)).toEqual({
-      context: "Words 1–14",
-      before: null,
-      after: "Speaker 2",
-    });
+    expect(proposedChanges(assign)).toEqual([
+      { context: "Words 1–14", before: null, after: "Speaker 2" },
+    ]);
     const words = Array.from({ length: 14 }, (_, index) => ({
       startMs: index * 100,
       endMs: index * 100 + 100,
       text: `w${index}`,
       speaker: 1,
     }));
-    expect(proposedChange(assign, speakerJob(5, words))).toEqual({
-      context: "Words 1–14",
-      before: null,
-      after: "Bob",
+    expect(proposedChanges(assign, speakerJob(5, words))).toEqual([
+      { context: "Words 1–14", before: null, after: "Bob" },
+    ]);
+    expect(proposedChanges(assign, speakerJob(4, words))).toEqual([
+      {
+        context: "0:00 “w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11…”",
+        before: "Speaker 1",
+        after: "Bob",
+      },
+    ]);
+  });
+
+  it("previews each changed run of an edit and the whole text when it cannot read the transcript", () => {
+    const words = [
+      { startMs: 1000, endMs: 1500, text: "The", speaker: 1 },
+      { startMs: 1500, endMs: 2000, text: "Avatar", speaker: 1 },
+      { startMs: 2000, endMs: 2500, text: "met", speaker: 1 },
+      { startMs: 62000, endMs: 62500, text: "the", speaker: 1 },
+      { startMs: 62500, endMs: 63000, text: "Avatar", speaker: 1 },
+      { startMs: 63000, endMs: 63500, text: "again", speaker: 1 },
+    ];
+    const edit = tool("edit_transcript", {
+      revision: 4,
+      firstWord: 0,
+      wordCount: 6,
+      text: "The sravatar met the sravatar",
     });
-    expect(proposedChange(assign, speakerJob(4, words))).toEqual({
-      context: "0:00 “w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11…”",
-      before: "Speaker 1",
-      after: "Bob",
-    });
+    expect(proposedChanges(edit, speakerJob(4, words))).toEqual([
+      { context: "0:01", before: "Avatar", after: "sravatar" },
+      { context: "1:02", before: "Avatar again", after: "sravatar" },
+    ]);
+    expect(proposedChanges(edit, speakerJob(5, words))).toEqual([
+      { context: null, before: null, after: "The sravatar met the sravatar" },
+    ]);
   });
 });
 

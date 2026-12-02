@@ -92,6 +92,30 @@ describe("passage edits", () => {
     });
   });
 
+  it("changes only the edited words of a long range and keeps every other timestamp", () => {
+    const passages = timedWords(
+      0,
+      9000,
+      "The Avatar returned. They met the Avatar at kuber netes today. Avatar!",
+    );
+    const patch = editWords(
+      passages,
+      0,
+      passages.length,
+      "The sravatar returned. They met the sravatar at Kubernetes today. sravatar!",
+    );
+    expect(patch.map(({ firstWord, removed }) => [firstWord, removed.length])).toEqual([
+      [1, 1],
+      [6, 1],
+      [8, 2],
+      [11, 1],
+    ]);
+    const changed = checkedRoundTrip(passages, patch);
+    expect([0, 2, 3, 4, 5, 7, 9].map((index) => changed[index])).toEqual(
+      [0, 2, 3, 4, 5, 7, 10].map((index) => passages[index]),
+    );
+  });
+
   it("returns no change for identical text", () => {
     expect(editWords(words, 0, 6, " We  deploy to\nkuber netes daily. ")).toEqual([]);
   });
@@ -265,6 +289,17 @@ describe("speakers", () => {
     expect(findWords(words, "morning hi")).toEqual([]);
     expect(replaceWords(words, "morning hi", "Hello")).toEqual([]);
     expect(findWords(words, "good morning")).toEqual([{ firstWord: 0, wordCount: 2 }]);
+  });
+
+  it("gives words added inside an edit spanning several speakers the speaker they follow", () => {
+    expect(
+      speakersOf(
+        checkedRoundTrip(
+          words,
+          editWords(words, 0, 6, "Good morning. Hi there, friend, welcome. Thanks."),
+        ),
+      ),
+    ).toEqual([1, 1, 2, 2, 2, 2, 1]);
   });
 
   it("gives words added at the start of a passage the passage's speaker", () => {

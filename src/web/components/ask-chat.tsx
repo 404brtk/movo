@@ -49,7 +49,7 @@ import {
   failureActions,
   isEditTool,
   modelChanges,
-  proposedChange,
+  proposedChanges,
   stepReceipt,
   toolLabel,
   transcriptReceipt,
@@ -59,6 +59,7 @@ import { cn } from "../lib/utils.ts";
 import { AskMarkdown } from "./ask-markdown.tsx";
 import { ModelPicker } from "./ask-model-picker.tsx";
 import { AskSources } from "./ask-sources.tsx";
+import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 
 type ToolPart = Extract<ChatPart, { type: "tool" }>;
@@ -111,22 +112,27 @@ function ChangePreview({
   part: ToolPart;
   job: TranscriptionJob | null | undefined;
 }) {
-  const change = proposedChange(part, job);
   return (
-    <>
-      {change.context === null ? null : (
-        <p className="text-[12.5px]/[19px] wrap-anywhere text-muted-foreground">{change.context}</p>
-      )}
-      <p className="text-[12.5px]/[19px] wrap-anywhere">
-        {change.before === null ? null : (
-          <>
-            <del className="text-muted-foreground">{change.before}</del>
-            {" → "}
-          </>
-        )}
-        <ins className="no-underline">{change.after || "(removed)"}</ins>
-      </p>
-    </>
+    <div className="space-y-1.5">
+      {proposedChanges(part, job).map((change, index) => (
+        <div key={index}>
+          {change.context === null ? null : (
+            <p className="text-[12.5px]/[19px] wrap-anywhere text-muted-foreground">
+              {change.context}
+            </p>
+          )}
+          <p className="text-[12.5px]/[19px] wrap-anywhere">
+            {change.before === null ? null : (
+              <>
+                <del className="text-muted-foreground">{change.before}</del>
+                {" → "}
+              </>
+            )}
+            <ins className="no-underline">{change.after || "(removed)"}</ins>
+          </p>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -142,6 +148,7 @@ function EditCard({
   const queryClient = useQueryClient();
   const decideButton = useRef<HTMLButtonElement>(null);
   const waiting = part.state === "waiting_approval";
+  const changing = part.state === "running";
   const transcription = useQuery({
     ...transcriptionOptions(mediaId ?? ""),
     enabled: mediaId !== null && (waiting || part.state === "done"),
@@ -187,7 +194,11 @@ function EditCard({
       )}
     >
       <div className="flex min-h-6 items-center gap-2">
-        {waiting ? null : (
+        {waiting ? null : changing ? (
+          <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
+            <Spinner />
+          </span>
+        ) : (
           <HugeiconsIcon
             icon={part.state === "denied" ? Cancel01Icon : Tick02Icon}
             size={14}
@@ -195,7 +206,13 @@ function EditCard({
             className="shrink-0 text-muted-foreground"
           />
         )}
-        <p className={cn("min-w-0 flex-1 text-[13px]", waiting && "font-medium")}>
+        <p
+          className={cn(
+            "min-w-0 flex-1 text-[13px]",
+            waiting && "font-medium",
+            changing && "text-muted-foreground",
+          )}
+        >
           {waiting
             ? "Change the transcript?"
             : undo.isSuccess

@@ -134,7 +134,7 @@ test("previews and applies find and replace, then undoes and restores versions",
   await expect(form.getByRole("button", { name: "Replace all" })).toBeDisabled();
 
   await panel.getByRole("button", { name: "Edit passage at 0:01" }).click();
-  await page.getByRole("textbox", { name: "Passage text" }).fill("Kubernetes keeps working.");
+  await page.getByRole("textbox", { name: "Passage text" }).fill("Kubernetes still keeps working.");
   await page.getByRole("button", { name: "Save passage" }).click();
   await form.getByRole("button", { name: "Close", exact: true }).click();
 
@@ -142,7 +142,7 @@ test("previews and applies find and replace, then undoes and restores versions",
   await history.click();
   const versions = page.getByRole("list", { name: "Transcript versions" }).getByRole("listitem");
   await expect(versions).toHaveText([
-    /^Edited passage at 0:01.*Current$/u,
+    /^Edited 2 places.*Current$/u,
     /^Replaced “kubernetis” with “Kubernetes”2 replacements · /u,
     /^Transcription resultTranscribed by Parakeet Ultra on Test CPU \(CPU\)/u,
   ]);
@@ -160,7 +160,7 @@ test("previews and applies find and replace, then undoes and restores versions",
   await page.getByRole("button", { name: /^Restore: Transcription result/u }).click();
   await expect(versions).toHaveText([
     /^Restored the transcription result.*Current$/u,
-    /^Edited passage at 0:01/u,
+    /^Edited 2 places/u,
     /^Replaced “kubernetis” with “Kubernetes”/u,
     /^Transcription result/u,
   ]);
@@ -179,7 +179,7 @@ test("previews and applies find and replace, then undoes and restores versions",
     await historyGate;
     await route.fallback();
   });
-  await page.getByRole("button", { name: /^Restore: Edited passage at 0:01/u }).click();
+  await page.getByRole("button", { name: /^Restore: Edited 2 places/u }).click();
   await expect(page.getByRole("list", { name: "Transcript versions" })).toHaveAttribute(
     "aria-busy",
     "true",
@@ -190,12 +190,12 @@ test("previews and applies find and replace, then undoes and restores versions",
   openHistory?.();
   await page.unroute("**/transcription/changes?*");
   await expect(versions).toHaveText([
-    /^Edited passage at 0:01.*Current$/u,
+    /^Edited 2 places.*Current$/u,
     /^Replaced “kubernetis” with “Kubernetes”/u,
     /^Transcription result/u,
   ]);
   await page.getByRole("button", { name: "Close history" }).click();
-  await expect(passages(page).last()).toContainText("Kubernetes keeps working.");
+  await expect(passages(page).last()).toContainText("Kubernetes still keeps working.");
 });
 
 test("undoes a replacement after the bar closed mid-save and after switching versions", async ({

@@ -395,7 +395,7 @@ function instructionsFor(
         ]
       : []),
     citeMoments,
-    "To fix the transcript, use edit_transcript or replace_in_transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. The user approves each change. When a change is not approved, don't try it again.",
+    "To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. The user approves each change. When a change is not approved, don't try it again.",
   ].join("\n");
 }
 
