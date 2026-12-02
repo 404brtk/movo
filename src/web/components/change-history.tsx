@@ -8,6 +8,7 @@ import { formatDayAndTime } from "../lib/library-view.ts";
 import { useTranscriptChange } from "../lib/transcript-change.ts";
 import { versionHistoryOptions, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
+import { ChangePlaces } from "./change-places.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 import {
@@ -65,22 +66,34 @@ function describeDetails(change: TranscriptChange) {
   return `${target}${count}${formatDayAndTime(change.createdAt)}${agent}`;
 }
 
+const listsPlaces = (change: TranscriptChange) =>
+  change.kind !== "restore" && change.kind !== "speaker" && change.replacementCount > 1;
+
 function HistoryVersions({
   version: target,
   revision,
   resultRevision,
   result,
+  onSeek,
 }: {
   version: TranscriptVersion;
   revision: number;
   resultRevision: number;
   result: VersionResult;
+  onSeek: ((milliseconds: number) => void) | undefined;
 }) {
   const history = useInfiniteQuery(versionHistoryOptions(target, revision));
   const restore = useTranscriptChange(target, (restored: number) =>
     target.restore({ revision, target: restored }),
   );
   const [restored, setRestored] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  const toggle = (shown: number) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (!next.delete(shown)) next.add(shown);
+      return next;
+    });
   const reloading = history.isPlaceholderData;
   const changes = history.data?.pages.flatMap((page) => page.changes) ?? [];
   const versions = [
@@ -88,6 +101,7 @@ function HistoryVersions({
       revision: change.revision,
       description: describeChange(change, result),
       details: describeDetails(change),
+      listsPlaces: listsPlaces(change),
     })),
     ...(history.isSuccess && !history.hasNextPage
       ? [
@@ -95,6 +109,7 @@ function HistoryVersions({
             revision: resultRevision,
             description: result.name.charAt(0).toUpperCase() + result.name.slice(1),
             details: result.details,
+            listsPlaces: false,
           },
         ]
       : []),
@@ -146,6 +161,25 @@ function HistoryVersions({
                     {version.description}
                   </p>
                   <p className="mt-px text-xs text-muted-foreground">{version.details}</p>
+                  {version.listsPlaces ? (
+                    <Button
+                      variant="link"
+                      size="xs"
+                      className="-ml-1 h-6 px-1 text-xs"
+                      aria-expanded={expanded.has(version.revision)}
+                      onClick={() => toggle(version.revision)}
+                    >
+                      {expanded.has(version.revision) ? "Hide changes" : "Show changes"}
+                    </Button>
+                  ) : null}
+                  {expanded.has(version.revision) ? (
+                    <ChangePlaces
+                      version={target}
+                      revision={version.revision}
+                      onSeek={onSeek}
+                      className="mt-1"
+                    />
+                  ) : null}
                 </div>
                 {current ? (
                   <span className="rounded-md bg-tint px-[7px] py-[3px] text-[11.5px] font-medium text-primary-deep">
@@ -202,12 +236,14 @@ export function ChangeHistory({
   open,
   onOpenChange,
   withTrigger,
+  onSeek,
   ...props
 }: {
   version: TranscriptVersion;
   revision: number;
   resultRevision: number;
   result: VersionResult;
+  onSeek: ((milliseconds: number) => void) | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   withTrigger: boolean;
@@ -229,7 +265,16 @@ export function ChangeHistory({
         <SheetDescription>
           Every edit is saved. Restoring a version keeps the others, so you can switch back anytime.
         </SheetDescription>
-        <HistoryVersions {...props} />
+        <HistoryVersions
+          {...props}
+          onSeek={
+            onSeek &&
+            ((milliseconds) => {
+              onSeek(milliseconds);
+              onOpenChange(false);
+            })
+          }
+        />
       </SheetContent>
     </Sheet>
   );

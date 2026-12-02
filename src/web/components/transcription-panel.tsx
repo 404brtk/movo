@@ -168,6 +168,7 @@ function TranscriptView({
         revision={revision}
         resultRevision={resultRevision}
         result={result}
+        onSeek={playback?.onSeek}
         open={historyOpen}
         onOpenChange={setHistoryOpen}
         withTrigger={withTrigger}

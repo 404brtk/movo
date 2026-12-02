@@ -636,6 +636,13 @@ it("edits, replaces and restores a transcript while keeping search and history c
           { revision: 2, kind: "edit", source: "app", before: "saved", after: "corrected" },
         ],
       });
+      const places = (yield* jobs.places(media.id, 3)).places;
+      expect(places.map(({ before, after }) => [before, after])).toEqual([
+        ["passage.", "section."],
+        ["passage.", "section."],
+      ]);
+      expect(places[0]?.startMs).toBeLessThan(places[1]?.startMs ?? 0);
+      expect((yield* Effect.flip(jobs.places(media.id, 9))).reason).toBe("notFound");
 
       const restored = yield* jobs.restore(media.id, { revision: 3, target: 1 }, "app");
       expect(restored?.revision).toBe(4);

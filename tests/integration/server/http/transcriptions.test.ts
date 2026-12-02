@@ -410,6 +410,11 @@ it("edits, replaces and restores a transcript over HTTP and lists its changes", 
             });
             expect((await app.request(`${base}/changes?limit=0`)).status).toBe(400);
             expect((await app.request(`${base}/changes?offset=x`)).status).toBe(400);
+            expect(await (await app.request(`${base}/changes/3`)).json()).toMatchObject({
+              places: [{ before: "daily.", after: "every day." }],
+            });
+            expect((await app.request(`${base}/changes/0`)).status).toBe(400);
+            expect((await app.request(`${base}/changes/9`)).status).toBe(404);
 
             expect((await post("restore", { revision: 3, target: 1 })).status).toBe(200);
             expect(await text()).toBe("We use kubernetis daily.");

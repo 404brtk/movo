@@ -243,3 +243,15 @@ export const TranscriptHistory = Schema.Struct({
   total: Count,
 });
 export type TranscriptHistory = typeof TranscriptHistory.Type;
+export const ChangeRevisionParam = Schema.NumberFromString.check(
+  Schema.isInt(),
+  Schema.isGreaterThan(0),
+);
+export const ChangePlace = Schema.Struct({
+  startMs: Schema.NullOr(Milliseconds),
+  before: Schema.String,
+  after: Schema.String,
+});
+export type ChangePlace = typeof ChangePlace.Type;
+export const ChangePlaces = Schema.Struct({ places: Schema.Array(ChangePlace) });
+export type ChangePlaces = typeof ChangePlaces.Type;

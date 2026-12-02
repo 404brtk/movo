@@ -146,6 +146,11 @@ test("previews and applies find and replace, then undoes and restores versions",
     /^Replaced “kubernetis” with “Kubernetes”2 replacements · /u,
     /^Transcription resultTranscribed by Parakeet Ultra on Test CPU \(CPU\)/u,
   ]);
+  await versions.first().getByRole("button", { name: "Show changes" }).click();
+  await expect(page.getByRole("list", { name: "Changed places" }).getByRole("listitem")).toHaveText(
+    [/^0:0\dstill$/u, /^0:0\drunning\. → working\.$/u],
+  );
+  await page.getByRole("button", { name: "Hide changes" }).click();
   await page.getByRole("button", { name: /^Restore: Replaced “kubernetis”/u }).click();
   await expect(page.getByRole("status").filter({ hasText: "Restored" })).toHaveText(
     "Restored an earlier version.",
@@ -185,7 +190,7 @@ test("previews and applies find and replace, then undoes and restores versions",
     "true",
   );
   await expect(versions.getByText("Current", { exact: true })).toHaveCount(0);
-  for (const restoreButton of await versions.getByRole("button").all())
+  for (const restoreButton of await versions.getByRole("button", { name: /^Restore/u }).all())
     await expect(restoreButton).toBeDisabled();
   openHistory?.();
   await page.unroute("**/transcription/changes?*");
@@ -194,7 +199,12 @@ test("previews and applies find and replace, then undoes and restores versions",
     /^Replaced “kubernetis” with “Kubernetes”/u,
     /^Transcription result/u,
   ]);
-  await page.getByRole("button", { name: "Close history" }).click();
+  await versions.first().getByRole("button", { name: "Show changes" }).click();
+  await page
+    .getByRole("button", { name: /^Jump to / })
+    .last()
+    .click();
+  await expect(page.getByRole("list", { name: "Transcript versions" })).toBeHidden();
   await expect(passages(page).last()).toContainText("Kubernetes still keeps working.");
 });
 

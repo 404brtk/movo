@@ -73,6 +73,7 @@ import {
 } from "../../shared/contracts/models.ts";
 import {
   TranscriptHistory,
+  ChangePlaces,
   TranscriptionJob,
   TranscriptionStatus,
   type TranscriptionRetry,
@@ -543,6 +544,19 @@ export const readTranslationChanges = (
     ),
     TranscriptHistory,
   );
+export const readTranslationChangePlaces = (
+  id: string,
+  language: TranslationLanguage,
+  revision: number,
+  signal: AbortSignal | null = null,
+) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].changes[":revision"].$get(
+      { param: { id, language, revision: String(revision) } },
+      { init: { signal } },
+    ),
+    ChangePlaces,
+  );
 export const enqueueTranscription = (id: string) =>
   readResponse(client.api.media[":id"].transcription.$post({ param: { id } }), TranscriptionJob);
 export const cancelTranscription = (id: string) =>
@@ -569,6 +583,18 @@ export const readTranscriptChanges = (
       { init: { signal } },
     ),
     TranscriptHistory,
+  );
+export const readTranscriptChangePlaces = (
+  id: string,
+  revision: number,
+  signal: AbortSignal | null = null,
+) =>
+  readResponse(
+    client.api.media[":id"].transcription.changes[":revision"].$get(
+      { param: { id, revision: String(revision) } },
+      { init: { signal } },
+    ),
+    ChangePlaces,
   );
 export const editTranscript = (id: string, edit: PassageEdit) =>
   readResponse(

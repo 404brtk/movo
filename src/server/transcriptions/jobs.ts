@@ -50,6 +50,7 @@ import {
   hasVersion,
   latestRestore,
   listChanges,
+  changePlaces,
   patchesBackTo,
   recordChange,
   removeChange,
@@ -406,6 +407,18 @@ export function createTranscriptions(
       const store = storeOf(id);
       return Effect.andThen(store.check, () =>
         storage(() => listChanges(database, store.scope, page)),
+      );
+    },
+    places: (id: string, revision: number) => {
+      const store = storeOf(id);
+      return Effect.andThen(store.check, () =>
+        storage(() => changePlaces(database, store.scope, revision)),
+      ).pipe(
+        Effect.flatMap((places) =>
+          places
+            ? Effect.succeed(places)
+            : Effect.fail(new MediaError("notFound", "This change is no longer in the history.")),
+        ),
       );
     },
     edit: (id: string, request: PassageEdit, source: TranscriptChangeSource) =>

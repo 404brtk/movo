@@ -63,6 +63,7 @@ import {
   TranscriptExportFormat,
   TranscriptExportQuery,
   TranscriptHistoryQuery,
+  ChangeRevisionParam,
   TranscriptionRetry,
   TranscriptReplace,
   TranscriptRestore,
@@ -196,6 +197,13 @@ const overviewLimit = bodyLimit({
 });
 
 const chapterMessage = `Provide a time inside the recording and a single-line title of at most ${maxChapterTitleCharacters} characters.`;
+const readChangeRevision = (revision: string) => {
+  try {
+    return Schema.decodeUnknownSync(ChangeRevisionParam)(revision);
+  } catch (cause) {
+    throw new MediaError("invalid", "Choose a version from the transcript history.", cause);
+  }
+};
 const historyQueryMessage = `Request between 1 and ${maxHistoryPage} changes with a non-negative offset.`;
 const passageEditMessage = `Provide the transcript revision, a word range and its new text. Words can have at most ${maxWordCharacters} characters.`;
 const replaceMessage =
@@ -612,6 +620,16 @@ export function createApp(
         );
       },
     )
+    .get("/media/:id/translations/:language/changes/:revision", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(
+        await runMedia(
+          transcriptions
+            .translation(readTranslationLanguage(context.req.param("language")))
+            .places(context.req.param("id"), readChangeRevision(context.req.param("revision"))),
+        ),
+      );
+    })
     .post("/media/:id/translations/:language/edit", transcriptChangeLimit, async (context) => {
       const request = await readJson(context.req.json(), PassageEdit, passageEditMessage);
       return context.json(
@@ -655,6 +673,17 @@ export function createApp(
         );
       },
     )
+    .get("/media/:id/transcription/changes/:revision", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(
+        await runMedia(
+          transcriptions.places(
+            context.req.param("id"),
+            readChangeRevision(context.req.param("revision")),
+          ),
+        ),
+      );
+    })
     .post("/media/:id/transcription/edit", transcriptChangeLimit, async (context) => {
       const request = await readJson(context.req.json(), PassageEdit, passageEditMessage);
       return context.json(

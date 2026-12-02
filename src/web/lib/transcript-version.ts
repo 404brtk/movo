@@ -1,7 +1,13 @@
-import { infiniteQueryOptions, keepPreviousData, type QueryKey } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  type QueryKey,
+} from "@tanstack/react-query";
 import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import {
   defaultHistoryPage,
+  type ChangePlaces,
   type PassageEdit,
   type TranscriptHistory,
   type TranscriptReplace,
@@ -10,7 +16,9 @@ import {
 import {
   editTranscript,
   editTranslation,
+  readTranscriptChangePlaces,
   readTranscriptChanges,
+  readTranslationChangePlaces,
   readTranslationChanges,
   replaceInTranscript,
   replaceInTranslation,
@@ -36,6 +44,7 @@ export interface TranscriptVersion {
     page: { limit: number; offset: number },
     signal?: AbortSignal | null,
   ) => Promise<TranscriptHistory>;
+  readPlaces: (revision: number, signal?: AbortSignal | null) => Promise<ChangePlaces>;
 }
 
 export const originalVersion = (mediaId: string): TranscriptVersion => ({
@@ -46,6 +55,7 @@ export const originalVersion = (mediaId: string): TranscriptVersion => ({
   replace: (replace) => replaceInTranscript(mediaId, replace),
   restore: (restore) => restoreTranscript(mediaId, restore),
   readChanges: (page, signal) => readTranscriptChanges(mediaId, page, signal),
+  readPlaces: (revision, signal) => readTranscriptChangePlaces(mediaId, revision, signal),
 });
 
 export const translatedVersion = (
@@ -59,6 +69,8 @@ export const translatedVersion = (
   replace: (replace) => replaceInTranslation(mediaId, language, replace),
   restore: (restore) => restoreTranslation(mediaId, language, restore),
   readChanges: (page, signal) => readTranslationChanges(mediaId, language, page, signal),
+  readPlaces: (revision, signal) =>
+    readTranslationChangePlaces(mediaId, language, revision, signal),
 });
 
 export const transcriptVersion = (mediaId: string, language: TranslationLanguage | null) =>
@@ -75,4 +87,11 @@ export const versionHistoryOptions = (version: TranscriptVersion, revision: numb
       return loaded < last.total ? loaded : undefined;
     },
     placeholderData: keepPreviousData,
+  });
+
+export const changePlacesOptions = (version: TranscriptVersion, revision: number) =>
+  queryOptions({
+    queryKey: [...version.queryKey, "change-places", revision],
+    queryFn: ({ signal }) => version.readPlaces(revision, signal),
+    staleTime: Infinity,
   });

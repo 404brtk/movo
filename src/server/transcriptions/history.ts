@@ -3,6 +3,9 @@ import { Schema } from "effect";
 import {
   TranscriptChange,
   TranscriptPatch,
+  type ChangePlace,
+  type ChangePlaces,
+  type WordReplacement,
   type TranscriptHistory,
 } from "../../shared/contracts/transcriptions.ts";
 import type { TranscriptVersion } from "../../shared/contracts/translations.ts";
@@ -109,16 +112,24 @@ function originalVersion(
     : { revision, change };
 }
 
+const describePlace = (replacement?: WordReplacement): ChangePlace => ({
+  startMs: (replacement?.removed[0] ?? replacement?.inserted[0])?.startMs ?? null,
+  before: joinedText(replacement?.removed),
+  after: joinedText(replacement?.inserted),
+});
+
 function describeEdit({ kind, patch }: ChangeRow) {
   const replacements = decodePatch(patch);
-  const [example] = replacements;
-  return {
-    kind,
-    replacementCount: replacements.length,
-    startMs: (example?.removed[0] ?? example?.inserted[0])?.startMs ?? null,
-    before: joinedText(example?.removed),
-    after: joinedText(example?.inserted),
-  };
+  return { kind, replacementCount: replacements.length, ...describePlace(replacements[0]) };
+}
+
+export function changePlaces(
+  database: HistoryDatabase,
+  scope: HistoryScope,
+  revision: number,
+): ChangePlaces | undefined {
+  const change = changeAt(database, scope, revision);
+  return change && { places: decodePatch(change.patch).map(describePlace) };
 }
 
 function summarize(database: HistoryDatabase, row: ChangeRow): TranscriptChange {
