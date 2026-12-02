@@ -342,9 +342,9 @@ test("shows only the chosen speakers, scopes search, replace and copy, and plays
   const field = search.getByRole("searchbox", { name: "Search this transcript" });
   await expect(field).toHaveAttribute("placeholder", "Search Speaker 2's passages");
   await field.fill("good");
-  await expect(search.getByText("No matches", { exact: true })).toBeVisible();
+  await expect(search.getByText("No passages", { exact: true })).toBeVisible();
   await field.fill("having");
-  await expect(search.getByText("1 of 1", { exact: true })).toBeVisible();
+  await expect(search.getByText("1 of 1 passage", { exact: true })).toBeVisible();
 
   await search.getByRole("button", { name: "Replace", exact: true }).click();
   const form = panel.getByRole("form", { name: "Find and replace" });
@@ -354,7 +354,7 @@ test("shows only the chosen speakers, scopes search, replace and copy, and plays
   await expect(form.getByText("No matches", { exact: true })).toBeVisible();
   await find.fill("thanks");
   await form.getByLabel("Replace with").fill("Thank you");
-  await expect(form.getByText("1 of 1", { exact: true })).toBeVisible();
+  await expect(form.getByText("1 of 1 match", { exact: true })).toBeVisible();
   await form.getByRole("button", { name: "Replace all" }).click();
   await expect(passages(page).nth(1)).toContainText("Thank you for having me.");
   await expect(page.getByText("In passages by Speaker 2", { exact: true })).toBeVisible();

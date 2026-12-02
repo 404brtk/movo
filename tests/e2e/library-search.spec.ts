@@ -157,21 +157,21 @@ test("continues a library search inside the recording", async ({ page, request, 
   const search = page.getByRole("search", { name: "Search this transcript" });
   const field = search.getByRole("searchbox", { name: "Search this transcript" });
   await expect(field).toHaveValue("lucja");
-  await expect(search.getByText("1 of 4")).toBeVisible();
+  await expect(search.getByText("1 of 4 passages", { exact: true })).toBeVisible();
   const passages = page.getByRole("list", { name: "Timestamped passages" }).getByRole("listitem");
   await expect(passages.nth(1).locator("mark")).toHaveText(["Łucja"]);
 
   await field.fill("lucja jutr");
   await expect(page).toHaveURL(/\?q=lucja(\+|%20)jutr$/u);
-  await expect(search.getByText("1 of 3")).toBeVisible();
+  await expect(search.getByText("1 of 3 passages", { exact: true })).toBeVisible();
   await expect(passages.nth(2)).toContainText("· Łucja Nowak");
-  await expect(passages.nth(2).locator("mark")).toHaveText(["Łucja", "jutro."]);
+  await expect(passages.nth(2).locator("mark")).toHaveText(["Łucja", "jutro"]);
   await search.getByRole("button", { name: "Next match" }).click();
-  await expect(search.getByText("2 of 3")).toBeVisible();
+  await expect(search.getByText("2 of 3 passages", { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(field).toHaveValue("lucja jutr");
-  await expect(search.getByText("1 of 3")).toBeVisible();
+  await expect(search.getByText("1 of 3 passages", { exact: true })).toBeVisible();
   await search.getByRole("button", { name: "Close" }).click();
   await expect(search).toHaveCount(0);
   await expect(page).toHaveURL(`${library.origin}/media/${library.meeting.id}`);
@@ -179,7 +179,7 @@ test("continues a library search inside the recording", async ({ page, request, 
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(field).toBeFocused();
   await field.fill("budzet");
-  await expect(search.getByText("1 of 1")).toBeVisible();
+  await expect(search.getByText("1 of 1 passage", { exact: true })).toBeVisible();
   await expect(passages.nth(0).locator("mark")).toHaveText(["budżetu"]);
 });
 

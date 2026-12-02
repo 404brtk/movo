@@ -3,7 +3,13 @@ import { Search01Icon, TextIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { maxSearchLength } from "../../shared/contracts/library.ts";
 import { maxReplaceCharacters } from "../../shared/contracts/transcriptions.ts";
-import { matchCountLabel, type StepDirection, stepOnEnter } from "../lib/match-stepper.ts";
+import {
+  counted,
+  type MatchCount,
+  matchCountLabel,
+  type StepDirection,
+  stepOnEnter,
+} from "../lib/match-stepper.ts";
 import type { ReplaceAll } from "../lib/replace-all.ts";
 import { cn } from "../lib/utils.ts";
 import type { FindAndReplaceState } from "./find-and-replace.tsx";
@@ -34,9 +40,10 @@ const barLayouts = {
 const barClassName = "grid grid-cols-1 gap-y-2";
 const controlsClassName = "grid items-center gap-x-1.5 gap-y-2";
 const fieldInputClassName =
-  "pl-2.5 text-base md:text-sm [&::-webkit-search-cancel-button]:appearance-none";
+  "self-baseline pl-2.5 text-base md:text-sm [&::-webkit-search-cancel-button]:appearance-none";
 
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "es"}`;
+const passageUnit = { one: "passage", many: "passages" };
+const matchUnit = { one: "match", many: "matches" };
 
 function FindField({
   icon,
@@ -44,7 +51,7 @@ function FindField({
   children,
 }: {
   icon: IconSvgElement;
-  count?: { id: string; label: string };
+  count?: { id: string; label: MatchCount };
   children: ReactNode;
 }) {
   return (
@@ -54,9 +61,10 @@ function FindField({
       </InputGroupAddon>
       {children}
       {count ? (
-        <InputGroupAddon align="inline-end" className="pr-2.5">
+        <InputGroupAddon align="inline-end" className="self-baseline pr-2.5 pl-1">
           <span id={count.id} className="text-[11.5px] text-muted-foreground tabular-nums">
-            {count.label}
+            {count.label.position}
+            {count.label.unit ? <span className="max-sm:sr-only"> {count.label.unit}</span> : null}
           </span>
         </InputGroupAddon>
       ) : null}
@@ -128,7 +136,7 @@ function SearchBar({
         <div className="[grid-area:field]">
           <FindField
             icon={Search01Icon}
-            count={{ id: "transcript-search-count", label: matchCountLabel(state) }}
+            count={{ id: "transcript-search-count", label: matchCountLabel(state, passageUnit) }}
           >
             <InputGroupInput
               ref={fieldRef}
@@ -197,7 +205,7 @@ function ReplaceBar({
             ...(state.chosen === undefined ? {} : { speakers: state.chosen }),
           },
           notice: {
-            title: `Replaced ${plural(state.changeCount, "match")}`,
+            title: `Replaced ${counted(state.changeCount, matchUnit)}`,
             ...(filter.owner === undefined
               ? {}
               : { description: `In passages by ${filter.names}` }),
@@ -211,7 +219,7 @@ function ReplaceBar({
             icon={Search01Icon}
             count={{
               id: "transcript-find-count",
-              label: matchCountLabel({ ...state, searching }),
+              label: matchCountLabel({ ...state, searching }, matchUnit),
             }}
           >
             <InputGroupInput

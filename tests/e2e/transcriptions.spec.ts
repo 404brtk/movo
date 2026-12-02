@@ -129,7 +129,7 @@ test("transcribes explicitly, keeps working across navigation and seeks from sav
   await page.locator("audio").evaluate((element: HTMLMediaElement) => {
     element.currentTime = 1.6;
   });
-  await expect(currentWord).toHaveText("passage.");
+  await expect(currentWord).toHaveText("passage");
   await panel.getByRole("button", { name: "Go to 0:00", exact: true }).click();
   await expect(passages.nth(0)).toHaveAttribute("aria-current", "time");
   await expect(currentWord).toHaveText("First");
