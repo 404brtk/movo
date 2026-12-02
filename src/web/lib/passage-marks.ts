@@ -55,6 +55,7 @@ export function passageHighlights(
 ): PassageHighlight[] {
   const offsetOf = (index: number) =>
     words.slice(0, index).reduce((offset, word) => offset + word.text.length + 1, 0);
+  const holdsCurrent = marks.some((mark) => mark.current);
   return marks.flatMap(({ start, end, current }) => {
     const first = words[start];
     const last = words[end - 1];
@@ -63,7 +64,11 @@ export function passageHighlights(
       {
         start: offsetOf(start) + replacedSpan(first.text).start,
         end: offsetOf(end - 1) + replacedSpan(last.text).end,
-        ...(current ? { emphasis: "target" as const } : {}),
+        ...(current
+          ? { emphasis: "target" as const }
+          : holdsCurrent
+            ? { emphasis: "current" as const }
+            : {}),
       },
     ];
   });

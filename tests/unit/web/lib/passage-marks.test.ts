@@ -30,7 +30,7 @@ describe("passage marks", () => {
       { start: 1, end: 3, current: true },
     ]);
     expect(highlights).toEqual([
-      { start: 0, end: 7 },
+      { start: 0, end: 7, emphasis: "current" },
       { start: 9, end: 21, emphasis: "target" },
     ]);
     expect(highlights.map(({ start, end }) => passage.text.slice(start, end))).toEqual([
@@ -49,6 +49,28 @@ describe("passage marks", () => {
     expect(highlights.map(({ start, end }) => passage.text.slice(start, end))).toEqual([
       "C++",
       "—",
+    ]);
+  });
+
+  it("keeps every match strong in the passage that holds the current one", () => {
+    const [passage] = transcriptPassages(timedWords(0, 2000, "Mac or Mac, a Mac"));
+    if (!passage) throw new Error("Expected a passage.");
+    const marks = [
+      { start: 0, end: 1, current: false },
+      { start: 2, end: 3, current: true },
+    ];
+    expect(passageHighlights(passage.words, marks)).toEqual([
+      { start: 0, end: 3, emphasis: "current" },
+      { start: 7, end: 10, emphasis: "target" },
+    ]);
+    expect(
+      passageHighlights(
+        passage.words,
+        marks.map((mark) => ({ ...mark, current: false })),
+      ),
+    ).toEqual([
+      { start: 0, end: 3 },
+      { start: 7, end: 10 },
     ]);
   });
 });
