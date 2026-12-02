@@ -347,6 +347,7 @@ it(
           "get_recording",
           "read_transcript",
           "list_transcript_changes",
+          "correct_transcript",
           "edit_transcript",
           "replace_in_transcript",
           "assign_speaker",
@@ -384,7 +385,7 @@ it(
       expect(transcript?.text).toContain('The whole transcript of "meeting"');
       expect(transcript?.text).toContain("Anna presents the numbers.");
       expect(transcript?.options).toEqual({ anthropic: { cacheControl: { type: "ephemeral" } } });
-      expect(calls[0]?.tools).toHaveLength(9);
+      expect(calls[0]?.tools).toHaveLength(10);
     },
   ),
 );
@@ -612,6 +613,27 @@ it(
       });
       const history = await (await request(`/../media/${mediaId}/transcription/changes`)).text();
       expect(history).toContain('"source":"chat"');
+    },
+  ),
+);
+
+it(
+  "starts Correct with AI when asked to correct the whole transcript",
+  withAsk(
+    (_options, index, { mediaId }) =>
+      stream(index === 0 ? call("correct_transcript", { mediaId }) : text("Correcting it now.")),
+    async ({ request, mediaId }) => {
+      const chatId = await connectAndCreateChat(request, mediaId);
+      await request(`/chats/${chatId}/messages`, json({ text: "Fix the whole transcript" }));
+      const done = await settled(request, chatId);
+      expect(done.messages[1]?.parts.find((part) => part.type === "tool")).toMatchObject({
+        toolName: "correct_transcript",
+        state: "done",
+      });
+      expect(await (await request(`/../media/${mediaId}/correction`)).json()).toMatchObject({
+        status: "queued",
+        modelName: "Model A",
+      });
     },
   ),
 );
@@ -1064,7 +1086,7 @@ describe("requests sent to providers", () => {
         });
         const sent = await sentTo(provider("openai"), "/responses");
         const tools = Array.isArray(sent.tools) ? sent.tools : [];
-        expect(tools).toHaveLength(9);
+        expect(tools).toHaveLength(10);
         expect(tools.every((entry) => Predicate.isObject(entry) && entry.strict === false)).toBe(
           true,
         );

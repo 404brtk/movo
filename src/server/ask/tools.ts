@@ -19,6 +19,7 @@ export const chatReadTools = [
   "list_transcript_changes",
 ] as const;
 export const chatEditTools = [
+  "correct_transcript",
   "edit_transcript",
   "replace_in_transcript",
   "assign_speaker",
@@ -131,6 +132,11 @@ const runners = (
     decodeInput(movoTools.tools.list_transcript_changes.parametersSchema, input).pipe(
       Effect.tap((request) => withinScope(scope, request.mediaId, find)),
       Effect.flatMap(handlers.list_transcript_changes),
+    ),
+  correct_transcript: (input, scope) =>
+    decodeInput(movoTools.tools.correct_transcript.parametersSchema, input).pipe(
+      Effect.tap((request) => withinScope(scope, request.mediaId, find)),
+      Effect.flatMap(handlers.correct_transcript),
     ),
   edit_transcript: (input, scope) =>
     decodeInput(movoTools.tools.edit_transcript.parametersSchema, input).pipe(

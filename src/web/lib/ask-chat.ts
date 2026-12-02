@@ -41,6 +41,7 @@ function useLiveAnswer(chatId: string | null, answering: boolean, mediaId: strin
       void queryClient.invalidateQueries({ queryKey: chatOptions(chatId).queryKey });
       if (!mediaId) return;
       void queryClient.invalidateQueries({ queryKey: transcriptionOptions(mediaId).queryKey });
+      void queryClient.invalidateQueries({ queryKey: ["correction", mediaId] });
       void queryClient.invalidateQueries({ queryKey: mediaListKey });
     };
     source.addEventListener("snapshot", (event) => {

@@ -63,11 +63,12 @@ const toolLabels: Record<string, { now: string; done: string }> = {
   read_transcript: { now: "Reading the transcript", done: "Read the transcript" },
   get_recording: { now: "Checking the recording", done: "Checked the recording" },
   list_transcript_changes: { now: "Reading the change history", done: "Read the change history" },
-  edit_transcript: { now: "Preparing a change", done: "Prepared a change" },
-  replace_in_transcript: { now: "Preparing a change", done: "Prepared a change" },
-  assign_speaker: { now: "Preparing a change", done: "Prepared a change" },
-  merge_speakers: { now: "Preparing a change", done: "Prepared a change" },
-  rename_speaker: { now: "Preparing a change", done: "Prepared a change" },
+  correct_transcript: { now: "Starting Correct with AI", done: "Started Correct with AI" },
+  edit_transcript: { now: "Changing the transcript", done: "Changed the transcript" },
+  replace_in_transcript: { now: "Changing the transcript", done: "Changed the transcript" },
+  assign_speaker: { now: "Changing the transcript", done: "Changed the transcript" },
+  merge_speakers: { now: "Changing the transcript", done: "Changed the transcript" },
+  rename_speaker: { now: "Changing the transcript", done: "Changed the transcript" },
 };
 
 function scanLabel(

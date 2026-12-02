@@ -347,7 +347,7 @@ function instructionsFor(
         ]
       : []),
     citeMoments,
-    "To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. Changes apply immediately; the user sees each one and can undo it.",
+    "To correct misheard words across the whole transcript, use correct_transcript instead of editing passages one by one; it runs in the background and the user follows it above the transcript. To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. Changes apply immediately; the user sees each one and can undo it.",
   ].join("\n");
 }
 
