@@ -819,6 +819,9 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
       );
       expect(assigned?.revision).toBe(2);
       expect(speakersOf(assigned)).toEqual([1, 1, 1, 3, 3]);
+      expect((yield* jobs.places(media.id, 2)).places).toMatchObject([
+        { speaker: { before: 2, after: 3 } },
+      ]);
       expect(assigned?.transcript?.speakers).toEqual([{ id: 2, name: "Ann" }]);
       for (const request of [
         { revision: 2, firstWord: 0, wordCount: 1, speaker: 5 },

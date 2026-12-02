@@ -7,7 +7,23 @@ import { MomentLink } from "./ask-markdown.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 
-function PlaceText({ place }: { place: ChangePlace }) {
+export type SpeakerLabel = (speaker: number) => string;
+
+const defaultSpeakerLabel: SpeakerLabel = (speaker) => `Speaker ${speaker}`;
+
+function PlaceText({ place, speakerLabel }: { place: ChangePlace; speakerLabel: SpeakerLabel }) {
+  const { speaker } = place;
+  if (speaker) {
+    const label = (id: number | null) => (id === null ? "No speaker" : speakerLabel(id));
+    return (
+      <span className="min-w-0 text-[12.5px]/[19px] wrap-anywhere">
+        <del className="text-muted-foreground">{label(speaker.before)}</del>
+        {" → "}
+        <ins className="no-underline">{label(speaker.after)}</ins>
+        <span className="text-muted-foreground">{`: ${place.after}`}</span>
+      </span>
+    );
+  }
   return (
     <span className="min-w-0 text-[12.5px]/[19px] wrap-anywhere">
       {place.before ? (
@@ -54,11 +70,13 @@ export function ChangePlaces({
   version,
   revision,
   onSeek,
+  speakerLabel = defaultSpeakerLabel,
   className,
 }: {
   version: TranscriptVersion;
   revision: number;
   onSeek?: ((milliseconds: number) => void) | undefined;
+  speakerLabel?: SpeakerLabel | undefined;
   className?: string;
 }) {
   const places = useQuery(changePlacesOptions(version, revision));
@@ -91,7 +109,7 @@ export function ChangePlaces({
               mediaId={onSeek ? undefined : version.mediaId}
             />
           )}
-          <PlaceText place={place} />
+          <PlaceText place={place} speakerLabel={speakerLabel} />
         </li>
       ))}
     </ul>

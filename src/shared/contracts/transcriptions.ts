@@ -252,6 +252,9 @@ export const ChangePlace = Schema.Struct({
   startMs: Schema.NullOr(Milliseconds),
   before: Schema.String,
   after: Schema.String,
+  speaker: Schema.NullOr(
+    Schema.Struct({ before: Schema.NullOr(SpeakerId), after: Schema.NullOr(SpeakerId) }),
+  ),
 });
 export type ChangePlace = typeof ChangePlace.Type;
 export const ChangePlaces = Schema.Struct({ places: Schema.Array(ChangePlace) });

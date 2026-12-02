@@ -273,7 +273,9 @@ test("asks about a recording in the side panel, streams the answer and shows the
     });
   });
   await page.route(`**/api/media/${media.id}/transcription/changes/4`, (route) =>
-    route.fulfill({ json: { places: [{ startMs: 1000, before: "Anna", after: "Hanna" }] } }),
+    route.fulfill({
+      json: { places: [{ startMs: 1000, before: "Anna", after: "Hanna", speaker: null }] },
+    }),
   );
 
   await page.goto(`/media/${media.id}`);
@@ -1146,7 +1148,9 @@ test("follows the correction an answer started in its card until it finishes", a
     route.fulfill({ json: correction }),
   );
   await page.route(`**/api/media/${media.id}/transcription/changes/4`, (route) =>
-    route.fulfill({ json: { places: [{ startMs: 0, before: "Anna", after: "Hanna" }] } }),
+    route.fulfill({
+      json: { places: [{ startMs: 0, before: "Anna", after: "Hanna", speaker: null }] },
+    }),
   );
 
   await page.goto(`/media/${media.id}`);

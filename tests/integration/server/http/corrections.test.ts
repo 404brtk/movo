@@ -215,7 +215,9 @@ it("corrects misheard words as one version, keeps reworded passages and saves no
     ]);
     expect(
       await (await harness.app.request(`${harness.api}/transcription/changes/2`)).json(),
-    ).toEqual({ places: [{ startMs: 400, before: "kubernetis", after: "Kubernetes" }] });
+    ).toEqual({
+      places: [{ startMs: 400, before: "kubernetis", after: "Kubernetes", speaker: null }],
+    });
 
     harness.requested.length = 0;
     expect((await correction.start()).status).toBe(202);

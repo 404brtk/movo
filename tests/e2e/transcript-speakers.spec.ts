@@ -271,6 +271,11 @@ test("moves passages between speakers, merges them, names the remaining speaker 
     /^Changed the speaker at 0:02/u,
     /^Transcription result/u,
   ]);
+  await expect(versions.last().getByRole("button", { name: "Show changes" })).toHaveCount(0);
+  await versions.nth(2).getByRole("button", { name: "Show changes" }).click();
+  await expect(
+    versions.nth(2).getByRole("list", { name: "Changed places" }).getByRole("listitem"),
+  ).toHaveText([/^0:02Speaker 1 → Ann: \S/u]);
   await page
     .getByRole("button", { name: /^Restore: Changed the speaker at 0:00/u })
     .first()

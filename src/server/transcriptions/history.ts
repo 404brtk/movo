@@ -112,11 +112,23 @@ function originalVersion(
     : { revision, change };
 }
 
-const describePlace = (replacement?: WordReplacement): ChangePlace => ({
+const describePlace = (replacement?: WordReplacement) => ({
   startMs: (replacement?.removed[0] ?? replacement?.inserted[0])?.startMs ?? null,
   before: joinedText(replacement?.removed),
   after: joinedText(replacement?.inserted),
 });
+
+function describeChangedPlace(replacement: WordReplacement): ChangePlace {
+  const before = replacement.removed[0]?.speaker ?? null;
+  const after = replacement.inserted[0]?.speaker ?? null;
+  return {
+    ...describePlace(replacement),
+    speaker:
+      before === after || replacement.removed.length === 0 || replacement.inserted.length === 0
+        ? null
+        : { before, after },
+  };
+}
 
 function describeEdit({ kind, patch }: ChangeRow) {
   const replacements = decodePatch(patch);
@@ -129,7 +141,7 @@ export function changePlaces(
   revision: number,
 ): ChangePlaces | undefined {
   const change = changeAt(database, scope, revision);
-  return change && { places: decodePatch(change.patch).map(describePlace) };
+  return change && { places: decodePatch(change.patch).map(describeChangedPlace) };
 }
 
 function summarize(database: HistoryDatabase, row: ChangeRow): TranscriptChange {

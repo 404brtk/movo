@@ -209,10 +209,6 @@ function EditCard({ part, mediaId }: { part: ToolPart; mediaId: string | null })
   const transcript = transcription.data?.transcript;
   const speakers = transcript ? transcriptSpeakers(transcript) : null;
   const canUndo = changed !== null && transcription.data?.revision === changed;
-  const listsPlaces =
-    changed !== null &&
-    mediaId !== null &&
-    (part.toolName === "edit_transcript" || part.toolName === "replace_in_transcript");
   return (
     <ChangeCard
       marker={part.state === "running" ? "working" : "done"}
@@ -234,10 +230,11 @@ function EditCard({ part, mediaId }: { part: ToolPart; mediaId: string | null })
       }
       error={undo.error}
     >
-      {listsPlaces && !undo.isSuccess ? (
+      {changed !== null && mediaId !== null && !undo.isSuccess ? (
         <ChangePlaces
           version={originalVersion(mediaId)}
           revision={changed}
+          speakerLabel={speakers?.label}
           className="max-h-48 overflow-y-auto pt-1 pb-0.5"
         />
       ) : null}

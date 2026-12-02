@@ -6,6 +6,7 @@ import { maxSearchLength } from "../../shared/contracts/library.ts";
 import type { ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import type { TranslationView } from "../../shared/contracts/translations.ts";
+import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { transcriptionOptions } from "../lib/api.ts";
 import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
@@ -171,6 +172,7 @@ function TranscriptView({
         resultRevision={resultRevision}
         result={result}
         onSeek={playback?.onSeek}
+        speakerLabel={transcriptSpeakers(transcript).label}
         expandedRevision={expandedRevision}
         open={historyOpen}
         onOpenChange={(next) => {

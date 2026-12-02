@@ -8,7 +8,7 @@ import { formatDayAndTime } from "../lib/library-view.ts";
 import { useTranscriptChange } from "../lib/transcript-change.ts";
 import { versionHistoryOptions, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
-import { ChangePlaces } from "./change-places.tsx";
+import { ChangePlaces, type SpeakerLabel } from "./change-places.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 import {
@@ -68,16 +68,13 @@ function describeDetails(change: TranscriptChange) {
   return `${target}${count}${formatDayAndTime(change.createdAt)}${agent}`;
 }
 
-const listsPlaces = (change: TranscriptChange) =>
-  change.kind === "correction" ||
-  (change.kind !== "restore" && change.kind !== "speaker" && change.replacementCount > 1);
-
 function HistoryVersions({
   version: target,
   revision,
   resultRevision,
   result,
   onSeek,
+  speakerLabel,
   expandedRevision,
 }: {
   version: TranscriptVersion;
@@ -85,6 +82,7 @@ function HistoryVersions({
   resultRevision: number;
   result: VersionResult;
   onSeek: ((milliseconds: number) => void) | undefined;
+  speakerLabel: SpeakerLabel;
   expandedRevision: number | null;
 }) {
   const history = useInfiniteQuery(versionHistoryOptions(target, revision));
@@ -108,7 +106,7 @@ function HistoryVersions({
       revision: change.revision,
       description: describeChange(change, result),
       details: describeDetails(change),
-      listsPlaces: listsPlaces(change),
+      listsPlaces: true,
     })),
     ...(history.isSuccess && !history.hasNextPage
       ? [
@@ -184,6 +182,7 @@ function HistoryVersions({
                       version={target}
                       revision={version.revision}
                       onSeek={onSeek}
+                      speakerLabel={speakerLabel}
                       className="mt-1"
                     />
                   ) : null}
@@ -251,6 +250,7 @@ export function ChangeHistory({
   resultRevision: number;
   result: VersionResult;
   onSeek: ((milliseconds: number) => void) | undefined;
+  speakerLabel: SpeakerLabel;
   expandedRevision: number | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
