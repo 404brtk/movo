@@ -218,6 +218,7 @@ export const TranscriptEdit = Schema.Struct({
   startMs: Schema.NullOr(Milliseconds),
   before: Schema.String,
   after: Schema.String,
+  modelName: Schema.NullOr(Schema.String),
 });
 export type TranscriptEdit = typeof TranscriptEdit.Type;
 export const TranscriptChange = Schema.Union([

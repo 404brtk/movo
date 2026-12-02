@@ -140,27 +140,36 @@ test("corrects the transcript from More actions and lists every correction in Hi
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Correct with AI" }).click();
   await expect(page.getByText("Correcting the transcript…")).toBeVisible();
-  await expect(
-    page.getByText("0 of 2 passages checked by Test model.", { exact: false }),
-  ).toBeVisible();
+  await expect(page.getByText("Checking 2 passages. You can keep reading.")).toBeVisible();
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Correcting with AI…" })).toBeDisabled();
   await page.keyboard.press("Escape");
 
   recording.release();
   await expect(page.getByText("Corrected 2 places")).toBeVisible();
+  await expect(page.getByText("By Test model.")).toBeVisible();
   await expect(passages(page)).toHaveText([
     /We deploy Kubernetes daily\./u,
     /Kubernetes keeps running\./u,
   ]);
+  await expect(page.getByText(/ · corrected with AI$/u)).toBeVisible();
   await page.getByRole("button", { name: "Show changes" }).click();
   const history = page.getByRole("dialog", { name: "History" });
   await expect(
     history.getByRole("list", { name: "Transcript versions" }).getByRole("listitem").first(),
-  ).toContainText(/^Corrected with AI2 corrections · /u);
+  ).toContainText(/^Corrected with AI2 corrections · .* · by Test model/u);
   await expect(
     history.getByRole("list", { name: "Changed places" }).getByRole("listitem"),
   ).toHaveText(["0:00kubernetis → Kubernetes", "0:01Kubernetis → Kubernetes"]);
+
+  await history.getByRole("button", { name: "Close history" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(passages(page)).toHaveText([
+    /We deploy kubernetis daily\./u,
+    /Kubernetis keeps running\./u,
+  ]);
+  await expect(page.getByText("Corrected 2 places")).toHaveCount(0);
+  await expect(page.getByText(/ · edited$/u)).toBeVisible();
 });
 
 test("corrects a new transcript automatically once Settings turn it on", async ({

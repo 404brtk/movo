@@ -78,7 +78,10 @@ interface TranscriptStore<Result> {
 }
 
 type ChangePlan = Effect.Effect<
-  Pick<typeof transcriptChanges.$inferInsert, "kind" | "restoredRevision" | "patch"> & {
+  Pick<
+    typeof transcriptChanges.$inferInsert,
+    "kind" | "restoredRevision" | "patch" | "modelName"
+  > & {
     replacing?: { revision: number; words: Transcript["words"] } | undefined;
   },
   MediaError
@@ -521,6 +524,7 @@ export function createTranscriptions(
       id: string,
       revision: number,
       edits: readonly { firstWord: number; wordCount: number; text: string }[],
+      modelName: string | null,
     ) =>
       Effect.gen(function* () {
         let corrected = 0;
@@ -529,7 +533,7 @@ export function createTranscriptions(
             editWords(words, edit.firstWord, edit.wordCount, edit.text),
           );
           corrected = patch.length;
-          return Effect.succeed({ kind: "correction", restoredRevision: null, patch });
+          return Effect.succeed({ kind: "correction", restoredRevision: null, patch, modelName });
         });
         return { job, corrected };
       }),

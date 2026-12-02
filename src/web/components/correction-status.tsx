@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { correctionActive } from "../../shared/contracts/corrections.ts";
-import { passages, useCorrection } from "../lib/correction.ts";
+import { passageProgress, useCorrection } from "../lib/correction.ts";
+import { useUndoChange } from "../lib/transcript-change.ts";
 import { Spinner } from "./spinner.tsx";
 import { StatusRow } from "./translation-status.tsx";
 import { Button } from "./ui/button.tsx";
@@ -17,10 +18,11 @@ export function CorrectionStatusLine({
 }) {
   const { status, justFinished, startError, start, stop } = useCorrection(mediaId, revision);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  if (!status) return startError ? <Failure message={startError.message} /> : null;
-  const key = `${status.attempt}:${status.status}`;
-  if (dismissed === key) return null;
+  const key = status ? `${status.attempt}:${status.status}` : null;
   const dismiss = () => setDismissed(key);
+  const undo = useUndoChange(mediaId, dismiss);
+  if (!status) return startError ? <Failure message={startError.message} /> : null;
+  if (dismissed === key) return null;
   const model = status.modelName ?? "the model";
   const stopButton = (
     <Button
@@ -53,7 +55,7 @@ export function CorrectionStatusLine({
           <StatusRow
             marker="working"
             title="Waiting to correct the transcript"
-            detail={`It starts as soon as ${model} is free.`}
+            detail="It starts as soon as the model is free."
             action={stopButton}
           />
         );
@@ -70,8 +72,8 @@ export function CorrectionStatusLine({
         <StatusRow
           marker="working"
           title="Correcting the transcript…"
-          detail={`${passages(status.done, status.total)} checked by ${model}. You can keep reading.`}
-          progress={Math.round((status.done / status.total) * 100)}
+          detail={`${passageProgress(status.done, status.total)}. You can keep reading.`}
+          progress={status.done > 0 ? Math.round((status.done / status.total) * 100) : undefined}
           action={stopButton}
         />
       );
@@ -101,7 +103,7 @@ export function CorrectionStatusLine({
           title="Correction stopped"
           detail={
             status.done > 0
-              ? `${passages(status.done, status.total)} are checked. Continue picks up from there.`
+              ? `${passageProgress(status.done, status.total)}. Continue picks up from there.`
               : "Nothing is corrected yet."
           }
           action={restartButton("Continue")}
@@ -115,11 +117,25 @@ export function CorrectionStatusLine({
       <StatusRow
         marker="ready"
         title={`Corrected ${corrected} ${corrected === 1 ? "place" : "places"}`}
-        detail={`By ${model}. Undo them together from History.`}
+        detail={`By ${model}.`}
         action={
-          <Button size="sm" variant="outline" onClick={() => onShowChanges(changed)}>
-            Show changes
-          </Button>
+          <>
+            {revision === changed ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-busy={undo.isPending}
+                disabled={undo.isPending}
+                onClick={() => undo.mutate({ revision: changed, target: changed - 1 })}
+              >
+                {undo.isPending ? <Spinner /> : null}
+                Undo
+              </Button>
+            ) : null}
+            <Button size="sm" variant="outline" onClick={() => onShowChanges(changed)}>
+              Show changes
+            </Button>
+          </>
         }
         onDismiss={dismiss}
       />
@@ -133,7 +149,7 @@ export function CorrectionStatusLine({
     );
   })();
   if (!row) return null;
-  const failure = stop.error ?? startError;
+  const failure = stop.error ?? undo.error ?? startError;
   return (
     <div className="grid gap-1.5">
       {row}

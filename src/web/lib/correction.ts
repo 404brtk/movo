@@ -9,8 +9,12 @@ import {
   transcriptionOptions,
 } from "./api.ts";
 
-export const passages = (done: number, total: number) =>
-  `${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${total === 1 ? "passage" : "passages"}`;
+const passageWord = (total: number) => (total === 1 ? "passage" : "passages");
+
+export const passageProgress = (done: number, total: number) =>
+  done === 0
+    ? `Checking ${total.toLocaleString("en-US")} ${passageWord(total)}`
+    : `${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${passageWord(total)} checked`;
 
 const correctionKey = (mediaId: string) => ["correction", mediaId];
 export const startingCorrection = (mediaId: string) => ["start-correction", mediaId];

@@ -53,6 +53,7 @@ export const transcriptChanges = sqliteTable(
     source: text("source", { enum: transcriptChangeSources }).notNull(),
     restoredRevision: integer("restored_revision"),
     patch: text("patch", { mode: "json" }).$type<TranscriptPatch>().notNull(),
+    modelName: text("model_name"),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [primaryKey({ columns: [table.mediaId, table.version, table.revision] })],

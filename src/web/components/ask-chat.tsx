@@ -21,7 +21,7 @@ import {
   Undo02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   maxQuestionCharacters,
@@ -35,12 +35,7 @@ import type { LibraryItem } from "../../shared/contracts/library.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
-import {
-  connectionsOptions,
-  mediaListKey,
-  restoreTranscript,
-  transcriptionOptions,
-} from "../lib/api.ts";
+import { connectionsOptions, transcriptionOptions } from "../lib/api.ts";
 import type { AskChatState } from "../lib/ask-chat.ts";
 import {
   editReceipt,
@@ -56,6 +51,7 @@ import {
   transcriptReceipt,
 } from "../lib/ask-view.ts";
 import { useCorrection } from "../lib/correction.ts";
+import { useUndoChange } from "../lib/transcript-change.ts";
 import { formatDuration } from "../lib/format.ts";
 import { originalVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
@@ -184,26 +180,13 @@ function CardButton({
   );
 }
 
-function useUndoChange(mediaId: string | null) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ revision, target }: { revision: number; target: number }) =>
-      restoreTranscript(mediaId ?? "", { revision, target }),
-    onSuccess: () => {
-      if (!mediaId) return;
-      void queryClient.invalidateQueries({ queryKey: transcriptionOptions(mediaId).queryKey });
-      void queryClient.invalidateQueries({ queryKey: mediaListKey });
-    },
-  });
-}
-
 function EditCard({ part, mediaId }: { part: ToolPart; mediaId: string | null }) {
   const changed = changedRevision(part);
   const transcription = useQuery({
     ...transcriptionOptions(mediaId ?? ""),
     enabled: mediaId !== null && part.state === "done",
   });
-  const undo = useUndoChange(mediaId);
+  const undo = useUndoChange(mediaId ?? "");
   if (part.state === "failed")
     return <StatusLine icon={Alert02Icon}>The change couldn't be made.</StatusLine>;
   const transcript = transcription.data?.transcript;

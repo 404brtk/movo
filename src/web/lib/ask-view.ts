@@ -8,7 +8,7 @@ import {
   type FailureKind,
 } from "../../shared/contracts/ask.ts";
 import type { CorrectionStatus } from "../../shared/contracts/corrections.ts";
-import { passages } from "./correction.ts";
+import { passageProgress } from "./correction.ts";
 
 export function connectionLabel(connection: AiConnection) {
   if (connection.kind !== "server") return providerNames[connection.kind];
@@ -190,7 +190,7 @@ export function correctionReceipt(
       : {
           marker: "working",
           text: "Correcting the transcript…",
-          detail: `${passages(done, total)} checked`,
+          detail: passageProgress(done, total),
         };
   if (status === "failed")
     return {
@@ -202,7 +202,7 @@ export function correctionReceipt(
     return {
       marker: "stopped",
       text: "Correction stopped",
-      detail: done > 0 ? `${passages(done, total)} checked` : "Nothing is corrected yet.",
+      detail: done > 0 ? passageProgress(done, total) : "Nothing is corrected yet.",
     };
   const corrected = correction.correctedCount ?? 0;
   return {

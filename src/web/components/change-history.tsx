@@ -64,7 +64,10 @@ function describeDetails(change: TranscriptChange) {
     change.kind === "replace" || change.kind === "correction"
       ? `${change.replacementCount} ${counted[change.kind]}${change.replacementCount === 1 ? "" : "s"} · `
       : "";
-  const agent = { app: "", mcp: " · by an AI agent", chat: " · by Ask" }[change.source];
+  const agent =
+    change.kind !== "restore" && change.modelName
+      ? ` · by ${change.modelName}`
+      : { app: "", mcp: " · by an AI agent", chat: " · by Ask" }[change.source];
   return `${target}${count}${formatDayAndTime(change.createdAt)}${agent}`;
 }
 

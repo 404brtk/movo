@@ -1,0 +1,1 @@
+ALTER TABLE `transcript_changes` ADD `model_name` text;

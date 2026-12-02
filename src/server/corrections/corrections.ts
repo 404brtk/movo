@@ -249,7 +249,7 @@ export function createCorrections(
           : [{ firstWord: passage.firstWord, wordCount: passage.words.length, text }];
       });
       const applied = await Effect.runPromise(
-        transcriptions.correct(job.mediaId, source.revision, edits).pipe(
+        transcriptions.correct(job.mediaId, source.revision, edits, job.modelName).pipe(
           Effect.catchIf(
             (error) => error.reason === "conflict" && round < maxRounds,
             () => Effect.succeed(null),

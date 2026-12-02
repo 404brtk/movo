@@ -130,9 +130,14 @@ function describeChangedPlace(replacement: WordReplacement): ChangePlace {
   };
 }
 
-function describeEdit({ kind, patch }: ChangeRow) {
+function describeEdit({ kind, patch, modelName }: ChangeRow) {
   const replacements = decodePatch(patch);
-  return { kind, replacementCount: replacements.length, ...describePlace(replacements[0]) };
+  return {
+    kind,
+    replacementCount: replacements.length,
+    modelName,
+    ...describePlace(replacements[0]),
+  };
 }
 
 export function changePlaces(
