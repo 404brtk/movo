@@ -37,8 +37,8 @@ function longestCommonSubsequence(before: readonly number[], after: readonly num
 function seededSequences(seed: number) {
   let state = seed;
   const next = (limit: number) => {
-    state = (state * 1103515245 + 12345) % 2147483648;
-    return state % limit;
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    return (state >>> 16) % limit;
   };
   const sequence = () => Array.from({ length: next(12) }, () => next(4));
   return [sequence(), sequence()] as const;
@@ -53,12 +53,15 @@ describe("changed runs", () => {
   });
 
   it("turns one sequence into the other while keeping a longest common subsequence", () => {
+    let casesWithMatchesBetweenChanges = 0;
     for (let seed = 1; seed <= 500; seed++) {
       const [before, after] = seededSequences(seed);
       const runs = changedRuns(before, after);
       expect(applyRuns(before, after, runs)).toEqual(after);
       expect(unchangedCount(before, runs)).toBe(longestCommonSubsequence(before, after));
+      if (runs.length > 1) casesWithMatchesBetweenChanges++;
     }
+    expect(casesWithMatchesBetweenChanges).toBeGreaterThan(100);
   });
 
   it("changes everything between the shared ends when the sequences differ too much to align", () => {
