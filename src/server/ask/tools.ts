@@ -44,8 +44,6 @@ export interface ToolScope {
 }
 type FindRecording = (mediaId: string) => Effect.Effect<MediaItem, MediaError>;
 
-const isEditTool = (name: ChatToolName) => chatEditTools.some((editTool) => editTool === name);
-
 const withoutNulls = (input: unknown) =>
   Predicate.isObject(input)
     ? Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null))
@@ -240,7 +238,6 @@ export function chatTools(handlers: Handlers, find: FindRecording, scope: ToolSc
         tool({
           description: Tool.getDescription(definition) ?? name,
           inputSchema: jsonSchema(Tool.getJsonSchema(definition)),
-          needsApproval: isEditTool(name),
           execute: (input, { abortSignal }) => settle(run[name](input, scope), abortSignal),
         }),
       ];

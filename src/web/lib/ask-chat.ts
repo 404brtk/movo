@@ -96,7 +96,6 @@ export function useAskChat({
   const detail = chatId ? chat.data : undefined;
   const last = detail?.messages.at(-1);
   const answering = last?.state === "answering";
-  const waitingApproval = last?.state === "waiting_approval";
   const live = useLiveAnswer(chatId, answering, mediaId);
   const store = (updated: ChatDetail) => {
     queryClient.setQueryData(chatOptions(updated.chat.id).queryKey, updated);
@@ -133,7 +132,6 @@ export function useAskChat({
     chat,
     detail,
     answering,
-    waitingApproval,
     live,
     model,
     modelMissing: detail

@@ -90,8 +90,8 @@ const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): 
   toolName,
   input,
   state: "done",
-  approvalId: null,
   resultCount: null,
+  revision: null,
   ...extra,
 });
 
@@ -200,7 +200,7 @@ test("connects an API key on the Settings page after a rejected key and picks th
   await expect.poll(() => noHorizontalScroll(page)).toBe(true);
 });
 
-test("asks about a recording in the side panel, streams the answer and applies an approved change", async ({
+test("asks about a recording in the side panel, streams the answer and shows the change it made", async ({
   page,
   request,
 }) => {
@@ -217,10 +217,7 @@ test("asks about a recording in the side panel, streams the answer and applies a
   const chatId = randomUUID();
   const summary = summaryOf(chatId, media.id, "Who presents?");
   const question = userMessage("Who presents?");
-  const answer = (
-    state: ChatMessage["state"],
-    approval: "pending" | "running" | "done",
-  ): ChatMessage => ({
+  const answer = (state: ChatMessage["state"], change: Partial<ToolPart>): ChatMessage => ({
     ...answerMessage(
       state,
       [
@@ -232,13 +229,7 @@ test("asks about a recording in the side panel, streams the answer and applies a
         tool(
           "replace_in_transcript",
           { mediaId: media.id, revision: 3, find: "Anna", replacement: "Hanna" },
-          (
-            {
-              pending: { state: "waiting_approval", approvalId: "approval-1" },
-              running: { state: "running" },
-              done: { resultCount: 1 },
-            } satisfies Record<typeof approval, Partial<ToolPart>>
-          )[approval],
+          change,
         ),
       ],
       [{ startMs: 1000, mediaId: media.id }],
@@ -250,7 +241,6 @@ test("asks about a recording in the side panel, streams the answer and applies a
     messages: [],
     hiddenBeforeSeq: 0,
   };
-  const decisions: unknown[] = [];
   await connectedModel(page);
   await page.route("**/api/ask/chats?*", (route) =>
     route.fulfill({ json: detail.messages.length > 0 ? [summary] : [] }),
@@ -263,7 +253,8 @@ test("asks about a recording in the side panel, streams the answer and applies a
   await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
   await page.route(`**/api/ask/chats/${chatId}/messages`, (route) => {
     expect(route.request().postDataJSON()).toEqual({ text: "Who presents?" });
-    detail = { ...detail, messages: [question, answer("answering", "pending")] };
+    const changing: ChatMessage = { ...answer("done", { state: "running" }), state: "answering" };
+    detail = { ...detail, messages: [question, changing] };
     return route.fulfill({ status: 202, json: detail });
   });
   let finishChange: (() => void) | undefined;
@@ -271,24 +262,17 @@ test("asks about a recording in the side panel, streams the answer and applies a
     finishChange = finish;
   });
   await page.route(`**/api/ask/chats/${chatId}/live`, async (route) => {
-    if (decisions.length === 0)
-      detail = { ...detail, messages: [question, answer("waiting_approval", "pending")] };
-    else {
-      await changeFinished;
-      revision = 4;
-      detail = { ...detail, messages: [question, answer("done", "done")] };
-    }
+    await changeFinished;
+    revision = 4;
+    detail = { ...detail, messages: [question, answer("done", { resultCount: 1, revision: 4 })] };
     return route.fulfill({
       headers: { "content-type": "text/event-stream" },
       body: liveBody("Anna presents"),
     });
   });
-  await page.route(`**/api/ask/chats/${chatId}/approval`, (route) => {
-    decisions.push(route.request().postDataJSON());
-    const approvedAndRunning: ChatMessage = { ...answer("done", "running"), state: "answering" };
-    detail = { ...detail, messages: [question, approvedAndRunning] };
-    return route.fulfill({ status: 202, json: detail });
-  });
+  await page.route(`**/api/media/${media.id}/transcription/changes/4`, (route) =>
+    route.fulfill({ json: { places: [{ startMs: 1000, before: "Anna", after: "Hanna" }] } }),
+  );
 
   await page.goto(`/media/${media.id}`);
   const panel = page.getByRole("complementary", { name: "Ask about this recording" });
@@ -317,26 +301,18 @@ test("asks about a recording in the side panel, streams the answer and applies a
   await expect(moment).toHaveAttribute("href", `/media/${media.id}?startMs=1000`);
   await expect(panel.getByText("Read the whole transcript")).toBeVisible();
   await expect(panel.getByText("Read the transcript")).toBeVisible();
-  await expect(panel.getByText("Change the transcript?")).toBeVisible();
-  await expect(composer).toHaveAttribute("placeholder", "Answer the question above to continue");
-  const approve = panel.getByRole("button", { name: "Change", exact: true });
-  await expect(approve).toBeFocused();
-  const focusRingReach = await approve.evaluate((button) => {
-    const ring = button.getBoundingClientRect();
-    const clip = button.closest(".ask-fold > *")?.getBoundingClientRect();
-    return clip
-      ? Math.min(ring.left - clip.left, clip.right - ring.right, clip.bottom - ring.bottom)
-      : null;
-  });
-  expect(focusRingReach).toBeGreaterThanOrEqual(4);
-  await approve.click();
   await expect(panel.getByText("Changing the transcript…")).toBeVisible();
   await expect(panel.getByText("Nothing matched, so nothing changed")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
   finishChange?.();
   await expect(panel.getByText("Replaced 1 place")).toBeVisible();
   await expect(panel.getByText("Changing the transcript…")).toHaveCount(0);
-  expect(decisions).toEqual([{ approvalId: "approval-1", approved: true }]);
+  const place = panel.getByRole("list", { name: "Changed places" }).getByRole("listitem");
+  await expect(place).toHaveText("0:01Anna → Hanna");
+  await expect(place.getByRole("link", { name: "0:01" })).toHaveAttribute(
+    "href",
+    `/media/${media.id}?startMs=1000`,
+  );
   await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
   await expect(composer).toHaveAttribute("placeholder", "Ask a follow-up…");
 
@@ -771,75 +747,6 @@ test("sends a queued question once and returns it to the field when sending fail
   await expect(composer).toHaveValue("And then?");
   await expect(page.getByText("“And then?” is sent when this answer ends.")).toHaveCount(0);
   expect(sends).toBe(1);
-});
-
-test("holds a queued question until the proposed change is decided", async ({ page, request }) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.webm` },
-  });
-  expect(uploaded.status()).toBe(201);
-  const media: { id: string } = await uploaded.json();
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
-  );
-  const chatId = randomUUID();
-  const summary = summaryOf(chatId, media.id, "Who presents?");
-  const question = userMessage("Who presents?");
-  const change = (extra: Partial<ToolPart>) =>
-    tool(
-      "replace_in_transcript",
-      { mediaId: media.id, revision: 3, find: "Anna", replacement: "Hanna" },
-      extra,
-    );
-  let detail: ChatDetail = {
-    chat: summary,
-    messages: [question, answerMessage("answering", [])],
-    hiddenBeforeSeq: 0,
-  };
-  const events: string[] = [];
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [summary] }));
-  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
-  await page.route(`**/api/ask/chats/${chatId}/live`, (route) =>
-    route.fulfill({ headers: { "content-type": "text/event-stream" }, body: liveBody("Anna") }),
-  );
-  await page.route(`**/api/ask/chats/${chatId}/approval`, (route) => {
-    events.push("decided");
-    detail = {
-      ...detail,
-      messages: [question, answerMessage("done", [change({ resultCount: 1 })])],
-    };
-    return route.fulfill({ status: 202, json: detail });
-  });
-  await page.route(`**/api/ask/chats/${chatId}/messages`, (route) => {
-    events.push(`sent ${route.request().postDataJSON().text}`);
-    return route.fulfill({ status: 202, json: detail });
-  });
-
-  await page.goto(`/media/${media.id}`);
-  await expect(page.getByRole("button", { name: /^Ask/u })).toBeVisible();
-  await page.keyboard.press("/");
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  const composer = panel.getByRole("textbox", { name: "Ask about this recording…" });
-  await expect(panel.getByRole("button", { name: "Stop answering" })).toBeVisible();
-  await composer.fill("And then?");
-  await composer.press("Enter");
-  await expect(panel.getByText("“And then?” is sent when this answer ends.")).toBeVisible();
-  detail = {
-    ...detail,
-    messages: [
-      question,
-      answerMessage("waiting_approval", [
-        change({ state: "waiting_approval", approvalId: "approval-1" }),
-      ]),
-    ],
-  };
-  await expect(panel.getByText("Change the transcript?")).toBeVisible();
-  await expect(panel.getByText("“And then?” is sent when this answer ends.")).toBeVisible();
-  expect(events).toEqual([]);
-  await panel.getByRole("button", { name: "Change", exact: true }).click();
-  await expect.poll(() => events).toEqual(["decided", "sent And then?"]);
 });
 
 test("returns a queued question with its passage to the field when the panel switches to a new chat", async ({

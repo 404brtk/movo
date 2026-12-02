@@ -26,7 +26,7 @@ function RecordingLink({ mediaId, children }: { mediaId: string; children: React
   );
 }
 
-function MomentLink({ mediaId, startMs }: { mediaId: string; startMs: number }) {
+export function MomentLink({ mediaId, startMs }: { mediaId: string; startMs: number }) {
   const onMoment = use(MomentContext);
   return (
     <Link

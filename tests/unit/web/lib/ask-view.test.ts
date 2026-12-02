@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AiConnection, ChatMessage, ChatPart } from "../../../../src/shared/contracts/ask.ts";
-import type {
-  TranscriptionJob,
-  TranscriptWord,
-} from "../../../../src/shared/contracts/transcriptions.ts";
 import {
   connectionLabel,
+  changedRevision,
   editReceipt,
   editRevision,
   isEditTool,
   mediaLink,
   modelChanges,
-  proposedChanges,
   revealHiddenCharacters,
   stepReceipt,
   toolLabel,
@@ -89,13 +85,14 @@ it("names connections by provider or by local server", () => {
 });
 
 type ToolPart = Extract<ChatPart, { type: "tool" }>;
+const label = (speaker: number) => (speaker === 1 ? "Bob" : `Speaker ${speaker}`);
 const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): ToolPart => ({
   type: "tool",
   toolName,
   input,
   state: "done",
-  approvalId: null,
   resultCount: null,
+  revision: null,
   ...extra,
 });
 
@@ -172,7 +169,7 @@ describe("answer receipts", () => {
     );
   });
 
-  it("describes what an approved or declined change did", () => {
+  it("describes what a change did once it applied", () => {
     expect(editReceipt(tool("replace_in_transcript", {}, { resultCount: 3 }))).toBe(
       "Replaced 3 places",
     );
@@ -182,103 +179,32 @@ describe("answer receipts", () => {
     expect(editReceipt(tool("replace_in_transcript", {}, { resultCount: 0 }))).toBe(
       "Nothing matched, so nothing changed",
     );
-    expect(editReceipt(tool("edit_transcript", {}, { state: "denied" }))).toBe("Not changed");
+    const edit = (revision: number | null) =>
+      tool("edit_transcript", { revision: 4 }, { revision });
+    expect([edit(5), edit(4), edit(null)].map((part) => editReceipt(part))).toEqual([
+      "Changed a passage",
+      "Nothing changed",
+      "Nothing changed",
+    ]);
+    expect([edit(5), edit(4)].map(changedRevision)).toEqual([5, null]);
+    expect(changedRevision({ ...edit(5), state: "running" })).toBeNull();
+    expect(editReceipt({ ...edit(null), state: "running" })).toBe("Changing the transcript…");
   });
 
-  it("treats speaker tools as approved changes and previews the passage and speakers", () => {
+  it("treats speaker tools as changes and names the speakers they changed", () => {
     const assign = tool("assign_speaker", { revision: 4, firstWord: 1, wordCount: 2, speaker: 3 });
     const merge = tool("merge_speakers", { revision: 4, speaker: 2, into: 1 });
     const rename = tool("rename_speaker", { speaker: 2, name: " Ann " });
-    const job = speakerJob(4, [
-      { startMs: 0, endMs: 500, text: "Hello.", speaker: 1 },
-      { startMs: 61000, endMs: 61400, text: "Fine,", speaker: 2 },
-      { startMs: 61400, endMs: 62000, text: "thanks.", speaker: 2 },
-    ]);
     expect([assign, merge, rename].every(isEditTool)).toBe(true);
-    expect([assign, merge, rename].map(editReceipt)).toEqual([
-      "Changed the speaker",
-      "Merged speakers",
-      "Named a speaker",
+    expect([assign, merge, rename].map((part) => editReceipt(part, label))).toEqual([
+      "Changed the speaker to Speaker 3",
+      "Merged Speaker 2 into Bob",
+      "Named Speaker 2 “Ann”",
     ]);
-    expect([assign, merge, rename].map((part) => proposedChanges(part, job))).toEqual([
-      [{ context: "1:01 “Fine, thanks.”", before: "Bob", after: "Speaker 3" }],
-      [{ context: null, before: "Bob", after: "Speaker 1" }],
-      [{ context: null, before: "Bob", after: "Ann" }],
-    ]);
-    expect(proposedChanges(tool("rename_speaker", { speaker: 2, name: "" }), job)).toEqual([
-      { context: null, before: "Bob", after: "Speaker 2" },
-    ]);
+    expect(editReceipt(tool("rename_speaker", { speaker: 2, name: "" }))).toBe(
+      "Removed the name of Speaker 2",
+    );
     expect([assign, merge, rename].map(editRevision)).toEqual([4, 4, null]);
     expect(stepReceipt([assign, merge, rename], false)).toEqual([]);
   });
-
-  it("names only the word range of a speaker change it cannot read in the current transcript", () => {
-    const assign = tool("assign_speaker", { revision: 4, firstWord: 0, wordCount: 14, speaker: 2 });
-    expect(proposedChanges(assign)).toEqual([
-      { context: "Words 1–14", before: null, after: "Speaker 2" },
-    ]);
-    const words = Array.from({ length: 14 }, (_, index) => ({
-      startMs: index * 100,
-      endMs: index * 100 + 100,
-      text: `w${index}`,
-      speaker: 1,
-    }));
-    expect(proposedChanges(assign, speakerJob(5, words))).toEqual([
-      { context: "Words 1–14", before: null, after: "Bob" },
-    ]);
-    expect(proposedChanges(assign, speakerJob(4, words))).toEqual([
-      {
-        context: "0:00 “w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11…”",
-        before: "Speaker 1",
-        after: "Bob",
-      },
-    ]);
-  });
-
-  it("previews each changed run of an edit and the whole text when it cannot read the transcript", () => {
-    const words = [
-      { startMs: 1000, endMs: 1500, text: "The", speaker: 1 },
-      { startMs: 1500, endMs: 2000, text: "Avatar", speaker: 1 },
-      { startMs: 2000, endMs: 2500, text: "met", speaker: 1 },
-      { startMs: 62000, endMs: 62500, text: "the", speaker: 1 },
-      { startMs: 62500, endMs: 63000, text: "Avatar", speaker: 1 },
-      { startMs: 63000, endMs: 63500, text: "again", speaker: 1 },
-    ];
-    const edit = tool("edit_transcript", {
-      revision: 4,
-      firstWord: 0,
-      wordCount: 6,
-      text: "The sravatar met the sravatar",
-    });
-    expect(proposedChanges(edit, speakerJob(4, words))).toEqual([
-      { context: "0:01", before: "Avatar", after: "sravatar" },
-      { context: "1:02", before: "Avatar again", after: "sravatar" },
-    ]);
-    expect(proposedChanges(edit, speakerJob(5, words))).toEqual([
-      { context: null, before: null, after: "The sravatar met the sravatar" },
-    ]);
-  });
 });
-
-function speakerJob(revision: number, words: TranscriptWord[]): TranscriptionJob {
-  return {
-    mediaId: id,
-    modelId: "parakeet-ultra-q8",
-    speakerModelId: null,
-    resultSpeakerModelId: null,
-    status: "completed",
-    phase: "finished",
-    phaseProgress: null,
-    transcript: { language: "en", words, speakers: [{ id: 2, name: "Bob" }] },
-    revision,
-    resultRevision: 1,
-    device: null,
-    speakerDevice: null,
-    resultDevice: null,
-    resultSpeakerDevice: null,
-    error: null,
-    cleanupError: null,
-    createdAt: 1,
-    updatedAt: 1,
-  };
-}

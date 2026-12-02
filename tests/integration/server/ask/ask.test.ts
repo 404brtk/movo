@@ -587,7 +587,7 @@ it(
 );
 
 it(
-  "waits for approval before editing and records the change as made by Ask",
+  "applies an edit immediately and records the change as made by Ask",
   withAsk(
     (_options, index, { mediaId, revision }) => {
       if (index === 0)
@@ -600,40 +600,22 @@ it(
       const chatId = await connectAndCreateChat(request, mediaId);
       calls.length = 0;
       await request(`/chats/${chatId}/messages`, json({ text: "Fix the name" }));
-      const waiting = await settled(request, chatId);
-      expect(waiting.messages[1]?.state).toBe("waiting_approval");
-      expect(await transcript()).toContain("Anna");
-      const pending = waiting.messages[1]?.parts.find((part) => part.type === "tool");
-      if (pending?.type !== "tool" || !pending.approvalId) throw new Error("No approval request.");
-      expect(pending.state).toBe("waiting_approval");
-      const decided = await request(
-        `/chats/${chatId}/approval`,
-        json({ approvalId: pending.approvalId, approved: true }),
-      );
-      expect(decided.status).toBe(202);
       const done = await settled(request, chatId);
       expect(done.messages[1]?.state).toBe("done");
       expect(await transcript()).toContain("Hanna");
       expect(done.messages[1]?.parts.find((part) => part.type === "tool")).toMatchObject({
         state: "done",
         resultCount: 1,
+        revision: 2,
       });
       const history = await (await request(`/../media/${mediaId}/transcription/changes`)).text();
       expect(history).toContain('"source":"chat"');
-      expect(
-        (
-          await request(
-            `/chats/${chatId}/approval`,
-            json({ approvalId: pending.approvalId, approved: false }),
-          )
-        ).status,
-      ).toBe(409);
     },
   ),
 );
 
 it(
-  "preserves citations when approvals resume an answer after a passage boundary changed",
+  "preserves citations when an edit in the answer changed a passage boundary",
   withAsk(
     (_options, index, { mediaId, revision }) => {
       if (index === 0)
@@ -653,27 +635,10 @@ it(
         );
       return stream(text("Both changes are applied."));
     },
-    async ({ request, mediaId, calls }) => {
+    async ({ request, mediaId }) => {
       const chatId = await connectAndCreateChat(request, mediaId);
       await request(`/chats/${chatId}/messages`, json({ text: "Fix the punctuation and name" }));
-      for (const toolName of ["edit_transcript", "replace_in_transcript"]) {
-        const waiting = (await settled(request, chatId)).messages.at(-1);
-        expect(waiting?.state).toBe("waiting_approval");
-        const pending = waiting?.parts.find(
-          (part) =>
-            part.type === "tool" && part.toolName === toolName && part.state === "waiting_approval",
-        );
-        if (pending?.type !== "tool" || !pending.approvalId)
-          throw new Error("No approval request.");
-        const approved = await request(
-          `/chats/${chatId}/approval`,
-          json({ approvalId: pending.approvalId, approved: true }),
-        );
-        expect(approved.status).toBe(202);
-      }
       const result = (await settled(request, chatId)).messages.at(-1);
-      expect(systemTexts(calls[2])[1]?.text).toContain("[0] The budget meeting starts Anna");
-      expect(systemTexts(calls[2])[1]?.text).not.toContain("[600]");
       expect(result).toMatchObject({ state: "done", moments: [{ startMs: 600, mediaId }] });
     },
   ),

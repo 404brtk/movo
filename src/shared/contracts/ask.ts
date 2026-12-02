@@ -127,21 +127,9 @@ export const NewChat = Schema.Struct({
   scope: Schema.optional(Schema.NullOr(ChatScope)),
 });
 export const ScopeChange = Schema.Struct({ scope: Schema.NullOr(ChatScope) });
-export const ApprovalDecision = Schema.Struct({
-  approvalId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
-  approved: Schema.Boolean,
-});
-export type ApprovalDecision = typeof ApprovalDecision.Type;
-
-export const answerStates = ["answering", "done", "stopped", "failed", "waiting_approval"] as const;
+export const answerStates = ["answering", "done", "stopped", "failed"] as const;
 export type AnswerState = (typeof answerStates)[number];
-export const toolActivityStates = [
-  "running",
-  "done",
-  "failed",
-  "denied",
-  "waiting_approval",
-] as const;
+export const toolActivityStates = ["running", "done", "failed"] as const;
 export type ToolActivityState = (typeof toolActivityStates)[number];
 export const ChatPart = Schema.Union([
   Schema.Struct({ type: Schema.Literal("text"), text: Schema.String }),
@@ -150,8 +138,8 @@ export const ChatPart = Schema.Union([
     toolName: Schema.String,
     input: Schema.Unknown,
     state: Schema.Literals(toolActivityStates),
-    approvalId: Schema.NullOr(Schema.String),
     resultCount: Schema.NullOr(Count),
+    revision: Schema.NullOr(Count),
   }),
 ]);
 export type ChatPart = typeof ChatPart.Type;

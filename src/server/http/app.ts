@@ -6,7 +6,6 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import {
-  ApprovalDecision,
   ChatListQuery,
   ChatQuestion,
   ConnectRequest,
@@ -931,14 +930,6 @@ export function createApp(
     .post("/ask/chats/:id/stop", async (context) =>
       context.json(await runMedia(ask.stop(context.req.param("id")))),
     )
-    .post("/ask/chats/:id/approval", async (context) => {
-      const decision = await readJson(
-        context.req.json(),
-        ApprovalDecision,
-        "Provide the approval ID and whether the change is approved.",
-      );
-      return context.json(await runMedia(ask.decide(context.req.param("id"), decision)), 202);
-    })
     .get("/ask/chats/:id/live", (context) => {
       const current = ask.liveAnswer(context.req.param("id"));
       context.header("Cache-Control", "no-store");

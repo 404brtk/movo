@@ -3,6 +3,7 @@ import { formatMoment } from "../../shared/chapters.ts";
 import type { ChangePlace } from "../../shared/contracts/transcriptions.ts";
 import { changePlacesOptions, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
+import { MomentLink } from "./ask-markdown.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 
@@ -20,6 +21,35 @@ function PlaceText({ place }: { place: ChangePlace }) {
   );
 }
 
+const timeClassName = "text-xs/5 text-muted-foreground tabular-nums";
+
+function PlaceTime({
+  startMs,
+  onSeek,
+  mediaId,
+}: {
+  startMs: number;
+  onSeek: ((milliseconds: number) => void) | undefined;
+  mediaId: string | undefined;
+}) {
+  if (onSeek)
+    return (
+      <button
+        type="button"
+        aria-label={`Jump to ${formatMoment(startMs)}`}
+        className={cn(
+          timeClassName,
+          "-mx-1 cursor-pointer justify-self-start rounded px-1 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+        )}
+        onClick={() => onSeek(startMs)}
+      >
+        {formatMoment(startMs)}
+      </button>
+    );
+  if (mediaId) return <MomentLink mediaId={mediaId} startMs={startMs} />;
+  return <span className={timeClassName}>{formatMoment(startMs)}</span>;
+}
+
 export function ChangePlaces({
   version,
   revision,
@@ -28,7 +58,7 @@ export function ChangePlaces({
 }: {
   version: TranscriptVersion;
   revision: number;
-  onSeek: ((milliseconds: number) => void) | undefined;
+  onSeek?: ((milliseconds: number) => void) | undefined;
   className?: string;
 }) {
   const places = useQuery(changePlacesOptions(version, revision));
@@ -50,27 +80,20 @@ export function ChangePlaces({
     );
   return (
     <ul aria-label="Changed places" className={cn("space-y-0.5", className)}>
-      {places.data.places.map((place, index) => {
-        const { startMs } = place;
-        const time = startMs === null ? null : formatMoment(startMs);
-        return (
-          <li key={index} className="grid grid-cols-[44px_1fr] items-baseline gap-1.5">
-            {startMs !== null && onSeek ? (
-              <button
-                type="button"
-                aria-label={`Jump to ${time}`}
-                className="-mx-1 cursor-pointer justify-self-start rounded px-1 text-xs/5 text-muted-foreground tabular-nums transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                onClick={() => onSeek(startMs)}
-              >
-                {time}
-              </button>
-            ) : (
-              <span className="text-xs/5 text-muted-foreground tabular-nums">{time}</span>
-            )}
-            <PlaceText place={place} />
-          </li>
-        );
-      })}
+      {places.data.places.map((place, index) => (
+        <li key={index} className="grid grid-cols-[44px_1fr] items-baseline gap-1.5">
+          {place.startMs === null ? (
+            <span />
+          ) : (
+            <PlaceTime
+              startMs={place.startMs}
+              onSeek={onSeek}
+              mediaId={onSeek ? undefined : version.mediaId}
+            />
+          )}
+          <PlaceText place={place} />
+        </li>
+      ))}
     </ul>
   );
 }

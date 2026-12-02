@@ -32,12 +32,11 @@ import {
   type Passage,
 } from "../../shared/contracts/ask.ts";
 import type { LibraryItem } from "../../shared/contracts/library.ts";
-import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
+import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
+import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import {
-  chatOptions,
   connectionsOptions,
-  decideApproval,
   mediaListKey,
   restoreTranscript,
   transcriptionOptions,
@@ -45,20 +44,22 @@ import {
 import type { AskChatState } from "../lib/ask-chat.ts";
 import {
   editReceipt,
+  changedRevision,
   editRevision,
   failureActions,
   isEditTool,
   modelChanges,
-  proposedChanges,
   stepReceipt,
   toolLabel,
   transcriptReceipt,
 } from "../lib/ask-view.ts";
 import { formatDuration } from "../lib/format.ts";
+import { originalVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { AskMarkdown } from "./ask-markdown.tsx";
 import { ModelPicker } from "./ask-model-picker.tsx";
 import { AskSources } from "./ask-sources.tsx";
+import { ChangePlaces } from "./change-places.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 
@@ -105,70 +106,18 @@ function StatusLine({ icon, children }: { icon: IconSvgElement; children: ReactN
   );
 }
 
-function ChangePreview({
-  part,
-  job,
-}: {
-  part: ToolPart;
-  job: TranscriptionJob | null | undefined;
-}) {
-  return (
-    <div className="space-y-1.5">
-      {proposedChanges(part, job).map((change, index) => (
-        <div key={index}>
-          {change.context === null ? null : (
-            <p className="text-[12.5px]/[19px] wrap-anywhere text-muted-foreground">
-              {change.context}
-            </p>
-          )}
-          <p className="text-[12.5px]/[19px] wrap-anywhere">
-            {change.before === null ? null : (
-              <>
-                <del className="text-muted-foreground">{change.before}</del>
-                {" → "}
-              </>
-            )}
-            <ins className="no-underline">{change.after || "(removed)"}</ins>
-          </p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function EditCard({
-  part,
-  chatId,
-  mediaId,
-}: {
-  part: ToolPart;
-  chatId: string;
-  mediaId: string | null;
-}) {
+function EditCard({ part, mediaId }: { part: ToolPart; mediaId: string | null }) {
   const queryClient = useQueryClient();
-  const decideButton = useRef<HTMLButtonElement>(null);
-  const waiting = part.state === "waiting_approval";
   const changing = part.state === "running";
+  const changed = changedRevision(part);
   const transcription = useQuery({
     ...transcriptionOptions(mediaId ?? ""),
-    enabled: mediaId !== null && (waiting || part.state === "done"),
-  });
-  useEffect(() => {
-    if (waiting) decideButton.current?.focus();
-  }, [waiting]);
-  const decide = useMutation({
-    mutationFn: (approved: boolean) =>
-      decideApproval(chatId, { approvalId: part.approvalId ?? "", approved }),
-    onSuccess: (detail, approved) => {
-      queryClient.setQueryData(chatOptions(chatId).queryKey, detail);
-      if (approved && mediaId)
-        void queryClient.invalidateQueries({ queryKey: transcriptionOptions(mediaId).queryKey });
-    },
+    enabled: mediaId !== null && part.state === "done",
   });
   const undo = useMutation({
     mutationFn: () =>
       restoreTranscript(mediaId ?? "", {
-        revision: transcription.data?.revision ?? 0,
+        revision: changed ?? 0,
         target: editRevision(part) ?? 0,
       }),
     onSuccess: () => {
@@ -179,45 +128,32 @@ function EditCard({
   });
   if (part.state === "failed")
     return <StatusLine icon={Alert02Icon}>The change couldn't be made.</StatusLine>;
-  const before = editRevision(part);
-  const canUndo =
-    part.state === "done" &&
-    before !== null &&
-    transcription.data?.revision === before + 1 &&
-    (part.resultCount ?? 1) > 0;
-  const failure = decide.error ?? undo.error;
+  const transcript = transcription.data?.transcript;
+  const speakers = transcript ? transcriptSpeakers(transcript) : null;
+  const canUndo = changed !== null && transcription.data?.revision === changed;
+  const listsPlaces =
+    changed !== null &&
+    mediaId !== null &&
+    (part.toolName === "edit_transcript" || part.toolName === "replace_in_transcript");
   return (
-    <div
-      className={cn(
-        "ask-card-in rounded-xl shadow-[inset_0_0_0_1px_var(--color-border)]",
-        waiting ? "bg-background p-3 shadow-card" : "bg-subtle px-3 py-2",
-      )}
-    >
+    <div className="ask-card-in rounded-xl bg-subtle px-3 py-2 shadow-[inset_0_0_0_1px_var(--color-border)]">
       <div className="flex min-h-6 items-center gap-2">
-        {waiting ? null : changing ? (
+        {changing ? (
           <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
             <Spinner />
           </span>
         ) : (
           <HugeiconsIcon
-            icon={part.state === "denied" ? Cancel01Icon : Tick02Icon}
+            icon={Tick02Icon}
             size={14}
             aria-hidden="true"
             className="shrink-0 text-muted-foreground"
           />
         )}
-        <p
-          className={cn(
-            "min-w-0 flex-1 text-[13px]",
-            waiting && "font-medium",
-            changing && "text-muted-foreground",
-          )}
-        >
-          {waiting
-            ? "Change the transcript?"
-            : undo.isSuccess
-              ? "Change undone"
-              : editReceipt(part)}
+        <p className={cn("min-w-0 flex-1 text-[13px]", changing && "text-muted-foreground")}>
+          {undo.isSuccess
+            ? "Change undone"
+            : editReceipt(part, (speaker) => speakers?.label(speaker) ?? `Speaker ${speaker}`)}
         </p>
         {canUndo && !undo.isSuccess ? (
           <Button
@@ -232,36 +168,16 @@ function EditCard({
           </Button>
         ) : null}
       </div>
-      <div className="ask-fold" data-folded={waiting ? undefined : ""}>
-        <div>
-          <div className="pt-1.5">
-            <ChangePreview part={part} job={transcription.data} />
-            {waiting ? (
-              <div className="mt-3 flex gap-2">
-                <Button
-                  ref={decideButton}
-                  size="sm"
-                  disabled={decide.isPending}
-                  onClick={() => decide.mutate(true)}
-                >
-                  Change
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={decide.isPending}
-                  onClick={() => decide.mutate(false)}
-                >
-                  Don't change
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
-      {failure ? (
+      {listsPlaces && !undo.isSuccess ? (
+        <ChangePlaces
+          version={originalVersion(mediaId)}
+          revision={changed}
+          className="max-h-48 overflow-y-auto pt-1 pb-0.5"
+        />
+      ) : null}
+      {undo.error ? (
         <p role="alert" className="mt-2 text-xs text-destructive">
-          {failure.message}
+          {undo.error.message}
         </p>
       ) : null}
     </div>
@@ -273,7 +189,6 @@ function Answer({
   live,
   liveTranscriptStarts,
   latest,
-  chatId,
   mediaId,
   recordings,
 }: {
@@ -281,7 +196,6 @@ function Answer({
   live: { text: string; activity: LiveActivity } | null;
   liveTranscriptStarts: ReadonlySet<number> | null;
   latest: boolean;
-  chatId: string;
   mediaId: string | null;
   recordings: ReadonlyMap<string, LibraryItem> | null;
 }) {
@@ -331,7 +245,7 @@ function Answer({
         part.type === "text" ? (
           <AskMarkdown key={index} text={part.text} moments={moments} />
         ) : isEditTool(part) ? (
-          <EditCard key={index} part={part} chatId={chatId} mediaId={mediaId} />
+          <EditCard key={index} part={part} mediaId={mediaId} />
         ) : null,
       )}
       {live?.text ? <AskMarkdown text={live.text} moments={liveMoments} live /> : null}
@@ -446,7 +360,6 @@ export function AskConversation({
                     live={message.seq === lastSeq ? state.live : null}
                     liveTranscriptStarts={message.seq === lastSeq ? liveTranscriptStarts : null}
                     latest={message.seq === lastSeq}
-                    chatId={detail.chat.id}
                     mediaId={mediaId}
                     recordings={recordings}
                   />
@@ -509,7 +422,7 @@ export function AskComposer({
   } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const connections = useQuery(connectionsOptions);
-  const { detail, answering, waitingApproval, send, stop, chooseModel, model } = state;
+  const { detail, answering, send, stop, chooseModel, model } = state;
   const chatId = detail?.chat.id ?? null;
   const last = detail?.messages.at(-1);
   const question = detail?.messages.findLast((message) => message.role === "user");
@@ -518,7 +431,6 @@ export function AskComposer({
     connections.data?.find((connection) => connection.id === model?.connectionId)?.kind ===
     "server";
   const blocked = block !== null;
-  const fieldBlocked = blocked || waitingApproval;
   const hasMessages = (detail?.messages.length ?? 0) > 0;
   useEffect(() => {
     if (!queued) return;
@@ -530,12 +442,12 @@ export function AskComposer({
     const sending = send.variables === queued;
     if (queued.chatId !== chatId || blocked) {
       if (!sending) returnToField();
-    } else if (!answering && !waitingApproval && !send.isPending)
+    } else if (!answering && !send.isPending)
       send.mutate(queued, { onSuccess: () => setQueued(null), onError: returnToField });
-  }, [answering, waitingApproval, blocked, queued, send, chatId, onPassageChange]);
+  }, [answering, blocked, queued, send, chatId, onPassageChange]);
   const submit = () => {
     const text = draft.trim();
-    if (!text || fieldBlocked || !model || send.isPending) return;
+    if (!text || blocked || !model || send.isPending) return;
     if (answering) {
       setQueued({ text, passage, chatId });
       setDraft("");
@@ -568,14 +480,8 @@ export function AskComposer({
       }
     : null;
   const error = send.error ?? stop.error ?? chooseModel.error;
-  const shownPlaceholder = block
-    ? block.reason
-    : waitingApproval
-      ? "Answer the question above to continue"
-      : hasMessages
-        ? "Ask a follow-up…"
-        : placeholder;
-  const canSend = draft.trim().length > 0 && !fieldBlocked && model !== null && !send.isPending;
+  const shownPlaceholder = block ? block.reason : hasMessages ? "Ask a follow-up…" : placeholder;
+  const canSend = draft.trim().length > 0 && !blocked && model !== null && !send.isPending;
   return (
     <form
       className="px-3 pb-3"
@@ -621,7 +527,7 @@ export function AskComposer({
       <div
         className={cn(
           "rounded-[14px] bg-background shadow-[inset_0_0_0_1px_var(--color-input)] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1px_var(--color-ring),0_0_0_3px_color-mix(in_oklab,var(--color-ring)_18%,transparent)]",
-          fieldBlocked && "bg-subtle",
+          blocked && "bg-subtle",
         )}
       >
         {passage ? (
@@ -635,7 +541,7 @@ export function AskComposer({
           placeholder={shownPlaceholder}
           value={draft}
           maxLength={maxQuestionCharacters}
-          disabled={fieldBlocked}
+          disabled={blocked}
           rows={1}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {

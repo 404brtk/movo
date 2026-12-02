@@ -16,7 +16,6 @@ import {
   DefaultModel,
   LocalServerList,
   ModelChoice,
-  type ApprovalDecision,
   type ChatScope,
   type ConnectRequest,
   type Passage,
@@ -764,11 +763,6 @@ export async function deleteChat(id: string) {
 }
 export const stopAnswer = (id: string) =>
   readResponse(client.api.ask.chats[":id"].stop.$post({ param: { id } }), ChatDetail);
-export const decideApproval = (id: string, decision: ApprovalDecision) =>
-  readResponse(
-    client.api.ask.chats[":id"].approval.$post({ param: { id } }, jsonBody(decision)),
-    ChatDetail,
-  );
 export const setChatModel = (id: string, choice: ModelChoice) =>
   readResponse(
     client.api.ask.chats[":id"].model.$put({ param: { id } }, jsonBody(choice)),
