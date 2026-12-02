@@ -152,6 +152,7 @@ export function transcriptReceipt(message: ChatMessage, liveText?: string) {
 
 export function editReceipt(part: ToolPart) {
   if (part.state === "denied") return "Not changed";
+  if (part.state === "running") return "Changing the transcript…";
   if (part.toolName === "replace_in_transcript") {
     const count = part.resultCount ?? 0;
     if (count === 0) return "Nothing matched, so nothing changed";
