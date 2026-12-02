@@ -417,6 +417,12 @@
   }
   .ask-fold > * {
     overflow: hidden;
+    margin: 0 -4px -4px;
+    padding: 0 4px 4px;
+  }
+  .ask-fold[data-folded] > * {
+    margin-bottom: 0;
+    padding-bottom: 0;
   }
   .ask-washed {
     animation: ask-wash 800ms var(--ease-snappy);

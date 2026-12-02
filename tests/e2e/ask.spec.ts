@@ -302,7 +302,17 @@ test("asks about a recording in the side panel, streams the answer and applies a
   await expect(panel.getByText("Read the transcript")).toBeVisible();
   await expect(panel.getByText("Change the transcript?")).toBeVisible();
   await expect(composer).toHaveAttribute("placeholder", "Answer the question above to continue");
-  await panel.getByRole("button", { name: "Change", exact: true }).click();
+  const approve = panel.getByRole("button", { name: "Change", exact: true });
+  await expect(approve).toBeFocused();
+  const focusRingReach = await approve.evaluate((button) => {
+    const ring = button.getBoundingClientRect();
+    const clip = button.closest(".ask-fold > *")?.getBoundingClientRect();
+    return clip
+      ? Math.min(ring.left - clip.left, clip.right - ring.right, clip.bottom - ring.bottom)
+      : null;
+  });
+  expect(focusRingReach).toBeGreaterThanOrEqual(4);
+  await approve.click();
   await expect(panel.getByText("Replaced 1 place")).toBeVisible();
   expect(decisions).toEqual([{ approvalId: "approval-1", approved: true }]);
   await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
