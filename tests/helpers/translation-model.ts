@@ -15,6 +15,14 @@ export const userText = (options: LanguageModelV4CallOptions) => {
   return part?.type === "text" ? part.text : "";
 };
 
+export const systemText = (options: LanguageModelV4CallOptions) =>
+  options.prompt
+    .flatMap((message) => (message.role === "system" ? [message.content] : []))
+    .join("");
+
+export const isTermRequest = (options: LanguageModelV4CallOptions) =>
+  systemText(options).includes("List the proper names");
+
 export const isOverviewRequest = (options: LanguageModelV4CallOptions) =>
   userText(options).startsWith('{"summary"');
 

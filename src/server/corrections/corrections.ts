@@ -18,10 +18,15 @@ import { readDictionary } from "../transcriptions/dictionary-store.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
 import { transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
 import {
+  collectTerms,
   correctionInstructions,
   correctionOutputGrowth,
   correctionRetryInstructions,
   readCorrections,
+  readTerms,
+  termInstructions,
+  termOutputGrowth,
+  termRetryInstructions,
 } from "./correct.ts";
 import { correctionPassages, transcriptCorrections } from "./corrections.schema.ts";
 import { noCorrectionModel, queueCorrection } from "./queue.ts";
@@ -29,7 +34,7 @@ import { noCorrectionModel, queueCorrection } from "./queue.ts";
 type CorrectionJob = typeof transcriptCorrections.$inferSelect;
 
 const activeStatuses = ["queued", "running"] as const;
-const correctionPromptVersion = 1;
+const correctionPromptVersion = 2;
 const changed = () =>
   new MediaError("conflict", "The transcript changed during the correction. Correct it again.");
 const transcribing = () =>
@@ -115,18 +120,22 @@ export function createCorrections(
     return source.transcript;
   };
 
-  function reusablePassages(mediaId: string, keys: ReadonlySet<string>) {
-    const entries = database
-      .select({ key: correctionPassages.key, text: correctionPassages.text })
-      .from(correctionPassages)
-      .where(eq(correctionPassages.mediaId, mediaId))
-      .all();
-    const saved = new Map<string, string>();
-    const expired: string[] = [];
-    for (const { key, text } of entries) {
-      if (keys.has(key)) saved.set(key, text);
-      else expired.push(key);
-    }
+  const savedPassages = (mediaId: string) =>
+    new Map(
+      database
+        .select({ key: correctionPassages.key, text: correctionPassages.text })
+        .from(correctionPassages)
+        .where(eq(correctionPassages.mediaId, mediaId))
+        .all()
+        .map(({ key, text }) => [key, text]),
+    );
+
+  function forgetPassages(
+    mediaId: string,
+    saved: ReadonlyMap<string, string>,
+    keep: ReadonlySet<string>,
+  ) {
+    const expired = [...saved.keys()].filter((key) => !keep.has(key));
     for (let index = 0; index < expired.length; index += 400)
       database
         .delete(correctionPassages)
@@ -137,7 +146,6 @@ export function createCorrections(
           ),
         )
         .run();
-    return saved;
   }
 
   const saveBatch =
@@ -169,24 +177,51 @@ export function createCorrections(
       ensureSource: () => void currentSource(job),
     });
     const passages = transcriptPassages(currentSource(job).words);
+    const { title } = requireMedia(job.mediaId);
+    const save = saveBatch(job, passages.length);
+    const shared = {
+      generate: model.generate,
+      done: 0,
+      contextTokens: job.contextTokens,
+      concurrency: model.cloud ? cloudConcurrency : 1,
+      signal,
+      ensureCurrent: model.assertCurrent,
+    };
+    const modelScope = [correctionPromptVersion, model.connection.id, job.modelId];
+    const termRequest = termInstructions(title);
+    const termPassages = preparePassages(passages, [...modelScope, termRequest]);
+    const saved = savedPassages(job.mediaId);
+    const terms = collectTerms(
+      await processPassages({
+        ...shared,
+        passages: termPassages,
+        saved,
+        instructions: termRequest,
+        retryInstructions: termRetryInstructions,
+        outputGrowth: termOutputGrowth,
+        readBatch: readTerms,
+        task: "correction",
+        saveBatch: (batch) => save(batch, 0),
+        metrics: metrics.terms,
+      }),
+    );
     const dictionary = readDictionary(database);
     const instructions = correctionInstructions({
-      title: requireMedia(job.mediaId).title,
+      title,
+      terms,
       spellings: dictionary.map((entry) => entry.spelling),
       neverChange: dictionary.flatMap((entry) => entry.neverChange),
     });
-    const planned = preparePassages(passages, [
-      correctionPromptVersion,
-      model.connection.id,
-      job.modelId,
-      instructions,
-    ]);
-    const saved = reusablePassages(job.mediaId, new Set(planned.map(({ key }) => key)));
+    const planned = preparePassages(passages, [...modelScope, instructions]);
+    forgetPassages(
+      job.mediaId,
+      saved,
+      new Set([...termPassages, ...planned].map(({ key }) => key)),
+    );
     const texts = await processPassages({
-      generate: model.generate,
+      ...shared,
       passages: planned,
       saved,
-      done: 0,
       instructions,
       retryInstructions: correctionRetryInstructions,
       outputGrowth: correctionOutputGrowth,
@@ -195,11 +230,7 @@ export function createCorrections(
           metrics.rejectedPassages++;
         }),
       task: "correction",
-      contextTokens: job.contextTokens,
-      concurrency: model.cloud ? cloudConcurrency : 1,
-      signal,
-      ensureCurrent: model.assertCurrent,
-      saveBatch: saveBatch(job, passages.length),
+      saveBatch: save,
       metrics,
     });
     signal.throwIfAborted();
@@ -378,6 +409,10 @@ export function createCorrections(
   };
 }
 
-const correctionMetrics = () => ({ ...passageMetrics(), rejectedPassages: 0 });
+const correctionMetrics = () => ({
+  ...passageMetrics(),
+  rejectedPassages: 0,
+  terms: passageMetrics(),
+});
 
 export type Corrections = ReturnType<typeof createCorrections>;

@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import { preparePassages } from "../../../../src/server/ai/passage-batches.ts";
 import {
+  collectTerms,
   correctionInstructions,
   readCorrections,
+  readTerms,
 } from "../../../../src/server/corrections/correct.ts";
 import type { TranscriptPassage } from "../../../../src/shared/transcript-passages.ts";
 
@@ -51,16 +53,33 @@ it("refuses answers with unknown or repeated passages", () => {
     );
 });
 
-it("gives the model the recording title and the dictionary", () => {
+it("keeps the names a batch lists once, on its first passage, and refuses anything else", () => {
+  const listed = readTerms('[" Kojec RUN ", "Anna", "Anna"]', batch);
+  expect(listed.map(({ key }) => key)).toEqual(keys);
+  expect(listed.map(({ text }) => text)).toEqual(['["Kojec RUN","Anna"]', "[]", "[]"]);
+  expect(collectTerms([...listed.map(({ text }) => text), '["Anna","Kubernetes"]'])).toEqual([
+    "Kojec RUN",
+    "Anna",
+    "Kubernetes",
+  ]);
+  for (const answer of ['[[0, "Anna"]]', '{"terms": []}', "None."])
+    expect(() => readTerms(answer, batch)).toThrow(
+      "The model listed the recording's names in a form Movo can't read.",
+    );
+});
+
+it("gives the model the recording title, its names and the dictionary", () => {
   const instructions = correctionInstructions({
     title: "Weekly sync",
+    terms: ["Kojec RUN"],
     spellings: ["Kubernetes", "Hanna"],
     neverChange: ["kube"],
   });
   expect(instructions).toContain('titled "Weekly sync"');
   expect(instructions).toContain('Known correct spellings: "Kubernetes", "Hanna".');
   expect(instructions).toContain('Never change these words: "kube".');
-  expect(correctionInstructions({ title: "A", spellings: [], neverChange: [] })).not.toContain(
-    "Known correct spellings",
-  );
+  expect(instructions).toContain('as it spells them: "Kojec RUN".');
+  const bare = correctionInstructions({ title: "A", terms: [], spellings: [], neverChange: [] });
+  expect(bare).not.toContain("Known correct spellings");
+  expect(bare).not.toContain("as it spells them");
 });

@@ -19,7 +19,12 @@ import {
 import { CorrectionView } from "../../../../src/shared/contracts/corrections.ts";
 import { TranscriptHistory } from "../../../../src/shared/contracts/transcriptions.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
-import { requestedPassages, translationModel } from "../../../helpers/translation-model.ts";
+import {
+  isTermRequest,
+  requestedPassages,
+  systemText,
+  translationModel,
+} from "../../../helpers/translation-model.ts";
 
 type Reply = (options: LanguageModelV4CallOptions) => string | Promise<string>;
 
@@ -48,7 +53,10 @@ interface Harness {
   transcriptions: Transcriptions;
   api: string;
   requested: string[];
+  termsRequested: string[];
+  instructions: string[];
   reply: (next: Reply) => void;
+  replyTerms: (terms: readonly string[]) => void;
   hold: (gate: Deferred.Deferred<void> | undefined) => void;
 }
 
@@ -102,9 +110,18 @@ async function withCorrections(signal: AbortSignal, run: (harness: Harness) => P
           .run();
         let reply = fixingReply;
         let gate: Deferred.Deferred<void> | undefined;
+        let terms: readonly string[] = [];
         const requested: string[] = [];
+        const termsRequested: string[] = [];
+        const instructions: string[] = [];
         const model = translationModel(async (options) => {
-          requested.push(...requestedPassages(options).map(([, text]) => text));
+          const texts = requestedPassages(options).map(([, text]) => text);
+          if (isTermRequest(options)) {
+            termsRequested.push(...texts);
+            return JSON.stringify(terms);
+          }
+          requested.push(...texts);
+          instructions.push(systemText(options));
           if (gate)
             await Effect.runPromise(
               Deferred.await(gate),
@@ -127,8 +144,13 @@ async function withCorrections(signal: AbortSignal, run: (harness: Harness) => P
             transcriptions,
             api: `http://127.0.0.1:4310/api/media/${media.id}`,
             requested,
+            termsRequested,
+            instructions,
             reply: (next) => {
               reply = next;
+            },
+            replyTerms: (next) => {
+              terms = next;
             },
             hold: (next) => {
               gate = next;
@@ -204,6 +226,34 @@ it("corrects misheard words as one version, keeps reworded passages and saves no
     });
     expect(harness.requested).toEqual(["We use Kubernetes daily.", "Then Anna leaves."]);
     expect((await correction.history()).total).toBe(1);
+  });
+});
+
+it("gives every batch the names the whole recording uses and reuses them when tried again", async ({
+  signal,
+}) => {
+  await withCorrections(signal, async (harness) => {
+    const correction = client(harness);
+    harness.replyTerms(["Kubernetes", "Anna"]);
+    expect((await correction.start()).status).toBe(202);
+    expect(await correction.settled()).toMatchObject({ status: "completed", correctedCount: 1 });
+    expect(harness.termsRequested).toEqual([
+      "We use kubernetis daily.",
+      "Then Anna leaves.",
+      "Bye.",
+    ]);
+    expect(harness.instructions).toEqual([
+      expect.stringContaining('as it spells them: "Kubernetes", "Anna".'),
+    ]);
+
+    harness.termsRequested.length = 0;
+    harness.instructions.length = 0;
+    expect((await correction.start()).status).toBe(202);
+    expect(await correction.settled()).toMatchObject({ status: "completed", correctedCount: 0 });
+    expect(harness.termsRequested).toEqual(["We use Kubernetes daily.", "Then Anna leaves."]);
+    expect(harness.instructions).toEqual([
+      expect.stringContaining('as it spells them: "Kubernetes", "Anna".'),
+    ]);
   });
 });
 

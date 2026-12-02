@@ -17,18 +17,60 @@ export const correctionRetryInstructions =
 const quotedList = (words: readonly string[]) =>
   words.map((word) => JSON.stringify(word)).join(", ");
 
+const maxTermLength = 100;
+const maxTerms = 200;
+const Terms = Schema.fromJsonString(Schema.Array(wordText(maxTermLength)));
+
+export const termOutputGrowth = 0.1;
+
+export const termRetryInstructions = "The previous response was not a JSON array of strings.";
+
+export const termInstructions = (title: string) =>
+  [
+    `Read passages of the transcript of a recording titled ${JSON.stringify(title)}, made by speech recognition.`,
+    "List the proper names, brands, products, places and technical terms they mention, each once, spelled and capitalized as the recording uses them where the recognizer got them right.",
+    "When the recognizer wrote the same name in different ways, list only its correct form.",
+    "The optional before and after passages are context only. Each requested passage is [id, text].",
+    "Return only a JSON array of strings. Return [] when the passages mention none.",
+  ].join(" ");
+
+export function readTerms(text: string, batch: readonly PlannedPassage[]): SavedPassage[] {
+  let terms: readonly string[];
+  try {
+    terms = Schema.decodeUnknownSync(Terms)(jsonText(text));
+  } catch (cause) {
+    throw new MediaError(
+      "unsupported",
+      "The model listed the recording's names in a form Movo can't read. Try again or choose another model.",
+      cause,
+    );
+  }
+  const found = JSON.stringify([...new Set(terms.map((term) => term.trim()).filter(Boolean))]);
+  return batch.map(({ key }, index) => ({ key, text: index === 0 ? found : "[]" }));
+}
+
+export const collectTerms = (saved: readonly string[]) =>
+  [...new Set(saved.flatMap((text) => Schema.decodeUnknownSync(Terms)(text)))].slice(0, maxTerms);
+
 export function correctionInstructions({
   title,
+  terms,
   spellings,
   neverChange,
 }: {
   title: string;
+  terms: readonly string[];
   spellings: readonly string[];
   neverChange: readonly string[];
 }) {
   return [
     `Correct speech recognition errors in passages of the transcript of a recording titled ${JSON.stringify(title)}.`,
     "Fix only words the recognizer misheard, such as misspelled names, brands, places and technical terms, and words that are clearly wrong for the context.",
+    ...(terms.length > 0
+      ? [
+          `Names and terms this recording uses, as it spells them: ${quotedList(terms)}. Spell and capitalize a misheard form of one of them the same way, keeping its grammatical form.`,
+        ]
+      : []),
     "Keep everything else exactly as it is: wording, word order, grammar, punctuation, filler words and the language. Never rephrase, translate, summarize or complete a sentence.",
     "Keep each corrected word in the grammatical form of the word it replaces, with the same case, number and ending.",
     ...(spellings.length > 0 ? [`Known correct spellings: ${quotedList(spellings)}.`] : []),

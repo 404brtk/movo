@@ -15,7 +15,11 @@ import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
 import { timedWords } from "../helpers/timed-words.ts";
-import { requestedPassages, translationModel } from "../helpers/translation-model.ts";
+import {
+  isTermRequest,
+  requestedPassages,
+  translationModel,
+} from "../helpers/translation-model.ts";
 
 function gate() {
   const opener = { open: () => undefined as void };
@@ -77,6 +81,7 @@ const test = base.extend<{
               .run();
             const model = translationModel(async (options) => {
               await released;
+              if (isTermRequest(options)) return '["Kubernetes"]';
               return JSON.stringify(
                 requestedPassages(options).map(([id, text]) => [
                   id,
