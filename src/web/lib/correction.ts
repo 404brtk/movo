@@ -9,6 +9,9 @@ import {
   transcriptionOptions,
 } from "./api.ts";
 
+export const passages = (done: number, total: number) =>
+  `${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${total === 1 ? "passage" : "passages"}`;
+
 const correctionKey = (mediaId: string) => ["correction", mediaId];
 export const startingCorrection = (mediaId: string) => ["start-correction", mediaId];
 

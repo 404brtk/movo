@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { AiConnection, ChatMessage, ChatPart } from "../../../../src/shared/contracts/ask.ts";
+import type { CorrectionStatus } from "../../../../src/shared/contracts/corrections.ts";
 import {
   connectionLabel,
   changedRevision,
+  correctionReceipt,
   editReceipt,
   editRevision,
   isEditTool,
@@ -93,7 +95,21 @@ const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): 
   state: "done",
   resultCount: null,
   revision: null,
+  attempt: null,
   ...extra,
+});
+
+const correction = (change: Partial<CorrectionStatus>): CorrectionStatus => ({
+  status: "running",
+  attempt: "a",
+  modelName: "Model",
+  done: 3,
+  total: 13,
+  error: null,
+  noModel: false,
+  correctedCount: null,
+  resultRevision: null,
+  ...change,
 });
 
 const scan = (progress: { done: number; total: number } | null) =>
@@ -189,6 +205,38 @@ describe("answer receipts", () => {
     expect([edit(5), edit(4)].map(changedRevision)).toEqual([5, null]);
     expect(changedRevision({ ...edit(5), state: "running" })).toBeNull();
     expect(editReceipt({ ...edit(null), state: "running" })).toBe("Changing the transcript…");
+  });
+
+  it("follows the correction the tool started and nothing that came after it", () => {
+    const started = tool("correct_transcript", {}, { attempt: "a" });
+    expect(isEditTool(started)).toBe(true);
+    expect(
+      [
+        correction({ status: "queued", done: 0, total: 0 }),
+        correction({}),
+        correction({ done: 13 }),
+        correction({ status: "completed", correctedCount: 2, resultRevision: 5 }),
+        correction({ status: "completed", correctedCount: 0 }),
+        correction({ status: "failed", error: "No key." }),
+        correction({ status: "cancelled" }),
+        correction({ status: "completed", attempt: "b", correctedCount: 1 }),
+        null,
+      ].map((status) => correctionReceipt(started, status)),
+    ).toEqual([
+      { marker: "working", text: "Waiting to correct the transcript…" },
+      { marker: "working", text: "Correcting the transcript…", detail: "3 of 13 passages checked" },
+      { marker: "working", text: "Saving the corrections…" },
+      { marker: "done", text: "Corrected 2 places" },
+      { marker: "done", text: "No corrections needed" },
+      { marker: "failed", text: "Couldn't correct the transcript", detail: "No key." },
+      { marker: "stopped", text: "Correction stopped", detail: "3 of 13 passages checked" },
+      { marker: "done", text: "Started Correct with AI" },
+      { marker: "done", text: "Started Correct with AI" },
+    ]);
+    expect(correctionReceipt({ ...started, state: "failed" }, null)).toEqual({
+      marker: "failed",
+      text: "Couldn't start Correct with AI",
+    });
   });
 
   it("treats speaker tools as changes and names the speakers they changed", () => {

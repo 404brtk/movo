@@ -235,10 +235,19 @@ function summary(row: typeof chats.$inferSelect, recordingCount = 0): ChatSummar
   };
 }
 
+const outputValue = (output: unknown, keys: readonly string[]): unknown =>
+  typeof output === "object" && output !== null
+    ? keys.map((key) => Reflect.get(output, key)).find((found) => found !== undefined)
+    : undefined;
+
 const outputNumber = (output: unknown, ...keys: readonly string[]) => {
-  if (typeof output !== "object" || output === null) return null;
-  const value = keys.map((key) => Reflect.get(output, key)).find((found) => found !== undefined);
+  const value = outputValue(output, keys);
   return typeof value === "number" ? value : null;
+};
+
+const outputText = (output: unknown, key: string) => {
+  const value = outputValue(output, [key]);
+  return typeof value === "string" ? value : null;
 };
 
 const textOf = (content: ModelMessage["content"]) =>
@@ -270,6 +279,7 @@ export function displayParts(messages: readonly ModelMessage[]): ChatPart[] {
           state: "running" as const,
           resultCount: null,
           revision: null,
+          attempt: null,
         };
         tools.set(part.toolCallId, activity);
         parts.push(activity);
@@ -284,6 +294,7 @@ export function displayParts(messages: readonly ModelMessage[]): ChatPart[] {
         state: failed ? "failed" : "done",
         resultCount: outputNumber(value, "replacementCount", "partCount", "total"),
         revision: outputNumber(value, "revision"),
+        attempt: outputText(value, "attempt"),
       } as const;
       tools.set(part.toolCallId, updated);
       parts.splice(parts.indexOf(activity), 1, updated);
@@ -347,7 +358,7 @@ function instructionsFor(
         ]
       : []),
     citeMoments,
-    "To correct misheard words across the whole transcript, use correct_transcript instead of editing passages one by one; it runs in the background and the user follows it above the transcript. To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. Changes apply immediately; the user sees each one and can undo it.",
+    "To correct misheard words across the whole transcript, use correct_transcript instead of editing passages one by one. It runs in the background and the user follows its progress and result in a card under your answer, so say in one sentence that the correction started, or that one was already running when started is false, and don't offer to report back or mention its status. To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. Changes apply immediately; the user sees each one and can undo it.",
   ].join("\n");
 }
 

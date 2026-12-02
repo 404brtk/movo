@@ -10,6 +10,7 @@ import type {
   ChatSummary,
   ModelChoice,
 } from "../../src/shared/contracts/ask.ts";
+import type { CorrectionStatus } from "../../src/shared/contracts/corrections.ts";
 import type { LibraryList } from "../../src/shared/contracts/library.ts";
 import type { MediaItem } from "../../src/shared/contracts/media.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
@@ -92,6 +93,7 @@ const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): 
   state: "done",
   resultCount: null,
   revision: null,
+  attempt: null,
   ...extra,
 });
 
@@ -1096,6 +1098,78 @@ test("opens an earlier chat about the recording from the panel's history", async
   await page.getByRole("menuitem", { name: "What is shown?" }).click();
   await expect(panel.getByText("The numbers are shown.")).toBeVisible();
   await expect(panel.getByText("Anna presents.")).toHaveCount(0);
+});
+
+test("follows the correction an answer started in its card until it finishes", async ({
+  page,
+  request,
+}) => {
+  const uploaded = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
+    headers: { "x-file-name": `${randomUUID()}.webm` },
+  });
+  const media: { id: string } = await uploaded.json();
+  let revision = 3;
+  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+    route.fulfill({ json: { ...completedJob(media.id, "Anna presents the numbers."), revision } }),
+  );
+  const attempt = randomUUID();
+  const detail: ChatDetail = {
+    chat: summaryOf(randomUUID(), media.id, "Fix the whole transcript"),
+    messages: [
+      userMessage("Fix the whole transcript"),
+      answerMessage("done", [
+        tool("correct_transcript", { mediaId: media.id }, { attempt }),
+        { type: "text", text: "Correct with AI is checking the transcript." },
+      ]),
+    ],
+    hiddenBeforeSeq: 0,
+  };
+  const running: CorrectionStatus = {
+    status: "running",
+    attempt,
+    modelName: "Model A",
+    done: 3,
+    total: 13,
+    error: null,
+    noModel: false,
+    correctedCount: null,
+    resultRevision: null,
+  };
+  let correction = running;
+  await connectedModel(page);
+  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [detail.chat] }));
+  await page.route(`**/api/ask/chats/${detail.chat.id}`, (route) =>
+    route.fulfill({ json: detail }),
+  );
+  await page.route(`**/api/media/${media.id}/correction`, (route) =>
+    route.fulfill({ json: correction }),
+  );
+  await page.route(`**/api/media/${media.id}/transcription/changes/4`, (route) =>
+    route.fulfill({ json: { places: [{ startMs: 0, before: "Anna", after: "Hanna" }] } }),
+  );
+
+  await page.goto(`/media/${media.id}`);
+  await expect(page.getByRole("button", { name: /^Ask/u })).toBeVisible();
+  await page.keyboard.press("/");
+  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
+  await expect(panel.getByText("Correcting the transcript…")).toBeVisible();
+  await expect(panel.getByText("3 of 13 passages checked")).toBeVisible();
+  await expect(panel.getByText("Started Correct with AI")).toHaveCount(0);
+
+  revision = 4;
+  correction = { ...running, status: "completed", done: 13, correctedCount: 1, resultRevision: 4 };
+  await expect(panel.getByText("Corrected 1 place")).toBeVisible();
+  await expect(
+    panel.getByRole("list", { name: "Changed places" }).getByRole("listitem"),
+  ).toHaveText("0:00Anna → Hanna");
+  await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
+
+  correction = { ...correction, attempt: randomUUID() };
+  await page.reload();
+  await page.keyboard.press("/");
+  await expect(panel.getByText("Started Correct with AI")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
 test("keeps long recording titles inside the Choose recordings dialog", async ({ page }) => {

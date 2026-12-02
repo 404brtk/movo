@@ -7,6 +7,8 @@ import {
   type ChatPart,
   type FailureKind,
 } from "../../shared/contracts/ask.ts";
+import type { CorrectionStatus } from "../../shared/contracts/corrections.ts";
+import { passages } from "./correction.ts";
 
 export function connectionLabel(connection: AiConnection) {
   if (connection.kind !== "server") return providerNames[connection.kind];
@@ -165,6 +167,53 @@ export function editReceipt(
   return changedRevision(part) === null ? "Nothing changed" : "Changed a passage";
 }
 
+export type CorrectionReceipt = {
+  marker: "working" | "done" | "failed" | "stopped";
+  text: string;
+  detail?: string;
+};
+
+export function correctionReceipt(
+  part: ToolPart,
+  correction: CorrectionStatus | null,
+): CorrectionReceipt {
+  if (part.state === "running") return { marker: "working", text: "Starting Correct with AI…" };
+  if (part.state === "failed") return { marker: "failed", text: "Couldn't start Correct with AI" };
+  if (!correction || correction.attempt !== part.attempt)
+    return { marker: "done", text: "Started Correct with AI" };
+  const { status, done, total } = correction;
+  if (status === "queued" || (status === "running" && total === 0))
+    return { marker: "working", text: "Waiting to correct the transcript…" };
+  if (status === "running")
+    return done >= total
+      ? { marker: "working", text: "Saving the corrections…" }
+      : {
+          marker: "working",
+          text: "Correcting the transcript…",
+          detail: `${passages(done, total)} checked`,
+        };
+  if (status === "failed")
+    return {
+      marker: "failed",
+      text: "Couldn't correct the transcript",
+      detail: correction.error ?? "The model stopped answering.",
+    };
+  if (status === "cancelled" || status === "interrupted")
+    return {
+      marker: "stopped",
+      text: "Correction stopped",
+      detail: done > 0 ? `${passages(done, total)} checked` : "Nothing is corrected yet.",
+    };
+  const corrected = correction.correctedCount ?? 0;
+  return {
+    marker: "done",
+    text:
+      corrected > 0
+        ? `Corrected ${corrected} ${corrected === 1 ? "place" : "places"}`
+        : "No corrections needed",
+  };
+}
+
 export const failureActions = {
   busy: "Try again",
   server: "Try again",
@@ -175,6 +224,7 @@ export const failureActions = {
 } as const satisfies Record<FailureKind, string>;
 
 export const isEditTool = (part: ToolPart) =>
+  part.toolName === "correct_transcript" ||
   part.toolName === "edit_transcript" ||
   part.toolName === "replace_in_transcript" ||
   speakerTools.has(part.toolName);

@@ -16,7 +16,7 @@ import {
   MediaTitle,
 } from "../../shared/contracts/media.ts";
 import { ChapterTitle } from "../../shared/contracts/overview.ts";
-import { CorrectionView } from "../../shared/contracts/corrections.ts";
+import { CorrectionStart, CorrectionView } from "../../shared/contracts/corrections.ts";
 import {
   maxTaggedRecordings,
   maxTagsPerRecording,
@@ -235,9 +235,9 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(changes({ destructive: true, idempotent: false })),
   Tool.make("correct_transcript", {
     description:
-      "Correct speech recognition errors in a recording's whole original transcript with the model chosen for new chats in Movo, such as misheard names and terms, without rewording it. Use it when the user asks to correct or clean up the whole transcript instead of editing passages one by one. It runs in the background and saves its fixes as one change in the transcript history, which can be undone. Check it with get_recording: correction.status becomes completed with correctedCount, or failed with error. It is not possible while a transcription is queued or running, and a correction already in progress is returned unchanged.",
+      "Correct speech recognition errors in a recording's whole original transcript with the model chosen for new chats in Movo, such as misheard names and terms, without rewording it. Use it when the user asks to correct or clean up the whole transcript instead of editing passages one by one. It runs in the background and saves its fixes as one change in the transcript history, which can be undone. Check it with get_recording: correction.status becomes completed with correctedCount, or failed with error. It is not possible while a transcription is queued or running. started is false when a correction was already in progress; that correction is returned unchanged.",
     parameters: Recording,
-    success: CorrectionView,
+    success: CorrectionStart,
     failure,
   }).annotateMerge(changes({ idempotent: true })),
   Tool.make("edit_transcript", {

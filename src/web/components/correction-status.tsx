@@ -1,13 +1,10 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { correctionActive } from "../../shared/contracts/corrections.ts";
-import { useCorrection } from "../lib/correction.ts";
+import { passages, useCorrection } from "../lib/correction.ts";
 import { Spinner } from "./spinner.tsx";
 import { StatusRow } from "./translation-status.tsx";
 import { Button } from "./ui/button.tsx";
-
-const passages = (done: number, total: number) =>
-  `${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${total === 1 ? "passage" : "passages"}`;
 
 export function CorrectionStatusLine({
   mediaId,

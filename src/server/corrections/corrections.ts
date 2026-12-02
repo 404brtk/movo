@@ -312,7 +312,7 @@ export function createCorrections(
     enqueue: (mediaId: string) =>
       storage(() => {
         requireMedia(mediaId);
-        database.transaction((transaction) => {
+        const startedNow = database.transaction((transaction) => {
           const source = transcription(transaction, mediaId);
           if (source?.status === "queued" || source?.status === "running")
             throw new MediaError(
@@ -326,13 +326,16 @@ export function createCorrections(
             .from(transcriptCorrections)
             .where(forMedia(mediaId))
             .get();
-          if (existing && activeStatuses.some((status) => status === existing.status)) return;
+          if (existing && activeStatuses.some((status) => status === existing.status)) return false;
           if (!transaction.select().from(askSettings).get())
             throw new MediaError("conflict", noCorrectionModel);
           queueCorrection(transaction, mediaId, source.revision);
+          return true;
         });
-        wake();
-        return describe(row(mediaId));
+        if (startedNow) wake();
+        const correction = describe(row(mediaId));
+        if (!correction) throw transcribing();
+        return { ...correction, started: startedNow };
       }),
     cancel: (mediaId: string, attempt: string) =>
       storage(() => {

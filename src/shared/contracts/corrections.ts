@@ -27,6 +27,10 @@ export const CorrectionStatus = Schema.Struct({
 });
 export type CorrectionStatus = typeof CorrectionStatus.Type;
 export const CorrectionView = Schema.NullOr(CorrectionStatus);
+export const CorrectionStart = Schema.Struct({
+  ...CorrectionStatus.fields,
+  started: Schema.Boolean,
+});
 
 export const correctionActive = ({ status }: Pick<CorrectionStatus, "status">) =>
   status === "queued" || status === "running";

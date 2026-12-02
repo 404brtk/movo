@@ -626,13 +626,12 @@ it(
       const chatId = await connectAndCreateChat(request, mediaId);
       await request(`/chats/${chatId}/messages`, json({ text: "Fix the whole transcript" }));
       const done = await settled(request, chatId);
+      const correction = await (await request(`/../media/${mediaId}/correction`)).json();
+      expect(correction).toMatchObject({ status: "queued", modelName: "Model A" });
       expect(done.messages[1]?.parts.find((part) => part.type === "tool")).toMatchObject({
         toolName: "correct_transcript",
         state: "done",
-      });
-      expect(await (await request(`/../media/${mediaId}/correction`)).json()).toMatchObject({
-        status: "queued",
-        modelName: "Model A",
+        attempt: correction.attempt,
       });
     },
   ),
