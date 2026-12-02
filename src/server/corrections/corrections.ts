@@ -35,8 +35,12 @@ type CorrectionJob = typeof transcriptCorrections.$inferSelect;
 
 const activeStatuses = ["queued", "running"] as const;
 const correctionPromptVersion = 2;
-const changed = () =>
-  new MediaError("conflict", "The transcript changed during the correction. Correct it again.");
+const maxRounds = 3;
+const keptChanging = () =>
+  new MediaError(
+    "conflict",
+    "The transcript kept changing during the correction. Correct it again.",
+  );
 const transcribing = () =>
   new MediaError("conflict", "Transcribing again stopped the correction. Correct it again.");
 const notRunning = () => new MediaError("conflict", "The correction was stopped.");
@@ -115,9 +119,9 @@ export function createCorrections(
   };
   const currentSource = (job: CorrectionJob) => {
     const source = transcription(database, job.mediaId);
-    if (source?.status === "queued" || source?.status === "running") throw transcribing();
-    if (!source?.transcript || source.revision !== job.sourceRevision) throw changed();
-    return source.transcript;
+    if (!source?.transcript || source.status === "queued" || source.status === "running")
+      throw transcribing();
+    return { revision: source.revision, transcript: source.transcript };
   };
 
   const savedPassages = (mediaId: string) =>
@@ -176,9 +180,8 @@ export function createCorrections(
       signal,
       ensureSource: () => void currentSource(job),
     });
-    const passages = transcriptPassages(currentSource(job).words);
+    let source = currentSource(job);
     const { title } = requireMedia(job.mediaId);
-    const save = saveBatch(job, passages.length);
     const shared = {
       generate: model.generate,
       done: 0,
@@ -189,7 +192,10 @@ export function createCorrections(
     };
     const modelScope = [correctionPromptVersion, model.connection.id, job.modelId];
     const termRequest = termInstructions(title);
-    const termPassages = preparePassages(passages, [...modelScope, termRequest]);
+    const termPassages = preparePassages(transcriptPassages(source.transcript.words), [
+      ...modelScope,
+      termRequest,
+    ]);
     const saved = savedPassages(job.mediaId);
     const terms = collectTerms(
       await processPassages({
@@ -201,7 +207,7 @@ export function createCorrections(
         outputGrowth: termOutputGrowth,
         readBatch: readTerms,
         task: "correction",
-        saveBatch: (batch) => save(batch, 0),
+        saveBatch: (batch) => saveBatch(job, termPassages.length)(batch, 0),
         metrics: metrics.terms,
       }),
     );
@@ -212,39 +218,49 @@ export function createCorrections(
       spellings: dictionary.map((entry) => entry.spelling),
       neverChange: dictionary.flatMap((entry) => entry.neverChange),
     });
-    const planned = preparePassages(passages, [...modelScope, instructions]);
-    forgetPassages(
-      job.mediaId,
-      saved,
-      new Set([...termPassages, ...planned].map(({ key }) => key)),
-    );
-    const texts = await processPassages({
-      ...shared,
-      passages: planned,
-      saved,
-      instructions,
-      retryInstructions: correctionRetryInstructions,
-      outputGrowth: correctionOutputGrowth,
-      readBatch: (text, batch) =>
-        readCorrections(text, batch, () => {
-          metrics.rejectedPassages++;
-        }),
-      task: "correction",
-      saveBatch: save,
-      metrics,
-    });
-    signal.throwIfAborted();
-    const edits = passages.flatMap((passage, index) => {
-      const text = texts[index];
-      return text === undefined || text === passage.text
-        ? []
-        : [{ firstWord: passage.firstWord, wordCount: passage.words.length, text }];
-    });
-    return Effect.runPromise(
-      transcriptions
-        .correct(job.mediaId, job.sourceRevision, edits)
-        .pipe(Effect.mapError((error) => (error.reason === "conflict" ? changed() : error))),
-    );
+    for (let round = 1; ; round++) {
+      const passages = transcriptPassages(source.transcript.words);
+      const planned = preparePassages(passages, [...modelScope, instructions]);
+      forgetPassages(
+        job.mediaId,
+        saved,
+        new Set([...termPassages, ...planned].map(({ key }) => key)),
+      );
+      const texts = await processPassages({
+        ...shared,
+        passages: planned,
+        saved,
+        instructions,
+        retryInstructions: correctionRetryInstructions,
+        outputGrowth: correctionOutputGrowth,
+        readBatch: (text, batch) =>
+          readCorrections(text, batch, () => {
+            metrics.rejectedPassages++;
+          }),
+        task: "correction",
+        saveBatch: saveBatch(job, passages.length),
+        metrics,
+      });
+      signal.throwIfAborted();
+      const edits = passages.flatMap((passage, index) => {
+        const text = texts[index];
+        return text === undefined || text === passage.text
+          ? []
+          : [{ firstWord: passage.firstWord, wordCount: passage.words.length, text }];
+      });
+      const applied = await Effect.runPromise(
+        transcriptions.correct(job.mediaId, source.revision, edits).pipe(
+          Effect.catchIf(
+            (error) => error.reason === "conflict" && round < maxRounds,
+            () => Effect.succeed(null),
+          ),
+          Effect.mapError((error) => (error.reason === "conflict" ? keptChanging() : error)),
+        ),
+      );
+      if (applied) return applied;
+      metrics.rounds++;
+      source = currentSource(job);
+    }
   }
 
   async function perform(job: CorrectionJob, signal: AbortSignal) {
@@ -360,7 +376,7 @@ export function createCorrections(
           if (existing && activeStatuses.some((status) => status === existing.status)) return false;
           if (!transaction.select().from(askSettings).get())
             throw new MediaError("conflict", noCorrectionModel);
-          queueCorrection(transaction, mediaId, source.revision);
+          queueCorrection(transaction, mediaId);
           return true;
         });
         if (startedNow) wake();
@@ -412,6 +428,7 @@ export function createCorrections(
 const correctionMetrics = () => ({
   ...passageMetrics(),
   rejectedPassages: 0,
+  rounds: 1,
   terms: passageMetrics(),
 });
 

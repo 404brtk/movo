@@ -168,13 +168,15 @@ export async function processPassages({
   let outputRatio = initialCharactersPerToken;
   let maxBatchPassages = Infinity;
   const occurrences = new Map<string, number>();
+  let reused = 0;
   const pending = passages.filter(({ key }) => {
     const count = occurrences.get(key) ?? 0;
     occurrences.set(key, count + 1);
-    if (saved.has(key)) metrics.reusedPassages++;
+    if (saved.has(key)) reused++;
     return count === 0 && !saved.has(key);
   });
-  let done = initiallyDone + metrics.reusedPassages;
+  metrics.reusedPassages += reused;
+  let done = initiallyDone + reused;
   saveBatch([], done);
 
   function batchEnd(first: number) {

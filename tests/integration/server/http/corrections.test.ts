@@ -257,7 +257,7 @@ it("gives every batch the names the whole recording uses and reuses them when tr
   });
 });
 
-it("fails when the transcript changes during a correction and reuses finished passages when tried again", async ({
+it("applies the corrections to a transcript edited during the correction and checks only the edited passages again", async ({
   signal,
 }) => {
   await withCorrections(signal, async (harness) => {
@@ -274,15 +274,11 @@ it("fails when the transcript changes during a correction and reuses finished pa
     harness.hold(undefined);
     Effect.runSync(Deferred.succeed(gate, undefined));
     expect(await correction.settled()).toMatchObject({
-      status: "failed",
-      error: "The transcript changed during the correction. Correct it again.",
+      status: "completed",
+      correctedCount: 1,
+      resultRevision: 3,
     });
-    expect(await correction.text()).toBe("We use kubernetis daily. Then Anna leaves. Goodbye.");
-
-    harness.requested.length = 0;
-    expect((await correction.start()).status).toBe(202);
-    expect(await correction.settled()).toMatchObject({ status: "completed", correctedCount: 1 });
-    expect(harness.requested).toEqual(["Then Anna leaves.", "Goodbye."]);
+    expect(harness.requested.slice(3)).toEqual(["Then Anna leaves.", "Goodbye."]);
     expect(await correction.text()).toBe("We use Kubernetes daily. Then Anna leaves. Goodbye.");
   });
 });

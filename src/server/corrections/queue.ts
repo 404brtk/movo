@@ -10,7 +10,7 @@ type CorrectionDatabase = Pick<AppDatabase, "select" | "insert" | "update" | "de
 
 export const noCorrectionModel = "Connect a model in Settings to correct transcripts with AI.";
 
-export function queueCorrection(database: CorrectionDatabase, mediaId: string, revision: number) {
+export function queueCorrection(database: CorrectionDatabase, mediaId: string) {
   const model = database.select().from(askSettings).get();
   const next = {
     attempt: randomUUID(),
@@ -19,7 +19,6 @@ export function queueCorrection(database: CorrectionDatabase, mediaId: string, r
     modelId: model?.modelId ?? null,
     modelName: model?.modelName ?? null,
     contextTokens: model?.contextTokens ?? null,
-    sourceRevision: revision,
     done: 0,
     total: 0,
     error: model ? null : noCorrectionModel,
@@ -37,12 +36,11 @@ export function queueCorrection(database: CorrectionDatabase, mediaId: string, r
 
 export function restartCorrection(database: CorrectionDatabase, mediaId: string) {
   const source = database
-    .select({ revision: transcriptionJobs.revision })
+    .select({ mediaId: transcriptionJobs.mediaId })
     .from(transcriptionJobs)
     .where(eq(transcriptionJobs.mediaId, mediaId))
     .get();
-  if (source && readCorrectWithAi(database))
-    return queueCorrection(database, mediaId, source.revision);
+  if (source && readCorrectWithAi(database)) return queueCorrection(database, mediaId);
   database.delete(transcriptCorrections).where(eq(transcriptCorrections.mediaId, mediaId)).run();
   return false;
 }

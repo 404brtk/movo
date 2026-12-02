@@ -1,0 +1,1 @@
+ALTER TABLE `transcript_corrections` DROP COLUMN `source_revision`;
