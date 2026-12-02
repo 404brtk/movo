@@ -25,17 +25,35 @@ export const stepOnEnter =
     step(event.shiftKey ? -1 : 1);
   };
 
-export function matchCountLabel({
-  searching,
-  previewCurrent,
-  index,
-  count,
-}: {
-  searching: boolean;
-  previewCurrent: boolean;
-  index: number;
-  count: number;
-}) {
-  if (!searching || !previewCurrent) return "";
-  return count > 0 ? `${index + 1} of ${count}` : "No matches";
+export interface CountUnit {
+  one: string;
+  many: string;
+}
+
+export const counted = (count: number, unit: CountUnit) =>
+  `${count} ${count === 1 ? unit.one : unit.many}`;
+
+export interface MatchCount {
+  position: string;
+  unit?: string;
+}
+
+export function matchCountLabel(
+  {
+    searching,
+    previewCurrent,
+    index,
+    count,
+  }: {
+    searching: boolean;
+    previewCurrent: boolean;
+    index: number;
+    count: number;
+  },
+  unit: CountUnit,
+): MatchCount {
+  if (!searching || !previewCurrent) return { position: "" };
+  return count > 0
+    ? { position: `${index + 1} of ${count}`, unit: count === 1 ? unit.one : unit.many }
+    : { position: `No ${unit.many}` };
 }

@@ -121,10 +121,10 @@ test("previews and applies find and replace, then undoes and restores versions",
   await expect(form.getByLabel("Find", { exact: true })).toBeFocused();
   await form.getByLabel("Find", { exact: true }).fill("KUBERNETIS");
   await form.getByLabel("Replace with").fill("Kubernetes");
-  await expect(form.getByText("1 of 2", { exact: true })).toBeVisible();
+  await expect(form.getByText("1 of 2 matches", { exact: true })).toBeVisible();
   await expect(panel.locator("mark")).toHaveText(["kubernetis", "Kubernetis"]);
   await form.getByLabel("Find", { exact: true }).press("Enter");
-  await expect(form.getByText("2 of 2", { exact: true })).toBeVisible();
+  await expect(form.getByText("2 of 2 matches", { exact: true })).toBeVisible();
   await form.getByRole("button", { name: "Replace all" }).click();
   await expect(page.getByText("Replaced 2 matches", { exact: true })).toBeVisible();
   await expect(passages(page)).toHaveText([
@@ -219,7 +219,7 @@ test("undoes a replacement after the bar closed mid-save and after switching ver
   const form = panel.getByRole("form", { name: "Find and replace" });
   await form.getByLabel("Find", { exact: true }).fill("Kubernetes");
   await form.getByLabel("Replace with").fill("K8s");
-  await expect(form.getByText("1 of 2", { exact: true })).toBeVisible();
+  await expect(form.getByText("1 of 2 matches", { exact: true })).toBeVisible();
   let saveReplacement: (() => void) | undefined;
   const replacementGate = new Promise<void>((open) => {
     saveReplacement = open;
@@ -255,7 +255,7 @@ test("offers Undo and reports its failure after leaving the recording", async ({
     const form = panel.getByRole("form", { name: "Find and replace" });
     await form.getByLabel("Find", { exact: true }).fill(find);
     await form.getByLabel("Replace with").fill(replacement);
-    await expect(form.getByText("1 of 2", { exact: true })).toBeVisible();
+    await expect(form.getByText("1 of 2 matches", { exact: true })).toBeVisible();
     await form.getByRole("button", { name: "Replace all" }).click();
   };
   const leave = async () => {

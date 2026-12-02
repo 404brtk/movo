@@ -5,7 +5,7 @@ import {
   Edit02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { formatMoment, type ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import {
@@ -16,7 +16,12 @@ import {
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { formatDuration } from "../lib/format.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
-import { marksByPassage, type PassageMark, type TranscriptMatches } from "../lib/passage-marks.ts";
+import {
+  marksByPassage,
+  passageHighlights,
+  type PassageMark,
+  type TranscriptMatches,
+} from "../lib/passage-marks.ts";
 import { transcriptRows } from "../lib/speaker-filter.ts";
 import { pinnedHeight, useTranscriptFollow } from "../lib/transcript-follow.ts";
 import type { PassageHit, TranscriptFound } from "../lib/transcript-search.ts";
@@ -56,37 +61,6 @@ interface EditedPassage {
   open: boolean;
 }
 
-function MarkedWords({
-  words,
-  marks,
-}: {
-  words: TranscriptPassage["words"];
-  marks: PassageMark[];
-}) {
-  return words.map((word, index) => {
-    const mark = marks.find((entry) => index >= entry.start && index < entry.end);
-    return (
-      <Fragment key={index}>
-        {index > 0 ? " " : null}
-        {mark ? (
-          <mark
-            ref={mark.current && index === mark.start ? revealIfHidden : undefined}
-            className={cn(
-              "rounded-[3px] bg-highlight text-inherit shadow-[0_0_0_2px_var(--color-highlight)]",
-              mark.current &&
-                "bg-highlight-strong shadow-[0_0_0_2px_var(--color-highlight-strong),0_0_0_3.5px_var(--color-primary)]",
-            )}
-          >
-            {word.text}
-          </mark>
-        ) : (
-          word.text
-        )}
-      </Fragment>
-    );
-  });
-}
-
 const Passage = memo(function Passage({
   passage,
   currentWord,
@@ -124,12 +98,18 @@ const Passage = memo(function Passage({
 }) {
   const time = formatDuration(passage.startMs / 1000);
   const current = currentWord >= 0;
-  const wordMarks =
-    marks ??
-    hit?.marks ??
-    (current && markCurrentWord
-      ? [{ start: currentWord, end: currentWord + 1, current: false }]
-      : undefined);
+  const highlights = marks
+    ? passageHighlights(passage.words, marks)
+    : hit
+      ? hit.ranges.map((range) =>
+          searchCurrent ? { ...range, emphasis: "current" as const } : range,
+        )
+      : current && markCurrentWord
+        ? passageHighlights(passage.words, [
+            { start: currentWord, end: currentWord + 1, current: false },
+          ])
+        : undefined;
+  const findCurrent = searchCurrent || Boolean(marks?.some((mark) => mark.current));
   const speakerNote = speakerHeading === null ? hit?.speaker : undefined;
   const editorOpen = Boolean(editing && edited?.open);
   const timeClassName = cn(
@@ -153,7 +133,7 @@ const Passage = memo(function Passage({
         editorOpen && "my-1 rounded-[14px] bg-background pb-3.5 shadow-editor",
         speakerSpacing === "turn" && "mt-4",
         speakerSpacing === "continued" && !editorOpen && "py-2",
-        searchCurrent && !editorOpen && "-mx-3.5 rounded-xl bg-tint px-3.5",
+        findCurrent && !editorOpen && "-mx-3.5 rounded-xl bg-tint px-3.5",
       )}
     >
       {speakerHeading !== null && passage.speaker !== undefined ? (
@@ -206,7 +186,11 @@ const Passage = memo(function Passage({
             editing && (speakerEditing ? "pr-16" : "pr-8"),
           )}
         >
-          {wordMarks ? <MarkedWords words={passage.words} marks={wordMarks} /> : passage.text}
+          {highlights ? (
+            <HighlightedText text={passage.text} ranges={highlights} onTarget={revealIfHidden} />
+          ) : (
+            passage.text
+          )}
         </p>
       )}
       {speakerEditing && !edited?.open ? (

@@ -28,13 +28,13 @@ describe("transcript search", () => {
     const hits = search("anna budż");
     expect([...hits.keys()]).toEqual([0, 7]);
     expect(hits.get(0)).toEqual({
-      marks: [{ start: 0, end: 1, current: false }],
+      ranges: [{ start: 0, end: 6 }],
       speaker: { name: "Anna Kowalska", ranges: [{ start: 0, end: 4 }] },
     });
     expect(hits.get(7)).toEqual({
-      marks: [
-        { start: 0, end: 1, current: false },
-        { start: 5, end: 6, current: false },
+      ranges: [
+        { start: 0, end: 4 },
+        { start: 20, end: 27 },
       ],
       speaker: undefined,
     });
@@ -51,7 +51,7 @@ describe("transcript search", () => {
 
   it("finds every passage of a named speaker and nothing for unnamed ones", () => {
     expect([...search("kowalska").keys()]).toEqual([0, 4]);
-    expect(search("kowalska").get(4)?.marks).toEqual([]);
+    expect(search("kowalska").get(4)?.ranges).toEqual([]);
     expect(search("speaker").size).toBe(0);
     expect(search(" ?! ").size).toBe(0);
   });

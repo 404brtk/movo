@@ -1,3 +1,5 @@
+import type { TextRange } from "../../shared/contracts/library.ts";
+import { displayedSpan } from "../../shared/search-text.ts";
 import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
 
 export interface TranscriptMatches {
@@ -9,6 +11,10 @@ export interface PassageMark {
   start: number;
   end: number;
   current: boolean;
+}
+
+export interface PassageHighlight extends TextRange {
+  emphasis?: "current" | "target";
 }
 
 export function marksByPassage(
@@ -34,4 +40,24 @@ export function marksByPassage(
     }
   });
   return marks;
+}
+
+export function passageHighlights(
+  words: TranscriptPassage["words"],
+  marks: readonly PassageMark[],
+): PassageHighlight[] {
+  const offsetOf = (index: number) =>
+    words.slice(0, index).reduce((offset, word) => offset + word.text.length + 1, 0);
+  return marks.flatMap(({ start, end, current }) => {
+    const first = words[start];
+    const last = words[end - 1];
+    if (!first || !last) return [];
+    return [
+      {
+        start: offsetOf(start) + displayedSpan(first.text).start,
+        end: offsetOf(end - 1) + displayedSpan(last.text).end,
+        ...(current ? { emphasis: "target" as const } : {}),
+      },
+    ];
+  });
 }

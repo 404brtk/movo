@@ -178,7 +178,7 @@ test("keeps the find form pinned above the transcript while it reveals a match f
   const form = page.getByRole("form", { name: "Find and replace" });
 
   await page.getByLabel("Find", { exact: true }).fill("20");
-  await expect(form.getByText("1 of 1")).toBeVisible();
+  await expect(form.getByText("1 of 1 match", { exact: true })).toBeVisible();
   const match = passages.nth(passageCount - 1).locator("mark");
   await expect(match).toBeInViewport();
   await expect(form).toBeInViewport();
@@ -192,11 +192,13 @@ test("keeps the find form pinned above the transcript while it reveals a match f
   }).toPass();
 
   await page.getByLabel("Find", { exact: true }).fill("Step");
-  await expect(form.getByText(`1 of ${passageCount}`)).toBeVisible();
+  await expect(form.getByText(`1 of ${passageCount} matches`, { exact: true })).toBeVisible();
   await form.getByRole("button", { name: "Previous match" }).click();
-  await expect(form.getByText(`${passageCount} of ${passageCount}`)).toBeVisible();
+  await expect(
+    form.getByText(`${passageCount} of ${passageCount} matches`, { exact: true }),
+  ).toBeVisible();
   await form.getByRole("button", { name: "Next match" }).click();
-  await expect(form.getByText(`1 of ${passageCount}`)).toBeVisible();
+  await expect(form.getByText(`1 of ${passageCount} matches`, { exact: true })).toBeVisible();
 });
 
 test("reveals the current search match below the pinned search when the search or match changes", async ({
@@ -213,7 +215,7 @@ test("reveals the current search match below the pinned search when the search o
   await expect(passages.nth(0).locator("mark")).toHaveCount(0);
 
   await field.fill("step 20");
-  await expect(search.getByText("1 of 1")).toBeVisible();
+  await expect(search.getByText("1 of 1 passage", { exact: true })).toBeVisible();
   const match = passages.nth(passageCount - 1);
   const expectBelowSearch = () =>
     expect(async () => {
@@ -232,7 +234,7 @@ test("reveals the current search match below the pinned search when the search o
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(match).not.toBeInViewport();
   await field.pressSequentially(" of");
-  await expect(search.getByText("1 of 1")).toBeVisible();
+  await expect(search.getByText("1 of 1 passage", { exact: true })).toBeVisible();
   await expectBelowSearch();
   await expect(page).toHaveURL(/\?q=step(\+|%20)20(\+|%20)of$/u);
   await expectBelowSearch();
@@ -357,7 +359,7 @@ test("opens search and replace from the keyboard and returns focus after closing
   const field = search.getByRole("searchbox", { name: "Search this transcript" });
   await expect(field).toBeFocused();
   await field.fill("step 20");
-  await expect(search.getByText("1 of 1")).toBeVisible();
+  await expect(search.getByText("1 of 1 passage", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Control+H");
   const form = page.getByRole("form", { name: "Find and replace" });
