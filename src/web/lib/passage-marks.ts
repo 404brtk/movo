@@ -1,5 +1,5 @@
 import type { TextRange } from "../../shared/contracts/library.ts";
-import { displayedSpan } from "../../shared/search-text.ts";
+import { edges } from "../../shared/transcript-edits.ts";
 import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
 
 export interface TranscriptMatches {
@@ -42,6 +42,13 @@ export function marksByPassage(
   return marks;
 }
 
+const replacedSpan = (text: string) => {
+  const { leading, core } = edges(text);
+  return core
+    ? { start: leading.length, end: leading.length + core.length }
+    : { start: 0, end: text.length };
+};
+
 export function passageHighlights(
   words: TranscriptPassage["words"],
   marks: readonly PassageMark[],
@@ -54,8 +61,8 @@ export function passageHighlights(
     if (!first || !last) return [];
     return [
       {
-        start: offsetOf(start) + displayedSpan(first.text).start,
-        end: offsetOf(end - 1) + displayedSpan(last.text).end,
+        start: offsetOf(start) + replacedSpan(first.text).start,
+        end: offsetOf(end - 1) + replacedSpan(last.text).end,
         ...(current ? { emphasis: "target" as const } : {}),
       },
     ];

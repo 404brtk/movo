@@ -38,4 +38,17 @@ describe("passage marks", () => {
       "Time Machine",
     ]);
   });
+
+  it("highlights the symbols a replacement would change, leaving out only punctuation", () => {
+    const [passage] = transcriptPassages(timedWords(0, 2000, "We use (C++), then — again"));
+    if (!passage) throw new Error("Expected a passage.");
+    const highlights = passageHighlights(passage.words, [
+      { start: 2, end: 3, current: false },
+      { start: 4, end: 5, current: false },
+    ]);
+    expect(highlights.map(({ start, end }) => passage.text.slice(start, end))).toEqual([
+      "C++",
+      "—",
+    ]);
+  });
 });

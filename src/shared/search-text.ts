@@ -38,15 +38,6 @@ export function matchedRanges(text: string, terms: readonly string[]) {
     .map((word) => ({ start: word.index, end: word.index + word[0].length }));
 }
 
-export function displayedSpan(text: string) {
-  const words = Array.from(text.matchAll(displayedWord));
-  const first = words[0];
-  const last = words.at(-1);
-  return first && last
-    ? { start: first.index, end: last.index + last[0].length }
-    : { start: 0, end: text.length };
-}
-
 export function containsEveryTerm(texts: readonly string[], terms: readonly string[]) {
   const tokens = texts.flatMap(searchTokens);
   return terms.every((term) => startsWithTerm(tokens, term));
