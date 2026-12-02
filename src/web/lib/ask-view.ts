@@ -7,7 +7,8 @@ import {
   type ChatPart,
   type FailureKind,
 } from "../../shared/contracts/ask.ts";
-import type { TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
+import type { TranscriptionJob, TranscriptWord } from "../../shared/contracts/transcriptions.ts";
+import { editWords } from "../../shared/transcript-edits.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { formatDuration } from "./format.ts";
 
@@ -203,31 +204,65 @@ function assignedWords(part: ToolPart, job: TranscriptionJob | null | undefined)
   };
 }
 
-export function proposedChange(part: ToolPart, job?: TranscriptionJob | null) {
+export interface ProposedChange {
+  context: string | null;
+  before: string | null;
+  after: string;
+}
+
+const joinedTexts = (words: readonly TranscriptWord[]) => words.map((word) => word.text).join(" ");
+
+function editedRuns(part: ToolPart, job: TranscriptionJob | null | undefined): ProposedChange[] {
+  const text = textField(part.input, "text");
+  const words = job?.revision === editRevision(part) ? job.transcript?.words : undefined;
+  const patch = words
+    ? editWords(
+        words,
+        numberField(part.input, "firstWord") ?? 0,
+        numberField(part.input, "wordCount") ?? 0,
+        text,
+      )
+    : [];
+  if (patch.length === 0) return [{ context: null, before: null, after: text }];
+  return patch.map(({ removed, inserted }) => ({
+    context: formatDuration(((removed[0] ?? inserted[0])?.startMs ?? 0) / 1000),
+    before: removed.length > 0 ? joinedTexts(removed) : null,
+    after: joinedTexts(inserted),
+  }));
+}
+
+export function proposedChanges(
+  part: ToolPart,
+  job?: TranscriptionJob | null,
+): readonly ProposedChange[] {
   const speakers = job?.transcript ? transcriptSpeakers(job.transcript) : null;
   const label = (id: number | null | undefined) =>
     id === null || id === undefined ? null : (speakers?.label(id) ?? `Speaker ${id}`);
   const speakerAt = (key: string) => label(numberField(part.input, key)) ?? "";
   if (part.toolName === "replace_in_transcript")
-    return {
-      context: null,
-      before: textField(part.input, "find"),
-      after: textField(part.input, "replacement"),
-    };
+    return [
+      {
+        context: null,
+        before: textField(part.input, "find"),
+        after: textField(part.input, "replacement"),
+      },
+    ];
   if (part.toolName === "assign_speaker") {
     const { context, speaker } = assignedWords(part, job);
-    return { context, before: label(speaker), after: speakerAt("speaker") };
+    return [{ context, before: label(speaker), after: speakerAt("speaker") }];
   }
   if (part.toolName === "merge_speakers")
-    return { context: null, before: speakerAt("speaker"), after: speakerAt("into") };
+    return [{ context: null, before: speakerAt("speaker"), after: speakerAt("into") }];
   if (part.toolName === "rename_speaker")
-    return {
-      context: null,
-      before: speakerAt("speaker"),
-      after:
-        textField(part.input, "name").trim() || `Speaker ${numberField(part.input, "speaker")}`,
-    };
-  return { context: null, before: null, after: textField(part.input, "text") };
+    return [
+      {
+        context: null,
+        before: speakerAt("speaker"),
+        after:
+          textField(part.input, "name").trim() || `Speaker ${numberField(part.input, "speaker")}`,
+      },
+    ];
+  return editedRuns(part, job);
 }
 
 export function modelChanges(messages: readonly ChatMessage[]) {

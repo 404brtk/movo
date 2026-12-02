@@ -49,7 +49,7 @@ import {
   failureActions,
   isEditTool,
   modelChanges,
-  proposedChange,
+  proposedChanges,
   stepReceipt,
   toolLabel,
   transcriptReceipt,
@@ -111,22 +111,27 @@ function ChangePreview({
   part: ToolPart;
   job: TranscriptionJob | null | undefined;
 }) {
-  const change = proposedChange(part, job);
   return (
-    <>
-      {change.context === null ? null : (
-        <p className="text-[12.5px]/[19px] wrap-anywhere text-muted-foreground">{change.context}</p>
-      )}
-      <p className="text-[12.5px]/[19px] wrap-anywhere">
-        {change.before === null ? null : (
-          <>
-            <del className="text-muted-foreground">{change.before}</del>
-            {" → "}
-          </>
-        )}
-        <ins className="no-underline">{change.after || "(removed)"}</ins>
-      </p>
-    </>
+    <div className="space-y-1.5">
+      {proposedChanges(part, job).map((change, index) => (
+        <div key={index}>
+          {change.context === null ? null : (
+            <p className="text-[12.5px]/[19px] wrap-anywhere text-muted-foreground">
+              {change.context}
+            </p>
+          )}
+          <p className="text-[12.5px]/[19px] wrap-anywhere">
+            {change.before === null ? null : (
+              <>
+                <del className="text-muted-foreground">{change.before}</del>
+                {" → "}
+              </>
+            )}
+            <ins className="no-underline">{change.after || "(removed)"}</ins>
+          </p>
+        </div>
+      ))}
+    </div>
   );
 }
 

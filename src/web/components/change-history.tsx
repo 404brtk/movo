@@ -42,6 +42,7 @@ function describeEdit(change: TranscriptEdit) {
     return change.replacementCount > 1
       ? "Changed the speaker in several places"
       : `Changed the speaker${at}`;
+  if (change.replacementCount > 1) return `Edited ${change.replacementCount} places`;
   if (!change.before) return `Added a passage${at}`;
   return change.after ? `Edited passage${at}` : `Removed passage${at}`;
 }

@@ -913,7 +913,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
                     <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
                     {stale.changes === null
                       ? "The transcript was transcribed again"
-                      : `Transcript changed in ${countLabel(stale.changes, "place")}`}
+                      : `${countLabel(stale.changes, "change")} since this summary`}
                   </span>
                   <Button
                     variant="outline"
