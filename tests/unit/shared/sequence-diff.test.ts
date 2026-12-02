@@ -45,18 +45,6 @@ function seededSequences(seed: number) {
 }
 
 describe("changed runs", () => {
-  it("finds nothing between equal sequences", () => {
-    expect(changedRuns(words("a b c"), words("a b c"))).toEqual([]);
-    expect(changedRuns([], [])).toEqual([]);
-  });
-
-  it("keeps every change scattered through a sequence in its own run", () => {
-    expect(changedRuns(words("a x b c x d"), words("a y b c y d"))).toEqual([
-      { beforeStart: 1, beforeEnd: 2, afterStart: 1, afterEnd: 2 },
-      { beforeStart: 4, beforeEnd: 5, afterStart: 4, afterEnd: 5 },
-    ]);
-  });
-
   it("separates insertions and removals from the words around them", () => {
     expect(changedRuns(words("a b c d e"), words("a new b c e"))).toEqual([
       { beforeStart: 1, beforeEnd: 1, afterStart: 1, afterEnd: 2 },

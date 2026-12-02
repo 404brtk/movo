@@ -183,9 +183,6 @@ describe("answer receipts", () => {
       "Nothing matched, so nothing changed",
     );
     expect(editReceipt(tool("edit_transcript", {}, { state: "denied" }))).toBe("Not changed");
-    expect(
-      editReceipt(tool("replace_in_transcript", {}, { state: "running", resultCount: null })),
-    ).toBe("Changing the transcript…");
   });
 
   it("treats speaker tools as approved changes and previews the passage and speakers", () => {

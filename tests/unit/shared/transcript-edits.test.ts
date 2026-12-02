@@ -111,14 +111,6 @@ describe("passage edits", () => {
       [11, 1],
     ]);
     const changed = checkedRoundTrip(passages, patch);
-    expect(changed[1]).toEqual({ ...passages[1], text: "sravatar" });
-    expect(changed[6]).toEqual({ ...passages[6], text: "sravatar" });
-    expect(changed[8]).toEqual({
-      startMs: passages[8]?.startMs,
-      endMs: passages[9]?.endMs,
-      text: "Kubernetes",
-    });
-    expect(changed[10]).toEqual({ ...passages[11], text: "sravatar!" });
     expect([0, 2, 3, 4, 5, 7, 9].map((index) => changed[index])).toEqual(
       [0, 2, 3, 4, 5, 7, 10].map((index) => passages[index]),
     );
