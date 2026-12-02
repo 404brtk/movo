@@ -3,6 +3,7 @@ import type {
   TranscriptWord,
   WordReplacement,
 } from "./contracts/transcriptions.ts";
+import { changedRuns } from "./sequence-diff.ts";
 
 const edgePunctuation = /^(\p{P}*)(.*?)(\p{P}*)$/su;
 
@@ -78,21 +79,18 @@ export function editWords(
 ): TranscriptPatch {
   const texts = wordTokens(text);
   const current = words.slice(firstWord, firstWord + wordCount);
-  let prefix = 0;
-  while (prefix < Math.min(current.length, texts.length) && current[prefix]?.text === texts[prefix])
-    prefix++;
-  let suffix = 0;
-  while (
-    suffix < Math.min(current.length, texts.length) - prefix &&
-    current[current.length - 1 - suffix]?.text === texts[texts.length - 1 - suffix]
-  )
-    suffix++;
-  const removedCount = current.length - prefix - suffix;
-  const inserted = texts.slice(prefix, texts.length - suffix);
-  if (removedCount === 0 && inserted.length === 0) return [];
-  return [
-    retimedReplacement(words, firstWord + prefix, removedCount, inserted, current[0]?.speaker),
-  ];
+  return changedRuns(
+    current.map((word) => word.text),
+    texts,
+  ).map((run) =>
+    retimedReplacement(
+      words,
+      firstWord + run.beforeStart,
+      run.beforeEnd - run.beforeStart,
+      texts.slice(run.afterStart, run.afterEnd),
+      (current[run.beforeStart - 1] ?? current[0])?.speaker,
+    ),
+  );
 }
 
 function keepEdgePunctuation(texts: readonly string[], matched: readonly TranscriptWord[]) {
