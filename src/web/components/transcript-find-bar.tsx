@@ -40,7 +40,7 @@ const barLayouts = {
 const barClassName = "grid grid-cols-1 gap-y-2";
 const controlsClassName = "grid items-center gap-x-1.5 gap-y-2";
 const fieldInputClassName =
-  "pl-2.5 text-base md:text-sm [&::-webkit-search-cancel-button]:appearance-none";
+  "self-baseline pl-2.5 text-base md:text-sm [&::-webkit-search-cancel-button]:appearance-none";
 
 const passageUnit = { one: "passage", many: "passages" };
 const matchUnit = { one: "match", many: "matches" };
@@ -61,7 +61,7 @@ function FindField({
       </InputGroupAddon>
       {children}
       {count ? (
-        <InputGroupAddon align="inline-end" className="pr-2.5">
+        <InputGroupAddon align="inline-end" className="self-baseline pr-2.5 pl-1">
           <span id={count.id} className="text-[11.5px] text-muted-foreground tabular-nums">
             {count.label.position}
             {count.label.unit ? <span className="max-sm:sr-only"> {count.label.unit}</span> : null}
