@@ -27,7 +27,7 @@ import {
   maxDownloadRequestBytes,
 } from "../../shared/contracts/downloads.ts";
 import { LibraryQuery, maxSearchLength } from "../../shared/contracts/library.ts";
-import { SpeakerLabels } from "../../shared/contracts/models.ts";
+import { CorrectionSetting, SpeakerLabels } from "../../shared/contracts/models.ts";
 import {
   ChangeRecordingTags,
   ImportMediaQuery,
@@ -241,6 +241,7 @@ export function createApp(
       config,
       tools,
       createTranscriptionEngine(tools, models),
+      { wakeCorrections: () => corrections.wake() },
     ),
     mcp,
     ask: askService,
@@ -332,6 +333,14 @@ export function createApp(
     .get("/models", async (context) => {
       context.header("Cache-Control", "no-store");
       return context.json(await runMedia(models.list()));
+    })
+    .put("/models/correction", speakerLabelsLimit, async (context) => {
+      const { correctWithAi } = await readJson(
+        context.req.json(),
+        CorrectionSetting,
+        "Choose whether to correct new transcripts with AI.",
+      );
+      return context.json(await runMedia(models.chooseCorrection(correctWithAi)));
     })
     .put("/models/speaker-labels", speakerLabelsLimit, async (context) => {
       const { speakerModelId } = await readJson(

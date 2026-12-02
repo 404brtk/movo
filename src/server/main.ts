@@ -59,13 +59,14 @@ const program = Effect.gen(function* () {
     config,
     tools,
     createTranscriptionEngine(tools, models),
+    { wakeCorrections: () => corrections.wake() },
   );
+  const corrections = createCorrections(database, transcriptions);
   const tags = createTags(database, library);
   const downloadWorker = yield* downloads.start();
   const transcriptionWorker = yield* transcriptions.start();
   const translations = createTranslations(database);
   const translationWorker = yield* translations.start();
-  const corrections = createCorrections(database, transcriptions);
   const correctionWorker = yield* corrections.start();
   const overviews = yield* Effect.acquireRelease(
     Effect.sync(() => createOverviews(database, { library, transcriptions, translations })),

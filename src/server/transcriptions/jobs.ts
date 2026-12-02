@@ -58,6 +58,7 @@ import {
 } from "./history.ts";
 import { addFixes, applyDictionary } from "./dictionary-store.ts";
 import { queueTranscription } from "./queue.ts";
+import { restartCorrection } from "../corrections/queue.ts";
 import { transcriptionJobs, type transcriptChanges } from "./transcriptions.schema.ts";
 
 type TranscriptWriter = Pick<
@@ -122,6 +123,7 @@ export function createTranscriptions(
   config: { dataDirectory: string },
   tools: Pick<MediaTools, "resolve">,
   engine: TranscriptionEngine,
+  { wakeCorrections }: { wakeCorrections?: () => void } = {},
 ) {
   const library = createMediaLibrary(database, config.dataDirectory, () =>
     tools.resolve("ffprobe"),
@@ -225,7 +227,7 @@ export function createTranscriptions(
                 "The engine returned words outside this recording.",
               );
             const labeled = transcript.words.some((word) => word.speaker !== undefined);
-            database.transaction((transaction) => {
+            const correcting = database.transaction((transaction) => {
               const completed = updateRunning(
                 job.mediaId,
                 {
@@ -239,14 +241,16 @@ export function createTranscriptions(
                 },
                 transaction,
               );
-              if (completed.changes === 0) return;
+              if (completed.changes === 0) return false;
               restartHistory(transaction, job.mediaId);
               setSearchTranscript(
                 transaction,
                 job.mediaId,
                 applyDictionary(transaction, job.mediaId, transcript),
               );
+              return restartCorrection(transaction, job.mediaId);
             });
+            if (correcting) wakeCorrections?.();
           });
         }),
       );

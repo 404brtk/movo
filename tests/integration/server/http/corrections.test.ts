@@ -67,18 +67,24 @@ async function withCorrections(signal: AbortSignal, run: (harness: Harness) => P
           "Weekly sync.wav",
           audio.length,
         );
-        const transcriptions = createTranscriptions(database, config, tools, {
-          check: () => Effect.void,
-          transcribe: () =>
-            Effect.succeed({
-              language: "en",
-              words: [
-                ...timedWords(100, 700, "We use kubernetis daily."),
-                ...timedWords(800, 1300, "Then Anna leaves."),
-                ...timedWords(1400, 1800, "Bye."),
-              ],
-            }),
-        });
+        const transcriptions = createTranscriptions(
+          database,
+          config,
+          tools,
+          {
+            check: () => Effect.void,
+            transcribe: () =>
+              Effect.succeed({
+                language: "en",
+                words: [
+                  ...timedWords(100, 700, "We use kubernetis daily."),
+                  ...timedWords(800, 1300, "Then Anna leaves."),
+                  ...timedWords(1400, 1800, "Bye."),
+                ],
+              }),
+          },
+          { wakeCorrections: () => corrections.wake() },
+        );
         const connectionId = randomUUID();
         database
           .insert(aiConnections)
@@ -252,5 +258,62 @@ it("stops a correction and explains a missing model", async ({ signal }) => {
     expect(await missing.json()).toEqual({
       error: "Connect a model in Settings to correct transcripts with AI.",
     });
+  });
+});
+
+it("corrects each new transcript when Settings ask for it and forgets an old correction otherwise", async ({
+  signal,
+}) => {
+  await withCorrections(signal, async (harness) => {
+    const correction = client(harness);
+    const setting = (correctWithAi: boolean) =>
+      harness.app.request(
+        "http://127.0.0.1:4310/api/models/correction",
+        json("PUT", { correctWithAi }),
+      );
+    const transcribeAgain = async () => {
+      const retried = await harness.app.request(`${harness.api}/transcription/retry`, {
+        method: "POST",
+      });
+      expect(retried.status).toBe(202);
+      await expect
+        .poll(async () => (await harness.app.request(`${harness.api}/transcription`)).json())
+        .toMatchObject({ status: "completed" });
+    };
+    expect(await (await setting(true)).json()).toEqual({ correctWithAi: true });
+    expect(
+      await (await harness.app.request("http://127.0.0.1:4310/api/models")).json(),
+    ).toMatchObject({ correctWithAi: true });
+    await transcribeAgain();
+    expect(await correction.settled()).toMatchObject({ status: "completed", correctedCount: 1 });
+    expect(await correction.text()).toBe("We use Kubernetes daily. Then Anna leaves. Bye.");
+    expect((await correction.history()).changes).toMatchObject([{ kind: "correction" }]);
+
+    await setting(false);
+    await transcribeAgain();
+    expect(await correction.status()).toBeNull();
+    expect(await correction.text()).toBe("We use kubernetis daily. Then Anna leaves. Bye.");
+  });
+});
+
+it("drops a running correction when the recording is transcribed again", async ({ signal }) => {
+  await withCorrections(signal, async (harness) => {
+    const correction = client(harness);
+    const gate = Effect.runSync(Deferred.make<void>());
+    harness.hold(gate);
+    expect((await correction.start()).status).toBe(202);
+    await expect.poll(() => harness.requested.length).toBe(3);
+    const retried = await harness.app.request(`${harness.api}/transcription/retry`, {
+      method: "POST",
+    });
+    expect(retried.status).toBe(202);
+    await expect.poll(() => correction.status()).toBeNull();
+    harness.hold(undefined);
+    Effect.runSync(Deferred.succeed(gate, undefined));
+    await expect
+      .poll(async () => (await harness.app.request(`${harness.api}/transcription`)).json())
+      .toMatchObject({ status: "completed", revision: 2 });
+    expect(await correction.status()).toBeNull();
+    expect(await correction.text()).toBe("We use kubernetis daily. Then Anna leaves. Bye.");
   });
 });

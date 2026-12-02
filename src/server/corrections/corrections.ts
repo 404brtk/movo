@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Effect, Queue, Schema } from "effect";
 import { CorrectionView, type CorrectionStatus } from "../../shared/contracts/corrections.ts";
@@ -25,13 +24,12 @@ import {
   readCorrections,
 } from "./correct.ts";
 import { correctionPassages, transcriptCorrections } from "./corrections.schema.ts";
+import { noCorrectionModel, queueCorrection } from "./queue.ts";
 
-type CorrectionDatabase = Pick<AppDatabase, "select" | "insert" | "update" | "delete">;
 type CorrectionJob = typeof transcriptCorrections.$inferSelect;
 
 const activeStatuses = ["queued", "running"] as const;
 const correctionPromptVersion = 1;
-export const noCorrectionModel = "Connect a model in Settings to correct transcripts with AI.";
 const changed = () =>
   new MediaError("conflict", "The transcript changed during the correction. Correct it again.");
 const transcribing = () =>
@@ -70,31 +68,6 @@ const transcription = (database: Pick<AppDatabase, "select">, mediaId: string) =
     .from(transcriptionJobs)
     .where(eq(transcriptionJobs.mediaId, mediaId))
     .get();
-
-export function queueCorrection(database: CorrectionDatabase, mediaId: string, revision: number) {
-  const model = database.select().from(askSettings).get();
-  const next = {
-    attempt: randomUUID(),
-    status: model ? ("queued" as const) : ("failed" as const),
-    connectionId: model?.connectionId ?? null,
-    modelId: model?.modelId ?? null,
-    modelName: model?.modelName ?? null,
-    contextTokens: model?.contextTokens ?? null,
-    sourceRevision: revision,
-    done: 0,
-    total: 0,
-    error: model ? null : noCorrectionModel,
-    queuedAt: Date.now(),
-    resultRevision: null,
-    correctedCount: null,
-  };
-  database
-    .insert(transcriptCorrections)
-    .values({ mediaId, ...next })
-    .onConflictDoUpdate({ target: transcriptCorrections.mediaId, set: next })
-    .run();
-  return model !== undefined;
-}
 
 const describe = (row: CorrectionJob | undefined): CorrectionStatus | null =>
   row

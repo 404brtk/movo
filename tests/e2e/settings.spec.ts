@@ -15,7 +15,11 @@ const initial: ModelStatus = {
   message: null,
   installation: { phase: "idle", downloadedBytes: 0, error: null },
 };
-const catalog = (...models: ModelStatus[]): ModelCatalog => ({ models, speakerModelId: null });
+const catalog = (...models: ModelStatus[]): ModelCatalog => ({
+  models,
+  speakerModelId: null,
+  correctWithAi: false,
+});
 const speakerModel = {
   role: "speakers",
   languages: ["en"],
@@ -226,6 +230,7 @@ test("chooses speaker labels, uses a speaker model once its download completes a
   let current: ModelCatalog = {
     models: [{ ...initial, state: "ready" }, sortformer, pyannote],
     speakerModelId: "sortformer-4spk-q8",
+    correctWithAi: false,
   };
   const choices: unknown[] = [];
   let rejectChoice = false;
@@ -291,6 +296,7 @@ test("chooses speaker labels, uses a speaker model once its download completes a
   current = {
     models: [current.models[0] ?? initial, sortformer, pyannote],
     speakerModelId: "pyannote-wespeaker",
+    correctWithAi: false,
   };
   await expect(upToThirtyTwo).toBeChecked();
   await expect(upToThirtyTwo).toBeEnabled();
@@ -327,6 +333,7 @@ test("keeps showing the latest speaker labels choice until it is saved, through 
       { ...pyannoteModel, state: "ready" },
     ],
     speakerModelId: "sortformer-4spk-q8",
+    correctWithAi: false,
   };
   let catalogReads = 0;
   const choices: unknown[] = [];

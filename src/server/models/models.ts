@@ -9,7 +9,12 @@ import type { AppDatabase } from "../db/database.ts";
 import { MediaError } from "../media/error.ts";
 import { createModelCache, huggingFaceCacheDirectory, modelCachePath } from "./cache.ts";
 import { modelCatalog, type ModelDefinition, type ModelPaths } from "./catalog.ts";
-import { readSpeakerModelId, saveSpeakerModelId } from "./speaker-labels.ts";
+import {
+  readCorrectWithAi,
+  readSpeakerModelId,
+  saveCorrectWithAi,
+  saveSpeakerModelId,
+} from "./speaker-labels.ts";
 
 const modelError = (cause: unknown) =>
   cause instanceof MediaError
@@ -222,6 +227,12 @@ export function createModels({
       Effect.all({
         models: Effect.forEach([...models.values()], (entry) => entry.status()),
         speakerModelId: settingsStorage(() => readSpeakerModelId(database)),
+        correctWithAi: settingsStorage(() => readCorrectWithAi(database)),
+      }),
+    chooseCorrection: (correctWithAi: boolean) =>
+      settingsStorage(() => {
+        saveCorrectWithAi(database, correctWithAi);
+        return { correctWithAi };
       }),
     chooseSpeakerLabels: (speakerModelId: SpeakerModelId | null) =>
       Effect.gen(function* () {
