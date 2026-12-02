@@ -233,14 +233,14 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(changes({ destructive: true, idempotent: false })),
   Tool.make("edit_transcript", {
     description:
-      "Replace the text of consecutive transcript words, usually a passage from read_transcript given by its firstWord and wordCount. revision must be the current one from read_transcript or get_recording; after any other change the edit is rejected, so read the transcript again. Unchanged words keep their timestamps and new words share the time of the words they replace. Empty text removes the words. Editing is not possible while a new transcription attempt is queued or running. Returns the transcription with its new revision.",
+      "Replace the text of consecutive transcript words, usually a passage from read_transcript given by its firstWord and wordCount. To change a word or phrase wherever it appears, use replace_in_transcript instead. revision must be the current one from read_transcript or get_recording; after any other change the edit is rejected, so read the transcript again. Unchanged words keep their timestamps and new words share the time of the words they replace. Empty text removes the words. Editing is not possible while a new transcription attempt is queued or running. Returns the transcription with its new revision.",
     parameters: Schema.Struct({ ...Recording.fields, ...PassageEdit.fields }),
     success: TranscriptionSummary,
     failure,
   }).annotateMerge(changes({ idempotent: false })),
   Tool.make("replace_in_transcript", {
     description:
-      "Replace every whole-word occurrence of find in a transcript, ignoring case but not accents, for example a consistently misrecognized name. find can span several words of one speaker, punctuation around each match is kept and an empty replacement removes the matches. speakers, ids from speakers in read_transcript, limits the replacement to those speakers' words. revision must be the current one. The revision stays the same when nothing matched.",
+      "Replace every whole-word occurrence of find in a transcript, ignoring case but not accents, for example a consistently misrecognized name. Call it once for each spelling or inflected form. find can span several words of one speaker, punctuation around each match is kept and an empty replacement removes the matches. speakers, ids from speakers in read_transcript, limits the replacement to those speakers' words. revision must be the current one. The revision stays the same when nothing matched.",
     parameters: Schema.Struct({ ...Recording.fields, ...TranscriptReplace.fields }),
     success: TranscriptionSummary,
     failure,
