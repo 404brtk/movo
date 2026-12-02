@@ -1,0 +1,32 @@
+import { Schema } from "effect";
+
+const Count = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
+
+export const correctionStates = [
+  "queued",
+  "running",
+  "completed",
+  "failed",
+  "interrupted",
+  "cancelled",
+] as const;
+export type CorrectionState = (typeof correctionStates)[number];
+
+export const CorrectionCancel = Schema.Struct({ attempt: Schema.String.check(Schema.isUUID(4)) });
+
+export const CorrectionStatus = Schema.Struct({
+  status: Schema.Literals(correctionStates),
+  attempt: Schema.String,
+  modelName: Schema.NullOr(Schema.String),
+  done: Count,
+  total: Count,
+  error: Schema.NullOr(Schema.String),
+  noModel: Schema.Boolean,
+  correctedCount: Schema.NullOr(Count),
+  resultRevision: Schema.NullOr(Count),
+});
+export type CorrectionStatus = typeof CorrectionStatus.Type;
+export const CorrectionView = Schema.NullOr(CorrectionStatus);
+
+export const correctionActive = ({ status }: Pick<CorrectionStatus, "status">) =>
+  status === "queued" || status === "running";

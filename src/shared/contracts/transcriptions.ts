@@ -202,6 +202,7 @@ export const transcriptChangeKinds = [
   "replace",
   "speaker",
   "dictionary",
+  "correction",
   "restore",
 ] as const;
 export const transcriptChangeSources = ["app", "mcp", "chat"] as const;
@@ -212,7 +213,7 @@ const ChangeVersion = {
   createdAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
 };
 export const TranscriptEdit = Schema.Struct({
-  kind: Schema.Literals(["edit", "replace", "speaker", "dictionary"]),
+  kind: Schema.Literals(["edit", "replace", "speaker", "dictionary", "correction"]),
   replacementCount: Count,
   startMs: Schema.NullOr(Milliseconds),
   before: Schema.String,

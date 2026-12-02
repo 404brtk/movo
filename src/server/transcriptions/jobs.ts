@@ -513,6 +513,22 @@ export function createTranscriptions(
         yield* storage(() => addFixes(database, entries, fixes));
         return { job, fixed: fixes.length };
       }),
+    correct: (
+      id: string,
+      revision: number,
+      edits: readonly { firstWord: number; wordCount: number; text: string }[],
+    ) =>
+      Effect.gen(function* () {
+        let corrected = 0;
+        const job = yield* change(originalStore(id), revision, "app", ({ words }) => {
+          const patch = edits.flatMap((edit) =>
+            editWords(words, edit.firstWord, edit.wordCount, edit.text),
+          );
+          corrected = patch.length;
+          return Effect.succeed({ kind: "correction", restoredRevision: null, patch });
+        });
+        return { job, corrected };
+      }),
     assignSpeaker: (id: string, request: SpeakerAssignment, source: TranscriptChangeSource) =>
       change(originalStore(id), request.revision, source, (transcript) => {
         const speakers = transcriptSpeakers(transcript);

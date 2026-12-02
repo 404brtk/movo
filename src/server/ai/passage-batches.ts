@@ -274,12 +274,12 @@ export async function processPassages({
       return processBatch(batch, true);
     }
     signal.throwIfAborted();
-    ensureCurrent();
     for (const { key, text } of results) {
       saved.set(key, text);
       done += occurrences.get(key) ?? 0;
     }
     saveBatch(results, done);
+    ensureCurrent();
   }
 
   let first = 0;

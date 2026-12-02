@@ -16,6 +16,7 @@ import {
   MediaTitle,
 } from "../../shared/contracts/media.ts";
 import { ChapterTitle } from "../../shared/contracts/overview.ts";
+import { CorrectionView } from "../../shared/contracts/corrections.ts";
 import {
   maxTaggedRecordings,
   maxTagsPerRecording,
@@ -120,11 +121,12 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("get_recording", {
     description:
-      "Get a recording's details, the state of its transcription, its summary and its chapters. transcription is null when it was never transcribed. A completed transcript stays available while a new attempt runs. summary is null until the user writes one in Movo; its first sentence states the main point, and each key point and chapter starts at startMs. chapters is empty when the recording has none. translations lists the languages the user saved translations in; outdated is true when the original changed after the translation. Pass language to get the summary and chapter titles in a saved translation, and read the translated transcript with read_transcript and the same language.",
+      "Get a recording's details, the state of its transcription, its summary and its chapters. transcription is null when it was never transcribed. A completed transcript stays available while a new attempt runs. summary is null until the user writes one in Movo; its first sentence states the main point, and each key point and chapter starts at startMs. chapters is empty when the recording has none. correction is the latest Correct with AI run, or null when there was none. translations lists the languages the user saved translations in; outdated is true when the original changed after the translation. Pass language to get the summary and chapter titles in a saved translation, and read the translated transcript with read_transcript and the same language.",
     parameters: InLanguage,
     success: Schema.Struct({
       recording: MediaItem,
       transcription: TranscriptionSummary,
+      correction: CorrectionView,
       translations: Schema.Array(
         Schema.Struct({
           language: TranslationLanguage,
@@ -231,6 +233,13 @@ export const movoTools = Toolkit.make(
     success: TranscriptionSummary,
     failure,
   }).annotateMerge(changes({ destructive: true, idempotent: false })),
+  Tool.make("correct_transcript", {
+    description:
+      "Correct speech recognition errors in a recording's whole original transcript with the model chosen for new chats in Movo, such as misheard names and terms, without rewording it. Use it when the user asks to correct or clean up the whole transcript instead of editing passages one by one. It runs in the background and saves its fixes as one change in the transcript history, which can be undone. Check it with get_recording: correction.status becomes completed with correctedCount, or failed with error. It is not possible while a transcription is queued or running, and a correction already in progress is returned unchanged.",
+    parameters: Recording,
+    success: CorrectionView,
+    failure,
+  }).annotateMerge(changes({ idempotent: true })),
   Tool.make("edit_transcript", {
     description:
       "Replace the text of consecutive transcript words, usually a passage from read_transcript given by its firstWord and wordCount. To change a word or phrase wherever it appears, use replace_in_transcript instead. revision must be the current one from read_transcript or get_recording; after any other change the edit is rejected, so read the transcript again. Unchanged words keep their timestamps and new words share the time of the words they replace. Empty text removes the words. Editing is not possible while a new transcription attempt is queued or running. Returns the transcription with its new revision.",

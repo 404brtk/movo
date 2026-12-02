@@ -25,6 +25,7 @@ import { createDownloads } from "../../../../src/server/downloads/jobs.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 import { createOverviews, type Overviews } from "../../../../src/server/overview/overviews.ts";
+import { createCorrections } from "../../../../src/server/corrections/corrections.ts";
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
@@ -176,6 +177,7 @@ function withAsk(
                     transcriptions,
                     overviews,
                     translations,
+                    corrections: createCorrections(database, transcriptions),
                     tags: createTags(database, library),
                   },
                   boundaries,

@@ -14,6 +14,7 @@ import { createMcpHandler } from "../../../../src/server/mcp/server.ts";
 import { TranscriptionSummary } from "../../../../src/server/mcp/tools.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 import { createOverviews } from "../../../../src/server/overview/overviews.ts";
+import { createCorrections } from "../../../../src/server/corrections/corrections.ts";
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
@@ -130,6 +131,7 @@ function withMovo(
                   transcriptions,
                   overviews,
                   translations,
+                  corrections: createCorrections(database, transcriptions),
                   tags: createTags(database, library),
                   port: 4310,
                 }),
@@ -208,6 +210,7 @@ describe("MCP endpoint", () => {
         "transcribe_recording",
         "cancel_transcription",
         "retry_transcription",
+        "correct_transcript",
         "edit_transcript",
         "replace_in_transcript",
         "assign_speaker",
@@ -341,7 +344,10 @@ describe("MCP endpoint", () => {
 
       expect(
         (await callTool(app, "get_recording", { mediaId: item.id })).structuredContent,
-      ).toMatchObject({ summary: null, chapters: [] });
+      ).toMatchObject({ summary: null, chapters: [], correction: null });
+      expect(await toolError(app, "correct_transcript", { mediaId: item.id })).toBe(
+        "Connect a model in Settings to correct transcripts with AI.",
+      );
       await app.request(`http://127.0.0.1:4310/api/media/${item.id}/chapters`, {
         method: "POST",
         headers: { "content-type": "application/json" },

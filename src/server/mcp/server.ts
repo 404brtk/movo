@@ -17,6 +17,7 @@ import type { Overviews } from "../overview/overviews.ts";
 import type { Tags } from "../tags/tags.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
 import type { Translations } from "../translations/jobs.ts";
+import type { Corrections } from "../corrections/corrections.ts";
 import { defaultListLimit, movoTools } from "./tools.ts";
 import { defaultPagePassages, transcriptPage } from "./transcript-page.ts";
 
@@ -26,6 +27,7 @@ export interface McpServices {
   transcriptions: Transcriptions;
   overviews: Pick<Overviews, "get">;
   translations: Pick<Translations, "list" | "view">;
+  corrections: Pick<Corrections, "get" | "enqueue">;
   tags: Tags;
   port: number;
 }
@@ -53,7 +55,15 @@ const reported = <A>(operation: Effect.Effect<A, MediaError>) =>
 const changeRequest = Schema.decodeUnknownEffect(ChangeRecordingTags);
 
 export const toolHandlers = (
-  { library, downloads, transcriptions, overviews, translations, tags }: Omit<McpServices, "port">,
+  {
+    library,
+    downloads,
+    transcriptions,
+    overviews,
+    translations,
+    corrections,
+    tags,
+  }: Omit<McpServices, "port">,
   source: TranscriptChangeSource,
   scopeTagIds: readonly string[] = [],
 ) =>
@@ -80,15 +90,17 @@ export const toolHandlers = (
           recording: library.get(mediaId),
           transcription: transcriptions.get(mediaId).pipe(Effect.map(summarize)),
           overview: overviews.get(mediaId),
+          correction: corrections.get(mediaId),
           saved: translations.list(mediaId),
           translation: language ? translations.view(mediaId, language) : Effect.succeed(null),
         }).pipe(
-          Effect.map(({ recording, transcription, overview, saved, translation }) => {
+          Effect.map(({ recording, transcription, overview, correction, saved, translation }) => {
             const titles = new Map(translation?.chapters.map(({ id, title }) => [id, title]));
             const summary = translation ? translation.summary : overview.summary;
             return {
               recording,
               transcription,
+              correction,
               translations: saved.flatMap((entry) =>
                 entry.translatedAt === null
                   ? []
@@ -165,6 +177,7 @@ export const toolHandlers = (
       reported(transcriptions.cancel(mediaId).pipe(Effect.map(summarize))),
     retry_transcription: ({ mediaId, speakerModelId }) =>
       reported(transcriptions.retry(mediaId, speakerModelId).pipe(Effect.map(summarize))),
+    correct_transcript: ({ mediaId }) => reported(corrections.enqueue(mediaId)),
     edit_transcript: ({ mediaId, ...request }) =>
       reported(transcriptions.edit(mediaId, request, source).pipe(Effect.map(summarize))),
     replace_in_transcript: ({ mediaId, ...request }) =>

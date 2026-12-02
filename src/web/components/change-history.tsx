@@ -34,6 +34,7 @@ function describeEdit(change: TranscriptEdit) {
     return change.after
       ? `Replaced ${quoted(change.before)} with ${quoted(change.after)}`
       : `Removed ${quoted(change.before)}`;
+  if (change.kind === "correction") return "Corrected with AI";
   if (change.kind === "dictionary")
     return change.replacementCount === 1
       ? `Dictionary fixed ${quoted(change.after)}`
@@ -58,16 +59,18 @@ function describeDetails(change: TranscriptChange) {
     change.kind === "restore" && change.restored
       ? `Back to: ${describeEdit(change.restored)} · `
       : "";
+  const counted = { replace: "replacement", correction: "correction" } as const;
   const count =
-    change.kind === "replace"
-      ? `${change.replacementCount} ${change.replacementCount === 1 ? "replacement" : "replacements"} · `
+    change.kind === "replace" || change.kind === "correction"
+      ? `${change.replacementCount} ${counted[change.kind]}${change.replacementCount === 1 ? "" : "s"} · `
       : "";
   const agent = { app: "", mcp: " · by an AI agent", chat: " · by Ask" }[change.source];
   return `${target}${count}${formatDayAndTime(change.createdAt)}${agent}`;
 }
 
 const listsPlaces = (change: TranscriptChange) =>
-  change.kind !== "restore" && change.kind !== "speaker" && change.replacementCount > 1;
+  change.kind === "correction" ||
+  (change.kind !== "restore" && change.kind !== "speaker" && change.replacementCount > 1);
 
 function HistoryVersions({
   version: target,
