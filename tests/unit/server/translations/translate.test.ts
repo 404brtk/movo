@@ -2,11 +2,13 @@ import { APICallError, type LanguageModel } from "ai";
 import { expect, it } from "vitest";
 import {
   modelOutputTimeout,
+  passageMetrics,
   preparePassages,
   streamResponse,
+} from "../../../../src/server/ai/passage-batches.ts";
+import {
   translateOverview,
   translatePassages,
-  translationMetrics,
 } from "../../../../src/server/translations/translate.ts";
 import type { TranscriptPassage } from "../../../../src/shared/transcript-passages.ts";
 import { requestedPassages, translationModel } from "../../../helpers/translation-model.ts";
@@ -31,7 +33,7 @@ const input = (contextTokens: number) => ({
   signal: new AbortController().signal,
   ensureCurrent: () => undefined,
   saveBatch: () => undefined,
-  metrics: translationMetrics(),
+  metrics: passageMetrics(),
 });
 
 const echoes = translationModel((options) =>
@@ -63,7 +65,7 @@ it("reuses passages whose text and context are unchanged", async () => {
   const next = {
     ...planned,
     passages: preparePassages(edited, ["en", "pl", "translation model"]),
-    metrics: translationMetrics(),
+    metrics: passageMetrics(),
   };
   const requestedIds: number[] = [];
   const model = translationModel((options) =>
