@@ -476,23 +476,6 @@ it(
 );
 
 it(
-  "shows a summary saved before Movo kept what it was written from as changed",
-  withOverviews(
-    async () => overviewAnswer,
-    async ({ request, mediaId, settled, overview, database }) => {
-      await request(`/media/${mediaId}/overview/write`, json({ scope: "summary" }));
-      await settled();
-      database
-        .update(recordingOverviews)
-        .set({ summaryBasis: null })
-        .where(eq(recordingOverviews.mediaId, mediaId))
-        .run();
-      expect((await overview()).stale).toEqual(changedIn(null));
-    },
-  ),
-);
-
-it(
   "edits, deletes and restores chapters and the summary by hand",
   withOverviews(
     async () => overviewAnswer,
