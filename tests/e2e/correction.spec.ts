@@ -62,7 +62,10 @@ const test = base.extend<{
                     };
                   }),
               },
-              { wakeCorrections: () => corrections.wake() },
+              {
+                wakeCorrections: () => corrections.wake(),
+                stopCorrection: (mediaId) => corrections.stop(mediaId),
+              },
             );
             const connectionId = randomUUID();
             database

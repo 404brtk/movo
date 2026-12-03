@@ -59,7 +59,10 @@ const program = Effect.gen(function* () {
     config,
     tools,
     createTranscriptionEngine(tools, models),
-    { wakeCorrections: () => corrections.wake() },
+    {
+      wakeCorrections: () => corrections.wake(),
+      stopCorrection: (mediaId) => corrections.stop(mediaId),
+    },
   );
   const corrections = createCorrections(database, transcriptions);
   const tags = createTags(database, library);

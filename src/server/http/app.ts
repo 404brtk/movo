@@ -248,7 +248,10 @@ export function createApp(
       config,
       tools,
       createTranscriptionEngine(tools, models),
-      { wakeCorrections: () => corrections.wake() },
+      {
+        wakeCorrections: () => corrections.wake(),
+        stopCorrection: (mediaId) => corrections.stop(mediaId),
+      },
     ),
     mcp,
     ask: askService,

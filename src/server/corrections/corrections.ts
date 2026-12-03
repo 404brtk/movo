@@ -122,6 +122,21 @@ export function createCorrections(
   const wake = () => {
     if (wakeup) Queue.offerUnsafe(wakeup, undefined);
   };
+  const stop = (mediaId: string, attempt?: string) => {
+    const stopped = database
+      .update(transcriptCorrections)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          forMedia(mediaId),
+          attempt === undefined ? undefined : eq(transcriptCorrections.attempt, attempt),
+          activeCorrection,
+        ),
+      )
+      .returning({ attempt: transcriptCorrections.attempt })
+      .get();
+    if (stopped) running.get(stopped.attempt)?.abort();
+  };
   const latest = (mediaId: string) =>
     database
       .select()
@@ -433,18 +448,11 @@ export function createCorrections(
     cancel: (mediaId: string, attempt: string) =>
       storage(() => {
         requireMedia(mediaId);
-        const stopped = database
-          .update(transcriptCorrections)
-          .set({ status: "cancelled" })
-          .where(
-            and(forMedia(mediaId), eq(transcriptCorrections.attempt, attempt), activeCorrection),
-          )
-          .returning({ attempt: transcriptCorrections.attempt })
-          .get();
-        if (stopped) running.get(stopped.attempt)?.abort();
+        stop(mediaId, attempt);
         return describe(latest(mediaId));
       }),
     wake,
+    stop: (mediaId: string) => stop(mediaId),
     start: () =>
       Effect.gen(function* () {
         yield* storage(() => {

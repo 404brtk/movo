@@ -92,7 +92,10 @@ async function withCorrections(signal: AbortSignal, run: (harness: Harness) => P
                 ],
               }),
           },
-          { wakeCorrections: () => corrections.wake() },
+          {
+            wakeCorrections: () => corrections.wake(),
+            stopCorrection: (mediaId) => corrections.stop(mediaId),
+          },
         );
         const connectionId = randomUUID();
         database
@@ -366,24 +369,25 @@ it("corrects each new transcript when Settings ask for it and forgets an old cor
   });
 });
 
-it("drops a running correction when the recording is transcribed again", async ({ signal }) => {
+it("stops a running correction when the recording is transcribed again", async ({ signal }) => {
   await withCorrections(signal, async (harness) => {
     const correction = client(harness);
-    const gate = Effect.runSync(Deferred.make<void>());
-    harness.hold(gate);
+    harness.hold(Effect.runSync(Deferred.make<void>()));
     expect((await correction.start()).status).toBe(202);
     await expect.poll(() => harness.requested.length).toBe(3);
     const retried = await harness.app.request(`${harness.api}/transcription/retry`, {
       method: "POST",
     });
     expect(retried.status).toBe(202);
-    await expect.poll(() => correction.status()).toBeNull();
-    harness.hold(undefined);
-    Effect.runSync(Deferred.succeed(gate, undefined));
     await expect
       .poll(async () => (await harness.app.request(`${harness.api}/transcription`)).json())
       .toMatchObject({ status: "completed", revision: 2 });
     expect(await correction.status()).toBeNull();
     expect(await correction.text()).toBe("We use kubernetis daily. Then Anna leaves. Bye.");
+
+    harness.hold(undefined);
+    expect((await correction.start()).status).toBe(202);
+    expect(await correction.settled()).toMatchObject({ status: "completed", correctedCount: 1 });
+    expect(await correction.text()).toBe("We use Kubernetes daily. Then Anna leaves. Bye.");
   });
 });

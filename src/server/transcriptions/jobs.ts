@@ -137,7 +137,10 @@ export function createTranscriptions(
   config: { dataDirectory: string },
   tools: Pick<MediaTools, "resolve">,
   engine: TranscriptionEngine,
-  { wakeCorrections }: { wakeCorrections?: () => void } = {},
+  {
+    wakeCorrections,
+    stopCorrection,
+  }: { wakeCorrections?: () => void; stopCorrection?: (mediaId: string) => void } = {},
 ) {
   const library = createMediaLibrary(database, config.dataDirectory, () =>
     tools.resolve("ffprobe"),
@@ -708,7 +711,7 @@ export function createTranscriptions(
         yield* engine.check(speakers);
         const cleaned = yield* cleanup(id);
         if (Result.isFailure(cleaned)) return yield* Effect.fail(cleaned.failure);
-        yield* storage(() =>
+        yield* storage(() => {
           database
             .update(transcriptionJobs)
             .set({
@@ -722,8 +725,9 @@ export function createTranscriptions(
               updatedAt: Date.now(),
             })
             .where(and(eq(transcriptionJobs.mediaId, id), eq(transcriptionJobs.status, job.status)))
-            .run(),
-        );
+            .run();
+          stopCorrection?.(id);
+        });
         return yield* read(id);
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
     start: () =>
