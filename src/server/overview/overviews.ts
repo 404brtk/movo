@@ -83,7 +83,7 @@ function staleness(
 ): RecordingOverview["stale"] {
   if (row.summary === null || row.summaryResultRevision === null || !job?.transcript) return null;
   if (row.summaryResultRevision !== job.resultRevision) return { reason: "transcribed-again" };
-  if (!row.summaryBasis) return { reason: "changed", places: null };
+  if (!row.summaryBasis) return { reason: "unverified" };
   const places = changedPlaces(row.summaryBasis, job.transcript);
   return places === 0 ? null : { reason: "changed", places };
 }

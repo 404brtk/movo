@@ -74,6 +74,7 @@ const countLabel = (count: number, noun: string) => `${count} ${noun}${count ===
 
 function staleNotice(stale: NonNullable<RecordingOverview["stale"]>) {
   if (stale.reason === "transcribed-again") return "The recording was transcribed again";
+  if (stale.reason === "unverified") return "The transcript may have changed since this summary";
   return stale.places === null
     ? "The transcript changed since this summary"
     : `The transcript changed in ${countLabel(stale.places, "place")} since this summary`;

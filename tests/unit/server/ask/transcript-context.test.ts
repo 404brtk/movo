@@ -101,8 +101,16 @@ it("warns that a summary written before a transcript edit may be out of date", (
     chapters: [],
     stale: { reason: "changed", places: 2 },
   });
-  expect(context?.text).toContain("may be out of date");
+  expect(context?.text).toContain("The transcript changed after the summary was written");
   expect(context?.text).not.toContain("<chapters>");
+  const unverified = overviewContext({
+    summary: savedSummary,
+    chapters: [],
+    stale: { reason: "unverified" },
+  });
+  expect(unverified?.text).toContain(
+    "The transcript may have changed after the summary was written",
+  );
 });
 
 it("adds nothing when the recording has neither a summary nor chapters", () => {

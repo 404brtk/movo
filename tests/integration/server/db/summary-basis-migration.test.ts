@@ -26,13 +26,14 @@ const transcript: Transcript = {
   speakers: [{ id: 1, name: "Anna" }],
 };
 
-it("keeps summaries written from the current transcript up to date when upgrading", async () => {
+it("keeps summaries written from the unchanged transcript up to date and leaves the rest unverified when upgrading", async () => {
   const directory = mkdtempSync(join(tmpdir(), "movo-summary-basis-migration-"));
   const path = join(directory, "app.sqlite");
   const unchanged = "11111111-1111-4111-8111-111111111111";
   const edited = "22222222-2222-4222-8222-222222222222";
   const transcribedAgain = "33333333-3333-4333-8333-333333333333";
   const renamed = "44444444-4444-4444-8444-444444444444";
+  const cancelled = "55555555-5555-4555-8555-555555555555";
   try {
     const legacy = openLegacyDatabase(directory, path, 34);
     try {
@@ -51,6 +52,7 @@ it("keeps summaries written from the current transcript up to date when upgradin
         [edited, transcript, 4, 1, 3],
         [transcribedAgain, transcript, 5, 5, 3],
         [renamed, maria, 3, 1, 3],
+        [cancelled, transcript, 3, 1, 3],
       ] as const) {
         insertMedia.run(id);
         insertJob.run(id, JSON.stringify(saved), revision, resultRevision, updatedAt);
@@ -81,8 +83,8 @@ it("keeps summaries written from the current transcript up to date when upgradin
             .get();
           expect(saved?.basis).toEqual(summaryBasis(transcript));
           expect((yield* overviews.get(unchanged)).stale).toBeNull();
-          for (const id of [edited, renamed])
-            expect((yield* overviews.get(id)).stale).toEqual({ reason: "changed", places: null });
+          for (const id of [edited, renamed, cancelled])
+            expect((yield* overviews.get(id)).stale).toEqual({ reason: "unverified" });
           expect((yield* overviews.get(transcribedAgain)).stale).toEqual({
             reason: "transcribed-again",
           });

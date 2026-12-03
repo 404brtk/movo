@@ -56,6 +56,7 @@ export const RecordingOverview = Schema.Struct({
   stale: Schema.NullOr(
     Schema.Union([
       Schema.Struct({ reason: Schema.Literal("transcribed-again") }),
+      Schema.Struct({ reason: Schema.Literal("unverified") }),
       Schema.Struct({ reason: Schema.Literal("changed"), places: Schema.NullOr(Places) }),
     ]),
   ),
