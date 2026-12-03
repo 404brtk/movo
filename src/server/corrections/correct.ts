@@ -52,7 +52,7 @@ export function readTerms(text: string, batch: readonly PlannedPassage[]): Saved
     );
   }
   const found = JSON.stringify([...new Set(terms.map((term) => term.trim()).filter(Boolean))]);
-  return batch.map(({ key }, index) => ({ key, text: index === 0 ? found : "[]" }));
+  return batch.map(({ key }) => ({ key, text: found }));
 }
 
 export const collectTerms = (saved: readonly string[]) =>

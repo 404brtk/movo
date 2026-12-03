@@ -258,6 +258,37 @@ it("gives every batch the names the whole recording uses", async ({ signal }) =>
   });
 });
 
+it("keeps the names of unchanged passages when a correction continues after an edit", async ({
+  signal,
+}) => {
+  await withCorrections(signal, async (harness) => {
+    const correction = client(harness);
+    harness.replyTerms(["Kubernetes", "Anna"]);
+    harness.hold(Effect.runSync(Deferred.make<void>()));
+    expect((await correction.start()).status).toBe(202);
+    await expect.poll(() => harness.requested.length).toBe(3);
+    const attempt = (await correction.status())?.attempt;
+    await harness.app.request(`${harness.api}/correction/cancel`, json("POST", { attempt }));
+    expect(await correction.settled()).toMatchObject({ status: "cancelled" });
+    const edited = await harness.app.request(
+      `${harness.api}/transcription/edit`,
+      json("POST", { revision: 1, firstWord: 0, wordCount: 1, text: "So" }),
+    );
+    expect(edited.status).toBe(200);
+
+    harness.hold(undefined);
+    harness.replyTerms([]);
+    harness.termsRequested.length = 0;
+    harness.instructions.length = 0;
+    await harness.app.request(`${harness.api}/correction/resume`, json("POST", { attempt }));
+    expect(await correction.settled()).toMatchObject({ status: "completed" });
+    expect(harness.termsRequested).toEqual(["So use kubernetis daily.", "Then Anna leaves."]);
+    expect(harness.instructions).toEqual([
+      expect.stringContaining('as it spells them: "Kubernetes", "Anna".'),
+    ]);
+  });
+});
+
 it("applies the corrections to a transcript edited during the correction and checks only the edited passages again", async ({
   signal,
 }) => {

@@ -42,10 +42,10 @@ it("refuses answers with unknown or repeated passages", () => {
     );
 });
 
-it("keeps the names a batch lists once, on its first passage, and refuses anything else", () => {
+it("keeps the names a batch lists with each of its passages and refuses anything else", () => {
   const listed = readTerms('[" Kojec RUN ", "Anna", "Anna"]', batch);
   expect(listed.map(({ key }) => key)).toEqual(keys);
-  expect(listed.map(({ text }) => text)).toEqual(['["Kojec RUN","Anna"]', "[]", "[]"]);
+  expect(listed.map(({ text }) => text)).toEqual(Array(3).fill('["Kojec RUN","Anna"]'));
   expect(collectTerms([...listed.map(({ text }) => text), '["Anna","Kubernetes"]'])).toEqual([
     "Kojec RUN",
     "Anna",
