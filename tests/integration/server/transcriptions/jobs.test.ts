@@ -673,7 +673,7 @@ it("edits, replaces and restores a transcript while keeping search and history c
   );
 });
 
-it("keeps one restore while switching versions and resolves restores of restores", async ({
+it("keeps one restore while switching versions, resolves restores of restores and undoes a change saved after a removed restore", async ({
   signal,
 }) => {
   await withRecording(signal, (database, directory, tools, _library, media) =>
@@ -727,6 +727,12 @@ it("keeps one restore while switching versions and resolves restores of restores
       ]);
       expect(patchSizes()).toEqual([[2], [2], [2], [2, 2]]);
       expect(yield* restoreTo(8, 2)).toMatchObject({ revision: 8 });
+
+      yield* jobs.edit(media.id, { revision: 8, firstWord: 0, wordCount: 1, text: "One" }, "app");
+      yield* restoreTo(9, 8);
+      expect(wordTexts(yield* restoreTo(10, 9))).toBe("One saved passage. Another section.");
+      yield* jobs.edit(media.id, { revision: 11, firstWord: 1, wordCount: 1, text: "kept" }, "app");
+      expect(wordTexts(yield* restoreTo(12, 11))).toBe("One saved passage. Another section.");
       yield* Fiber.interrupt(worker);
     }),
   );

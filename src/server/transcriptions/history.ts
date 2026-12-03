@@ -78,8 +78,13 @@ const changeAt = (database: HistoryDatabase, scope: HistoryScope, revision: numb
     .where(and(forScope(scope), eq(transcriptChanges.revision, revision)))
     .get();
 
-export const hasVersion = (database: HistoryDatabase, scope: HistoryScope, revision: number) =>
-  changeAt(database, scope, revision) !== undefined;
+export const isSavedOrBeforeChange = (
+  database: HistoryDatabase,
+  scope: HistoryScope,
+  revision: number,
+) =>
+  changeAt(database, scope, revision) !== undefined ||
+  changeAt(database, scope, revision + 1) !== undefined;
 
 export function latestRestore(database: HistoryDatabase, scope: HistoryScope) {
   const latest = database

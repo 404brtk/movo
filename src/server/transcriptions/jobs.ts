@@ -50,7 +50,7 @@ import {
 } from "../translations/storage.ts";
 import {
   type HistoryScope,
-  hasVersion,
+  isSavedOrBeforeChange,
   latestRestore,
   listChanges,
   changePlaces,
@@ -475,7 +475,7 @@ export function createTranscriptions(
         storage(() => {
           if (
             ![resultRevision, request.revision].includes(request.target) &&
-            !hasVersion(database, store.scope, request.target)
+            !isSavedOrBeforeChange(database, store.scope, request.target)
           )
             throw new MediaError("invalid", "Choose a version from the transcript history.");
           const restored = patchesBackTo(database, store.scope, request.target).reduce(
