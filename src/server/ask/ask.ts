@@ -281,7 +281,6 @@ export function displayParts(messages: readonly ModelMessage[]): ChatPart[] {
           resultCount: null,
           revision: null,
           attempt: null,
-          previousName: null,
         };
         tools.set(part.toolCallId, activity);
         parts.push(activity);
@@ -291,13 +290,14 @@ export function displayParts(messages: readonly ModelMessage[]): ChatPart[] {
       if (!activity) continue;
       const value = part.output.type === "json" ? part.output.value : undefined;
       const failed = ["error-text", "error-json", "execution-denied"].includes(part.output.type);
+      const previousName = outputValue(value, ["previousName"]);
       const updated = {
         ...activity,
         state: failed ? "failed" : "done",
         resultCount: outputNumber(value, "replacementCount", "partCount", "total"),
         revision: outputNumber(value, "revision"),
         attempt: outputText(value, "attempt"),
-        previousName: outputText(value, "previousName"),
+        ...(previousName === null || typeof previousName === "string" ? { previousName } : {}),
       } as const;
       tools.set(part.toolCallId, updated);
       parts.splice(parts.indexOf(activity), 1, updated);

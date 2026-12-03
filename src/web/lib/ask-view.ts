@@ -246,7 +246,13 @@ export function speakerNameUndo(
   names: Transcript["speakers"] = [],
 ): SpeakerRename | null {
   const speaker = numberField(part.input, "speaker");
-  if (part.toolName !== "rename_speaker" || part.state !== "done" || speaker === null) return null;
+  if (
+    part.toolName !== "rename_speaker" ||
+    part.state !== "done" ||
+    speaker === null ||
+    part.previousName === undefined
+  )
+    return null;
   const given = textField(part.input, "name").trim();
   const current = names.find((named) => named.id === speaker)?.name ?? "";
   const previous = part.previousName ?? "";

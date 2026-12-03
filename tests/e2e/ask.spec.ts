@@ -94,7 +94,6 @@ const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): 
   resultCount: null,
   revision: null,
   attempt: null,
-  previousName: null,
   ...extra,
 });
 

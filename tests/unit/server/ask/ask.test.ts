@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import { expect, it } from "vitest";
-import { answerMoments } from "../../../../src/server/ask/ask.ts";
+import { answerMoments, displayParts } from "../../../../src/server/ask/ask.ts";
 
 const first = "0a6c1f0e-4c1b-4b8a-9d3e-2f1a5b6c7d80";
 const second = "1b7d2a1f-5d2c-4c9b-8e4f-3a2b6c7d8e91";
@@ -101,4 +101,36 @@ it("links the moments of a whole transcript only for the chat's own recording", 
   ).at(-1);
   expect(later?.moments).toEqual([{ startMs: 9000, mediaId: first }]);
   expect(answerMoments([question("Who speaks?"), whole], null)[1]?.moments).toEqual([]);
+});
+
+const renamed = (toolCallId: string, output: object): ModelMessage[] => [
+  {
+    role: "assistant",
+    content: [{ type: "tool-call", toolCallId, toolName: "rename_speaker", input: { speaker: 2 } }],
+  },
+  {
+    role: "tool",
+    content: [
+      {
+        type: "tool-result",
+        toolCallId,
+        toolName: "rename_speaker",
+        output: { type: "json", value: { transcription: null, ...output } },
+      },
+    ],
+  },
+];
+
+it("keeps a speaker's previous name apart from a result that never reported one", () => {
+  const parts = displayParts([
+    ...renamed("named", { previousName: "Anna" }),
+    ...renamed("unnamed", { previousName: null }),
+    ...renamed("unknown", {}),
+  ]);
+  expect(parts.map((part) => (part.type === "tool" ? part.previousName : part))).toEqual([
+    "Anna",
+    null,
+    undefined,
+  ]);
+  expect(parts[2]).not.toHaveProperty("previousName");
 });

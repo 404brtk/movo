@@ -98,7 +98,6 @@ const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): 
   resultCount: null,
   revision: null,
   attempt: null,
-  previousName: null,
   ...extra,
 });
 
@@ -285,7 +284,7 @@ describe("answer receipts", () => {
     });
     expect(speakerNameUndo(rename, named("Hanna"))).toBeNull();
     expect(speakerNameUndo({ ...rename, state: "failed" }, named("Ann"))).toBeNull();
-    const first = tool("rename_speaker", { speaker: 2, name: "Ann" });
+    const first = tool("rename_speaker", { speaker: 2, name: "Ann" }, { previousName: null });
     expect(speakerNameUndo(first, named("Ann"))).toEqual({
       speaker: 2,
       name: "",
@@ -293,6 +292,11 @@ describe("answer receipts", () => {
     });
     const cleared = tool("rename_speaker", { speaker: 2, name: "" }, { previousName: "Ann" });
     expect(speakerNameUndo(cleared)).toEqual({ speaker: 2, name: "Ann", expectedName: "" });
-    expect(speakerNameUndo(tool("rename_speaker", { speaker: 2, name: "" }))).toBeNull();
+    expect(
+      speakerNameUndo(tool("rename_speaker", { speaker: 2, name: "" }, { previousName: null })),
+    ).toBeNull();
+    expect(
+      speakerNameUndo(tool("rename_speaker", { speaker: 2, name: "Ann" }), named("Ann")),
+    ).toBeNull();
   });
 });
