@@ -10,9 +10,14 @@ import { Deferred, Effect, Schema } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { aiConnections } from "../../../../src/server/ask/ask.schema.ts";
 import { openDatabase, type AppDatabase } from "../../../../src/server/db/database.ts";
+import { createCorrections } from "../../../../src/server/corrections/corrections.ts";
+import { createDownloads } from "../../../../src/server/downloads/jobs.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
+import { toolHandlers } from "../../../../src/server/mcp/server.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
+import { createOverviews } from "../../../../src/server/overview/overviews.ts";
+import { createTags } from "../../../../src/server/tags/tags.ts";
 import {
   createTranscriptions,
   type Transcriptions,
@@ -65,6 +70,7 @@ interface Harness {
   hold: (gate: Deferred.Deferred<void> | undefined) => void;
   failModel: (error: Error | undefined) => void;
   modelKeys: (string | null)[];
+  agentSummary: () => Promise<{ text: string; outdated: boolean } | null>;
 }
 
 async function withTranslations(signal: AbortSignal, run: (harness: Harness) => Promise<void>) {
@@ -128,6 +134,21 @@ async function withTranslations(signal: AbortSignal, run: (harness: Harness) => 
           transcriptions,
           translations,
         });
+        const agentTools = toolHandlers(
+          {
+            library,
+            downloads: createDownloads(database, config, tools, {
+              preview: (url) => Effect.succeed({ url, title: "A source", durationSeconds: 2 }),
+              download: () => Effect.never,
+            }),
+            transcriptions,
+            overviews: createOverviews(database, { library, transcriptions, translations }),
+            translations,
+            corrections: createCorrections(database, transcriptions),
+            tags: createTags(database, library),
+          },
+          { source: "mcp" },
+        );
         yield* transcriptions.start();
         yield* translations.start();
         yield* transcriptions.enqueue(media.id);
@@ -152,6 +173,12 @@ async function withTranslations(signal: AbortSignal, run: (harness: Harness) => 
               modelFailure = error;
             },
             modelKeys,
+            agentSummary: async () => {
+              const { summary } = await Effect.runPromise(
+                agentTools.get_recording({ mediaId: media.id, language: "en" }),
+              );
+              return summary && { text: summary.text, outdated: summary.outdated };
+            },
           });
         });
       }),
@@ -560,6 +587,7 @@ it("translates the summary and chapters with the transcript and keeps every lang
       summary: true,
       chapters: 0,
     });
+    expect(await harness.agentSummary()).toEqual({ text: "My summary.", outdated: true });
 
     brokenOverview = true;
     expect((await translation.start()).status).toBe(202);
@@ -568,6 +596,7 @@ it("translates the summary and chapters with the transcript and keeps every lang
       "The model returned an incomplete translation of the summary. Try again or choose another model.",
     );
     expect((await translation.status())?.stale).toBeNull();
+    expect(await harness.agentSummary()).toEqual({ text: "My summary.", outdated: true });
 
     brokenOverview = false;
     const calls = harness.calls();
@@ -578,6 +607,10 @@ it("translates the summary and chapters with the transcript and keeps every lang
     await expect.poll(async () => (await translation.status())?.summaryError).toBeNull();
     expect(harness.calls()).toBe(calls + 1);
     expect((await translation.view()).summary?.text).toBe("English: Nowe podsumowanie.");
+    expect(await harness.agentSummary()).toEqual({
+      text: "English: Nowe podsumowanie.",
+      outdated: false,
+    });
 
     await app.request(`${translation.api}/summary`, { method: "DELETE" });
     expect((await translation.view()).summary).toBeNull();
