@@ -9,6 +9,7 @@ UPDATE `recording_overviews` SET `summary_basis` = (
 	WHERE job.media_id = `recording_overviews`.`media_id`
 		AND job.revision = `recording_overviews`.`summary_revision`
 		AND job.result_revision = `recording_overviews`.`summary_result_revision`
+		AND job.updated_at <= `recording_overviews`.`summary_updated_at`
 		AND job.transcript IS NOT NULL
 )
 WHERE `summary` IS NOT NULL AND `summary_revision` IS NOT NULL;--> statement-breakpoint

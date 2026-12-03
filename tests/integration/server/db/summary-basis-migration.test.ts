@@ -32,6 +32,7 @@ it("keeps summaries written from the current transcript up to date when upgradin
   const unchanged = "11111111-1111-4111-8111-111111111111";
   const edited = "22222222-2222-4222-8222-222222222222";
   const transcribedAgain = "33333333-3333-4333-8333-333333333333";
+  const renamed = "44444444-4444-4444-8444-444444444444";
   try {
     const legacy = openLegacyDatabase(directory, path, 34);
     try {
@@ -39,18 +40,20 @@ it("keeps summaries written from the current transcript up to date when upgradin
         "insert into media_items (id, title, original_name, kind, content_type, byte_size, duration_seconds, imported_at) values (?, 'Meeting', 'original.wav', 'audio', 'audio/wav', 100, 3, 1)",
       );
       const insertJob = legacy.prepare(
-        "insert into transcription_jobs (media_id, model_id, status, phase, transcript, revision, result_revision, created_at, updated_at) values (?, 'parakeet-ultra-q8', 'completed', 'finished', ?, ?, ?, 1, 1)",
+        "insert into transcription_jobs (media_id, model_id, status, phase, transcript, revision, result_revision, created_at, updated_at) values (?, 'parakeet-ultra-q8', 'completed', 'finished', ?, ?, ?, 1, ?)",
       );
       const insertSummary = legacy.prepare(
-        "insert into recording_overviews (media_id, summary, key_points, summary_source, summary_revision, summary_result_revision, summary_updated_at, updated_at) values (?, 'Anna joins the meeting.', '[]', 'edited', 3, 1, 1, 1)",
+        "insert into recording_overviews (media_id, summary, key_points, summary_source, summary_revision, summary_result_revision, summary_updated_at, updated_at) values (?, 'Anna joins the meeting.', '[]', 'edited', 3, 1, 2, 2)",
       );
-      for (const [id, revision, resultRevision] of [
-        [unchanged, 3, 1],
-        [edited, 4, 1],
-        [transcribedAgain, 5, 5],
+      const maria = { ...transcript, speakers: [{ id: 1, name: "Maria" }] };
+      for (const [id, saved, revision, resultRevision, updatedAt] of [
+        [unchanged, transcript, 3, 1, 1],
+        [edited, transcript, 4, 1, 3],
+        [transcribedAgain, transcript, 5, 5, 3],
+        [renamed, maria, 3, 1, 3],
       ] as const) {
         insertMedia.run(id);
-        insertJob.run(id, JSON.stringify(transcript), revision, resultRevision);
+        insertJob.run(id, JSON.stringify(saved), revision, resultRevision, updatedAt);
         insertSummary.run(id);
       }
     } finally {
@@ -78,7 +81,8 @@ it("keeps summaries written from the current transcript up to date when upgradin
             .get();
           expect(saved?.basis).toEqual(summaryBasis(transcript));
           expect((yield* overviews.get(unchanged)).stale).toBeNull();
-          expect((yield* overviews.get(edited)).stale).toEqual({ reason: "changed", places: null });
+          for (const id of [edited, renamed])
+            expect((yield* overviews.get(id)).stale).toEqual({ reason: "changed", places: null });
           expect((yield* overviews.get(transcribedAgain)).stale).toEqual({
             reason: "transcribed-again",
           });
