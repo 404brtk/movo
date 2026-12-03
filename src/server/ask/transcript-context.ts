@@ -1,3 +1,4 @@
+import type { CorrectionState, CorrectionStatus } from "../../shared/contracts/corrections.ts";
 import type { RecordingOverview } from "../../shared/contracts/overview.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { labeledPassages } from "../../shared/transcript-export.ts";
@@ -77,3 +78,25 @@ export function overviewContext({
     moments: [...new Set([...keyPoints, ...chapters].map(({ startMs }) => startMs))],
   };
 }
+
+const places = (count: number) => `${count} ${count === 1 ? "place" : "places"}`;
+
+const stopped = () => "stopped before it finished and changed nothing";
+
+const correctionStates: Record<CorrectionState, (correction: CorrectionStatus) => string> = {
+  queued: () => "is waiting to start",
+  running: ({ done, total }) =>
+    `is running: ${done} of ${total} passages checked, and its changes appear as one new version when it finishes`,
+  completed: ({ correctedCount }) =>
+    correctedCount
+      ? `finished and corrected ${places(correctedCount)}, which the transcript above already includes`
+      : "finished without finding anything to correct",
+  failed: ({ error }) => `failed: ${error ?? "the model stopped answering"}`,
+  cancelled: stopped,
+  interrupted: stopped,
+};
+
+export const correctionContext = (correction: CorrectionStatus | null) =>
+  correction
+    ? `The latest Correct with AI run on this recording ${correctionStates[correction.status](correction)}. It can miss misheard words, so fix any the user points out yourself.`
+    : null;

@@ -62,6 +62,7 @@ import {
   toolDefinitionCharacters,
 } from "./tools.ts";
 import {
+  correctionContext,
   overviewContext,
   transcriptContext,
   type TranscriptContext,
@@ -358,7 +359,7 @@ function instructionsFor(
         ]
       : []),
     citeMoments,
-    "To correct misheard words across the whole transcript, use correct_transcript instead of editing passages one by one. It runs in the background and the user follows its progress and result in a card under your answer, so say in one sentence that the correction started, or that one was already running when started is false, and don't offer to report back or mention its status. To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. Changes apply immediately; the user sees each one and can undo it.",
+    "To correct misheard words across the whole transcript, use correct_transcript instead of editing passages one by one. It runs in the background and the user follows its progress and result in a card under your answer, so say in one sentence that the correction started, or that one was already running when started is false, without offering to report back. To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. Changes apply immediately; the user sees each one and can undo it. So when the user points out a misheard word or name, or asks for a change, make it right away in every place it applies instead of asking for confirmation; ask only when the right form is genuinely unclear.",
   ].join("\n");
 }
 
@@ -584,6 +585,10 @@ export function createAsk(
       ),
       { signal },
     );
+  const loadCorrection = (mediaId: string, signal: AbortSignal) =>
+    Effect.runPromise(services.corrections.get(mediaId).pipe(Effect.map(correctionContext)), {
+      signal,
+    });
   const loadOverview = (mediaId: string, signal: AbortSignal) =>
     Effect.runPromise(services.overviews.get(mediaId).pipe(Effect.map(overviewContext)), {
       signal,
@@ -661,6 +666,7 @@ export function createAsk(
       const modelContext = JSON.stringify([chat.modelId, contextTokens, connection.verifiedAt]);
       const transcript = chat.mediaId ? await loadTranscript(chat.mediaId, signal) : null;
       const overview = chat.mediaId ? await loadOverview(chat.mediaId, signal) : null;
+      const correction = chat.mediaId ? await loadCorrection(chat.mediaId, signal) : null;
       const transcriptCharactersPerToken = calibratedCharactersPerToken(
         latestWholeMeasurement(connection.id, chat.modelId),
       );
@@ -734,6 +740,7 @@ export function createAsk(
             reading,
           ),
           overview?.text,
+          correction,
         ]
           .filter(Boolean)
           .join("\n");

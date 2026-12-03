@@ -585,7 +585,7 @@ it(
       expect(JSON.stringify(calls[1]?.prompt)).not.toContain("An earlier question");
     },
     undefined,
-    timedWords(0, 1500, "The budget meeting opens with a discussion. ".repeat(70).trim()),
+    timedWords(0, 1500, "The budget meeting opens with a discussion. ".repeat(60).trim()),
   ),
 );
 
@@ -618,11 +618,11 @@ it(
 );
 
 it(
-  "starts Correct with AI when asked to correct the whole transcript",
+  "starts Correct with AI when asked to correct the whole transcript and knows its state later",
   withAsk(
     (_options, index, { mediaId }) =>
       stream(index === 0 ? call("correct_transcript", { mediaId }) : text("Correcting it now.")),
-    async ({ request, mediaId }) => {
+    async ({ request, mediaId, calls }) => {
       const chatId = await connectAndCreateChat(request, mediaId);
       await request(`/chats/${chatId}/messages`, json({ text: "Fix the whole transcript" }));
       const done = await settled(request, chatId);
@@ -633,6 +633,19 @@ it(
         state: "done",
         attempt: correction.attempt,
       });
+      expect(
+        systemTexts(calls[0])
+          .map((system) => system.text)
+          .join(" "),
+      ).not.toContain("Correct with AI run");
+
+      await request(`/chats/${chatId}/messages`, json({ text: "Is it done?" }));
+      await settled(request, chatId);
+      expect(
+        systemTexts(calls.at(-1))
+          .map((system) => system.text)
+          .join(" "),
+      ).toContain("The latest Correct with AI run on this recording is waiting to start.");
     },
   ),
 );
