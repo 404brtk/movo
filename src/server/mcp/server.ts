@@ -12,7 +12,10 @@ import { requestDownload, type Downloads } from "../downloads/jobs.ts";
 import { MediaError } from "../media/error.ts";
 import type { createMediaLibrary } from "../media/library.ts";
 import { ChangeRecordingTags } from "../../shared/contracts/media.ts";
+import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
+import type { RecordingOverview } from "../../shared/contracts/overview.ts";
 import { tagIdList } from "../../shared/contracts/tags.ts";
+import type { TranslationStatus } from "../../shared/contracts/translations.ts";
 import type { Overviews } from "../overview/overviews.ts";
 import type { Tags } from "../tags/tags.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
@@ -54,6 +57,14 @@ const reported = <A>(operation: Effect.Effect<A, MediaError>) =>
   );
 
 const changeRequest = Schema.decodeUnknownEffect(ChangeRecordingTags);
+
+export const summaryOutdated = (
+  overview: Pick<RecordingOverview, "stale">,
+  translations: readonly Pick<TranslationStatus, "language" | "stale">[],
+  language: TranslationLanguage | undefined,
+) =>
+  overview.stale !== null ||
+  translations.some((entry) => entry.language === language && entry.stale?.summary === true);
 
 export const toolHandlers = (
   {
@@ -123,7 +134,7 @@ export const toolHandlers = (
               summary: summary && {
                 text: summary.text,
                 keyPoints: summary.keyPoints,
-                outdated: overview.stale !== null,
+                outdated: summaryOutdated(overview, saved, language),
               },
               chapters: overview.chapters.map(({ id, startMs, title }) => ({
                 startMs,
