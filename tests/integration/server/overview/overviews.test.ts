@@ -418,7 +418,7 @@ it(
       await transcript.edit(0, "Hi");
       expect((await overview()).stale).toEqual(changedIn(1));
       await transcript.replace("meeting", "session");
-      expect((await overview()).stale).toEqual(changedIn(2));
+      expect((await overview()).stale).toEqual(changedIn(3));
       await transcript.restore(summarized.revision);
       expect((await overview()).stale).toBeNull();
       await transcript.edit(0, "Hello");

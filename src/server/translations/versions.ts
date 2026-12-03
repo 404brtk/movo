@@ -1,12 +1,13 @@
+import { createHash } from "node:crypto";
 import type { TranscriptWord } from "../../shared/contracts/transcriptions.ts";
 import { wordTokens } from "../../shared/transcript-edits.ts";
 import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
-import { textKey } from "../text-key.ts";
 import type { TranslatedSource } from "./translations.schema.ts";
 
 type TimedPassage = Pick<TranscriptPassage, "startMs" | "endMs" | "speaker">;
 
-export const sourceKey = (passage: Pick<TranscriptPassage, "text">) => textKey(passage.text);
+export const sourceKey = (passage: Pick<TranscriptPassage, "text">) =>
+  createHash("sha256").update(passage.text).digest("base64url").slice(0, 22);
 
 interface PassageSpan {
   startMs: number;

@@ -1,30 +1,36 @@
-import type { Transcript } from "../../shared/contracts/transcriptions.ts";
+import type { Transcript, TranscriptSpeaker } from "../../shared/contracts/transcriptions.ts";
 import { alignedRuns } from "../../shared/sequence-diff.ts";
-import { transcriptPassages } from "../../shared/transcript-passages.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
-import { textKey } from "../text-key.ts";
 
 export interface SummaryBasis {
-  passages: string[];
-  speakers: Record<string, string | null>;
+  texts: string[];
+  speakers: (number | null)[];
+  names: TranscriptSpeaker[];
 }
 
-export function summaryBasis(transcript: Transcript): SummaryBasis {
-  const speakers = transcriptSpeakers(transcript);
-  return {
-    passages: transcriptPassages(transcript.words).map(({ speaker, text }) =>
-      textKey(`${speaker ?? ""}\n${text}`),
-    ),
-    speakers: Object.fromEntries(speakers.ids.map((id) => [id, speakers.nameOf(id)])),
-  };
-}
+export const summaryBasis = ({ words, speakers = [] }: Transcript): SummaryBasis => ({
+  texts: words.map(({ text }) => text),
+  speakers: words.map(({ speaker }) => speaker ?? null),
+  names: [...speakers],
+});
+
+const spokenWords = (basis: SummaryBasis) =>
+  basis.texts.map((text, index) => JSON.stringify([basis.speakers[index] ?? null, text]));
+
+const labels = (basis: SummaryBasis) =>
+  transcriptSpeakers({
+    words: basis.speakers.map((speaker) => (speaker === null ? {} : { speaker })),
+    speakers: basis.names,
+  });
 
 export function changedPlaces(basis: SummaryBasis, transcript: Transcript) {
   const current = summaryBasis(transcript);
-  const passages = alignedRuns(basis.passages, current.passages);
-  if (!passages) return null;
-  const renamed = Object.entries(current.speakers).filter(
-    ([id, name]) => id in basis.speakers && basis.speakers[id] !== name,
+  const words = alignedRuns(spokenWords(basis), spokenWords(current));
+  if (!words) return null;
+  const before = labels(basis);
+  const after = labels(current);
+  const renamed = after.ids.filter(
+    (id) => before.ids.includes(id) && before.label(id) !== after.label(id),
   );
-  return passages.length + renamed.length;
+  return words.length + renamed.length;
 }

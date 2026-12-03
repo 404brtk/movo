@@ -30,11 +30,17 @@ const placesBetween = (before: Transcript, after: Transcript) =>
 
 const sentences = ["One.", "Two.", "Three.", "Four.", "Five.", "Six."];
 
-it("ignores word times because the summary does not depend on them", () => {
+it("ignores word times, even when they join passages that were apart", () => {
+  const apart = [
+    ...timedWords(0, 1000, "open the door"),
+    ...timedWords(5000, 6000, "please come in"),
+  ];
+  const joined = timedWords(0, 2000, "open the door please come in");
+  expect(placesBetween(transcript(apart), transcript(joined))).toBe(0);
   expect(placesBetween(transcript(spoken(sentences)), transcript(spoken(sentences, 150)))).toBe(0);
 });
 
-it("counts each run of changed passages as one place", () => {
+it("counts each run of changed words as one place", () => {
   const before = transcript(spoken(sentences));
   const distant = ["One.", "Changed.", "Three.", "Four.", "Five.", "Edited."];
   const adjacent = ["One.", "Changed.", "Edited.", "Four.", "Five.", "Six."];
@@ -42,13 +48,13 @@ it("counts each run of changed passages as one place", () => {
   expect(placesBetween(before, transcript(spoken(adjacent)))).toBe(1);
 });
 
-it("aligns repeated passages instead of matching them by text alone", () => {
+it("aligns repeated words instead of matching them by text alone", () => {
   const before = ["Yeah.", "Right.", "Yeah.", "Okay.", "Yeah."];
   const after = ["Yeah.", "Right.", "Yeah.", "Yeah.", "Okay.", "Yeah."];
   expect(placesBetween(transcript(spoken(before)), transcript(spoken(after)))).toBe(1);
 });
 
-it("counts a passage given to another speaker", () => {
+it("counts words given to another speaker", () => {
   const before: [string, number][] = [
     ["Hello.", 0],
     ["Hi.", 1],
@@ -70,9 +76,12 @@ it("counts a renamed speaker once however often they speak", () => {
   expect(placesBetween(named, named)).toBe(0);
 });
 
-it("counts naming the only speaker, whose name the summary did not see before", () => {
-  const words = spoken(sentences.map((text): [string, number] => [text, 0]));
+it("counts a name only when it changes the label the summary saw", () => {
+  const words = spoken(sentences.map((text, index): [string, number] => [text, index % 2]));
   expect(placesBetween(transcript(words), transcript(words, [{ id: 0, name: "Anna" }]))).toBe(1);
+  expect(placesBetween(transcript(words), transcript(words, [{ id: 1, name: "Speaker 1" }]))).toBe(
+    0,
+  );
 });
 
 const many = (prefix: string) =>
