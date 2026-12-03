@@ -96,7 +96,11 @@ it("gives the model the saved summary, key points and chapters with their moment
 });
 
 it("warns that a summary written before a transcript edit may be out of date", () => {
-  const context = overviewContext({ summary: savedSummary, chapters: [], stale: { changes: 2 } });
+  const context = overviewContext({
+    summary: savedSummary,
+    chapters: [],
+    stale: { reason: "changed", places: 2 },
+  });
   expect(context?.text).toContain("may be out of date");
   expect(context?.text).not.toContain("<chapters>");
 });

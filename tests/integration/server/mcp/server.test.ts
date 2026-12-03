@@ -360,6 +360,14 @@ describe("MCP endpoint", () => {
       expect(
         (await callTool(app, "get_recording", { mediaId: item.id })).structuredContent,
       ).toMatchObject({ summary: null, chapters: [{ startMs: 0, title: "Opening" }] });
+      await app.request(`http://127.0.0.1:4310/api/media/${item.id}/summary`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "A tone with three passages.", keyPoints: [] }),
+      });
+      const recordingSummary = async () =>
+        (await callTool(app, "get_recording", { mediaId: item.id })).structuredContent;
+      expect(await recordingSummary()).toMatchObject({ summary: { outdated: false } });
 
       const search = await callTool(app, "search_library", { q: "second" });
       expect(search.structuredContent).toMatchObject({
@@ -390,6 +398,7 @@ describe("MCP endpoint", () => {
         text: "Second line.",
       });
       expect(edited?.revision).toBe(2);
+      expect(await recordingSummary()).toMatchObject({ summary: { outdated: true } });
       expect(
         await toolError(app, "edit_transcript", {
           mediaId: item.id,
@@ -422,6 +431,7 @@ describe("MCP endpoint", () => {
           target: 1,
         }),
       ).toMatchObject({ revision: 4 });
+      expect(await recordingSummary()).toMatchObject({ summary: { outdated: false } });
 
       const corrections = [
         { firstWord: 0, wordCount: 2, text: "Something else was said here instead." },

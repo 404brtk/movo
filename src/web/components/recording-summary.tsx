@@ -72,6 +72,13 @@ export interface SummaryContext {
 
 const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
+function staleNotice(stale: NonNullable<RecordingOverview["stale"]>) {
+  if (stale.reason === "transcribed-again") return "The recording was transcribed again";
+  return stale.places === null
+    ? "The transcript changed since this summary"
+    : `The transcript changed in ${countLabel(stale.places, "place")} since this summary`;
+}
+
 const summaryText = (summary: Pick<Summary, "text" | "keyPoints">) =>
   [
     summary.text,
@@ -911,9 +918,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
                 <div className="ml-auto flex items-center gap-3">
                   <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
-                    {stale.changes === null
-                      ? "The transcript was transcribed again"
-                      : `${countLabel(stale.changes, "change")} since this summary`}
+                    {staleNotice(stale)}
                   </span>
                   <Button
                     variant="outline"

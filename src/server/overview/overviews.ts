@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { generateText } from "ai";
-import { and, asc, count, eq, gt, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import {
   RecordingOverview,
@@ -23,7 +23,7 @@ import { MediaError } from "../media/error.ts";
 import type { createMediaLibrary } from "../media/library.ts";
 import { mediaItems } from "../media/media.schema.ts";
 import { setSearchSummary } from "../media/search.ts";
-import { transcriptChanges, transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
+import { transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
 import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import type { Translations } from "../translations/jobs.ts";
@@ -45,6 +45,7 @@ import {
 } from "./model-output.ts";
 import { recordingChapters, recordingOverviews } from "./overview.schema.ts";
 import { ensureOverview, replaceChapters, updateOverview } from "./storage.ts";
+import { changedPlaces, summaryBasis } from "./summary-basis.ts";
 
 export interface OverviewServices {
   library: Pick<ReturnType<typeof createMediaLibrary>, "get">;
@@ -74,18 +75,23 @@ const clearedWriting = {
   writingParts: null,
 } as const;
 
-type TranscriptVersion = Pick<TranscriptionJob, "revision" | "resultRevision">;
+type SummarizedTranscript = Pick<TranscriptionJob, "resultRevision" | "transcript">;
 
 function staleness(
   row: typeof recordingOverviews.$inferSelect,
-  job: TranscriptVersion | null,
-  changesSince: (revision: number) => number,
-) {
-  if (row.summary === null || row.summaryRevision === null || !job) return null;
-  if (row.summaryResultRevision !== job.resultRevision) return { changes: null };
-  const changes = job.revision > row.summaryRevision ? changesSince(row.summaryRevision) : 0;
-  return changes > 0 ? { changes } : null;
+  job: SummarizedTranscript | null,
+): RecordingOverview["stale"] {
+  if (row.summary === null || row.summaryResultRevision === null || !job?.transcript) return null;
+  if (row.summaryResultRevision !== job.resultRevision) return { reason: "transcribed-again" };
+  if (!row.summaryBasis) return { reason: "changed", places: null };
+  const places = changedPlaces(row.summaryBasis, job.transcript);
+  return places === 0 ? null : { reason: "changed", places };
 }
+
+const summarizedFrom = (job: SummarizedTranscript | null) => ({
+  summaryBasis: job?.transcript ? summaryBasis(job.transcript) : null,
+  summaryResultRevision: job?.transcript ? job.resultRevision : null,
+});
 
 const overlaps = (writing: OverviewScope | null, part: "summary" | "chapters") =>
   writing !== null && (writing === "all" || writing === part);
@@ -117,20 +123,7 @@ export function createOverviews(
       .where(eq(recordingChapters.mediaId, mediaId))
       .orderBy(asc(recordingChapters.startMs))
       .all();
-  const changesSince = (mediaId: string, revision: number) =>
-    database
-      .select({ total: count() })
-      .from(transcriptChanges)
-      .where(
-        and(
-          eq(transcriptChanges.mediaId, mediaId),
-          eq(transcriptChanges.version, "original"),
-          gt(transcriptChanges.revision, revision),
-        ),
-      )
-      .get()?.total ?? 0;
-
-  const describe = (mediaId: string, job: TranscriptVersion | null) => {
+  const describe = (mediaId: string, job: SummarizedTranscript | null) => {
     const stored = row(mediaId);
     return Schema.decodeUnknownSync(RecordingOverview)({
       summary:
@@ -143,7 +136,7 @@ export function createOverviews(
               updatedAt: stored.summaryUpdatedAt,
             }
           : null,
-      stale: stored ? staleness(stored, job, (revision) => changesSince(mediaId, revision)) : null,
+      stale: stored ? staleness(stored, job) : null,
       chapters: chapters(mediaId),
       chaptersSource: stored?.chaptersSource ?? null,
       writing:
@@ -172,8 +165,8 @@ export function createOverviews(
       storage(() => {
         const version = database
           .select({
-            revision: transcriptionJobs.revision,
             resultRevision: transcriptionJobs.resultRevision,
+            transcript: transcriptionJobs.transcript,
           })
           .from(transcriptionJobs)
           .where(
@@ -303,8 +296,7 @@ export function createOverviews(
             keyPoints: written.keyPoints,
             summarySource: "model",
             summaryModelName: settings.modelName,
-            summaryRevision: job.revision,
-            summaryResultRevision: job.resultRevision,
+            ...summarizedFrom(job),
             summaryUpdatedAt: Date.now(),
           });
           setSearchSummary(transaction, mediaId, {
@@ -414,8 +406,7 @@ export function createOverviews(
           keyPoints,
           summarySource: "edited",
           summaryModelName: null,
-          summaryRevision: job?.revision ?? null,
-          summaryResultRevision: job?.resultRevision ?? null,
+          ...summarizedFrom(job),
           summaryUpdatedAt: Date.now(),
         });
         setSearchSummary(database, mediaId, { text, keyPoints });
@@ -428,7 +419,7 @@ export function createOverviews(
           keyPoints: null,
           summarySource: null,
           summaryModelName: null,
-          summaryRevision: null,
+          summaryBasis: null,
           summaryResultRevision: null,
           summaryUpdatedAt: null,
         });

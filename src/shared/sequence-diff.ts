@@ -98,18 +98,43 @@ function shortestEditMatches<T>(before: readonly T[], after: readonly T[]): Matc
   return null;
 }
 
-export function changedRuns<T>(before: readonly T[], after: readonly T[]): ChangedRun[] {
+function alignment<T>(before: readonly T[], after: readonly T[]) {
   const { prefix, suffix } = sharedEdges(before, after);
   const middleBefore = before.slice(prefix, before.length - suffix);
   const middleAfter = after.slice(prefix, after.length - suffix);
-  const matches = shortestEditMatches(middleBefore, middleAfter) ?? [];
+  return {
+    prefix,
+    beforeLength: middleBefore.length,
+    afterLength: middleAfter.length,
+    matches: shortestEditMatches(middleBefore, middleAfter),
+  };
+}
+
+export function changedRuns<T>(before: readonly T[], after: readonly T[]): ChangedRun[] {
+  const aligned = alignment(before, after);
+  return runsBetween({ ...aligned, matches: aligned.matches ?? [] });
+}
+
+export function alignedRuns<T>(before: readonly T[], after: readonly T[]): ChangedRun[] | null {
+  const aligned = alignment(before, after);
+  return aligned.matches && runsBetween({ ...aligned, matches: aligned.matches });
+}
+
+function runsBetween({
+  prefix,
+  beforeLength,
+  afterLength,
+  matches,
+}: {
+  prefix: number;
+  beforeLength: number;
+  afterLength: number;
+  matches: readonly Match[];
+}) {
   const runs: ChangedRun[] = [];
   let beforeIndex = 0;
   let afterIndex = 0;
-  for (const [matchBefore, matchAfter] of [
-    ...matches,
-    [middleBefore.length, middleAfter.length] as const,
-  ]) {
+  for (const [matchBefore, matchAfter] of [...matches, [beforeLength, afterLength] as const]) {
     if (matchBefore > beforeIndex || matchAfter > afterIndex)
       runs.push({
         beforeStart: prefix + beforeIndex,

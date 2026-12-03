@@ -8,6 +8,7 @@ import {
   type KeyPoint,
 } from "../../shared/contracts/overview.ts";
 import { mediaItems } from "../media/media.schema.ts";
+import type { SummaryBasis } from "./summary-basis.ts";
 
 export const recordingOverviews = sqliteTable("recording_overviews", {
   mediaId: text("media_id")
@@ -17,7 +18,7 @@ export const recordingOverviews = sqliteTable("recording_overviews", {
   keyPoints: text("key_points", { mode: "json" }).$type<KeyPoint[]>(),
   summarySource: text("summary_source", { enum: summarySources }),
   summaryModelName: text("summary_model_name"),
-  summaryRevision: integer("summary_revision"),
+  summaryBasis: text("summary_basis", { mode: "json" }).$type<SummaryBasis>(),
   summaryResultRevision: integer("summary_result_revision"),
   summaryUpdatedAt: integer("summary_updated_at"),
   chaptersSource: text("chapters_source", { enum: chaptersSources }),

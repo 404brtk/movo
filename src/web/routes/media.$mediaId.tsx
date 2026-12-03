@@ -290,13 +290,19 @@ function RecordingWorkspace({
   );
   const fileAvailable = item.fileRemovedAt === null;
   const overview = useQuery(overviewOptions(item.id));
-  const previousRevision = useRef(job?.revision);
+  const summarizedVersion = job
+    ? `${job.revision}:${JSON.stringify(job.transcript?.speakers ?? [])}`
+    : undefined;
+  const previousSummarizedVersion = useRef(summarizedVersion);
   const { refetch: refetchOverview } = overview;
   useEffect(() => {
-    if (previousRevision.current !== undefined && previousRevision.current !== job?.revision)
+    if (
+      previousSummarizedVersion.current !== undefined &&
+      previousSummarizedVersion.current !== summarizedVersion
+    )
       void refetchOverview();
-    previousRevision.current = job?.revision;
-  }, [job?.revision, refetchOverview]);
+    previousSummarizedVersion.current = summarizedVersion;
+  }, [summarizedVersion, refetchOverview]);
   const durationMs = item.durationSeconds * 1000;
   const { localize, language, view } = useRecordingLanguage();
   const chapters = overview.data?.chapters;

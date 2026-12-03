@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alignedRuns,
   changedRuns,
   maxAlignedEdits,
   type ChangedRun,
@@ -78,5 +79,9 @@ describe("changed runs", () => {
     expect(changedRuns(before, after)).toEqual([
       { beforeStart: 1, beforeEnd: before.length - 1, afterStart: 1, afterEnd: after.length - 1 },
     ]);
+    expect(alignedRuns(before, after)).toBeNull();
+    expect(alignedRuns(words("a b c"), words("a x c"))).toEqual(
+      changedRuns(words("a b c"), words("a x c")),
+    );
   });
 });

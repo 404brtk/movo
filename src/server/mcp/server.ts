@@ -120,7 +120,11 @@ export const toolHandlers = (
                       },
                     ],
               ),
-              summary: summary && { text: summary.text, keyPoints: summary.keyPoints },
+              summary: summary && {
+                text: summary.text,
+                keyPoints: summary.keyPoints,
+                outdated: overview.stale !== null,
+              },
               chapters: overview.chapters.map(({ id, startMs, title }) => ({
                 startMs,
                 title: titles.get(id) ?? title,
