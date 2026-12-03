@@ -171,9 +171,9 @@ function HistoryVersions({
                   <p className="mt-px text-xs text-muted-foreground">{version.details}</p>
                   {version.listsPlaces ? (
                     <Button
-                      variant="link"
-                      size="xs"
-                      className="-ml-1 h-6 px-1 text-xs"
+                      variant="ghost"
+                      size="sm"
+                      className="-ml-1.5 h-6 px-1.5 text-xs"
                       aria-expanded={expanded.has(version.revision)}
                       onClick={() => toggle(version.revision)}
                     >

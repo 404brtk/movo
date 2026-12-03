@@ -91,9 +91,10 @@ function useChangeControls(mediaId: string, changed: number | null) {
   const undoButton =
     canUndo && !undo.isSuccess ? (
       <Button
-        size="xs"
-        variant="link"
-        className="h-6 px-1 text-[12.5px]"
+        variant="ghost"
+        size="sm"
+        className="-mr-1.5 h-6 px-1.5"
+        aria-busy={undo.isPending}
         disabled={undo.isPending}
         onClick={() => undo.mutate({ revision: changed, target: changed - 1 })}
       >

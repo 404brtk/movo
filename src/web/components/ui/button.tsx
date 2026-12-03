@@ -20,7 +20,6 @@ const buttonStyles = cva(
           "border-destructive/16 bg-linear-to-b from-destructive-tint to-destructive-subtle text-destructive shadow-button-tinted hover:border-destructive/28 hover:from-destructive-subtle hover:to-destructive-muted focus-visible:outline-destructive active:shadow-button-pressed",
         danger:
           "border-destructive-edge bg-linear-to-b from-destructive-from to-destructive font-[550] text-primary-foreground shadow-button-danger hover:from-destructive-from-hover hover:to-destructive-to-hover focus-visible:outline-destructive active:from-destructive-from-pressed active:to-destructive-to-pressed active:shadow-button-danger-pressed",
-        link: "cursor-pointer text-primary underline-offset-4 hover:underline",
       },
       size: {
         default: "h-8 gap-1.5 px-3 has-data-[icon=inline-start]:pl-2.5",

@@ -55,7 +55,7 @@ function PlaceTime({
         aria-label={`Jump to ${formatMoment(startMs)}`}
         className={cn(
           timeClassName,
-          "-mx-1 cursor-pointer justify-self-start rounded px-1 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+          "-mx-1 cursor-pointer rounded px-1 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
         )}
         onClick={() => onSeek(startMs)}
       >
@@ -80,7 +80,12 @@ export function PlaceLine({
   className?: string;
 }) {
   return (
-    <div className={cn("grid grid-cols-[44px_1fr] items-baseline gap-1.5", className)}>
+    <div
+      className={cn(
+        "grid grid-cols-[44px_1fr] items-baseline justify-items-start gap-1.5",
+        className,
+      )}
+    >
       {place.startMs === null ? (
         <span />
       ) : (
