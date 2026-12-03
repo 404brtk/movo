@@ -119,6 +119,14 @@ export function createOverviews(
 ) {
   const live = new Map<string, { controller: AbortController; done: Promise<void> }>();
   const freshness = new Map<string, { key: string; stale: RecordingOverview["stale"] }>();
+  const saveSummary = (
+    target: Parameters<typeof updateOverview>[0],
+    mediaId: string,
+    changes: Parameters<typeof updateOverview>[2],
+  ) => {
+    updateOverview(target, mediaId, changes);
+    freshness.delete(mediaId);
+  };
 
   const row = (mediaId: string) =>
     database
@@ -348,7 +356,7 @@ export function createOverviews(
         if (!transaction.select().from(mediaItems).where(eq(mediaItems.id, mediaId)).get())
           return false;
         if (writesSummary(scope) && written.summary) {
-          updateOverview(transaction, mediaId, {
+          saveSummary(transaction, mediaId, {
             summary: written.summary,
             keyPoints: written.keyPoints,
             summarySource: "model",
@@ -458,7 +466,7 @@ export function createOverviews(
           .map((point) => ({ startMs: point.startMs, text: point.text.trim() }))
           .toSorted((first, second) => first.startMs - second.startMs);
         const text = edit.text.trim();
-        updateOverview(database, mediaId, {
+        saveSummary(database, mediaId, {
           summary: text,
           keyPoints,
           summarySource: "edited",
@@ -471,7 +479,7 @@ export function createOverviews(
 
     deleteSummary: (mediaId: string) =>
       change(mediaId, "summary", () => {
-        updateOverview(database, mediaId, {
+        saveSummary(database, mediaId, {
           summary: null,
           keyPoints: null,
           summarySource: null,

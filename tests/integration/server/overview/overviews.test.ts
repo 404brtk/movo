@@ -8,7 +8,7 @@ import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { Effect, Fiber, Schema } from "effect";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { RecordingOverview } from "../../../../src/shared/contracts/overview.ts";
 import type { TranscriptWord } from "../../../../src/shared/contracts/transcriptions.ts";
 import { aiConnections, askSettings } from "../../../../src/server/ask/ask.schema.ts";
@@ -452,6 +452,31 @@ it(
       expect((await overview()).stale).toEqual(changedIn(1));
       await transcript.edit(0, "Welcome");
       expect((await overview()).stale).toEqual({ reason: "unverified" });
+    },
+  ),
+);
+
+it(
+  "compares again after the summary is saved within the same millisecond as before",
+  withOverviews(
+    async () => overviewAnswer,
+    async ({ request, mediaId, settled, overview }) => {
+      const transcript = transcriptActions(request, mediaId);
+      await request(`/media/${mediaId}/overview/write`, json({ scope: "summary" }));
+      const savedAt = (await settled()).summary?.updatedAt ?? 0;
+      await transcript.edit(0, "Hello");
+      expect((await overview()).stale).toEqual(changedIn(1));
+      const now = vi.spyOn(Date, "now").mockReturnValue(savedAt);
+      try {
+        const edited = await request(
+          `/media/${mediaId}/summary`,
+          json({ text: "The team plans the budget.", keyPoints: [] }, "PUT"),
+        );
+        expect(edited.status).toBe(200);
+      } finally {
+        now.mockRestore();
+      }
+      expect(await overview()).toMatchObject({ summary: { updatedAt: savedAt }, stale: null });
     },
   ),
 );
