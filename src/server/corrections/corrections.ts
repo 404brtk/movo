@@ -276,17 +276,23 @@ export function createCorrections(
         AbortSignal.any([signal, controller.signal]),
         metrics,
       );
-      const finished = database
-        .update(transcriptCorrections)
-        .set({
-          status: "completed",
-          error: null,
-          correctedCount: corrected,
-          resultRevision: corrected > 0 ? (result?.revision ?? null) : null,
-        })
-        .where(forAttempt(job))
-        .run();
-      if (!finished.changes) throw notRunning();
+      database.transaction((transaction) => {
+        const finished = transaction
+          .update(transcriptCorrections)
+          .set({
+            status: "completed",
+            error: null,
+            correctedCount: corrected,
+            resultRevision: corrected > 0 ? (result?.revision ?? null) : null,
+          })
+          .where(forAttempt(job))
+          .run();
+        if (!finished.changes) throw notRunning();
+        transaction
+          .delete(correctionPassages)
+          .where(eq(correctionPassages.mediaId, job.mediaId))
+          .run();
+      });
     } catch (cause) {
       if (signal.aborted) outcome = "interrupted";
       else if (controller.signal.aborted) outcome = "cancelled";

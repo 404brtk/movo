@@ -194,7 +194,7 @@ function client({ app, api, transcriptions }: Harness) {
   };
 }
 
-it("corrects misheard words as one version, keeps reworded passages and saves nothing when nothing changed", async ({
+it("corrects misheard words as one version, keeps reworded passages and checks the whole transcript again the next time", async ({
   signal,
 }) => {
   await withCorrections(signal, async (harness) => {
@@ -226,14 +226,12 @@ it("corrects misheard words as one version, keeps reworded passages and saves no
       correctedCount: 0,
       resultRevision: null,
     });
-    expect(harness.requested).toEqual(["We use Kubernetes daily.", "Then Anna leaves."]);
+    expect(harness.requested).toEqual(["We use Kubernetes daily.", "Then Anna leaves.", "Bye."]);
     expect((await correction.history()).total).toBe(1);
   });
 });
 
-it("gives every batch the names the whole recording uses and reuses them when tried again", async ({
-  signal,
-}) => {
+it("gives every batch the names the whole recording uses", async ({ signal }) => {
   await withCorrections(signal, async (harness) => {
     const correction = client(harness);
     harness.replyTerms(["Kubernetes", "Anna"]);
@@ -244,15 +242,6 @@ it("gives every batch the names the whole recording uses and reuses them when tr
       "Then Anna leaves.",
       "Bye.",
     ]);
-    expect(harness.instructions).toEqual([
-      expect.stringContaining('as it spells them: "Kubernetes", "Anna".'),
-    ]);
-
-    harness.termsRequested.length = 0;
-    harness.instructions.length = 0;
-    expect((await correction.start()).status).toBe(202);
-    expect(await correction.settled()).toMatchObject({ status: "completed", correctedCount: 0 });
-    expect(harness.termsRequested).toEqual(["We use Kubernetes daily.", "Then Anna leaves."]);
     expect(harness.instructions).toEqual([
       expect.stringContaining('as it spells them: "Kubernetes", "Anna".'),
     ]);
@@ -285,12 +274,14 @@ it("applies the corrections to a transcript edited during the correction and che
   });
 });
 
-it("stops a correction and explains a missing model", async ({ signal }) => {
+it("stops a correction, continues it from the saved answers and explains a missing model", async ({
+  signal,
+}) => {
   await withCorrections(signal, async (harness) => {
     const correction = client(harness);
     harness.hold(Effect.runSync(Deferred.make<void>()));
     expect((await correction.start()).status).toBe(202);
-    await expect.poll(async () => (await correction.status())?.status).toBe("running");
+    await expect.poll(() => harness.requested.length).toBe(3);
     const attempt = (await correction.status())?.attempt;
     const stopped = await harness.app.request(
       `${harness.api}/correction/cancel`,
@@ -299,6 +290,12 @@ it("stops a correction and explains a missing model", async ({ signal }) => {
     expect(stopped.status).toBe(200);
     expect(await correction.settled()).toMatchObject({ status: "cancelled" });
     expect(await correction.text()).toBe("We use kubernetis daily. Then Anna leaves. Bye.");
+
+    harness.hold(undefined);
+    harness.termsRequested.length = 0;
+    expect((await correction.start()).status).toBe(202);
+    expect(await correction.settled()).toMatchObject({ status: "completed", correctedCount: 1 });
+    expect(harness.termsRequested).toEqual([]);
 
     harness.database.delete(askSettings).run();
     const missing = await correction.start();
