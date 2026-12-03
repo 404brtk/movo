@@ -123,7 +123,7 @@ const renamed = (toolCallId: string, output: object): ModelMessage[] => [
 
 it("keeps a speaker's previous name apart from a result that never reported one", () => {
   const parts = displayParts([
-    ...renamed("named", { previousName: "Anna" }),
+    ...renamed("named", { previousName: "Anna", transcription: { resultRevision: 4 } }),
     ...renamed("unnamed", { previousName: null }),
     ...renamed("unknown", {}),
   ]);
@@ -132,5 +132,7 @@ it("keeps a speaker's previous name apart from a result that never reported one"
     null,
     undefined,
   ]);
+  expect(parts[0]).toMatchObject({ resultRevision: 4 });
+  expect(parts[1]).not.toHaveProperty("resultRevision");
   expect(parts[2]).not.toHaveProperty("previousName");
 });

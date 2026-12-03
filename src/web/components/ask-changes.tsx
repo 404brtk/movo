@@ -163,7 +163,7 @@ function SpeakerNameChange({ part, mediaId }: { part: ToolPart; mediaId: string 
   const effect = editEffect(part);
   if (undo.isSuccess) return <EffectLine effect={{ tone: "note", text: "Name change undone" }} />;
   if (effect.tone === "note" || effect.tone === "problem") return <EffectLine effect={effect} />;
-  const restore = speakerNameUndo(part, transcription.data?.transcript?.speakers);
+  const restore = speakerNameUndo(part, transcription.data);
   return (
     <ChangeCard
       working={effect.tone === "working"}

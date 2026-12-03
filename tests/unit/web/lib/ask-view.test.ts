@@ -88,7 +88,11 @@ it("names connections by provider or by local server", () => {
 });
 
 type ToolPart = Extract<ChatPart, { type: "tool" }>;
-const named = (name: string) => [{ id: 2, name }];
+const named = (name: string, resultRevision = 4) => ({
+  resultRevision,
+  transcript: { language: "en", words: [], speakers: [{ id: 2, name }] },
+});
+const unnamed = { resultRevision: 4, transcript: { language: "en", words: [] } };
 const label = (speaker: number) => (speaker === 1 ? "Bob" : `Speaker ${speaker}`);
 const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): ToolPart => ({
   type: "tool",
@@ -276,24 +280,54 @@ describe("answer receipts", () => {
   });
 
   it("undoes a speaker name back to the previous one while it is still the speaker's name", () => {
-    const rename = tool("rename_speaker", { speaker: 2, name: " Ann " }, { previousName: "Anna" });
+    const rename = tool(
+      "rename_speaker",
+      { speaker: 2, name: " Ann " },
+      { previousName: "Anna", resultRevision: 4 },
+    );
     expect(speakerNameUndo(rename, named("Ann"))).toEqual({
       speaker: 2,
       name: "Anna",
       expectedName: "Ann",
+      expectedResultRevision: 4,
     });
     expect(speakerNameUndo(rename, named("Hanna"))).toBeNull();
+    expect(speakerNameUndo(rename, named("Ann", 9))).toBeNull();
     expect(speakerNameUndo({ ...rename, state: "failed" }, named("Ann"))).toBeNull();
-    const first = tool("rename_speaker", { speaker: 2, name: "Ann" }, { previousName: null });
+    const first = tool(
+      "rename_speaker",
+      { speaker: 2, name: "Ann" },
+      { previousName: null, resultRevision: 4 },
+    );
     expect(speakerNameUndo(first, named("Ann"))).toEqual({
       speaker: 2,
       name: "",
       expectedName: "Ann",
+      expectedResultRevision: 4,
     });
-    const cleared = tool("rename_speaker", { speaker: 2, name: "" }, { previousName: "Ann" });
-    expect(speakerNameUndo(cleared)).toEqual({ speaker: 2, name: "Ann", expectedName: "" });
+    const cleared = tool(
+      "rename_speaker",
+      { speaker: 2, name: "" },
+      { previousName: "Ann", resultRevision: 4 },
+    );
+    expect(speakerNameUndo(cleared, unnamed)).toEqual({
+      speaker: 2,
+      name: "Ann",
+      expectedName: "",
+      expectedResultRevision: 4,
+    });
+    expect(speakerNameUndo(cleared, { ...unnamed, resultRevision: 9 })).toBeNull();
     expect(
-      speakerNameUndo(tool("rename_speaker", { speaker: 2, name: "" }, { previousName: null })),
+      speakerNameUndo(
+        tool("rename_speaker", { speaker: 2, name: "" }, { previousName: "Ann" }),
+        unnamed,
+      ),
+    ).toBeNull();
+    expect(
+      speakerNameUndo(
+        tool("rename_speaker", { speaker: 2, name: "" }, { previousName: null, resultRevision: 4 }),
+        unnamed,
+      ),
     ).toBeNull();
     expect(
       speakerNameUndo(tool("rename_speaker", { speaker: 2, name: "Ann" }), named("Ann")),

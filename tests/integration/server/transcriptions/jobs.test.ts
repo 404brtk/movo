@@ -916,6 +916,7 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
       const restored = yield* jobs.restore(media.id, { revision: 3, target: 2 }, "app");
       expect(restored).toMatchObject({
         revision: 4,
+        resultRevision: 1,
         transcript: { speakers: [{ id: 2, name: "Ann" }] },
       });
       expect(speakersOf(restored)).toEqual([1, 1, 1, 3, 3]);
@@ -923,10 +924,22 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
         jobs.renameSpeaker(media.id, { speaker: 2, name: "Hanna", expectedName: "Anna" }),
       );
       expect(stale.reason).toBe("conflict");
+      const transcribedAgain = yield* Effect.flip(
+        jobs.renameSpeaker(media.id, {
+          speaker: 2,
+          name: "",
+          expectedName: "Ann",
+          expectedResultRevision: 2,
+        }),
+      );
+      expect(transcribedAgain.message).toBe(
+        "The recording was transcribed again since, so its speakers may be different people.",
+      );
       const cleared = yield* jobs.renameSpeaker(media.id, {
         speaker: 2,
         name: " ",
         expectedName: "Ann",
+        expectedResultRevision: 1,
       });
       expect(cleared.previousName).toBe("Ann");
       expect(cleared.job?.revision).toBe(4);

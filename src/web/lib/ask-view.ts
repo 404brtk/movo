@@ -8,7 +8,7 @@ import {
   type FailureKind,
 } from "../../shared/contracts/ask.ts";
 import type { CorrectionStatus } from "../../shared/contracts/corrections.ts";
-import type { SpeakerRename, Transcript } from "../../shared/contracts/transcriptions.ts";
+import type { SpeakerRename, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import { passageProgress } from "./correction.ts";
 
 export function connectionLabel(connection: AiConnection) {
@@ -243,21 +243,28 @@ export const editRevision = (part: ToolPart) => numberField(part.input, "revisio
 
 export function speakerNameUndo(
   part: ToolPart,
-  names: Transcript["speakers"] = [],
+  job: Pick<TranscriptionJob, "resultRevision" | "transcript"> | null | undefined,
 ): SpeakerRename | null {
   const speaker = numberField(part.input, "speaker");
   if (
     part.toolName !== "rename_speaker" ||
     part.state !== "done" ||
     speaker === null ||
-    part.previousName === undefined
+    part.previousName === undefined ||
+    part.resultRevision === undefined ||
+    job?.resultRevision !== part.resultRevision
   )
     return null;
   const given = textField(part.input, "name").trim();
-  const current = names.find((named) => named.id === speaker)?.name ?? "";
+  const current = job.transcript?.speakers?.find((named) => named.id === speaker)?.name ?? "";
   const previous = part.previousName ?? "";
   return current === given && previous !== given
-    ? { speaker, name: previous, expectedName: given }
+    ? {
+        speaker,
+        name: previous,
+        expectedName: given,
+        expectedResultRevision: part.resultRevision,
+      }
     : null;
 }
 

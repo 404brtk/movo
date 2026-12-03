@@ -209,6 +209,7 @@ export const SpeakerRename = Schema.Struct({
   speaker: SpeakerId,
   name: RequestedSpeakerName,
   expectedName: Schema.optional(RequestedSpeakerName),
+  expectedResultRevision: Schema.optional(Revision),
 });
 export type SpeakerRename = typeof SpeakerRename.Type;
 export const transcriptChangeKinds = [

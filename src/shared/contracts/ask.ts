@@ -142,6 +142,7 @@ export const ChatPart = Schema.Union([
     revision: Schema.NullOr(Count),
     attempt: Schema.NullOr(Schema.String),
     previousName: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    resultRevision: Schema.optionalKey(Count),
   }),
 ]);
 export type ChatPart = typeof ChatPart.Type;

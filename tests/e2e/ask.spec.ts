@@ -1228,7 +1228,7 @@ test("undoes a speaker name an answer gave while it is still the speaker's name"
         tool(
           "rename_speaker",
           { mediaId: media.id, speaker: 2, name: "Ann" },
-          { previousName: "Anna" },
+          { previousName: "Anna", resultRevision: 0 },
         ),
       ]),
     ],
@@ -1247,7 +1247,9 @@ test("undoes a speaker name an answer gave while it is still the speaker's name"
   await expect(panel.getByText("Named Speaker 2 “Ann”")).toBeVisible();
   await panel.getByRole("button", { name: "Undo" }).click();
   await expect(panel.getByText("Name change undone")).toBeVisible();
-  expect(renamed).toEqual([{ speaker: 2, name: "Anna", expectedName: "Ann" }]);
+  expect(renamed).toEqual([
+    { speaker: 2, name: "Anna", expectedName: "Ann", expectedResultRevision: 0 },
+  ]);
   await page.reload();
   await page.keyboard.press("/");
   await expect(panel.getByText("Named Speaker 2 “Ann”")).toBeVisible();

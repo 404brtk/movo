@@ -654,7 +654,17 @@ export function createTranscriptions(
       }),
     renameSpeaker: (id: string, request: SpeakerRename) =>
       Effect.gen(function* () {
-        const { transcript } = yield* editable(id);
+        const { transcript, resultRevision } = yield* editable(id);
+        if (
+          request.expectedResultRevision !== undefined &&
+          request.expectedResultRevision !== resultRevision
+        )
+          return yield* Effect.fail(
+            new MediaError(
+              "conflict",
+              "The recording was transcribed again since, so its speakers may be different people.",
+            ),
+          );
         if (!transcriptSpeakers(transcript).known(request.speaker))
           return yield* Effect.fail(
             new MediaError("invalid", "Choose a speaker from the transcript."),
