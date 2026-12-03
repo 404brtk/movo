@@ -10,6 +10,7 @@ import {
   type TranscriptWord,
 } from "../../shared/contracts/transcriptions.ts";
 import type { TranscriptVersion } from "../../shared/contracts/translations.ts";
+import { changedRuns } from "../../shared/sequence-diff.ts";
 import { invertPatch } from "../../shared/transcript-edits.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { transcriptChanges, transcriptionJobs } from "./transcriptions.schema.ts";
@@ -128,33 +129,69 @@ const describePlace = (replacement?: WordReplacement) => ({
   after: joinedText(replacement?.inserted),
 });
 
-const changesSpeaker = ({ removed, inserted }: WordReplacement) =>
-  removed.length === inserted.length &&
-  removed.some((word, index) => word.speaker !== inserted[index]?.speaker);
+interface ChangedPlace {
+  kind: string;
+  firstWord: number;
+  removed: TranscriptWord[];
+  inserted: TranscriptWord[];
+}
+
+const texts = (words: readonly TranscriptWord[]) => words.map((word) => word.text);
 
 function changedPlaces(patch: TranscriptPatch): WordReplacement[] {
-  return patch.flatMap((replacement) => {
-    if (!changesSpeaker(replacement)) return [replacement];
-    const places: { firstWord: number; removed: TranscriptWord[]; inserted: TranscriptWord[] }[] =
-      [];
-    replacement.removed.forEach((removed, index) => {
-      const inserted = replacement.inserted[index] ?? removed;
+  return patch.flatMap(({ firstWord, removed, inserted }) => {
+    const places: ChangedPlace[] = [];
+    const add = (
+      kind: string,
+      offset: number,
+      removedWords: readonly TranscriptWord[],
+      insertedWords: readonly TranscriptWord[],
+    ) => {
+      if (removedWords.length === 0 && insertedWords.length === 0) return;
       const place = places.at(-1);
-      if (
-        place &&
-        place.removed.at(-1)?.speaker === removed.speaker &&
-        place.inserted.at(-1)?.speaker === inserted.speaker
-      ) {
-        place.removed.push(removed);
-        place.inserted.push(inserted);
+      if (place?.kind === kind) {
+        place.removed.push(...removedWords);
+        place.inserted.push(...insertedWords);
       } else
         places.push({
-          firstWord: replacement.firstWord + index,
-          removed: [removed],
-          inserted: [inserted],
+          kind,
+          firstWord: firstWord + offset,
+          removed: [...removedWords],
+          inserted: [...insertedWords],
         });
-    });
-    return places;
+    };
+    const end = {
+      beforeStart: removed.length,
+      beforeEnd: removed.length,
+      afterStart: inserted.length,
+      afterEnd: inserted.length,
+    };
+    let before = 0;
+    let after = 0;
+    for (const run of [...changedRuns(texts(removed), texts(inserted)), end]) {
+      for (; before < run.beforeStart; before++, after++) {
+        const removedWord = removed[before];
+        const insertedWord = inserted[after];
+        if (!removedWord || !insertedWord) break;
+        add(
+          removedWord.speaker === insertedWord.speaker
+            ? "text"
+            : `speaker ${removedWord.speaker} to ${insertedWord.speaker}`,
+          before,
+          [removedWord],
+          [insertedWord],
+        );
+      }
+      add(
+        "text",
+        run.beforeStart,
+        removed.slice(run.beforeStart, run.beforeEnd),
+        inserted.slice(run.afterStart, run.afterEnd),
+      );
+      before = run.beforeEnd;
+      after = run.afterEnd;
+    }
+    return places.map(({ kind: _kind, ...place }) => place);
   });
 }
 

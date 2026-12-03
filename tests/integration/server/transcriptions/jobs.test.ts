@@ -859,6 +859,18 @@ it("lists a speaker change across two speakers as one place for each of them", a
       expect((yield* jobs.history(media.id, { limit: 10, offset: 0 })).changes).toMatchObject([
         { revision: 2, kind: "speaker", replacementCount: 2 },
       ]);
+
+      yield* jobs.edit(
+        media.id,
+        { revision: 2, firstWord: 2, wordCount: 1, text: "passage, really." },
+        "app",
+      );
+      const restored = yield* jobs.restore(media.id, { revision: 3, target: 1 }, "app");
+      expect(speakersOf(restored)).toEqual([1, 1, 1, 2, 2]);
+      expect((yield* jobs.places(media.id, 4)).places).toMatchObject([
+        { before: "passage, really.", after: "passage.", speaker: { before: 3, after: 1 } },
+        { before: "Another passage.", after: "Another passage.", speaker: { before: 3, after: 2 } },
+      ]);
       yield* Fiber.interrupt(worker);
     }),
   );
