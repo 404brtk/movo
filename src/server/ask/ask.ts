@@ -782,7 +782,16 @@ export function createAsk(
             whole || overview ? rememberedMoments(whole?.moments ?? []) : row.transcriptMoments,
         });
         emit(chatId, { type: "step" });
-        const handlers = toolHandlers(services, "chat", chat.scope?.tagIds);
+        const handlers = toolHandlers(services, {
+          source: "chat",
+          scopeTagIds: chat.scope?.tagIds,
+          correctionModel: {
+            connectionId: connection.id,
+            modelId: chat.modelId,
+            modelName: chat.modelName,
+            contextTokens,
+          },
+        });
         const tools: ToolSet = {
           ...chatTools(handlers, services.library.get, {
             mediaId: chat.mediaId,

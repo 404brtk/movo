@@ -17,7 +17,7 @@ import {
   ChatDetail,
   type AiModel,
 } from "../../../../src/shared/contracts/ask.ts";
-import { chatMessages } from "../../../../src/server/ask/ask.schema.ts";
+import { askSettings, chatMessages } from "../../../../src/server/ask/ask.schema.ts";
 import { createAsk, type AskBoundaries } from "../../../../src/server/ask/ask.ts";
 import { languageModel } from "../../../../src/server/ask/providers.ts";
 import { openDatabase, type AppDatabase } from "../../../../src/server/db/database.ts";
@@ -618,12 +618,13 @@ it(
 );
 
 it(
-  "starts Correct with AI when asked to correct the whole transcript and knows its state later",
+  "starts Correct with AI with the chat's model when asked and knows its state later",
   withAsk(
     (_options, index, { mediaId }) =>
       stream(index === 0 ? call("correct_transcript", { mediaId }) : text("Correcting it now.")),
-    async ({ request, mediaId, calls }) => {
+    async ({ request, mediaId, calls, database }) => {
       const chatId = await connectAndCreateChat(request, mediaId);
+      database.update(askSettings).set({ modelId: "model-b", modelName: "Model B" }).run();
       await request(`/chats/${chatId}/messages`, json({ text: "Fix the whole transcript" }));
       const done = await settled(request, chatId);
       const correction = await (await request(`/../media/${mediaId}/correction`)).json();

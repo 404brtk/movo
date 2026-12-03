@@ -212,9 +212,10 @@ export function correctionEffect(
   if (status === "cancelled" || status === "interrupted")
     return { tone: "note", text: "Correct with AI stopped before it changed anything" };
   const corrected = correction.correctedCount ?? 0;
+  const model = correction.modelName ?? "Correct with AI";
   return corrected > 0
-    ? { tone: "done", text: `Corrected ${places(corrected)}` }
-    : { tone: "note", text: "Correct with AI found nothing to correct" };
+    ? { tone: "done", text: `Corrected ${places(corrected)}`, detail: `By ${model}` }
+    : { tone: "note", text: `${model} found nothing to correct` };
 }
 
 export const failureActions = {

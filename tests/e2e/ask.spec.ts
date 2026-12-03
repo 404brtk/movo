@@ -1173,6 +1173,7 @@ test("follows the correction an answer started below its text and keeps its outc
   correction = { ...running, status: "completed", done: 13, correctedCount: 1, resultRevision: 4 };
   latest = correction;
   await expect(panel.getByText("Corrected 1 place")).toBeVisible();
+  await expect(panel.getByText("By Model A")).toBeVisible();
   const places = panel.getByRole("list", { name: "Changed places" }).getByRole("listitem");
   await expect(places).toHaveText("0:00Anna → Hanna");
   await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
@@ -1190,7 +1191,7 @@ test("follows the correction an answer started below its text and keeps its outc
   correction = { ...correction, correctedCount: 0, resultRevision: null };
   await page.reload();
   await page.keyboard.press("/");
-  await expect(panel.getByText("Correct with AI found nothing to correct")).toBeVisible();
+  await expect(panel.getByText("Model A found nothing to correct")).toBeVisible();
 });
 
 test("keeps long recording titles inside the Choose recordings dialog", async ({ page }) => {

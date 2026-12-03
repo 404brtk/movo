@@ -9,7 +9,6 @@ import {
   processPassages,
   type SavedPassage,
 } from "../ai/passage-batches.ts";
-import { askSettings } from "../ask/ask.schema.ts";
 import { languageModel } from "../ask/providers.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { MediaError } from "../media/error.ts";
@@ -29,7 +28,12 @@ import {
   termRetryInstructions,
 } from "./correct.ts";
 import { correctionPassages, transcriptCorrections } from "./corrections.schema.ts";
-import { noCorrectionModel, queueCorrection } from "./queue.ts";
+import {
+  defaultCorrectionModel,
+  noCorrectionModel,
+  queueCorrection,
+  type CorrectionModel,
+} from "./queue.ts";
 
 type CorrectionJob = typeof transcriptCorrections.$inferSelect;
 
@@ -381,7 +385,7 @@ export function createCorrections(
             .get(),
         );
       }),
-    enqueue: (mediaId: string) =>
+    enqueue: (mediaId: string, model?: CorrectionModel) =>
       storage(() => {
         requireMedia(mediaId);
         const startedNow = database.transaction((transaction) => {
@@ -399,9 +403,9 @@ export function createCorrections(
             .where(and(forMedia(mediaId), activeCorrection))
             .get();
           if (existing) return false;
-          if (!transaction.select().from(askSettings).get())
-            throw new MediaError("conflict", noCorrectionModel);
-          queueCorrection(transaction, mediaId);
+          const chosen = model ?? defaultCorrectionModel(transaction);
+          if (!chosen) throw new MediaError("conflict", noCorrectionModel);
+          queueCorrection(transaction, mediaId, chosen);
           return true;
         });
         if (startedNow) wake();

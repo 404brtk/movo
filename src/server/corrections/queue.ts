@@ -10,8 +10,27 @@ type CorrectionDatabase = Pick<AppDatabase, "select" | "insert" | "update" | "de
 
 export const noCorrectionModel = "Connect a model in Settings to correct transcripts with AI.";
 
-export function queueCorrection(database: CorrectionDatabase, mediaId: string) {
-  const model = database.select().from(askSettings).get();
+export type CorrectionModel = Pick<
+  typeof askSettings.$inferSelect,
+  "connectionId" | "modelId" | "modelName" | "contextTokens"
+>;
+
+export const defaultCorrectionModel = (database: Pick<AppDatabase, "select">) =>
+  database
+    .select({
+      connectionId: askSettings.connectionId,
+      modelId: askSettings.modelId,
+      modelName: askSettings.modelName,
+      contextTokens: askSettings.contextTokens,
+    })
+    .from(askSettings)
+    .get();
+
+export function queueCorrection(
+  database: CorrectionDatabase,
+  mediaId: string,
+  model: CorrectionModel | undefined = defaultCorrectionModel(database),
+) {
   database
     .insert(transcriptCorrections)
     .values({

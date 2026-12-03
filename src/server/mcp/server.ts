@@ -18,6 +18,7 @@ import type { Tags } from "../tags/tags.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
 import type { Translations } from "../translations/jobs.ts";
 import type { Corrections } from "../corrections/corrections.ts";
+import type { CorrectionModel } from "../corrections/queue.ts";
 import { defaultListLimit, movoTools } from "./tools.ts";
 import { defaultPagePassages, transcriptPage } from "./transcript-page.ts";
 
@@ -64,8 +65,15 @@ export const toolHandlers = (
     corrections,
     tags,
   }: Omit<McpServices, "port">,
-  source: TranscriptChangeSource,
-  scopeTagIds: readonly string[] = [],
+  {
+    source,
+    scopeTagIds = [],
+    correctionModel,
+  }: {
+    source: TranscriptChangeSource;
+    scopeTagIds?: readonly string[] | undefined;
+    correctionModel?: CorrectionModel | undefined;
+  },
 ) =>
   ({
     search_library: ({ limit = defaultListLimit, offset = 0, tags: tagNames = [], ...query }) =>
@@ -177,7 +185,7 @@ export const toolHandlers = (
       reported(transcriptions.cancel(mediaId).pipe(Effect.map(summarize))),
     retry_transcription: ({ mediaId, speakerModelId }) =>
       reported(transcriptions.retry(mediaId, speakerModelId).pipe(Effect.map(summarize))),
-    correct_transcript: ({ mediaId }) => reported(corrections.enqueue(mediaId)),
+    correct_transcript: ({ mediaId }) => reported(corrections.enqueue(mediaId, correctionModel)),
     edit_transcript: ({ mediaId, ...request }) =>
       reported(transcriptions.edit(mediaId, request, source).pipe(Effect.map(summarize))),
     replace_in_transcript: ({ mediaId, ...request }) =>
@@ -231,7 +239,7 @@ export const toolHandlers = (
 export function createMcpHandler(services: McpServices) {
   return HttpRouter.toWebHandler(
     McpServer.toolkit(movoTools).pipe(
-      Layer.provide(movoTools.toLayer(toolHandlers(services, "mcp"))),
+      Layer.provide(movoTools.toLayer(toolHandlers(services, { source: "mcp" }))),
       Layer.provideMerge(
         McpServer.layerHttp({
           name: "movo",

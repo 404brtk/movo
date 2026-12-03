@@ -77,6 +77,9 @@ export const OriginalTranscriptPage = Schema.Struct({
   maxPassages: limit(maxPagePassages),
 });
 export const originalTranscriptDescription = `Read a saved transcript as timestamped passages, starting at the first passage that begins at or after fromMs (default 0). Returns at most maxPassages passages (default 200, up to ${maxPagePassages}); continue with nextFromMs until it is null. Each passage has the firstWord and wordCount that edit_transcript accepts, and revision identifies the transcript version that edits must name. When speakers were identified, each passage has the id of its speaker and speakers lists every speaker with its name, or Speaker and the id when it has no name.`;
+const correctionDescription =
+  "Correct speech recognition errors in a recording's whole original transcript, such as misheard names and terms, without rewording it. Use it when the user asks to correct or clean up the whole transcript instead of editing passages one by one. It runs in the background and saves its fixes as one change in the transcript history, which can be undone. It is not possible while a transcription is queued or running. started is false when a correction was already in progress; that correction is returned unchanged.";
+export const chatCorrectionDescription = `${correctionDescription} It uses the model of this chat.`;
 const failure = Schema.instanceOf(MediaError);
 const TagNames = Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(
   Schema.isMaxLength(maxTagsPerRecording),
@@ -234,8 +237,7 @@ export const movoTools = Toolkit.make(
     failure,
   }).annotateMerge(changes({ destructive: true, idempotent: false })),
   Tool.make("correct_transcript", {
-    description:
-      "Correct speech recognition errors in a recording's whole original transcript with the model chosen for new chats in Movo, such as misheard names and terms, without rewording it. Use it when the user asks to correct or clean up the whole transcript instead of editing passages one by one. It runs in the background and saves its fixes as one change in the transcript history, which can be undone. Check it with get_recording: correction.status becomes completed with correctedCount, or failed with error. It is not possible while a transcription is queued or running. started is false when a correction was already in progress; that correction is returned unchanged.",
+    description: `${correctionDescription} It uses the model chosen for new chats in Movo. Check it with get_recording: correction.status becomes completed with correctedCount, or failed with error.`,
     parameters: Recording,
     success: CorrectionStart,
     failure,

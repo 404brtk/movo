@@ -6,6 +6,7 @@ import type { MediaItem } from "../../shared/contracts/media.ts";
 import { MediaError } from "../media/error.ts";
 import type { toolHandlers } from "../mcp/server.ts";
 import {
+  chatCorrectionDescription,
   defaultListLimit,
   movoTools,
   originalTranscriptDescription,
@@ -35,6 +36,12 @@ export const chatDefinitions = {
     parameters: OriginalTranscriptPage,
     success: movoTools.tools.read_transcript.successSchema,
     failure: movoTools.tools.read_transcript.failureSchema,
+  }),
+  correct_transcript: Tool.make("correct_transcript", {
+    description: chatCorrectionDescription,
+    parameters: movoTools.tools.correct_transcript.parametersSchema,
+    success: movoTools.tools.correct_transcript.successSchema,
+    failure: movoTools.tools.correct_transcript.failureSchema,
   }),
 };
 type Handlers = ReturnType<typeof toolHandlers>;
@@ -134,7 +141,7 @@ const runners = (
       Effect.flatMap(handlers.list_transcript_changes),
     ),
   correct_transcript: (input, scope) =>
-    decodeInput(movoTools.tools.correct_transcript.parametersSchema, input).pipe(
+    decodeInput(chatDefinitions.correct_transcript.parametersSchema, input).pipe(
       Effect.tap((request) => withinScope(scope, request.mediaId, find)),
       Effect.flatMap(handlers.correct_transcript),
     ),

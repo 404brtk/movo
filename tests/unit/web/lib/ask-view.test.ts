@@ -231,8 +231,8 @@ describe("answer receipts", () => {
       { tone: "working", text: "Correcting the transcript…", detail: "Checking 13 passages" },
       { tone: "working", text: "Correcting the transcript…", detail: "3 of 13 passages checked" },
       { tone: "working", text: "Saving the corrections…" },
-      { tone: "done", text: "Corrected 2 places" },
-      { tone: "note", text: "Correct with AI found nothing to correct" },
+      { tone: "done", text: "Corrected 2 places", detail: "By Model" },
+      { tone: "note", text: "Model found nothing to correct" },
       {
         tone: "problem",
         text: "Couldn't correct the transcript. The model provider is busy.",
