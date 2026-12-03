@@ -288,7 +288,9 @@ test("asks about a recording in the side panel, streams the answer and shows the
   await expect(panel.getByRole("button", { name: "Model A" })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Ask about this recording" })).toBeVisible();
   await expect(
-    panel.getByText("Answers can be wrong. Check them against the timestamps."),
+    panel.getByText(
+      "Answers use the whole transcript and can be wrong. Check them against the timestamps.",
+    ),
   ).toBeVisible();
   await page.keyboard.press("Control+Alt+Slash");
   const findModel = page.getByRole("textbox", { name: "Find a model" });
@@ -303,7 +305,7 @@ test("asks about a recording in the side panel, streams the answer and shows the
   await expect(panel.getByText("Who presents?", { exact: true })).toBeVisible();
   const moment = panel.getByRole("link", { name: "0:01" });
   await expect(moment).toHaveAttribute("href", `/media/${media.id}?startMs=1000`);
-  await expect(panel.getByText("Read the whole transcript")).toBeVisible();
+  await expect(panel.getByText("Read the whole transcript")).toHaveCount(0);
   await expect(panel.getByText("Read the transcript")).toBeVisible();
   await expect(panel.getByText("Changing the transcript…")).toBeVisible();
   await expect(panel.getByText("Nothing matched, so nothing changed")).toHaveCount(0);

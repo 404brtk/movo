@@ -168,20 +168,18 @@ describe("answer receipts", () => {
     expect(stepReceipt([tool("read_transcript", {}, { state: "running" })], false)).toEqual([]);
   });
 
-  it("describes the model's transcript context when there is answer text", () => {
-    const whole: ChatMessage = {
+  it("notes only an answer whose transcript didn't fit, once it has text", () => {
+    const parts: ChatMessage = {
       ...message(2, "Model A"),
-      transcriptReading: "whole",
+      transcriptReading: "parts",
       parts: [{ type: "text", text: "An answer." }],
     };
-    expect(transcriptReceipt(whole)).toBe("Read the whole transcript");
-    expect(transcriptReceipt({ ...whole, transcriptReading: "parts" })).toBe(
+    expect(transcriptReceipt(parts)).toBe("The whole transcript didn't fit in Model A's context");
+    expect(transcriptReceipt({ ...parts, transcriptReading: "whole" })).toBeNull();
+    expect(transcriptReceipt({ ...parts, transcriptReading: null })).toBeNull();
+    expect(transcriptReceipt({ ...parts, state: "stopped", parts: [] })).toBeNull();
+    expect(transcriptReceipt({ ...parts, state: "answering", parts: [] }, "Live text")).toBe(
       "The whole transcript didn't fit in Model A's context",
-    );
-    expect(transcriptReceipt({ ...whole, transcriptReading: null })).toBeNull();
-    expect(transcriptReceipt({ ...whole, state: "stopped", parts: [] })).toBeNull();
-    expect(transcriptReceipt({ ...whole, state: "answering", parts: [] }, "Live text")).toBe(
-      "Read the whole transcript",
     );
   });
 

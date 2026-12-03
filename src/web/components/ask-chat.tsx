@@ -319,13 +319,7 @@ function Answer({
     <div className="grid grid-cols-1 gap-2" aria-busy={answering}>
       {receipt.length > 0 || reading ? (
         <div className="ask-fade-in grid gap-0.5">
-          {reading ? (
-            <StatusLine
-              icon={message.transcriptReading === "whole" ? Tick02Icon : InformationCircleIcon}
-            >
-              {reading}
-            </StatusLine>
-          ) : null}
+          {reading ? <StatusLine icon={InformationCircleIcon}>{reading}</StatusLine> : null}
           {receipt.map((step) => (
             <StatusLine key={step} icon={Tick02Icon}>
               {step}

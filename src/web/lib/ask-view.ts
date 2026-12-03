@@ -138,11 +138,8 @@ export function stepReceipt(parts: readonly ChatPart[], library: boolean) {
 export function transcriptReceipt(message: ChatMessage, liveText?: string) {
   const hasText =
     liveText?.trim() || message.parts.some((part) => part.type === "text" && part.text.trim());
-  if (message.state === "failed" || !hasText) return null;
-  if (message.transcriptReading === "whole") return "Read the whole transcript";
-  if (message.transcriptReading === "parts")
-    return `The whole transcript didn't fit in ${message.modelName ?? "this model"}'s context`;
-  return null;
+  if (message.state === "failed" || !hasText || message.transcriptReading !== "parts") return null;
+  return `The whole transcript didn't fit in ${message.modelName ?? "this model"}'s context`;
 }
 
 export function editReceipt(

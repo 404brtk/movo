@@ -420,7 +420,8 @@ export function AskPanel({
                 composerRef={composer}
                 footer={
                   <p className="mt-2 text-center text-[11.5px] text-muted-foreground">
-                    Answers can be wrong. Check them against the timestamps.
+                    Answers use the whole transcript and can be wrong. Check them against the
+                    timestamps.
                   </p>
                 }
               />
