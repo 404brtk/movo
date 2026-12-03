@@ -435,6 +435,28 @@ it(
 );
 
 it(
+  "reuses the comparison until the summary, the transcript or a speaker's name changes",
+  withOverviews(
+    async () => overviewAnswer,
+    async ({ request, mediaId, settled, overview, database }) => {
+      const transcript = transcriptActions(request, mediaId);
+      await request(`/media/${mediaId}/overview/write`, json({ scope: "summary" }));
+      await settled();
+      await transcript.edit(0, "Hello");
+      expect((await overview()).stale).toEqual(changedIn(1));
+      database
+        .update(recordingOverviews)
+        .set({ summaryBasis: null })
+        .where(eq(recordingOverviews.mediaId, mediaId))
+        .run();
+      expect((await overview()).stale).toEqual(changedIn(1));
+      await transcript.edit(0, "Welcome");
+      expect((await overview()).stale).toEqual({ reason: "unverified" });
+    },
+  ),
+);
+
+it(
   "notices when the restore the summary was written after is undone",
   withOverviews(
     async () => overviewAnswer,

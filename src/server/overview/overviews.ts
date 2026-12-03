@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { generateText } from "ai";
-import { and, asc, eq, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import {
   RecordingOverview,
@@ -10,7 +10,7 @@ import {
   type SummaryEdit,
 } from "../../shared/contracts/overview.ts";
 import { formatMoment } from "../../shared/chapters.ts";
-import type { TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
+import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { aiConnections, askSettings } from "../ask/ask.schema.ts";
 import { describeFailure, fallbackContextTokens, type AskBoundaries } from "../ask/ask.ts";
@@ -77,16 +77,24 @@ const clearedWriting = {
 
 type SummarizedTranscript = Pick<TranscriptionJob, "resultRevision" | "transcript">;
 
-function staleness(
-  row: typeof recordingOverviews.$inferSelect,
-  job: SummarizedTranscript | null,
-): RecordingOverview["stale"] {
-  if (row.summary === null || row.summaryResultRevision === null || !job?.transcript) return null;
-  if (row.summaryResultRevision !== job.resultRevision) return { reason: "transcribed-again" };
-  if (!row.summaryBasis) return { reason: "unverified" };
-  const places = changedPlaces(row.summaryBasis, job.transcript);
-  return places === 0 ? null : { reason: "changed", places };
+interface TranscriptState {
+  revision: number;
+  resultRevision: number;
+  speakers: string;
+  transcript: () => Transcript | null;
 }
+
+const stateOf = (job: TranscriptionJob | null): TranscriptState | null =>
+  job?.transcript
+    ? {
+        revision: job.revision,
+        resultRevision: job.resultRevision,
+        speakers: JSON.stringify(job.transcript.speakers ?? []),
+        transcript: () => job.transcript,
+      }
+    : null;
+
+const { summaryBasis: _summaryBasis, ...overviewColumns } = getTableColumns(recordingOverviews);
 
 const summarizedFrom = (job: SummarizedTranscript | null) => ({
   summaryBasis: job?.transcript ? summaryBasis(job.transcript) : null,
@@ -96,8 +104,9 @@ const summarizedFrom = (job: SummarizedTranscript | null) => ({
 const overlaps = (writing: OverviewScope | null, part: "summary" | "chapters") =>
   writing !== null && (writing === "all" || writing === part);
 
-const activeScope = (row: typeof recordingOverviews.$inferSelect | undefined) =>
-  row && row.writingError === null ? row.writingScope : null;
+const activeScope = (
+  row: Pick<typeof recordingOverviews.$inferSelect, "writingError" | "writingScope"> | undefined,
+) => (row && row.writingError === null ? row.writingScope : null);
 
 function requireChapterStart(startMs: number, durationMs: number) {
   if (startMs >= durationMs) throw new MediaError("invalid", "Choose a time inside the recording.");
@@ -109,9 +118,43 @@ export function createOverviews(
   boundaries: Pick<AskBoundaries, "languageModel"> = { languageModel },
 ) {
   const live = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  const freshness = new Map<string, { key: string; stale: RecordingOverview["stale"] }>();
 
   const row = (mediaId: string) =>
-    database.select().from(recordingOverviews).where(eq(recordingOverviews.mediaId, mediaId)).get();
+    database
+      .select(overviewColumns)
+      .from(recordingOverviews)
+      .where(eq(recordingOverviews.mediaId, mediaId))
+      .get();
+  const compareWithBasis = (
+    mediaId: string,
+    transcript: Transcript | null,
+  ): RecordingOverview["stale"] => {
+    const basis = database
+      .select({ basis: recordingOverviews.summaryBasis })
+      .from(recordingOverviews)
+      .where(eq(recordingOverviews.mediaId, mediaId))
+      .get()?.basis;
+    if (!basis) return { reason: "unverified" };
+    if (!transcript) return null;
+    const places = changedPlaces(basis, transcript);
+    return places === 0 ? null : { reason: "changed", places };
+  };
+  const staleness = (
+    mediaId: string,
+    stored: NonNullable<ReturnType<typeof row>>,
+    state: TranscriptState | null,
+  ): RecordingOverview["stale"] => {
+    if (stored.summary === null || stored.summaryResultRevision === null || !state) return null;
+    if (stored.summaryResultRevision !== state.resultRevision)
+      return { reason: "transcribed-again" };
+    const key = JSON.stringify([stored.summaryUpdatedAt, state.revision, state.speakers]);
+    const cached = freshness.get(mediaId);
+    if (cached?.key === key) return cached.stale;
+    const stale = compareWithBasis(mediaId, state.transcript());
+    freshness.set(mediaId, { key, stale });
+    return stale;
+  };
   const chapters = (mediaId: string) =>
     database
       .select({
@@ -123,7 +166,7 @@ export function createOverviews(
       .where(eq(recordingChapters.mediaId, mediaId))
       .orderBy(asc(recordingChapters.startMs))
       .all();
-  const describe = (mediaId: string, job: SummarizedTranscript | null) => {
+  const describe = (mediaId: string, state: TranscriptState | null) => {
     const stored = row(mediaId);
     return Schema.decodeUnknownSync(RecordingOverview)({
       summary:
@@ -136,7 +179,7 @@ export function createOverviews(
               updatedAt: stored.summaryUpdatedAt,
             }
           : null,
-      stale: stored ? staleness(stored, job) : null,
+      stale: stored ? staleness(mediaId, stored, state) : null,
       chapters: chapters(mediaId),
       chaptersSource: stored?.chaptersSource ?? null,
       writing:
@@ -165,15 +208,29 @@ export function createOverviews(
       storage(() => {
         const version = database
           .select({
+            revision: transcriptionJobs.revision,
             resultRevision: transcriptionJobs.resultRevision,
-            transcript: transcriptionJobs.transcript,
+            speakers: sql<string>`coalesce(json_extract(${transcriptionJobs.transcript}, '$.speakers'), '[]')`,
           })
           .from(transcriptionJobs)
           .where(
             and(eq(transcriptionJobs.mediaId, mediaId), isNotNull(transcriptionJobs.transcript)),
           )
           .get();
-        return describe(mediaId, version ?? null);
+        return describe(
+          mediaId,
+          version
+            ? {
+                ...version,
+                transcript: () =>
+                  database
+                    .select({ transcript: transcriptionJobs.transcript })
+                    .from(transcriptionJobs)
+                    .where(eq(transcriptionJobs.mediaId, mediaId))
+                    .get()?.transcript ?? null,
+              }
+            : null,
+        );
       }),
     );
 
@@ -190,7 +247,7 @@ export function createOverviews(
             throw new MediaError("conflict", writingConflict);
           return apply({ durationMs: item.durationSeconds * 1000, job });
         });
-        return { overview: describe(mediaId, job), applied };
+        return { overview: describe(mediaId, stateOf(job)), applied };
       });
     });
 
@@ -380,7 +437,7 @@ export function createOverviews(
           .catch((error: unknown) => console.error(error))
           .finally(() => live.delete(mediaId));
         live.set(mediaId, { controller, done });
-        return yield* storage(() => describe(mediaId, job));
+        return yield* storage(() => describe(mediaId, stateOf(job)));
       }),
 
     stop: (mediaId: string) =>
