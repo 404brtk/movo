@@ -68,6 +68,20 @@ const forAttempt = (job: Pick<CorrectionJob, "attempt">) =>
   and(eq(transcriptCorrections.attempt, job.attempt), eq(transcriptCorrections.status, "running"));
 const activeCorrection = inArray(transcriptCorrections.status, activeStatuses);
 
+const complete = (
+  transaction: Pick<AppDatabase, "update" | "delete">,
+  job: Pick<CorrectionJob, "attempt" | "mediaId">,
+  { revision, places }: { revision: number | null; places: number },
+) => {
+  const finished = transaction
+    .update(transcriptCorrections)
+    .set({ status: "completed", error: null, correctedCount: places, resultRevision: revision })
+    .where(forAttempt(job))
+    .run();
+  if (!finished.changes) throw notRunning();
+  transaction.delete(correctionPassages).where(eq(correctionPassages.mediaId, job.mediaId)).run();
+};
+
 const transcription = (database: Pick<AppDatabase, "select">, mediaId: string) =>
   database
     .select({
@@ -254,19 +268,27 @@ export function createCorrections(
           ? []
           : [{ firstWord: passage.firstWord, wordCount: passage.words.length, text }];
       });
+      const loadedRevision = source.revision;
+      const changedMeanwhile = (error: MediaError) =>
+        error.reason === "conflict" &&
+        transcription(database, job.mediaId)?.revision !== loadedRevision;
       const applied = await Effect.runPromise(
         transcriptions
           .correct(
             job.mediaId,
             { revision: source.revision, corrections },
-            { modelName: job.modelName, source: "app" },
+            {
+              modelName: job.modelName,
+              source: "app",
+              whenSaved: (transaction, version) => complete(transaction, job, version),
+            },
           )
           .pipe(
             Effect.catchIf(
-              (error) => error.reason === "conflict" && round < maxRounds,
+              (error) => changedMeanwhile(error) && round < maxRounds,
               () => Effect.succeed(null),
             ),
-            Effect.mapError((error) => (error.reason === "conflict" ? keptChanging() : error)),
+            Effect.mapError((error) => (changedMeanwhile(error) ? keptChanging() : error)),
           ),
       );
       if (applied) {
@@ -286,28 +308,15 @@ export function createCorrections(
     let outcome: "completed" | "failed" | "cancelled" | "interrupted" = "completed";
     let unexpected: unknown;
     try {
-      const { job: result, corrected } = await correct(
+      const { corrected } = await correct(
         job,
         AbortSignal.any([signal, controller.signal]),
         metrics,
       );
-      database.transaction((transaction) => {
-        const finished = transaction
-          .update(transcriptCorrections)
-          .set({
-            status: "completed",
-            error: null,
-            correctedCount: corrected,
-            resultRevision: corrected > 0 ? (result?.revision ?? null) : null,
-          })
-          .where(forAttempt(job))
-          .run();
-        if (!finished.changes) throw notRunning();
-        transaction
-          .delete(correctionPassages)
-          .where(eq(correctionPassages.mediaId, job.mediaId))
-          .run();
-      });
+      if (corrected === 0)
+        database.transaction((transaction) =>
+          complete(transaction, job, { revision: null, places: 0 }),
+        );
     } catch (cause) {
       if (signal.aborted) outcome = "interrupted";
       else if (controller.signal.aborted) outcome = "cancelled";

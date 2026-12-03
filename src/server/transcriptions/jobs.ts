@@ -69,6 +69,11 @@ type TranscriptWriter = Pick<
   "select" | "update" | "insert" | "delete" | "run" | "all"
 >;
 
+export type SavedChangeHook = (
+  transaction: TranscriptWriter,
+  saved: { revision: number; places: number },
+) => void;
+
 interface TranscriptStore<Result> {
   scope: HistoryScope;
   check: Effect.Effect<unknown, MediaError>;
@@ -377,6 +382,7 @@ export function createTranscriptions(
     revision: number,
     source: TranscriptChangeSource,
     plan: (transcript: Transcript, resultRevision: number) => ChangePlan,
+    whenSaved?: SavedChangeHook,
   ) =>
     Effect.gen(function* () {
       const job = yield* store.load;
@@ -411,6 +417,7 @@ export function createTranscriptions(
               patch,
               ...description,
             });
+          whenSaved?.(transaction, { revision: revision + 1, places: patch.length });
         });
       });
       return yield* store.result;
@@ -529,42 +536,56 @@ export function createTranscriptions(
     correct: (
       id: string,
       { revision, corrections }: TranscriptCorrection,
-      { modelName, source }: { modelName: string | null; source: TranscriptChangeSource },
+      {
+        modelName,
+        source,
+        whenSaved,
+      }: {
+        modelName: string | null;
+        source: TranscriptChangeSource;
+        whenSaved?: SavedChangeHook;
+      },
     ) =>
       Effect.gen(function* () {
         let corrected = 0;
         let rejected = 0;
-        const job = yield* change(originalStore(id), revision, source, ({ words }) => {
-          const ordered = corrections.toSorted(
-            (first, second) => first.firstWord - second.firstWord,
-          );
-          const misplaced = ordered.some(
-            (correction, index) =>
-              correction.firstWord + correction.wordCount > words.length ||
-              correction.firstWord < passageEnd(ordered[index - 1]),
-          );
-          if (misplaced)
-            return Effect.fail(
-              new MediaError(
-                "invalid",
-                "Choose words inside the transcript, with corrections that don't overlap.",
-              ),
+        const job = yield* change(
+          originalStore(id),
+          revision,
+          source,
+          ({ words }) => {
+            const ordered = corrections.toSorted(
+              (first, second) => first.firstWord - second.firstWord,
             );
-          const accepted = ordered.filter((correction) => {
-            const original = words
-              .slice(correction.firstWord, passageEnd(correction))
-              .map((word) => word.text)
-              .join(" ");
-            if (isCorrection(original, correction.text)) return true;
-            rejected++;
-            return false;
-          });
-          const patch = accepted.flatMap((correction) =>
-            editWords(words, correction.firstWord, correction.wordCount, correction.text),
-          );
-          corrected = patch.length;
-          return Effect.succeed({ kind: "correction", restoredRevision: null, patch, modelName });
-        });
+            const misplaced = ordered.some(
+              (correction, index) =>
+                correction.firstWord + correction.wordCount > words.length ||
+                correction.firstWord < passageEnd(ordered[index - 1]),
+            );
+            if (misplaced)
+              return Effect.fail(
+                new MediaError(
+                  "invalid",
+                  "Choose words inside the transcript, with corrections that don't overlap.",
+                ),
+              );
+            const accepted = ordered.filter((correction) => {
+              const original = words
+                .slice(correction.firstWord, passageEnd(correction))
+                .map((word) => word.text)
+                .join(" ");
+              if (isCorrection(original, correction.text)) return true;
+              rejected++;
+              return false;
+            });
+            const patch = accepted.flatMap((correction) =>
+              editWords(words, correction.firstWord, correction.wordCount, correction.text),
+            );
+            corrected = patch.length;
+            return Effect.succeed({ kind: "correction", restoredRevision: null, patch, modelName });
+          },
+          whenSaved,
+        );
         return { job, corrected, rejected };
       }),
     assignSpeaker: (id: string, request: SpeakerAssignment, source: TranscriptChangeSource) =>

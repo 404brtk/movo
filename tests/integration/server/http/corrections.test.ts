@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
+import { sql } from "drizzle-orm";
 import { Deferred, Effect, Schema } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { aiConnections, askSettings } from "../../../../src/server/ask/ask.schema.ts";
@@ -308,6 +309,25 @@ it("stops a correction, continues it from the saved answers and explains a missi
     expect(await missing.json()).toEqual({
       error: "Connect a model in Settings to correct transcripts with AI.",
     });
+  });
+});
+
+it("keeps the transcript unchanged when the correction stops while its version is saved", async ({
+  signal,
+}) => {
+  await withCorrections(signal, async (harness) => {
+    const correction = client(harness);
+    harness.database.run(
+      sql`CREATE TRIGGER stop_correction AFTER INSERT ON transcript_changes BEGIN UPDATE transcript_corrections SET status = 'cancelled'; END`,
+    );
+    expect((await correction.start()).status).toBe(202);
+    expect(await correction.settled()).toMatchObject({
+      status: "failed",
+      error: "The correction was stopped.",
+      resultRevision: null,
+    });
+    expect(await correction.text()).toBe("We use kubernetis daily. Then Anna leaves. Bye.");
+    expect((await correction.history()).total).toBe(0);
   });
 });
 
