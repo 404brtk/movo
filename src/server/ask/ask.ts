@@ -281,6 +281,7 @@ export function displayParts(messages: readonly ModelMessage[]): ChatPart[] {
           resultCount: null,
           revision: null,
           attempt: null,
+          previousName: null,
         };
         tools.set(part.toolCallId, activity);
         parts.push(activity);
@@ -296,6 +297,7 @@ export function displayParts(messages: readonly ModelMessage[]): ChatPart[] {
         resultCount: outputNumber(value, "replacementCount", "partCount", "total"),
         revision: outputNumber(value, "revision"),
         attempt: outputText(value, "attempt"),
+        previousName: outputText(value, "previousName"),
       } as const;
       tools.set(part.toolCallId, updated);
       parts.splice(parts.indexOf(activity), 1, updated);

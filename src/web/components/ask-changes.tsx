@@ -3,17 +3,19 @@ import { Alert02Icon, InformationCircleIcon, Undo02Icon } from "@hugeicons/core-
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { ChatPart } from "../../shared/contracts/ask.ts";
+import type { SpeakerRename } from "../../shared/contracts/transcriptions.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
-import { transcriptionOptions } from "../lib/api.ts";
+import { renameSpeaker, transcriptionOptions } from "../lib/api.ts";
 import {
   changedRevision,
   correctionEffect,
   editEffect,
   isEditTool,
+  speakerNameUndo,
   type ChangeEffect,
 } from "../lib/ask-view.ts";
 import { useCorrectionAttempt } from "../lib/correction.ts";
-import { useUndoChange } from "../lib/transcript-change.ts";
+import { useTranscriptChange, useUndoChange } from "../lib/transcript-change.ts";
 import { changePlacesOptions, originalVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { ChangePlaces, PlaceLine } from "./change-places.tsx";
@@ -82,6 +84,22 @@ function ChangeCard({
 
 const placesClassName = "max-h-48 overflow-y-auto pt-1 pb-0.5";
 
+function UndoButton({ pending, onClick }: { pending: boolean; onClick: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="-mr-1.5 h-6 px-1.5"
+      aria-busy={pending}
+      disabled={pending}
+      onClick={onClick}
+    >
+      <HugeiconsIcon icon={Undo02Icon} data-icon="inline-start" aria-hidden="true" />
+      Undo
+    </Button>
+  );
+}
+
 function useChangeControls(mediaId: string, changed: number | null) {
   const transcription = useQuery(transcriptionOptions(mediaId));
   const undo = useUndoChange(mediaId);
@@ -90,17 +108,10 @@ function useChangeControls(mediaId: string, changed: number | null) {
   const canUndo = changed !== null && transcription.data?.revision === changed;
   const undoButton =
     canUndo && !undo.isSuccess ? (
-      <Button
-        variant="ghost"
-        size="sm"
-        className="-mr-1.5 h-6 px-1.5"
-        aria-busy={undo.isPending}
-        disabled={undo.isPending}
+      <UndoButton
+        pending={undo.isPending}
         onClick={() => undo.mutate({ revision: changed, target: changed - 1 })}
-      >
-        <HugeiconsIcon icon={Undo02Icon} data-icon="inline-start" aria-hidden="true" />
-        Undo
-      </Button>
+      />
     ) : null;
   return {
     undo,
@@ -147,6 +158,29 @@ function EditChange({ part, mediaId }: { part: ToolPart; mediaId: string }) {
   );
 }
 
+function SpeakerNameChange({ part, mediaId }: { part: ToolPart; mediaId: string }) {
+  const transcription = useQuery(transcriptionOptions(mediaId));
+  const undo = useTranscriptChange(originalVersion(mediaId), (request: SpeakerRename) =>
+    renameSpeaker(mediaId, request),
+  );
+  const effect = editEffect(part);
+  if (undo.isSuccess) return <EffectLine effect={{ tone: "note", text: "Name change undone" }} />;
+  if (effect.tone === "note" || effect.tone === "problem") return <EffectLine effect={effect} />;
+  const restore = speakerNameUndo(part, transcription.data?.transcript?.speakers);
+  return (
+    <ChangeCard
+      working={effect.tone === "working"}
+      title={effect.text}
+      action={
+        restore ? (
+          <UndoButton pending={undo.isPending} onClick={() => undo.mutate(restore)} />
+        ) : null
+      }
+      error={undo.error}
+    />
+  );
+}
+
 function CorrectionChange({ part, mediaId }: { part: ToolPart; mediaId: string }) {
   const correction = useCorrectionAttempt(mediaId, part.state === "done" ? part.attempt : null);
   const status = correction.data;
@@ -184,6 +218,8 @@ export function AnswerChanges({ parts, mediaId }: { parts: readonly ChatPart[]; 
   return parts.map((part, index) =>
     part.type !== "tool" || !isEditTool(part) ? null : part.toolName === "correct_transcript" ? (
       <CorrectionChange key={index} part={part} mediaId={mediaId} />
+    ) : part.toolName === "rename_speaker" ? (
+      <SpeakerNameChange key={index} part={part} mediaId={mediaId} />
     ) : (
       <EditChange key={index} part={part} mediaId={mediaId} />
     ),

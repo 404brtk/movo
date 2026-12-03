@@ -643,6 +643,8 @@ export function createTranscriptions(
             new MediaError("invalid", "Choose a speaker from the transcript."),
           );
         const name = request.name.trim();
+        const previousName =
+          transcript.speakers?.find((speaker) => speaker.id === request.speaker)?.name ?? null;
         const named = [
           ...(transcript.speakers ?? []).filter((speaker) => speaker.id !== request.speaker),
           ...(name ? [{ id: request.speaker, name }] : []),
@@ -662,7 +664,7 @@ export function createTranscriptions(
             setSearchTranscript(transaction, id, renamed);
           });
         });
-        return yield* read(id);
+        return { job: yield* read(id), previousName };
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
     removeMediaFile: (id: string) =>
       library.removeFile(id).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),

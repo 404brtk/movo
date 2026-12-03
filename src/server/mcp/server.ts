@@ -206,7 +206,14 @@ export const toolHandlers = (
     merge_speakers: ({ mediaId, ...request }) =>
       reported(transcriptions.mergeSpeakers(mediaId, request, source).pipe(Effect.map(summarize))),
     rename_speaker: ({ mediaId, ...request }) =>
-      reported(transcriptions.renameSpeaker(mediaId, request).pipe(Effect.map(summarize))),
+      reported(
+        transcriptions.renameSpeaker(mediaId, request).pipe(
+          Effect.map(({ job, previousName }) => ({
+            transcription: summarize(job),
+            previousName,
+          })),
+        ),
+      ),
     list_transcript_changes: ({ mediaId, limit = defaultListLimit, offset = 0 }) =>
       reported(transcriptions.history(mediaId, { limit, offset })),
     restore_transcript: ({ mediaId, ...request }) =>

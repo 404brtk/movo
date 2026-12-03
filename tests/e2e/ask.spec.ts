@@ -94,6 +94,7 @@ const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): 
   resultCount: null,
   revision: null,
   attempt: null,
+  previousName: null,
   ...extra,
 });
 
@@ -1193,6 +1194,65 @@ test("follows the correction an answer started below its text and keeps its outc
   await page.reload();
   await page.keyboard.press("/");
   await expect(panel.getByText("Model A found nothing to correct")).toBeVisible();
+});
+
+test("undoes a speaker name an answer gave while it is still the speaker's name", async ({
+  page,
+  request,
+}) => {
+  const uploaded = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
+    headers: { "x-file-name": `${randomUUID()}.webm` },
+  });
+  const media: { id: string } = await uploaded.json();
+  const named = (name: string): TranscriptionJob => {
+    const job = completedJob(media.id, "Anna presents the numbers.");
+    const words = (job.transcript?.words ?? []).map((word) => ({ ...word, speaker: 2 }));
+    return { ...job, transcript: { language: "en", words, speakers: [{ id: 2, name }] } };
+  };
+  let job = named("Ann");
+  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+    route.fulfill({ json: job }),
+  );
+  const renamed: unknown[] = [];
+  await page.route(`**/api/media/${media.id}/transcription/speakers/rename`, (route) => {
+    renamed.push(route.request().postDataJSON());
+    job = named("Anna");
+    return route.fulfill({ json: job });
+  });
+  const detail: ChatDetail = {
+    chat: summaryOf(randomUUID(), media.id, "Who is speaker 2?"),
+    messages: [
+      userMessage("Who is speaker 2?"),
+      answerMessage("done", [
+        { type: "text", text: "Speaker 2 is Ann." },
+        tool(
+          "rename_speaker",
+          { mediaId: media.id, speaker: 2, name: "Ann" },
+          { previousName: "Anna" },
+        ),
+      ]),
+    ],
+    hiddenBeforeSeq: 0,
+  };
+  await connectedModel(page);
+  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [detail.chat] }));
+  await page.route(`**/api/ask/chats/${detail.chat.id}`, (route) =>
+    route.fulfill({ json: detail }),
+  );
+
+  await page.goto(`/media/${media.id}`);
+  await expect(page.getByRole("button", { name: /^Ask/u })).toBeVisible();
+  await page.keyboard.press("/");
+  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
+  await expect(panel.getByText("Named Speaker 2 “Ann”")).toBeVisible();
+  await panel.getByRole("button", { name: "Undo" }).click();
+  await expect(panel.getByText("Name change undone")).toBeVisible();
+  expect(renamed).toEqual([{ speaker: 2, name: "Anna" }]);
+  await page.reload();
+  await page.keyboard.press("/");
+  await expect(panel.getByText("Named Speaker 2 “Ann”")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
 test("keeps long recording titles inside the Choose recordings dialog", async ({ page }) => {

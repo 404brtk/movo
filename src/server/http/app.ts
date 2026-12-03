@@ -796,7 +796,12 @@ export function createApp(
         `Provide the speaker and a name of at most ${maxSpeakerNameCharacters} characters.`,
       );
       return context.json(
-        await runMedia(transcriptions.renameSpeaker(context.req.param("id"), request)),
+        await runMedia(
+          Effect.map(
+            transcriptions.renameSpeaker(context.req.param("id"), request),
+            ({ job }) => job,
+          ),
+        ),
       );
     })
     .get("/media/:id/overview", async (context) => {

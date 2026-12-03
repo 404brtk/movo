@@ -811,8 +811,8 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
 
       const named = yield* jobs.renameSpeaker(media.id, { speaker: 2, name: "  Ann  " });
       expect(named).toMatchObject({
-        revision: 1,
-        transcript: { speakers: [{ id: 2, name: "Ann" }] },
+        job: { revision: 1, transcript: { speakers: [{ id: 2, name: "Ann" }] } },
+        previousName: null,
       });
       expect(
         (yield* Effect.flip(jobs.renameSpeaker(media.id, { speaker: 3, name: "Bob" }))).reason,
@@ -883,8 +883,9 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
       });
       expect(speakersOf(restored)).toEqual([1, 1, 1, 3, 3]);
       const cleared = yield* jobs.renameSpeaker(media.id, { speaker: 2, name: " " });
-      expect(cleared?.revision).toBe(4);
-      expect(cleared?.transcript).not.toHaveProperty("speakers");
+      expect(cleared.previousName).toBe("Ann");
+      expect(cleared.job?.revision).toBe(4);
+      expect(cleared.job?.transcript).not.toHaveProperty("speakers");
       yield* Fiber.interrupt(worker);
     }),
   );

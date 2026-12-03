@@ -585,7 +585,7 @@ it(
       expect(JSON.stringify(calls[1]?.prompt)).not.toContain("An earlier question");
     },
     undefined,
-    timedWords(0, 1500, "The budget meeting opens with a discussion. ".repeat(60).trim()),
+    timedWords(0, 1500, "The budget meeting opens with a discussion. ".repeat(30).trim()),
   ),
 );
 

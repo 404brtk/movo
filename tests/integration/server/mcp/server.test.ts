@@ -672,20 +672,23 @@ describe("MCP endpoint", () => {
         passages: [{ speaker: 1 }, { speaker: 1 }, { speaker: 2, firstWord: 4, wordCount: 2 }],
       });
 
-      const renamed = await toolSuccess(TranscriptionSummary, app, "rename_speaker", {
-        mediaId: item.id,
-        speaker: 2,
-        name: "Ann",
-      });
-      expect(renamed).toMatchObject({
-        revision: 1,
-        transcript: {
-          speakers: [
-            { id: 1, name: "Speaker 1" },
-            { id: 2, name: "Ann" },
-          ],
+      const rename = async (name: string) =>
+        (await callTool(app, "rename_speaker", { mediaId: item.id, speaker: 2, name }))
+          .structuredContent;
+      expect(await rename("Ann")).toMatchObject({
+        transcription: {
+          revision: 1,
+          transcript: {
+            speakers: [
+              { id: 1, name: "Speaker 1" },
+              { id: 2, name: "Ann" },
+            ],
+          },
         },
+        previousName: null,
       });
+      expect(await rename("Anna")).toMatchObject({ previousName: "Ann" });
+      expect(await rename("Ann")).toMatchObject({ previousName: "Anna" });
       const assigned = await toolSuccess(TranscriptionSummary, app, "assign_speaker", {
         mediaId: item.id,
         revision: 1,

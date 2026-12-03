@@ -8,6 +8,7 @@ import {
   type FailureKind,
 } from "../../shared/contracts/ask.ts";
 import type { CorrectionStatus } from "../../shared/contracts/corrections.ts";
+import type { SpeakerRename, Transcript } from "../../shared/contracts/transcriptions.ts";
 import { passageProgress } from "./correction.ts";
 
 export function connectionLabel(connection: AiConnection) {
@@ -239,6 +240,18 @@ const numberField = (input: unknown, key: string) => {
 };
 
 export const editRevision = (part: ToolPart) => numberField(part.input, "revision");
+
+export function speakerNameUndo(
+  part: ToolPart,
+  names: Transcript["speakers"] = [],
+): SpeakerRename | null {
+  const speaker = numberField(part.input, "speaker");
+  if (part.toolName !== "rename_speaker" || part.state !== "done" || speaker === null) return null;
+  const given = textField(part.input, "name").trim();
+  const current = names.find((named) => named.id === speaker)?.name ?? "";
+  const previous = part.previousName ?? "";
+  return current === given && previous !== given ? { speaker, name: previous } : null;
+}
 
 export function changedRevision(part: ToolPart) {
   const before = editRevision(part);
