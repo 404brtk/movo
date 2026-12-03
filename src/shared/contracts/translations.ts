@@ -86,6 +86,7 @@ export const TranslationView = Schema.Struct({
   resultRevision: Count,
   transcript: Transcript,
   summary: Schema.NullOr(TranslatedSummary),
+  summarySourceAt: Schema.NullOr(Timestamp),
   chapters: Schema.Array(TranslatedChapter),
   originals: Schema.Array(TranslatedOriginal),
 });

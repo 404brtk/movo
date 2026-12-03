@@ -24,9 +24,18 @@ import {
   createTranscriptions,
   type TranscriptionEngine,
 } from "../../../../src/server/transcriptions/jobs.ts";
+import {
+  callTool,
+  mcpEndpoint as endpoint,
+  nextRequestId,
+  rpc,
+  rpcResult,
+  toolError,
+  toolSuccess,
+  ToolResult,
+} from "../../../helpers/mcp-client.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
 
-const endpoint = "http://127.0.0.1:4310/mcp";
 const fixture = fileURLToPath(new URL("../../../fixtures/tone.wav", import.meta.url));
 const words = [
   ...timedWords(0, 500, "First sentence."),
@@ -35,72 +44,8 @@ const words = [
 ];
 
 const DownloadJobs = Schema.Struct({ jobs: DownloadJobList });
-const ToolResult = Schema.Struct({
-  isError: Schema.Boolean,
-  content: Schema.Array(Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })),
-  structuredContent: Schema.optional(Schema.Unknown),
-});
-const RpcResponse = Schema.Struct({
-  result: Schema.optional(Schema.Unknown),
-  error: Schema.optional(Schema.Struct({ code: Schema.Number, message: Schema.String })),
-});
 
 type App = ReturnType<typeof createApp>;
-let requestId = 0;
-
-function rpc(app: App, method: string, params: Record<string, unknown> = {}, headers = {}) {
-  return app.request(endpoint, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2026-07-28",
-      "mcp-method": method,
-      ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}),
-      ...headers,
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: ++requestId,
-      method,
-      params: {
-        ...params,
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientCapabilities": {},
-          "io.modelcontextprotocol/clientInfo": { name: "movo-test", version: "1.0.0" },
-        },
-      },
-    }),
-  });
-}
-
-async function rpcResult(response: Response) {
-  expect(response.status).toBe(200);
-  return Schema.decodeUnknownSync(RpcResponse)(await response.json());
-}
-
-async function callTool(app: App, name: string, args: Record<string, unknown>) {
-  const { result } = await rpcResult(await rpc(app, "tools/call", { name, arguments: args }));
-  return Schema.decodeUnknownSync(ToolResult)(result);
-}
-
-async function toolSuccess<A>(
-  schema: Schema.Decoder<A>,
-  app: App,
-  name: string,
-  args: Record<string, unknown>,
-): Promise<A> {
-  const result = await callTool(app, name, args);
-  expect(result).toMatchObject({ isError: false });
-  return Schema.decodeUnknownSync(schema)(result.structuredContent);
-}
-
-async function toolError(app: App, name: string, args: Record<string, unknown>) {
-  const result = await callTool(app, name, args);
-  expect(result.isError).toBe(true);
-  return result.content[0]?.text;
-}
 
 function withMovo(
   engine: TranscriptionEngine,
@@ -261,7 +206,7 @@ describe("MCP endpoint", () => {
         },
         body: JSON.stringify({
           jsonrpc: "2.0",
-          id: ++requestId,
+          id: nextRequestId(),
           method: "initialize",
           params: {
             protocolVersion: "2025-03-26",
@@ -285,7 +230,7 @@ describe("MCP endpoint", () => {
         },
         body: JSON.stringify({
           jsonrpc: "2.0",
-          id: ++requestId,
+          id: nextRequestId(),
           method: "tools/call",
           params: { name: "list_downloads", arguments: {} },
         }),

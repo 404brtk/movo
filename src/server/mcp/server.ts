@@ -107,11 +107,7 @@ export const toolHandlers = (
             const summary = translation ? translation.summary : overview.summary;
             const translatedSummaryOutdated =
               translation !== null &&
-              saved.some(
-                (entry) =>
-                  entry.language === language &&
-                  (entry.stale?.summary === true || entry.summaryError !== null),
-              );
+              translation.summarySourceAt !== (overview.summary?.updatedAt ?? null);
             return {
               recording,
               transcription,

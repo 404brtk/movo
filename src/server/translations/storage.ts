@@ -66,6 +66,7 @@ export function translationView(
       ...(speakers?.length ? { speakers } : {}),
     },
     summary: row.summary === null ? null : { text: row.summary, keyPoints: row.keyPoints ?? [] },
+    summarySourceAt: row.summary === null ? null : row.summarySourceAt,
     chapters,
     originals: translatedOriginals(
       row.sources ?? [],
