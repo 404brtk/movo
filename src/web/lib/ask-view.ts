@@ -250,7 +250,9 @@ export function speakerNameUndo(
   const given = textField(part.input, "name").trim();
   const current = names.find((named) => named.id === speaker)?.name ?? "";
   const previous = part.previousName ?? "";
-  return current === given && previous !== given ? { speaker, name: previous } : null;
+  return current === given && previous !== given
+    ? { speaker, name: previous, expectedName: given }
+    : null;
 }
 
 export function changedRevision(part: ToolPart) {

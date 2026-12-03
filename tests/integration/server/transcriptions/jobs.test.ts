@@ -919,7 +919,15 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
         transcript: { speakers: [{ id: 2, name: "Ann" }] },
       });
       expect(speakersOf(restored)).toEqual([1, 1, 1, 3, 3]);
-      const cleared = yield* jobs.renameSpeaker(media.id, { speaker: 2, name: " " });
+      const stale = yield* Effect.flip(
+        jobs.renameSpeaker(media.id, { speaker: 2, name: "Hanna", expectedName: "Anna" }),
+      );
+      expect(stale.reason).toBe("conflict");
+      const cleared = yield* jobs.renameSpeaker(media.id, {
+        speaker: 2,
+        name: " ",
+        expectedName: "Ann",
+      });
       expect(cleared.previousName).toBe("Ann");
       expect(cleared.job?.revision).toBe(4);
       expect(cleared.job?.transcript).not.toHaveProperty("speakers");

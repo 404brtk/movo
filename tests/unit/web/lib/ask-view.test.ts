@@ -278,13 +278,21 @@ describe("answer receipts", () => {
 
   it("undoes a speaker name back to the previous one while it is still the speaker's name", () => {
     const rename = tool("rename_speaker", { speaker: 2, name: " Ann " }, { previousName: "Anna" });
-    expect(speakerNameUndo(rename, named("Ann"))).toEqual({ speaker: 2, name: "Anna" });
+    expect(speakerNameUndo(rename, named("Ann"))).toEqual({
+      speaker: 2,
+      name: "Anna",
+      expectedName: "Ann",
+    });
     expect(speakerNameUndo(rename, named("Hanna"))).toBeNull();
     expect(speakerNameUndo({ ...rename, state: "failed" }, named("Ann"))).toBeNull();
     const first = tool("rename_speaker", { speaker: 2, name: "Ann" });
-    expect(speakerNameUndo(first, named("Ann"))).toEqual({ speaker: 2, name: "" });
+    expect(speakerNameUndo(first, named("Ann"))).toEqual({
+      speaker: 2,
+      name: "",
+      expectedName: "Ann",
+    });
     const cleared = tool("rename_speaker", { speaker: 2, name: "" }, { previousName: "Ann" });
-    expect(speakerNameUndo(cleared)).toEqual({ speaker: 2, name: "Ann" });
+    expect(speakerNameUndo(cleared)).toEqual({ speaker: 2, name: "Ann", expectedName: "" });
     expect(speakerNameUndo(tool("rename_speaker", { speaker: 2, name: "" }))).toBeNull();
   });
 });

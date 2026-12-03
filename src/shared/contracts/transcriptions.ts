@@ -197,16 +197,18 @@ export const SpeakerMerge = Schema.Struct({
   into: SpeakerId,
 });
 export type SpeakerMerge = typeof SpeakerMerge.Type;
+const RequestedSpeakerName = Schema.String.check(
+  Schema.makeFilter(
+    (name) =>
+      name.trim().length <= maxSpeakerNameCharacters ||
+      `A speaker name can have at most ${maxSpeakerNameCharacters} characters.`,
+  ),
+  singleLine,
+);
 export const SpeakerRename = Schema.Struct({
   speaker: SpeakerId,
-  name: Schema.String.check(
-    Schema.makeFilter(
-      (name) =>
-        name.trim().length <= maxSpeakerNameCharacters ||
-        `A speaker name can have at most ${maxSpeakerNameCharacters} characters.`,
-    ),
-    singleLine,
-  ),
+  name: RequestedSpeakerName,
+  expectedName: Schema.optional(RequestedSpeakerName),
 });
 export type SpeakerRename = typeof SpeakerRename.Type;
 export const transcriptChangeKinds = [

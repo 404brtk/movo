@@ -662,6 +662,16 @@ export function createTranscriptions(
         const name = request.name.trim();
         const previousName =
           transcript.speakers?.find((speaker) => speaker.id === request.speaker)?.name ?? null;
+        if (
+          request.expectedName !== undefined &&
+          request.expectedName.trim() !== (previousName ?? "")
+        )
+          return yield* Effect.fail(
+            new MediaError(
+              "conflict",
+              "The speaker's name changed since. Reload the transcript and try again.",
+            ),
+          );
         const named = [
           ...(transcript.speakers ?? []).filter((speaker) => speaker.id !== request.speaker),
           ...(name ? [{ id: request.speaker, name }] : []),

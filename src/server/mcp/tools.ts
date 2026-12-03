@@ -292,7 +292,7 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(changes({ idempotent: false })),
   Tool.make("rename_speaker", {
     description:
-      "Name a speaker of a transcript, for example after the speakers introduce themselves. speaker is an id from speakers in read_transcript. An empty name removes the name. Names are not part of the transcript history and do not change its revision; previousName is the name the speaker had, or null when it had none, so renaming back to it undoes the change.",
+      "Name a speaker of a transcript, for example after the speakers introduce themselves. speaker is an id from speakers in read_transcript. An empty name removes the name. Names are not part of the transcript history and do not change its revision; previousName is the name the speaker had, or null when it had none, so renaming back to it undoes the change. With expectedName, the rename applies only while the speaker's name is still expectedName (empty for no name), which keeps an undo from overwriting a later rename.",
     parameters: Schema.Struct({ ...Recording.fields, ...SpeakerRename.fields }),
     success: Schema.Struct({
       transcription: TranscriptionSummary,
