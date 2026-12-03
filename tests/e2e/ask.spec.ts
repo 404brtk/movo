@@ -311,14 +311,17 @@ test("asks about a recording in the side panel, streams the answer and shows the
   await expect(panel.getByText("Nothing matched, so nothing changed")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
   finishChange?.();
-  await expect(panel.getByText("Replaced 1 place")).toBeVisible();
   await expect(panel.getByText("Changing the transcript…")).toHaveCount(0);
-  const place = panel.getByRole("list", { name: "Changed places" }).getByRole("listitem");
+  const place = panel.locator("div", { has: page.locator("del", { hasText: "Anna" }) }).last();
   await expect(place).toHaveText("0:01Anna → Hanna");
+  await expect(panel.getByText("Replaced 1 place")).toHaveCount(0);
   await expect(place.getByRole("link", { name: "0:01" })).toHaveAttribute(
     "href",
     `/media/${media.id}?startMs=1000`,
   );
+  const answerText = await panel.getByText("Anna presents the numbers at").boundingBox();
+  const changeBox = await place.boundingBox();
+  expect(changeBox?.y ?? 0).toBeGreaterThan(answerText?.y ?? Infinity);
   await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
   await expect(composer).toHaveAttribute("placeholder", "Ask a follow-up…");
 
@@ -339,7 +342,7 @@ test("asks about a recording in the side panel, streams the answer and shows the
   await expect(panel).toBeVisible();
   await expect(composer).toBeFocused();
   await expect(composer).toHaveValue("");
-  await expect(panel.getByText("Replaced 1 place")).toBeVisible();
+  await expect(place).toHaveText("0:01Anna → Hanna");
   await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(panel.getByText("Anna presents the numbers.", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Remove the passage" }).click();
@@ -1104,7 +1107,7 @@ test("opens an earlier chat about the recording from the panel's history", async
   await expect(panel.getByText("Anna presents.")).toHaveCount(0);
 });
 
-test("follows the correction an answer started in its card until it finishes", async ({
+test("follows the correction an answer started below its text and keeps its outcome after later ones", async ({
   page,
   request,
 }) => {
@@ -1146,7 +1149,11 @@ test("follows the correction an answer started in its card until it finishes", a
   await page.route(`**/api/ask/chats/${detail.chat.id}`, (route) =>
     route.fulfill({ json: detail }),
   );
+  let latest: CorrectionStatus = running;
   await page.route(`**/api/media/${media.id}/correction`, (route) =>
+    route.fulfill({ json: latest }),
+  );
+  await page.route(`**/api/media/${media.id}/correction/attempts/${attempt}`, (route) =>
     route.fulfill({ json: correction }),
   );
   await page.route(`**/api/media/${media.id}/transcription/changes/4`, (route) =>
@@ -1161,21 +1168,29 @@ test("follows the correction an answer started in its card until it finishes", a
   const panel = page.getByRole("complementary", { name: "Ask about this recording" });
   await expect(panel.getByText("Correcting the transcript…")).toBeVisible();
   await expect(panel.getByText("3 of 13 passages checked")).toBeVisible();
-  await expect(panel.getByText("Started Correct with AI")).toHaveCount(0);
 
   revision = 4;
   correction = { ...running, status: "completed", done: 13, correctedCount: 1, resultRevision: 4 };
+  latest = correction;
   await expect(panel.getByText("Corrected 1 place")).toBeVisible();
-  await expect(
-    panel.getByRole("list", { name: "Changed places" }).getByRole("listitem"),
-  ).toHaveText("0:00Anna → Hanna");
+  const places = panel.getByRole("list", { name: "Changed places" }).getByRole("listitem");
+  await expect(places).toHaveText("0:00Anna → Hanna");
   await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
+  const answerText = await panel.getByText("Correct with AI is checking").boundingBox();
+  expect((await places.boundingBox())?.y ?? 0).toBeGreaterThan(answerText?.y ?? Infinity);
 
-  correction = { ...correction, attempt: randomUUID() };
+  revision = 5;
+  latest = { ...correction, attempt: randomUUID(), correctedCount: 0, resultRevision: null };
   await page.reload();
   await page.keyboard.press("/");
-  await expect(panel.getByText("Started Correct with AI")).toBeVisible();
+  await expect(panel.getByText("Corrected 1 place")).toBeVisible();
+  await expect(places).toHaveText("0:00Anna → Hanna");
   await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
+
+  correction = { ...correction, correctedCount: 0, resultRevision: null };
+  await page.reload();
+  await page.keyboard.press("/");
+  await expect(panel.getByText("Correct with AI found nothing to correct")).toBeVisible();
 });
 
 test("keeps long recording titles inside the Choose recordings dialog", async ({ page }) => {

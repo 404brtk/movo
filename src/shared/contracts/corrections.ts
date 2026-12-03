@@ -12,7 +12,8 @@ export const correctionStates = [
 ] as const;
 export type CorrectionState = (typeof correctionStates)[number];
 
-export const CorrectionCancel = Schema.Struct({ attempt: Schema.String.check(Schema.isUUID(4)) });
+export const CorrectionAttempt = Schema.String.check(Schema.isUUID(4));
+export const CorrectionCancel = Schema.Struct({ attempt: CorrectionAttempt });
 
 export const CorrectionStatus = Schema.Struct({
   status: Schema.Literals(correctionStates),

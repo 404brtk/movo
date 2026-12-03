@@ -66,6 +66,31 @@ function PlaceTime({
   return <span className={timeClassName}>{formatMoment(startMs)}</span>;
 }
 
+export function PlaceLine({
+  place,
+  mediaId,
+  onSeek,
+  speakerLabel = defaultSpeakerLabel,
+  className,
+}: {
+  place: ChangePlace;
+  mediaId: string;
+  onSeek?: ((milliseconds: number) => void) | undefined;
+  speakerLabel?: SpeakerLabel | undefined;
+  className?: string;
+}) {
+  return (
+    <div className={cn("grid grid-cols-[44px_1fr] items-baseline gap-1.5", className)}>
+      {place.startMs === null ? (
+        <span />
+      ) : (
+        <PlaceTime startMs={place.startMs} onSeek={onSeek} mediaId={onSeek ? undefined : mediaId} />
+      )}
+      <PlaceText place={place} speakerLabel={speakerLabel} />
+    </div>
+  );
+}
+
 export function ChangePlaces({
   version,
   revision,
@@ -99,17 +124,13 @@ export function ChangePlaces({
   return (
     <ul aria-label="Changed places" className={cn("space-y-0.5", className)}>
       {places.data.places.map((place, index) => (
-        <li key={index} className="grid grid-cols-[44px_1fr] items-baseline gap-1.5">
-          {place.startMs === null ? (
-            <span />
-          ) : (
-            <PlaceTime
-              startMs={place.startMs}
-              onSeek={onSeek}
-              mediaId={onSeek ? undefined : version.mediaId}
-            />
-          )}
-          <PlaceText place={place} speakerLabel={speakerLabel} />
+        <li key={index}>
+          <PlaceLine
+            place={place}
+            mediaId={version.mediaId}
+            onSeek={onSeek}
+            speakerLabel={speakerLabel}
+          />
         </li>
       ))}
     </ul>

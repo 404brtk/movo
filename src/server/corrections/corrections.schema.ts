@@ -1,4 +1,4 @@
-import { foreignKey, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { correctionStates } from "../../shared/contracts/corrections.ts";
 import { aiConnections } from "../ask/ask.schema.ts";
 import { mediaItems } from "../media/media.schema.ts";
@@ -6,10 +6,10 @@ import { mediaItems } from "../media/media.schema.ts";
 export const transcriptCorrections = sqliteTable(
   "transcript_corrections",
   {
+    attempt: text("attempt").primaryKey(),
     mediaId: text("media_id")
-      .primaryKey()
+      .notNull()
       .references(() => mediaItems.id, { onDelete: "cascade" }),
-    attempt: text("attempt").notNull(),
     status: text("status", { enum: correctionStates }).notNull(),
     connectionId: text("connection_id").references(() => aiConnections.id, {
       onDelete: "set null",
@@ -24,21 +24,20 @@ export const transcriptCorrections = sqliteTable(
     resultRevision: integer("result_revision"),
     correctedCount: integer("corrected_count"),
   },
-  (table) => [index("correction_queue_order").on(table.status, table.queuedAt)],
+  (table) => [
+    index("correction_queue_order").on(table.status, table.queuedAt),
+    index("correction_attempts").on(table.mediaId, table.queuedAt),
+  ],
 );
 
 export const correctionPassages = sqliteTable(
   "correction_passages",
   {
-    mediaId: text("media_id").notNull(),
+    mediaId: text("media_id")
+      .notNull()
+      .references(() => mediaItems.id, { onDelete: "cascade" }),
     key: text("key").notNull(),
     text: text("text").notNull(),
   },
-  (table) => [
-    primaryKey({ columns: [table.mediaId, table.key] }),
-    foreignKey({
-      columns: [table.mediaId],
-      foreignColumns: [transcriptCorrections.mediaId],
-    }).onDelete("cascade"),
-  ],
+  (table) => [primaryKey({ columns: [table.mediaId, table.key] })],
 );

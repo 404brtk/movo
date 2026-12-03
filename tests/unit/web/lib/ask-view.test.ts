@@ -4,8 +4,8 @@ import type { CorrectionStatus } from "../../../../src/shared/contracts/correcti
 import {
   connectionLabel,
   changedRevision,
-  correctionReceipt,
-  editReceipt,
+  correctionEffect,
+  editEffect,
   editRevision,
   isEditTool,
   mediaLink,
@@ -99,6 +99,10 @@ const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): 
   ...extra,
 });
 
+const replace = (resultCount: number, revision: number) =>
+  tool("replace_in_transcript", { revision: 4 }, { resultCount, revision });
+const edit = (revision: number | null) => tool("edit_transcript", { revision: 4 }, { revision });
+
 const correction = (change: Partial<CorrectionStatus>): CorrectionStatus => ({
   status: "running",
   attempt: "a",
@@ -183,71 +187,85 @@ describe("answer receipts", () => {
     );
   });
 
-  it("describes what a change did once it applied", () => {
-    expect(editReceipt(tool("replace_in_transcript", {}, { resultCount: 3 }))).toBe(
-      "Replaced 3 places",
-    );
-    expect(editReceipt(tool("replace_in_transcript", {}, { resultCount: 1 }))).toBe(
-      "Replaced 1 place",
-    );
-    expect(editReceipt(tool("replace_in_transcript", {}, { resultCount: 0 }))).toBe(
-      "Nothing matched, so nothing changed",
-    );
-    const edit = (revision: number | null) =>
-      tool("edit_transcript", { revision: 4 }, { revision });
-    expect([edit(5), edit(4), edit(null)].map((part) => editReceipt(part))).toEqual([
-      "Changed a passage",
-      "Nothing changed",
-      "Nothing changed",
+  it("shows a change that changed something and only notes one that didn't", () => {
+    expect([replace(3, 5), replace(1, 5), replace(0, 4)].map((part) => editEffect(part))).toEqual([
+      { tone: "done", text: "Replaced 3 places" },
+      { tone: "done", text: "Replaced 1 place" },
+      { tone: "note", text: "Nothing matched, so nothing changed" },
+    ]);
+    expect([edit(5), edit(4), edit(null)].map((part) => editEffect(part))).toEqual([
+      { tone: "done", text: "Changed a passage" },
+      { tone: "note", text: "Nothing changed" },
+      { tone: "note", text: "Nothing changed" },
     ]);
     expect([edit(5), edit(4)].map(changedRevision)).toEqual([5, null]);
     expect(changedRevision({ ...edit(5), state: "running" })).toBeNull();
-    expect(editReceipt({ ...edit(null), state: "running" })).toBe("Changing the transcript…");
+    expect(editEffect({ ...edit(null), state: "running" })).toEqual({
+      tone: "working",
+      text: "Changing the transcript…",
+    });
+    expect(editEffect({ ...edit(null), state: "failed" })).toEqual({
+      tone: "problem",
+      text: "The change couldn't be made",
+    });
   });
 
-  it("follows the correction the tool started and nothing that came after it", () => {
+  it("follows the correction its tool started to the end and notes what changed nothing", () => {
     const started = tool("correct_transcript", {}, { attempt: "a" });
     expect(isEditTool(started)).toBe(true);
     expect(
       [
         correction({ status: "queued", done: 0, total: 0 }),
+        correction({ done: 0 }),
         correction({}),
         correction({ done: 13 }),
         correction({ status: "completed", correctedCount: 2, resultRevision: 5 }),
         correction({ status: "completed", correctedCount: 0 }),
-        correction({ status: "failed", error: "No key." }),
+        correction({ status: "failed", error: "The model provider is busy." }),
         correction({ status: "cancelled" }),
-        correction({ status: "completed", attempt: "b", correctedCount: 1 }),
         null,
-      ].map((status) => correctionReceipt(started, status)),
+        undefined,
+      ].map((status) => correctionEffect(started, status)),
     ).toEqual([
-      { marker: "working", text: "Waiting to correct the transcript…" },
-      { marker: "working", text: "Correcting the transcript…", detail: "3 of 13 passages checked" },
-      { marker: "working", text: "Saving the corrections…" },
-      { marker: "done", text: "Corrected 2 places" },
-      { marker: "done", text: "No corrections needed" },
-      { marker: "failed", text: "Couldn't correct the transcript", detail: "No key." },
-      { marker: "stopped", text: "Correction stopped", detail: "3 of 13 passages checked" },
-      { marker: "done", text: "Started Correct with AI" },
-      { marker: "done", text: "Started Correct with AI" },
+      { tone: "working", text: "Waiting to correct the transcript…" },
+      { tone: "working", text: "Correcting the transcript…", detail: "Checking 13 passages" },
+      { tone: "working", text: "Correcting the transcript…", detail: "3 of 13 passages checked" },
+      { tone: "working", text: "Saving the corrections…" },
+      { tone: "done", text: "Corrected 2 places" },
+      { tone: "note", text: "Correct with AI found nothing to correct" },
+      {
+        tone: "problem",
+        text: "Couldn't correct the transcript. The model provider is busy.",
+      },
+      { tone: "note", text: "Correct with AI stopped before it changed anything" },
+      { tone: "note", text: "Correct with AI ran on an earlier transcript" },
+      null,
     ]);
-    expect(correctionReceipt({ ...started, state: "failed" }, null)).toEqual({
-      marker: "failed",
+    expect(correctionEffect({ ...started, state: "running" }, undefined)).toEqual({
+      tone: "working",
+      text: "Starting Correct with AI…",
+    });
+    expect(correctionEffect({ ...started, state: "failed" }, undefined)).toEqual({
+      tone: "problem",
       text: "Couldn't start Correct with AI",
     });
   });
 
   it("treats speaker tools as changes and names the speakers they changed", () => {
-    const assign = tool("assign_speaker", { revision: 4, firstWord: 1, wordCount: 2, speaker: 3 });
-    const merge = tool("merge_speakers", { revision: 4, speaker: 2, into: 1 });
+    const assign = tool(
+      "assign_speaker",
+      { revision: 4, firstWord: 1, wordCount: 2, speaker: 3 },
+      { revision: 5 },
+    );
+    const merge = tool("merge_speakers", { revision: 4, speaker: 2, into: 1 }, { revision: 5 });
     const rename = tool("rename_speaker", { speaker: 2, name: " Ann " });
     expect([assign, merge, rename].every(isEditTool)).toBe(true);
-    expect([assign, merge, rename].map((part) => editReceipt(part, label))).toEqual([
+    expect([assign, merge, rename].map((part) => editEffect(part, label).text)).toEqual([
       "Changed the speaker to Speaker 3",
       "Merged Speaker 2 into Bob",
       "Named Speaker 2 “Ann”",
     ]);
-    expect(editReceipt(tool("rename_speaker", { speaker: 2, name: "" }))).toBe(
+    expect(editEffect(tool("rename_speaker", { speaker: 2, name: "" })).text).toBe(
       "Removed the name of Speaker 2",
     );
     expect([assign, merge, rename].map(editRevision)).toEqual([4, 4, null]);

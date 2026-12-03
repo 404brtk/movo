@@ -219,6 +219,7 @@ it("corrects misheard words as one version, keeps reworded passages and checks t
       places: [{ startMs: 400, before: "kubernetis", after: "Kubernetes", speaker: null }],
     });
 
+    const first = await correction.status();
     harness.requested.length = 0;
     expect((await correction.start()).status).toBe(202);
     expect(await correction.settled()).toMatchObject({
@@ -226,6 +227,10 @@ it("corrects misheard words as one version, keeps reworded passages and checks t
       correctedCount: 0,
       resultRevision: null,
     });
+    const attempt = (id: string) => harness.app.request(`${harness.api}/correction/attempts/${id}`);
+    expect(await (await attempt(first?.attempt ?? "")).json()).toEqual(first);
+    expect(await (await attempt(randomUUID())).json()).toBeNull();
+    expect((await attempt("latest")).status).toBe(400);
     expect(harness.requested).toEqual(["We use Kubernetes daily.", "Then Anna leaves.", "Bye."]);
     expect((await correction.history()).total).toBe(1);
   });

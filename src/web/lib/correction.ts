@@ -3,6 +3,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient } from "@tansta
 import { correctionActive, type CorrectionStatus } from "../../shared/contracts/corrections.ts";
 import {
   cancelCorrection,
+  correctionAttemptOptions,
   correctionOptions,
   mediaListKey,
   startCorrection,
@@ -35,10 +36,8 @@ export function useStartCorrection(mediaId: string) {
   });
 }
 
-export function useCorrection(mediaId: string, revision: number | undefined) {
+function useRefreshWhenFinished(mediaId: string, status: CorrectionStatus | null) {
   const client = useQueryClient();
-  const correction = useQuery(correctionOptions(mediaId, revision));
-  const status = correction.data ?? null;
   const [seenActive, setSeenActive] = useState<ReadonlySet<string>>(() => new Set());
   if (status && correctionActive(status) && !seenActive.has(status.attempt))
     setSeenActive(new Set([...seenActive, status.attempt]));
@@ -50,6 +49,22 @@ export function useCorrection(mediaId: string, revision: number | undefined) {
     void client.invalidateQueries({ queryKey: transcriptionOptions(mediaId).queryKey });
     void client.invalidateQueries({ queryKey: mediaListKey });
   }, [client, finished, mediaId]);
+  return justFinished;
+}
+
+export function useCorrectionAttempt(mediaId: string, attempt: string | null) {
+  const correction = useQuery({
+    ...correctionAttemptOptions(mediaId, attempt ?? ""),
+    enabled: attempt !== null,
+  });
+  useRefreshWhenFinished(mediaId, correction.data ?? null);
+  return correction;
+}
+
+export function useCorrection(mediaId: string, revision: number | undefined) {
+  const correction = useQuery(correctionOptions(mediaId, revision));
+  const status = correction.data ?? null;
+  const justFinished = useRefreshWhenFinished(mediaId, status);
   const settle = useSettle(mediaId);
   const startError = useMutationState({
     filters: { mutationKey: startingCorrection(mediaId) },

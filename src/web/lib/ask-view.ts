@@ -142,73 +142,79 @@ export function transcriptReceipt(message: ChatMessage, liveText?: string) {
   return `The whole transcript didn't fit in ${message.modelName ?? "this model"}'s context`;
 }
 
-export function editReceipt(
-  part: ToolPart,
-  label: (speaker: number) => string = (speaker) => `Speaker ${speaker}`,
-) {
-  if (part.state === "running") return "Changing the transcript…";
-  const speakerAt = (key: string) => label(numberField(part.input, key) ?? 0);
-  if (part.toolName === "assign_speaker") return `Changed the speaker to ${speakerAt("speaker")}`;
-  if (part.toolName === "merge_speakers")
-    return `Merged ${speakerAt("speaker")} into ${speakerAt("into")}`;
-  if (part.toolName === "rename_speaker") {
-    const name = textField(part.input, "name").trim();
-    const speaker = `Speaker ${numberField(part.input, "speaker") ?? 0}`;
-    return name ? `Named ${speaker} “${name}”` : `Removed the name of ${speaker}`;
-  }
-  if (part.toolName === "replace_in_transcript") {
-    const count = part.resultCount ?? 0;
-    if (count === 0) return "Nothing matched, so nothing changed";
-    return `Replaced ${count} ${count === 1 ? "place" : "places"}`;
-  }
-  return changedRevision(part) === null ? "Nothing changed" : "Changed a passage";
-}
-
-export type CorrectionReceipt = {
-  marker: "working" | "done" | "failed" | "stopped";
+export type ChangeEffect = {
+  tone: "working" | "done" | "note" | "problem";
   text: string;
   detail?: string;
 };
 
-export function correctionReceipt(
+const places = (count: number) => `${count} ${count === 1 ? "place" : "places"}`;
+
+function changedText(part: ToolPart, label: (speaker: number) => string) {
+  const speakerAt = (key: string) => label(numberField(part.input, key) ?? 0);
+  if (part.toolName === "assign_speaker") return `Changed the speaker to ${speakerAt("speaker")}`;
+  if (part.toolName === "merge_speakers")
+    return `Merged ${speakerAt("speaker")} into ${speakerAt("into")}`;
+  if (part.toolName === "replace_in_transcript") return `Replaced ${places(part.resultCount ?? 0)}`;
+  return "Changed a passage";
+}
+
+export function editEffect(
   part: ToolPart,
-  correction: CorrectionStatus | null,
-): CorrectionReceipt {
-  if (part.state === "running") return { marker: "working", text: "Starting Correct with AI…" };
-  if (part.state === "failed") return { marker: "failed", text: "Couldn't start Correct with AI" };
-  if (!correction || correction.attempt !== part.attempt)
-    return { marker: "done", text: "Started Correct with AI" };
+  label: (speaker: number) => string = (speaker) => `Speaker ${speaker}`,
+): ChangeEffect {
+  if (part.state === "running") return { tone: "working", text: "Changing the transcript…" };
+  if (part.state === "failed") return { tone: "problem", text: "The change couldn't be made" };
+  if (part.toolName === "rename_speaker") {
+    const name = textField(part.input, "name").trim();
+    const speaker = `Speaker ${numberField(part.input, "speaker") ?? 0}`;
+    return {
+      tone: "done",
+      text: name ? `Named ${speaker} “${name}”` : `Removed the name of ${speaker}`,
+    };
+  }
+  if (changedRevision(part) === null)
+    return {
+      tone: "note",
+      text:
+        part.toolName === "replace_in_transcript"
+          ? "Nothing matched, so nothing changed"
+          : "Nothing changed",
+    };
+  return { tone: "done", text: changedText(part, label) };
+}
+
+export function correctionEffect(
+  part: ToolPart,
+  correction: CorrectionStatus | null | undefined,
+): ChangeEffect | null {
+  if (part.state === "running") return { tone: "working", text: "Starting Correct with AI…" };
+  if (part.state === "failed") return { tone: "problem", text: "Couldn't start Correct with AI" };
+  if (correction === undefined) return null;
+  if (correction === null)
+    return { tone: "note", text: "Correct with AI ran on an earlier transcript" };
   const { status, done, total } = correction;
   if (status === "queued" || (status === "running" && total === 0))
-    return { marker: "working", text: "Waiting to correct the transcript…" };
+    return { tone: "working", text: "Waiting to correct the transcript…" };
   if (status === "running")
     return done >= total
-      ? { marker: "working", text: "Saving the corrections…" }
+      ? { tone: "working", text: "Saving the corrections…" }
       : {
-          marker: "working",
+          tone: "working",
           text: "Correcting the transcript…",
           detail: passageProgress(done, total),
         };
   if (status === "failed")
     return {
-      marker: "failed",
-      text: "Couldn't correct the transcript",
-      detail: correction.error ?? "The model stopped answering.",
+      tone: "problem",
+      text: `Couldn't correct the transcript. ${correction.error ?? "The model stopped answering."}`,
     };
   if (status === "cancelled" || status === "interrupted")
-    return {
-      marker: "stopped",
-      text: "Correction stopped",
-      detail: done > 0 ? passageProgress(done, total) : "Nothing is corrected yet.",
-    };
+    return { tone: "note", text: "Correct with AI stopped before it changed anything" };
   const corrected = correction.correctedCount ?? 0;
-  return {
-    marker: "done",
-    text:
-      corrected > 0
-        ? `Corrected ${corrected} ${corrected === 1 ? "place" : "places"}`
-        : "No corrections needed",
-  };
+  return corrected > 0
+    ? { tone: "done", text: `Corrected ${places(corrected)}` }
+    : { tone: "note", text: "Correct with AI found nothing to correct" };
 }
 
 export const failureActions = {

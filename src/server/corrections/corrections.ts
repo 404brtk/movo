@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Effect, Queue, Schema } from "effect";
 import { CorrectionView, type CorrectionStatus } from "../../shared/contracts/corrections.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
@@ -60,12 +60,9 @@ const storage = <A>(operation: () => A) =>
   });
 
 const forMedia = (mediaId: string) => eq(transcriptCorrections.mediaId, mediaId);
-const forAttempt = (job: Pick<CorrectionJob, "mediaId" | "attempt">) =>
-  and(
-    forMedia(job.mediaId),
-    eq(transcriptCorrections.attempt, job.attempt),
-    eq(transcriptCorrections.status, "running"),
-  );
+const forAttempt = (job: Pick<CorrectionJob, "attempt">) =>
+  and(eq(transcriptCorrections.attempt, job.attempt), eq(transcriptCorrections.status, "running"));
+const activeCorrection = inArray(transcriptCorrections.status, activeStatuses);
 
 const transcription = (database: Pick<AppDatabase, "select">, mediaId: string) =>
   database
@@ -98,7 +95,7 @@ export function createCorrections(
   transcriptions: Pick<Transcriptions, "correct">,
   createModel = languageModel,
 ) {
-  const active = new Map<string, AbortController>();
+  const running = new Map<string, AbortController>();
   const modelRequests = createModelRequests(database, createModel);
   let wakeup: Queue.Queue<void> | undefined;
   let started = false;
@@ -106,8 +103,14 @@ export function createCorrections(
   const wake = () => {
     if (wakeup) Queue.offerUnsafe(wakeup, undefined);
   };
-  const row = (mediaId: string) =>
-    database.select().from(transcriptCorrections).where(forMedia(mediaId)).get();
+  const latest = (mediaId: string) =>
+    database
+      .select()
+      .from(transcriptCorrections)
+      .where(forMedia(mediaId))
+      .orderBy(desc(transcriptCorrections.queuedAt), desc(sql`rowid`))
+      .limit(1)
+      .get();
   const requireMedia = (mediaId: string) => {
     const media = database
       .select({ title: mediaItems.title })
@@ -265,7 +268,7 @@ export function createCorrections(
 
   async function perform(job: CorrectionJob, signal: AbortSignal) {
     const controller = new AbortController();
-    active.set(job.attempt, controller);
+    running.set(job.attempt, controller);
     const startedAt = Date.now();
     const metrics = correctionMetrics();
     let outcome: "completed" | "failed" | "cancelled" | "interrupted" = "completed";
@@ -309,7 +312,7 @@ export function createCorrections(
           .run();
       }
     } finally {
-      active.delete(job.attempt);
+      running.delete(job.attempt);
     }
     return {
       report: {
@@ -329,7 +332,7 @@ export function createCorrections(
         const next = yield* storage(() =>
           database.transaction((transaction) => {
             const queued = transaction
-              .select({ mediaId: transcriptCorrections.mediaId })
+              .select({ attempt: transcriptCorrections.attempt })
               .from(transcriptCorrections)
               .where(eq(transcriptCorrections.status, "queued"))
               .orderBy(asc(transcriptCorrections.queuedAt))
@@ -339,7 +342,12 @@ export function createCorrections(
             return transaction
               .update(transcriptCorrections)
               .set({ status: "running" })
-              .where(and(forMedia(queued.mediaId), eq(transcriptCorrections.status, "queued")))
+              .where(
+                and(
+                  eq(transcriptCorrections.attempt, queued.attempt),
+                  eq(transcriptCorrections.status, "queued"),
+                ),
+              )
               .returning()
               .get();
           }),
@@ -360,7 +368,18 @@ export function createCorrections(
     get: (mediaId: string) =>
       storage(() => {
         requireMedia(mediaId);
-        return describe(row(mediaId));
+        return describe(latest(mediaId));
+      }),
+    attempt: (mediaId: string, attempt: string) =>
+      storage(() => {
+        requireMedia(mediaId);
+        return describe(
+          database
+            .select()
+            .from(transcriptCorrections)
+            .where(and(forMedia(mediaId), eq(transcriptCorrections.attempt, attempt)))
+            .get(),
+        );
       }),
     enqueue: (mediaId: string) =>
       storage(() => {
@@ -375,18 +394,18 @@ export function createCorrections(
           if (!source?.transcript?.words.length)
             throw new MediaError("invalid", "Transcribe this recording before correcting it.");
           const existing = transaction
-            .select({ status: transcriptCorrections.status })
+            .select({ attempt: transcriptCorrections.attempt })
             .from(transcriptCorrections)
-            .where(forMedia(mediaId))
+            .where(and(forMedia(mediaId), activeCorrection))
             .get();
-          if (existing && activeStatuses.some((status) => status === existing.status)) return false;
+          if (existing) return false;
           if (!transaction.select().from(askSettings).get())
             throw new MediaError("conflict", noCorrectionModel);
           queueCorrection(transaction, mediaId);
           return true;
         });
         if (startedNow) wake();
-        const correction = describe(row(mediaId));
+        const correction = describe(latest(mediaId));
         if (!correction) throw transcribing();
         return { ...correction, started: startedNow };
       }),
@@ -397,16 +416,12 @@ export function createCorrections(
           .update(transcriptCorrections)
           .set({ status: "cancelled" })
           .where(
-            and(
-              forMedia(mediaId),
-              eq(transcriptCorrections.attempt, attempt),
-              inArray(transcriptCorrections.status, activeStatuses),
-            ),
+            and(forMedia(mediaId), eq(transcriptCorrections.attempt, attempt), activeCorrection),
           )
           .returning({ attempt: transcriptCorrections.attempt })
           .get();
-        if (stopped) active.get(stopped.attempt)?.abort();
-        return describe(row(mediaId));
+        if (stopped) running.get(stopped.attempt)?.abort();
+        return describe(latest(mediaId));
       }),
     wake,
     start: () =>

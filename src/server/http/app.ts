@@ -49,7 +49,7 @@ import {
   TranslationRequest,
 } from "../../shared/contracts/translations.ts";
 import { TranslationLanguage } from "../../shared/contracts/languages.ts";
-import { CorrectionCancel } from "../../shared/contracts/corrections.ts";
+import { CorrectionAttempt, CorrectionCancel } from "../../shared/contracts/corrections.ts";
 import { createCorrections, type Corrections } from "../corrections/corrections.ts";
 import {
   defaultHistoryPage,
@@ -203,6 +203,13 @@ const readChangeRevision = (revision: string) => {
     return Schema.decodeUnknownSync(ChangeRevisionParam)(revision);
   } catch (cause) {
     throw new MediaError("invalid", "Choose a version from the transcript history.", cause);
+  }
+};
+const readCorrectionAttempt = (attempt: string) => {
+  try {
+    return Schema.decodeUnknownSync(CorrectionAttempt)(attempt);
+  } catch (cause) {
+    throw new MediaError("invalid", "Choose a correction of this recording.", cause);
   }
 };
 const historyQueryMessage = `Request between 1 and ${maxHistoryPage} changes with a non-negative offset.`;
@@ -572,6 +579,17 @@ export function createApp(
     .get("/media/:id/correction", async (context) => {
       context.header("Cache-Control", "no-store");
       return context.json(await runMedia(corrections.get(context.req.param("id"))));
+    })
+    .get("/media/:id/correction/attempts/:attempt", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(
+        await runMedia(
+          corrections.attempt(
+            context.req.param("id"),
+            readCorrectionAttempt(context.req.param("attempt")),
+          ),
+        ),
+      );
     })
     .post("/media/:id/correction", async (context) =>
       context.json(await runMedia(corrections.enqueue(context.req.param("id"))), 202),

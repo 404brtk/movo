@@ -477,6 +477,23 @@ export const correctionOptions = (id: string, revision: number | undefined) =>
     placeholderData: keepPreviousData,
     retry: false,
   });
+export const correctionAttemptOptions = (id: string, attempt: string) =>
+  queryOptions({
+    queryKey: ["correction-attempt", id, attempt],
+    queryFn: ({ signal }) =>
+      readResponse(
+        client.api.media[":id"].correction.attempts[":attempt"].$get(
+          { param: { id, attempt } },
+          { init: { signal } },
+        ),
+        CorrectionView,
+      ),
+    refetchInterval: (query) => {
+      const status = query.state.data;
+      return status && correctionActive(status) ? 1000 : false;
+    },
+    retry: false,
+  });
 export const startCorrection = (id: string) =>
   readResponse(client.api.media[":id"].correction.$post({ param: { id } }), CorrectionView);
 export const cancelCorrection = (id: string, attempt: string) =>

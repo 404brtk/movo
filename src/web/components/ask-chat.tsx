@@ -18,15 +18,13 @@ import {
   LaptopIcon,
   StopIcon,
   Tick02Icon,
-  Undo02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import {
   maxQuestionCharacters,
   type ChatMessage,
-  type ChatPart,
   type FailureKind,
   type LiveActivity,
   type Passage,
@@ -34,35 +32,22 @@ import {
 import type { LibraryItem } from "../../shared/contracts/library.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
-import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
-import { connectionsOptions, transcriptionOptions } from "../lib/api.ts";
+import { connectionsOptions } from "../lib/api.ts";
 import type { AskChatState } from "../lib/ask-chat.ts";
 import {
-  editReceipt,
-  changedRevision,
-  correctionReceipt,
-  editRevision,
-  type CorrectionReceipt,
   failureActions,
-  isEditTool,
   modelChanges,
   stepReceipt,
   toolLabel,
   transcriptReceipt,
 } from "../lib/ask-view.ts";
-import { useCorrection } from "../lib/correction.ts";
-import { useUndoChange } from "../lib/transcript-change.ts";
 import { formatDuration } from "../lib/format.ts";
-import { originalVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { AskMarkdown } from "./ask-markdown.tsx";
+import { AnswerChanges, StatusLine } from "./ask-changes.tsx";
 import { ModelPicker } from "./ask-model-picker.tsx";
 import { AskSources } from "./ask-sources.tsx";
-import { ChangePlaces } from "./change-places.tsx";
-import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
-
-type ToolPart = Extract<ChatPart, { type: "tool" }>;
 
 const failureIcons = {
   busy: Alert02Icon,
@@ -93,189 +78,6 @@ function ActivityLine({ text }: { text: string }) {
       <HugeiconsIcon icon={File01Icon} size={14} aria-hidden="true" className="shrink-0" />
       <span className="ask-sweep truncate">{text}</span>
     </output>
-  );
-}
-
-function StatusLine({ icon, children }: { icon: IconSvgElement; children: ReactNode }) {
-  return (
-    <p className="flex items-start gap-1.5 text-[12px]/[18px] text-muted-foreground">
-      <HugeiconsIcon icon={icon} size={13} aria-hidden="true" className="mt-[2.5px] shrink-0" />
-      <span className="min-w-0 wrap-anywhere">{children}</span>
-    </p>
-  );
-}
-
-const cardIcons = {
-  done: Tick02Icon,
-  failed: Alert02Icon,
-  stopped: InformationCircleIcon,
-} as const satisfies Record<Exclude<CorrectionReceipt["marker"], "working">, IconSvgElement>;
-
-function ChangeCard({
-  marker,
-  text,
-  detail,
-  action,
-  children,
-  error,
-}: CorrectionReceipt & { action?: ReactNode; children?: ReactNode; error?: Error | null }) {
-  const working = marker === "working";
-  return (
-    <div className="ask-card-in rounded-xl bg-subtle px-3 py-2 shadow-[inset_0_0_0_1px_var(--color-border)]">
-      <div className="flex min-h-6 items-center gap-2">
-        {working ? (
-          <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
-            <Spinner />
-          </span>
-        ) : (
-          <HugeiconsIcon
-            icon={cardIcons[marker]}
-            size={14}
-            aria-hidden="true"
-            className="shrink-0 text-muted-foreground"
-          />
-        )}
-        <p className={cn("min-w-0 flex-1 text-[13px]", working && "text-muted-foreground")}>
-          {text}
-        </p>
-        {action}
-      </div>
-      {detail ? (
-        <p className="pb-0.5 pl-5.5 text-[12px]/[18px] wrap-anywhere text-muted-foreground">
-          {detail}
-        </p>
-      ) : null}
-      {children}
-      {error ? (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {error.message}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function CardButton({
-  icon,
-  pending,
-  onClick,
-  children,
-}: {
-  icon?: IconSvgElement;
-  pending: boolean;
-  onClick: () => void;
-  children: string;
-}) {
-  return (
-    <Button
-      size="xs"
-      variant="link"
-      className="h-6 px-1 text-[12.5px]"
-      disabled={pending}
-      onClick={onClick}
-    >
-      {icon ? <HugeiconsIcon icon={icon} data-icon="inline-start" aria-hidden="true" /> : null}
-      {children}
-    </Button>
-  );
-}
-
-function EditCard({ part, mediaId }: { part: ToolPart; mediaId: string | null }) {
-  const changed = changedRevision(part);
-  const transcription = useQuery({
-    ...transcriptionOptions(mediaId ?? ""),
-    enabled: mediaId !== null && part.state === "done",
-  });
-  const undo = useUndoChange(mediaId ?? "");
-  if (part.state === "failed")
-    return <StatusLine icon={Alert02Icon}>The change couldn't be made.</StatusLine>;
-  const transcript = transcription.data?.transcript;
-  const speakers = transcript ? transcriptSpeakers(transcript) : null;
-  const canUndo = changed !== null && transcription.data?.revision === changed;
-  return (
-    <ChangeCard
-      marker={part.state === "running" ? "working" : "done"}
-      text={
-        undo.isSuccess
-          ? "Change undone"
-          : editReceipt(part, (speaker) => speakers?.label(speaker) ?? `Speaker ${speaker}`)
-      }
-      action={
-        canUndo && !undo.isSuccess ? (
-          <CardButton
-            icon={Undo02Icon}
-            pending={undo.isPending}
-            onClick={() => undo.mutate({ revision: changed, target: editRevision(part) ?? 0 })}
-          >
-            Undo
-          </CardButton>
-        ) : null
-      }
-      error={undo.error}
-    >
-      {changed !== null && mediaId !== null && !undo.isSuccess ? (
-        <ChangePlaces
-          version={originalVersion(mediaId)}
-          revision={changed}
-          speakerLabel={speakers?.label}
-          className="max-h-48 overflow-y-auto pt-1 pb-0.5"
-        />
-      ) : null}
-    </ChangeCard>
-  );
-}
-
-function CorrectionCard({ part, mediaId }: { part: ToolPart; mediaId: string }) {
-  const transcription = useQuery(transcriptionOptions(mediaId));
-  const revision = transcription.data?.revision;
-  const { status, startError, start } = useCorrection(mediaId, revision);
-  const undo = useUndoChange(mediaId);
-  const receipt = correctionReceipt(part, status);
-  const ours = status !== null && status.attempt === part.attempt && part.state === "done";
-  const changed =
-    ours && status.status === "completed" && status.correctedCount ? status.resultRevision : null;
-  if (undo.isSuccess) return <ChangeCard marker="done" text="Corrections undone" />;
-  const action = (() => {
-    if (!ours) return null;
-    if (changed !== null && revision === changed)
-      return (
-        <CardButton
-          icon={Undo02Icon}
-          pending={undo.isPending}
-          onClick={() => undo.mutate({ revision: changed, target: changed - 1 })}
-        >
-          Undo
-        </CardButton>
-      );
-    if (status.status === "failed" && status.noModel)
-      return (
-        <Button
-          size="xs"
-          variant="link"
-          className="h-6 px-1 text-[12.5px]"
-          render={<Link to="/settings" hash="ask" />}
-        >
-          Open Settings
-        </Button>
-      );
-    if (["failed", "cancelled", "interrupted"].includes(status.status))
-      return (
-        <CardButton pending={start.isPending} onClick={() => start.mutate()}>
-          {status.status === "failed" ? "Try again" : "Continue"}
-        </CardButton>
-      );
-    return null;
-  })();
-  return (
-    <ChangeCard {...receipt} action={action} error={undo.error ?? (ours ? startError : null)}>
-      {changed !== null ? (
-        <ChangePlaces
-          version={originalVersion(mediaId)}
-          revision={changed}
-          className="max-h-48 overflow-y-auto pt-1 pb-0.5"
-        />
-      ) : null}
-    </ChangeCard>
   );
 }
 
@@ -333,13 +135,10 @@ function Answer({
       {message.parts.map((part, index) =>
         part.type === "text" ? (
           <AskMarkdown key={index} text={part.text} moments={moments} />
-        ) : part.toolName === "correct_transcript" && mediaId ? (
-          <CorrectionCard key={index} part={part} mediaId={mediaId} />
-        ) : isEditTool(part) ? (
-          <EditCard key={index} part={part} mediaId={mediaId} />
         ) : null,
       )}
       {live?.text ? <AskMarkdown text={live.text} moments={liveMoments} live /> : null}
+      {mediaId ? <AnswerChanges parts={message.parts} mediaId={mediaId} /> : null}
       {runningLabel ? <ActivityLine text={runningLabel} /> : null}
       {recordings && !answering ? (
         <AskSources parts={message.parts} recordings={recordings} moments={moments} />
