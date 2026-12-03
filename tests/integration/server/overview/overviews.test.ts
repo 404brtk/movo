@@ -8,7 +8,7 @@ import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { Effect, Fiber, Schema } from "effect";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { RecordingOverview } from "../../../../src/shared/contracts/overview.ts";
 import type { TranscriptWord } from "../../../../src/shared/contracts/transcriptions.ts";
 import { aiConnections, askSettings } from "../../../../src/server/ask/ask.schema.ts";
@@ -373,26 +373,151 @@ it(
   ),
 );
 
+type Request = (path: string, init?: RequestInit) => Promise<Response>;
+
+const transcriptActions = (request: Request, mediaId: string) => {
+  const current = async (): Promise<{ revision: number; resultRevision: number }> =>
+    (await request(`/media/${mediaId}/transcription`)).json();
+  const post = async (action: string, body: object) => {
+    const response = await request(
+      `/media/${mediaId}/transcription/${action}`,
+      json({ revision: (await current()).revision, ...body }),
+    );
+    expect(response.status).toBe(200);
+  };
+  return {
+    current,
+    edit: (firstWord: number, text: string) => post("edit", { firstWord, wordCount: 1, text }),
+    replace: (find: string, replacement: string) => post("replace", { find, replacement }),
+    restore: (target: number) => post("restore", { target }),
+    undo: (change: number) => post("undo", { change }),
+    assign: (firstWord: number, wordCount: number, speaker: number) =>
+      post("speakers/assign", { firstWord, wordCount, speaker }),
+    rename: async (speaker: number, name: string) => {
+      const response = await request(
+        `/media/${mediaId}/transcription/speakers/rename`,
+        json({ speaker, name }),
+      );
+      expect(response.status).toBe(200);
+    },
+  };
+};
+
+const changedIn = (places: number | null) => ({ reason: "changed", places });
+
 it(
-  "counts transcript changes made after the summary and notices a new transcription",
+  "counts the places where the transcript differs from the one the summary was written from",
   withOverviews(
     async () => overviewAnswer,
     async ({ request, mediaId, settled, overview }) => {
+      const transcript = transcriptActions(request, mediaId);
       await request(`/media/${mediaId}/overview/write`, json({ scope: "summary" }));
-      await settled();
-      for (const text of ["Hello", "Hello again"]) {
-        const job = await (await request(`/media/${mediaId}/transcription`)).json();
-        const edited = await request(
-          `/media/${mediaId}/transcription/edit`,
-          json({ revision: job.revision, firstWord: 0, wordCount: 1, text }),
-        );
-        expect(edited.status).toBe(200);
-      }
-      expect((await overview()).stale).toEqual({ changes: 2 });
+      expect((await settled()).stale).toBeNull();
+      const summarized = await transcript.current();
+      await transcript.edit(0, "Hello");
+      await transcript.edit(0, "Hi");
+      expect((await overview()).stale).toEqual(changedIn(1));
+      await transcript.replace("meeting", "session");
+      expect((await overview()).stale).toEqual(changedIn(3));
+      await transcript.restore(summarized.revision);
+      expect((await overview()).stale).toBeNull();
+      await transcript.edit(0, "Hello");
+      await transcript.edit(0, "Welcome");
+      expect((await overview()).stale).toBeNull();
       expect(
         (await request(`/media/${mediaId}/transcription/retry`, { method: "POST" })).status,
       ).toBe(202);
-      await expect.poll(async () => (await overview()).stale).toEqual({ changes: null });
+      await expect
+        .poll(async () => (await overview()).stale)
+        .toEqual({ reason: "transcribed-again" });
+    },
+  ),
+);
+
+it(
+  "reuses the comparison until the summary, the transcript or a speaker's name changes",
+  withOverviews(
+    async () => overviewAnswer,
+    async ({ request, mediaId, settled, overview, database }) => {
+      const transcript = transcriptActions(request, mediaId);
+      await request(`/media/${mediaId}/overview/write`, json({ scope: "summary" }));
+      await settled();
+      await transcript.edit(0, "Hello");
+      expect((await overview()).stale).toEqual(changedIn(1));
+      database
+        .update(recordingOverviews)
+        .set({ summaryBasis: null })
+        .where(eq(recordingOverviews.mediaId, mediaId))
+        .run();
+      expect((await overview()).stale).toEqual(changedIn(1));
+      await transcript.edit(0, "Welcome");
+      expect((await overview()).stale).toEqual({ reason: "unverified" });
+    },
+  ),
+);
+
+it(
+  "compares again after the summary is saved within the same millisecond as before",
+  withOverviews(
+    async () => overviewAnswer,
+    async ({ request, mediaId, settled, overview }) => {
+      const transcript = transcriptActions(request, mediaId);
+      await request(`/media/${mediaId}/overview/write`, json({ scope: "summary" }));
+      const savedAt = (await settled()).summary?.updatedAt ?? 0;
+      await transcript.edit(0, "Hello");
+      expect((await overview()).stale).toEqual(changedIn(1));
+      const now = vi.spyOn(Date, "now").mockReturnValue(savedAt);
+      try {
+        const edited = await request(
+          `/media/${mediaId}/summary`,
+          json({ text: "The team plans the budget.", keyPoints: [] }, "PUT"),
+        );
+        expect(edited.status).toBe(200);
+      } finally {
+        now.mockRestore();
+      }
+      expect(await overview()).toMatchObject({ summary: { updatedAt: savedAt }, stale: null });
+    },
+  ),
+);
+
+it(
+  "notices when the restore the summary was written after is undone",
+  withOverviews(
+    async () => overviewAnswer,
+    async ({ request, mediaId, settled, overview }) => {
+      const transcript = transcriptActions(request, mediaId);
+      const original = await transcript.current();
+      await transcript.edit(0, "Hello");
+      await transcript.restore(original.revision);
+      const restored = await transcript.current();
+      await request(`/media/${mediaId}/overview/write`, json({ scope: "summary" }));
+      expect((await settled()).stale).toBeNull();
+      await transcript.undo(restored.revision);
+      expect((await overview()).stale).toEqual(changedIn(1));
+    },
+  ),
+);
+
+it(
+  "counts a speaker's new name once and forgets the changes when the summary is edited by hand",
+  withOverviews(
+    async () => overviewAnswer,
+    async ({ request, mediaId, settled, overview }) => {
+      const transcript = transcriptActions(request, mediaId);
+      await transcript.assign(6, 7, 1);
+      await request(`/media/${mediaId}/overview/write`, json({ scope: "summary" }));
+      expect((await settled()).stale).toBeNull();
+      await transcript.rename(1, "Anna");
+      expect((await overview()).stale).toEqual(changedIn(1));
+      await transcript.assign(13, 6, 1);
+      expect((await overview()).stale).toEqual(changedIn(2));
+      const edited = await request(
+        `/media/${mediaId}/summary`,
+        json({ text: "Anna explains the hiring budget.", keyPoints: [] }, "PUT"),
+      );
+      expect(edited.status).toBe(200);
+      expect((await overview()).stale).toBeNull();
     },
   ),
 );

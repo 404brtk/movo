@@ -1,6 +1,9 @@
-import type { Transcript } from "./contracts/transcriptions.ts";
+import type { Transcript, TranscriptWord } from "./contracts/transcriptions.ts";
 
-export function transcriptSpeakers({ words, speakers = [] }: Transcript) {
+export function transcriptSpeakers({
+  words,
+  speakers = [],
+}: Pick<Transcript, "speakers"> & { words: readonly Pick<TranscriptWord, "speaker">[] }) {
   const ids = [
     ...new Set(words.flatMap((word) => (word.speaker === undefined ? [] : [word.speaker]))),
   ];

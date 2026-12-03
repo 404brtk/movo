@@ -10,9 +10,14 @@ import { Deferred, Effect, Schema } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { aiConnections } from "../../../../src/server/ask/ask.schema.ts";
 import { openDatabase, type AppDatabase } from "../../../../src/server/db/database.ts";
+import { createCorrections } from "../../../../src/server/corrections/corrections.ts";
+import { createDownloads } from "../../../../src/server/downloads/jobs.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
+import { createMcpHandler } from "../../../../src/server/mcp/server.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
+import { createOverviews } from "../../../../src/server/overview/overviews.ts";
+import { createTags } from "../../../../src/server/tags/tags.ts";
 import {
   createTranscriptions,
   type Transcriptions,
@@ -27,6 +32,7 @@ import {
   TranslationStatus,
   TranslationView,
 } from "../../../../src/shared/contracts/translations.ts";
+import { toolSuccess } from "../../../helpers/mcp-client.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
 import {
   isOverviewRequest,
@@ -42,6 +48,10 @@ const json = (method: string, body: unknown) => ({
 });
 
 type Reply = (options: LanguageModelV4CallOptions) => string | Promise<string>;
+
+const AgentRecording = Schema.Struct({
+  summary: Schema.NullOr(Schema.Struct({ text: Schema.String, outdated: Schema.Boolean })),
+});
 
 const english: Record<string, string> = {
   "Pierwsze zdanie.": "First sentence.",
@@ -65,6 +75,7 @@ interface Harness {
   hold: (gate: Deferred.Deferred<void> | undefined) => void;
   failModel: (error: Error | undefined) => void;
   modelKeys: (string | null)[];
+  agentSummary: () => Promise<typeof AgentRecording.Type.summary>;
 }
 
 async function withTranslations(signal: AbortSignal, run: (harness: Harness) => Promise<void>) {
@@ -123,10 +134,29 @@ async function withTranslations(signal: AbortSignal, run: (harness: Harness) => 
           if (modelFailure) throw modelFailure;
           return model;
         });
+        const mcp = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            createMcpHandler({
+              library,
+              downloads: createDownloads(database, config, tools, {
+                preview: (url) => Effect.succeed({ url, title: "A source", durationSeconds: 2 }),
+                download: () => Effect.never,
+              }),
+              transcriptions,
+              overviews: createOverviews(database, { library, transcriptions, translations }),
+              translations,
+              corrections: createCorrections(database, transcriptions),
+              tags: createTags(database, library),
+              port: 4310,
+            }),
+          ),
+          (handler) => Effect.promise(() => handler.dispose()),
+        );
         const app = createApp(database, config, undefined, {
           tools,
           transcriptions,
           translations,
+          mcp,
         });
         yield* transcriptions.start();
         yield* translations.start();
@@ -152,6 +182,13 @@ async function withTranslations(signal: AbortSignal, run: (harness: Harness) => 
               modelFailure = error;
             },
             modelKeys,
+            agentSummary: async () =>
+              (
+                await toolSuccess(AgentRecording, app, "get_recording", {
+                  mediaId: media.id,
+                  language: "en",
+                })
+              ).summary,
           });
         });
       }),
@@ -560,6 +597,7 @@ it("translates the summary and chapters with the transcript and keeps every lang
       summary: true,
       chapters: 0,
     });
+    expect(await harness.agentSummary()).toEqual({ text: "My summary.", outdated: true });
 
     brokenOverview = true;
     expect((await translation.start()).status).toBe(202);
@@ -568,6 +606,7 @@ it("translates the summary and chapters with the transcript and keeps every lang
       "The model returned an incomplete translation of the summary. Try again or choose another model.",
     );
     expect((await translation.status())?.stale).toBeNull();
+    expect(await harness.agentSummary()).toEqual({ text: "My summary.", outdated: true });
 
     brokenOverview = false;
     const calls = harness.calls();
@@ -578,6 +617,26 @@ it("translates the summary and chapters with the transcript and keeps every lang
     await expect.poll(async () => (await translation.status())?.summaryError).toBeNull();
     expect(harness.calls()).toBe(calls + 1);
     expect((await translation.view()).summary?.text).toBe("English: Nowe podsumowanie.");
+    expect(await harness.agentSummary()).toEqual({
+      text: "English: Nowe podsumowanie.",
+      outdated: false,
+    });
+
+    await app.request(
+      `${translation.api}/chapters/${chapterId}`,
+      json("PATCH", { title: "Wstęp" }),
+    );
+    brokenOverview = true;
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    expect((await translation.status())?.summaryError).not.toBeNull();
+    expect(await harness.agentSummary()).toEqual({
+      text: "English: Nowe podsumowanie.",
+      outdated: false,
+    });
+    brokenOverview = false;
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.summaryError).toBeNull();
 
     await app.request(`${translation.api}/summary`, { method: "DELETE" });
     expect((await translation.view()).summary).toBeNull();

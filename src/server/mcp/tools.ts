@@ -134,7 +134,7 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("get_recording", {
     description:
-      "Get a recording's details, the state of its transcription, its summary and its chapters. transcription is null when it was never transcribed. A completed transcript stays available while a new attempt runs. summary is null until the user writes one in Movo; its first sentence states the main point, and each key point and chapter starts at startMs. chapters is empty when the recording has none. correction is the latest Correct with AI run, or null when there was none. translations lists the languages the user saved translations in; outdated is true when the original changed after the translation. Pass language to get the summary and chapter titles in a saved translation, and read the translated transcript with read_transcript and the same language.",
+      "Get a recording's details, the state of its transcription, its summary and its chapters. transcription is null when it was never transcribed. A completed transcript stays available while a new attempt runs. summary is null until the user writes one in Movo; its first sentence states the main point, each key point and chapter starts at startMs, and outdated is true when the transcript changed, or may have changed, after the summary was written, or, with language, when the original summary changed after this translation of it, even if translating the change failed, so parts of it may no longer match. chapters is empty when the recording has none. correction is the latest Correct with AI run, or null when there was none. translations lists the languages the user saved translations in; outdated is true when the original changed after the translation. Pass language to get the summary and chapter titles in a saved translation, and read the translated transcript with read_transcript and the same language.",
     parameters: InLanguage,
     success: Schema.Struct({
       recording: MediaItem,
@@ -147,7 +147,9 @@ export const movoTools = Toolkit.make(
           outdated: Schema.Boolean,
         }),
       ),
-      summary: Schema.NullOr(TranslatedSummary),
+      summary: Schema.NullOr(
+        Schema.Struct({ ...TranslatedSummary.fields, outdated: Schema.Boolean }),
+      ),
       chapters: Schema.Array(Schema.Struct({ startMs: Milliseconds, title: ChapterTitle })),
     }),
     failure,

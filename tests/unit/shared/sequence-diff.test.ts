@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  alignedRuns,
   changedRuns,
   maxAlignedEdits,
+  maxAnchorDepth,
   type ChangedRun,
 } from "../../../src/shared/sequence-diff.ts";
 
@@ -44,6 +46,23 @@ function seededSequences(seed: number) {
   return [sequence(), sequence()] as const;
 }
 
+const level = (index: number) => `level ${index}`;
+
+function nestedAnchors(levels: number) {
+  const anchors = Array.from({ length: maxAlignedEdits }, (_, index) => `anchor ${index}`);
+  const base = (changed: string) => anchors.flatMap((anchor) => [anchor, changed]);
+  const before = [...base("old"), level(levels)];
+  for (let index = levels - 1; index >= 1; index--) {
+    if (index === levels - 1) before.push(...anchors);
+    before.push(level(index), level(index + 1));
+  }
+  const after = [
+    ...base("new"),
+    ...Array.from({ length: levels }, (_, index) => level(levels - index)),
+  ];
+  return [before, after] as const;
+}
+
 describe("changed runs", () => {
   it("separates insertions and removals from the words around them", () => {
     expect(changedRuns(words("a b c d e"), words("a new b c e"))).toEqual([
@@ -78,5 +97,40 @@ describe("changed runs", () => {
     expect(changedRuns(before, after)).toEqual([
       { beforeStart: 1, beforeEnd: before.length - 1, afterStart: 1, afterEnd: after.length - 1 },
     ]);
+    expect(alignedRuns(before, after)).toBeNull();
+    expect(alignedRuns(words("a b c"), words("a x c"))).toEqual(
+      changedRuns(words("a b c"), words("a x c")),
+    );
+  });
+
+  it("aligns more scattered changes than the limit around the items both sequences share once", () => {
+    const before = Array.from({ length: 3 * maxAlignedEdits }, (_, index) => `w${index}`);
+    const after = before.map((item, index) => (index % 5 === 0 ? `${item} changed` : item));
+    after.splice(7, 0, "inserted", "w9");
+    const runs = alignedRuns(before, after);
+    expect(runs).toHaveLength(before.length / 5 + 1);
+    expect(applyRuns(before, after, runs ?? [])).toEqual(after);
+  });
+
+  it("aligns one long insertion or removal however long it is", () => {
+    const removed = Array.from({ length: 2 * maxAlignedEdits }, (_, index) => `removed ${index}`);
+    const before = ["start", ...removed, "end"];
+    const after = ["start", "end"];
+    const removal = [{ beforeStart: 1, beforeEnd: before.length - 1, afterStart: 1, afterEnd: 1 }];
+    expect(alignedRuns(before, after)).toEqual(removal);
+    expect(alignedRuns(after, before)).toEqual([
+      { beforeStart: 1, beforeEnd: 1, afterStart: 1, afterEnd: before.length - 1 },
+    ]);
+  });
+
+  it("anchors on the rarest items shared evenly when none is shared once", () => {
+    const before = Array.from({ length: maxAlignedEdits + 1 }, () => ["Acme.", "Next."]).flat();
+    const after = before.map((item) => (item === "Acme." ? "Apex." : item));
+    expect(alignedRuns(before, after)).toHaveLength(maxAlignedEdits + 1);
+  });
+
+  it("stops anchoring deeper than the limit", () => {
+    expect(alignedRuns(...nestedAnchors(maxAnchorDepth))).not.toBeNull();
+    expect(alignedRuns(...nestedAnchors(maxAnchorDepth + 2))).toBeNull();
   });
 });

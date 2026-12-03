@@ -426,3 +426,27 @@ test("keeps a passage being edited open while its speaker is filtered out", asyn
   await expect(passages(page).nth(1)).toContainText("Good morning, everybody.");
   await expect(panel.getByRole("button", { name: /^Hide Speaker 1/u })).toBeEnabled();
 });
+
+test("tells right away that a speaker's new name is missing from the summary", async ({
+  page,
+  request,
+  recording,
+}) => {
+  const saved = await request.put(`${recording.origin}/api/media/${recording.mediaId}/summary`, {
+    data: { text: "Two speakers open the meeting.", keyPoints: [] },
+  });
+  expect(saved.status()).toBe(200);
+  await page.reload();
+  const summary = page.getByRole("region", { name: "Summary" });
+  await expect(summary.getByText("Two speakers open the meeting.")).toBeVisible();
+  const notice = summary.getByText(/since this summary$/u);
+  await expect(notice).toHaveCount(0);
+
+  await speakerHeadings(page).nth(1).click();
+  await page.getByRole("menuitem", { name: "Name speaker…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Name Speaker 2" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Ann");
+  await dialog.getByRole("button", { name: "Save name" }).click();
+  await expect(notice).toHaveText("The transcript changed in 1 place since this summary");
+  await expect(summary.getByRole("button", { name: "Update" })).toBeVisible();
+});

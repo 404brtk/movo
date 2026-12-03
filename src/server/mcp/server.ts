@@ -105,6 +105,9 @@ export const toolHandlers = (
           Effect.map(({ recording, transcription, overview, correction, saved, translation }) => {
             const titles = new Map(translation?.chapters.map(({ id, title }) => [id, title]));
             const summary = translation ? translation.summary : overview.summary;
+            const translatedSummaryOutdated =
+              translation !== null &&
+              translation.summarySourceAt !== (overview.summary?.updatedAt ?? null);
             return {
               recording,
               transcription,
@@ -120,7 +123,11 @@ export const toolHandlers = (
                       },
                     ],
               ),
-              summary: summary && { text: summary.text, keyPoints: summary.keyPoints },
+              summary: summary && {
+                text: summary.text,
+                keyPoints: summary.keyPoints,
+                outdated: overview.stale !== null || translatedSummaryOutdated,
+              },
               chapters: overview.chapters.map(({ id, startMs, title }) => ({
                 startMs,
                 title: titles.get(id) ?? title,

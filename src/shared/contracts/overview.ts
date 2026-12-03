@@ -13,6 +13,7 @@ export const overviewScopes = ["all", "summary", "chapters"] as const;
 
 const Milliseconds = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
 const Timestamp = Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0));
+const Places = Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0));
 export const lineText = (maximum: number) =>
   Schema.String.check(
     Schema.isMinLength(1),
@@ -52,7 +53,13 @@ export type RecordingSummary = typeof RecordingSummary.Type;
 
 export const RecordingOverview = Schema.Struct({
   summary: Schema.NullOr(RecordingSummary),
-  stale: Schema.NullOr(Schema.Struct({ changes: Schema.NullOr(Milliseconds) })),
+  stale: Schema.NullOr(
+    Schema.Union([
+      Schema.Struct({ reason: Schema.Literal("transcribed-again") }),
+      Schema.Struct({ reason: Schema.Literal("unverified") }),
+      Schema.Struct({ reason: Schema.Literal("changed"), places: Schema.NullOr(Places) }),
+    ]),
+  ),
   chapters: Schema.Array(Chapter),
   chaptersSource: Schema.NullOr(Schema.Literals(chaptersSources)),
   writing: Schema.NullOr(
