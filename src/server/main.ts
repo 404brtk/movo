@@ -61,7 +61,7 @@ const program = Effect.gen(function* () {
     createTranscriptionEngine(tools, models),
     {
       wakeCorrections: () => corrections.wake(),
-      stopCorrection: (mediaId) => corrections.stop(mediaId),
+      abortCorrection: (attempt) => corrections.abort(attempt),
     },
   );
   const corrections = createCorrections(database, transcriptions);

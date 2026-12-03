@@ -64,7 +64,7 @@ const test = base.extend<{
               },
               {
                 wakeCorrections: () => corrections.wake(),
-                stopCorrection: (mediaId) => corrections.stop(mediaId),
+                abortCorrection: (attempt) => corrections.abort(attempt),
               },
             );
             const connectionId = randomUUID();

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { askSettings } from "../ask/ask.schema.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { readCorrectWithAi } from "../models/speaker-labels.ts";
@@ -7,6 +7,23 @@ import { transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
 import { correctionPassages, transcriptCorrections } from "./corrections.schema.ts";
 
 type CorrectionDatabase = Pick<AppDatabase, "select" | "insert" | "update" | "delete">;
+
+export const activeCorrection = inArray(transcriptCorrections.status, ["queued", "running"]);
+
+export function stopCorrection(database: CorrectionDatabase, mediaId: string, attempt?: string) {
+  return database
+    .update(transcriptCorrections)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        eq(transcriptCorrections.mediaId, mediaId),
+        attempt === undefined ? undefined : eq(transcriptCorrections.attempt, attempt),
+        activeCorrection,
+      ),
+    )
+    .returning({ attempt: transcriptCorrections.attempt })
+    .get()?.attempt;
+}
 
 export const noCorrectionModel = "Connect a model in Settings to correct transcripts with AI.";
 

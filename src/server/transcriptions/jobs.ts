@@ -63,7 +63,7 @@ import {
 } from "./history.ts";
 import { addFixes, applyDictionary } from "./dictionary-store.ts";
 import { queueTranscription } from "./queue.ts";
-import { restartCorrection } from "../corrections/queue.ts";
+import { restartCorrection, stopCorrection } from "../corrections/queue.ts";
 import { transcriptionJobs, type transcriptChanges } from "./transcriptions.schema.ts";
 
 type TranscriptWriter = Pick<
@@ -141,8 +141,8 @@ export function createTranscriptions(
   engine: TranscriptionEngine,
   {
     wakeCorrections,
-    stopCorrection,
-  }: { wakeCorrections?: () => void; stopCorrection?: (mediaId: string) => void } = {},
+    abortCorrection,
+  }: { wakeCorrections?: () => void; abortCorrection?: (attempt: string) => void } = {},
 ) {
   const library = createMediaLibrary(database, config.dataDirectory, () =>
     tools.resolve("ffprobe"),
@@ -730,23 +730,28 @@ export function createTranscriptions(
         yield* engine.check(speakers);
         const cleaned = yield* cleanup(id);
         if (Result.isFailure(cleaned)) return yield* Effect.fail(cleaned.failure);
-        yield* storage(() => {
-          database
-            .update(transcriptionJobs)
-            .set({
-              speakerModelId: speakers,
-              status: "queued",
-              phase: "queued",
-              phaseProgress: null,
-              device: null,
-              speakerDevice: null,
-              error: null,
-              updatedAt: Date.now(),
-            })
-            .where(and(eq(transcriptionJobs.mediaId, id), eq(transcriptionJobs.status, job.status)))
-            .run();
-          stopCorrection?.(id);
-        });
+        const stopped = yield* storage(() =>
+          database.transaction((transaction) => {
+            transaction
+              .update(transcriptionJobs)
+              .set({
+                speakerModelId: speakers,
+                status: "queued",
+                phase: "queued",
+                phaseProgress: null,
+                device: null,
+                speakerDevice: null,
+                error: null,
+                updatedAt: Date.now(),
+              })
+              .where(
+                and(eq(transcriptionJobs.mediaId, id), eq(transcriptionJobs.status, job.status)),
+              )
+              .run();
+            return stopCorrection(transaction, id);
+          }),
+        );
+        if (stopped) abortCorrection?.(stopped);
         return yield* read(id);
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
     start: () =>

@@ -29,16 +29,17 @@ import {
 } from "./correct.ts";
 import { correctionPassages, transcriptCorrections } from "./corrections.schema.ts";
 import {
+  activeCorrection,
   defaultCorrectionModel,
   noCorrectionModel,
   queueCorrection,
+  stopCorrection,
   type CorrectionModel,
   type CorrectionRequest,
 } from "./queue.ts";
 
 type CorrectionJob = typeof transcriptCorrections.$inferSelect;
 
-const activeStatuses = ["queued", "running"] as const;
 const correctionPromptVersion = 2;
 const maxRounds = 3;
 const keptChanging = () =>
@@ -67,7 +68,6 @@ const storage = <A>(operation: () => A) =>
 const forMedia = (mediaId: string) => eq(transcriptCorrections.mediaId, mediaId);
 const forAttempt = (job: Pick<CorrectionJob, "attempt">) =>
   and(eq(transcriptCorrections.attempt, job.attempt), eq(transcriptCorrections.status, "running"));
-const activeCorrection = inArray(transcriptCorrections.status, activeStatuses);
 
 const complete = (
   transaction: Pick<AppDatabase, "update" | "delete">,
@@ -123,21 +123,7 @@ export function createCorrections(
   const wake = () => {
     if (wakeup) Queue.offerUnsafe(wakeup, undefined);
   };
-  const stop = (mediaId: string, attempt?: string) => {
-    const stopped = database
-      .update(transcriptCorrections)
-      .set({ status: "cancelled" })
-      .where(
-        and(
-          forMedia(mediaId),
-          attempt === undefined ? undefined : eq(transcriptCorrections.attempt, attempt),
-          activeCorrection,
-        ),
-      )
-      .returning({ attempt: transcriptCorrections.attempt })
-      .get();
-    if (stopped) running.get(stopped.attempt)?.abort();
-  };
+  const abort = (attempt: string) => running.get(attempt)?.abort();
   const latest = (mediaId: string) =>
     database
       .select()
@@ -483,11 +469,12 @@ export function createCorrections(
     cancel: (mediaId: string, attempt: string) =>
       storage(() => {
         requireMedia(mediaId);
-        stop(mediaId, attempt);
+        const stopped = stopCorrection(database, mediaId, attempt);
+        if (stopped) abort(stopped);
         return describe(latest(mediaId));
       }),
     wake,
-    stop: (mediaId: string) => stop(mediaId),
+    abort,
     start: () =>
       Effect.gen(function* () {
         yield* storage(() => {

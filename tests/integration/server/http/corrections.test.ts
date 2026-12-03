@@ -95,7 +95,7 @@ async function withCorrections(signal: AbortSignal, run: (harness: Harness) => P
           },
           {
             wakeCorrections: () => corrections.wake(),
-            stopCorrection: (mediaId) => corrections.stop(mediaId),
+            abortCorrection: (attempt) => corrections.abort(attempt),
           },
         );
         const connectionId = randomUUID();
@@ -426,6 +426,34 @@ it("corrects each new transcript when Settings ask for it and forgets an old cor
     await transcribeAgain();
     expect(await correction.status()).toBeNull();
     expect(await correction.text()).toBe("We use kubernetis daily. Then Anna leaves. Bye.");
+  });
+});
+
+it("keeps the transcript and its correction as they were when stopping the correction fails", async ({
+  signal,
+}) => {
+  await withCorrections(signal, async (harness) => {
+    const correction = client(harness);
+    harness.hold(Effect.runSync(Deferred.make<void>()));
+    expect((await correction.start()).status).toBe(202);
+    await expect.poll(() => harness.requested.length).toBe(3);
+    harness.database.run(
+      sql`CREATE TRIGGER keep_correction BEFORE UPDATE OF status ON transcript_corrections BEGIN SELECT RAISE(ABORT, 'locked'); END`,
+    );
+    const retried = await harness.app.request(`${harness.api}/transcription/retry`, {
+      method: "POST",
+    });
+    expect(retried.status).toBe(500);
+    expect(await (await harness.app.request(`${harness.api}/transcription`)).json()).toMatchObject({
+      status: "completed",
+      revision: 1,
+    });
+    expect(await correction.status()).toMatchObject({ status: "running" });
+
+    harness.database.run(sql`DROP TRIGGER keep_correction`);
+    const attempt = (await correction.status())?.attempt;
+    await harness.app.request(`${harness.api}/correction/cancel`, json("POST", { attempt }));
+    expect(await correction.settled()).toMatchObject({ status: "cancelled" });
   });
 });
 

@@ -252,7 +252,7 @@ export function createApp(
       createTranscriptionEngine(tools, models),
       {
         wakeCorrections: () => corrections.wake(),
-        stopCorrection: (mediaId) => corrections.stop(mediaId),
+        abortCorrection: (attempt) => corrections.abort(attempt),
       },
     ),
     mcp,
