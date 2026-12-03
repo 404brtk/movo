@@ -1,6 +1,6 @@
 import type { Transcript, TranscriptSpeaker } from "../../shared/contracts/transcriptions.ts";
 import { alignedRuns } from "../../shared/sequence-diff.ts";
-import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { transcriptSpeakers, type TranscriptSpeakers } from "../../shared/transcript-speakers.ts";
 
 export interface SummaryBasis {
   texts: string[];
@@ -29,8 +29,12 @@ export function changedPlaces(basis: SummaryBasis, transcript: Transcript) {
   if (!words) return null;
   const before = labels(basis);
   const after = labels(current);
-  const renamed = after.ids.filter(
-    (id) => before.ids.includes(id) && before.label(id) !== after.label(id),
+  const sameSpeakers =
+    before.ids.length === after.ids.length && after.ids.every((id) => before.ids.includes(id));
+  const shownLabel = (speakers: TranscriptSpeakers, id: number) =>
+    sameSpeakers && !speakers.labeled ? null : speakers.label(id);
+  const relabeled = after.ids.filter(
+    (id) => before.ids.includes(id) && shownLabel(before, id) !== shownLabel(after, id),
   );
-  return words.length + renamed.length;
+  return words.length + relabeled.length;
 }

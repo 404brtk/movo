@@ -84,6 +84,13 @@ it("counts a name only when it changes the label the summary saw", () => {
   );
 });
 
+it("counts naming the only speaker, whose label the summary did not see at all", () => {
+  const alone = spoken(sentences.map((text): [string, number] => [text, 1]));
+  expect(placesBetween(transcript(alone), transcript(alone, [{ id: 1, name: "Speaker 1" }]))).toBe(
+    1,
+  );
+});
+
 const numbered = (count: number, text: (index: number) => string) =>
   transcript(
     timedWords(0, count * 300, Array.from({ length: count }, (_, index) => text(index)).join(" ")),
