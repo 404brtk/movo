@@ -14,6 +14,7 @@ import { createMcpHandler } from "../../../../src/server/mcp/server.ts";
 import { TranscriptionSummary } from "../../../../src/server/mcp/tools.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 import { createOverviews } from "../../../../src/server/overview/overviews.ts";
+import { createCorrections } from "../../../../src/server/corrections/corrections.ts";
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
@@ -130,6 +131,7 @@ function withMovo(
                   transcriptions,
                   overviews,
                   translations,
+                  corrections: createCorrections(database, transcriptions),
                   tags: createTags(database, library),
                   port: 4310,
                 }),
@@ -208,6 +210,8 @@ describe("MCP endpoint", () => {
         "transcribe_recording",
         "cancel_transcription",
         "retry_transcription",
+        "correct_transcript",
+        "apply_corrections",
         "edit_transcript",
         "replace_in_transcript",
         "assign_speaker",
@@ -341,7 +345,13 @@ describe("MCP endpoint", () => {
 
       expect(
         (await callTool(app, "get_recording", { mediaId: item.id })).structuredContent,
-      ).toMatchObject({ summary: null, chapters: [] });
+      ).toMatchObject({ summary: null, chapters: [], correction: null });
+      expect(await toolError(app, "correct_transcript", { mediaId: item.id })).toBe(
+        "Connect a model in Settings to correct transcripts with AI.",
+      );
+      expect(
+        await toolError(app, "correct_transcript", { mediaId: item.id, notes: "x".repeat(501) }),
+      ).toContain("500");
       await app.request(`http://127.0.0.1:4310/api/media/${item.id}/chapters`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -412,6 +422,32 @@ describe("MCP endpoint", () => {
           target: 1,
         }),
       ).toMatchObject({ revision: 4 });
+
+      const corrections = [
+        { firstWord: 0, wordCount: 2, text: "Something else was said here instead." },
+        { firstWord: 4, wordCount: 2, text: "Third Sentence." },
+        { firstWord: 2, wordCount: 2, text: "Second Sentence." },
+      ];
+      expect(
+        (await callTool(app, "apply_corrections", { mediaId: item.id, revision: 4, corrections }))
+          .structuredContent,
+      ).toMatchObject({ transcription: { revision: 5 }, correctedCount: 2, rejectedCount: 1 });
+      expect(
+        (await callTool(app, "list_transcript_changes", { mediaId: item.id, limit: 1 }))
+          .structuredContent,
+      ).toMatchObject({
+        changes: [{ revision: 5, kind: "correction", source: "mcp", replacementCount: 2 }],
+      });
+      expect(
+        await toolError(app, "apply_corrections", {
+          mediaId: item.id,
+          revision: 5,
+          corrections: [
+            { firstWord: 0, wordCount: 3, text: "First sentence. Second" },
+            { firstWord: 2, wordCount: 2, text: "Second sentence." },
+          ],
+        }),
+      ).toBe("Choose words inside the transcript, with corrections that don't overlap.");
 
       const renamed = await toolSuccess(MediaItem, app, "rename_recording", {
         mediaId: item.id,
@@ -636,20 +672,23 @@ describe("MCP endpoint", () => {
         passages: [{ speaker: 1 }, { speaker: 1 }, { speaker: 2, firstWord: 4, wordCount: 2 }],
       });
 
-      const renamed = await toolSuccess(TranscriptionSummary, app, "rename_speaker", {
-        mediaId: item.id,
-        speaker: 2,
-        name: "Ann",
-      });
-      expect(renamed).toMatchObject({
-        revision: 1,
-        transcript: {
-          speakers: [
-            { id: 1, name: "Speaker 1" },
-            { id: 2, name: "Ann" },
-          ],
+      const rename = async (name: string) =>
+        (await callTool(app, "rename_speaker", { mediaId: item.id, speaker: 2, name }))
+          .structuredContent;
+      expect(await rename("Ann")).toMatchObject({
+        transcription: {
+          revision: 1,
+          transcript: {
+            speakers: [
+              { id: 1, name: "Speaker 1" },
+              { id: 2, name: "Ann" },
+            ],
+          },
         },
+        previousName: null,
       });
+      expect(await rename("Anna")).toMatchObject({ previousName: "Ann" });
+      expect(await rename("Ann")).toMatchObject({ previousName: "Anna" });
       const assigned = await toolSuccess(TranscriptionSummary, app, "assign_speaker", {
         mediaId: item.id,
         revision: 1,

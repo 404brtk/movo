@@ -251,6 +251,11 @@ it("translates a recording, keeps own edits through an update and translates onl
     );
     expect(history.total).toBe(1);
     expect(
+      await (
+        await app.request(`${translation.translations}/en/changes/${before.revision + 1}`)
+      ).json(),
+    ).toEqual({ places: [{ startMs: 1000, before: "Second", after: "My second", speaker: null }] });
+    expect(
       Schema.decodeUnknownSync(TranscriptHistory)(
         await (await app.request(`${translation.api}/transcription/changes`)).json(),
       ).total,

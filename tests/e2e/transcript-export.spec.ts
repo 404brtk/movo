@@ -149,6 +149,7 @@ test("shares transcript actions and their order with the library and exports fro
     "Export transcript",
     "Save a copy",
     "Transcribe again",
+    /^Correct with AI/u,
     /Remove saved copy/u,
     /Delete recording/u,
   ];
@@ -182,9 +183,9 @@ test("shares transcript actions and their order with the library and exports fro
     .getByRole("button", { name: `More actions for ${recording.title}`, exact: true })
     .click();
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
-    ...actions.slice(0, 7),
+    ...actions.slice(0, 8),
     "Select",
-    ...actions.slice(7),
+    ...actions.slice(8),
   ]);
 });
 

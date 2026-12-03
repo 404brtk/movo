@@ -17,7 +17,7 @@ import {
   ChatDetail,
   type AiModel,
 } from "../../../../src/shared/contracts/ask.ts";
-import { chatMessages } from "../../../../src/server/ask/ask.schema.ts";
+import { askSettings, chatMessages } from "../../../../src/server/ask/ask.schema.ts";
 import { createAsk, type AskBoundaries } from "../../../../src/server/ask/ask.ts";
 import { languageModel } from "../../../../src/server/ask/providers.ts";
 import { openDatabase, type AppDatabase } from "../../../../src/server/db/database.ts";
@@ -25,6 +25,7 @@ import { createDownloads } from "../../../../src/server/downloads/jobs.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 import { createOverviews, type Overviews } from "../../../../src/server/overview/overviews.ts";
+import { createCorrections } from "../../../../src/server/corrections/corrections.ts";
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
@@ -176,6 +177,7 @@ function withAsk(
                     transcriptions,
                     overviews,
                     translations,
+                    corrections: createCorrections(database, transcriptions),
                     tags: createTags(database, library),
                   },
                   boundaries,
@@ -345,6 +347,7 @@ it(
           "get_recording",
           "read_transcript",
           "list_transcript_changes",
+          "correct_transcript",
           "edit_transcript",
           "replace_in_transcript",
           "assign_speaker",
@@ -382,7 +385,7 @@ it(
       expect(transcript?.text).toContain('The whole transcript of "meeting"');
       expect(transcript?.text).toContain("Anna presents the numbers.");
       expect(transcript?.options).toEqual({ anthropic: { cacheControl: { type: "ephemeral" } } });
-      expect(calls[0]?.tools).toHaveLength(9);
+      expect(calls[0]?.tools).toHaveLength(10);
     },
   ),
 );
@@ -582,12 +585,12 @@ it(
       expect(JSON.stringify(calls[1]?.prompt)).not.toContain("An earlier question");
     },
     undefined,
-    timedWords(0, 1500, "The budget meeting opens with a discussion. ".repeat(70).trim()),
+    timedWords(0, 1500, "The budget meeting opens with a discussion. ".repeat(30).trim()),
   ),
 );
 
 it(
-  "waits for approval before editing and records the change as made by Ask",
+  "applies an edit immediately and records the change as made by Ask",
   withAsk(
     (_options, index, { mediaId, revision }) => {
       if (index === 0)
@@ -600,40 +603,64 @@ it(
       const chatId = await connectAndCreateChat(request, mediaId);
       calls.length = 0;
       await request(`/chats/${chatId}/messages`, json({ text: "Fix the name" }));
-      const waiting = await settled(request, chatId);
-      expect(waiting.messages[1]?.state).toBe("waiting_approval");
-      expect(await transcript()).toContain("Anna");
-      const pending = waiting.messages[1]?.parts.find((part) => part.type === "tool");
-      if (pending?.type !== "tool" || !pending.approvalId) throw new Error("No approval request.");
-      expect(pending.state).toBe("waiting_approval");
-      const decided = await request(
-        `/chats/${chatId}/approval`,
-        json({ approvalId: pending.approvalId, approved: true }),
-      );
-      expect(decided.status).toBe(202);
       const done = await settled(request, chatId);
       expect(done.messages[1]?.state).toBe("done");
       expect(await transcript()).toContain("Hanna");
       expect(done.messages[1]?.parts.find((part) => part.type === "tool")).toMatchObject({
         state: "done",
         resultCount: 1,
+        revision: 2,
       });
       const history = await (await request(`/../media/${mediaId}/transcription/changes`)).text();
       expect(history).toContain('"source":"chat"');
-      expect(
-        (
-          await request(
-            `/chats/${chatId}/approval`,
-            json({ approvalId: pending.approvalId, approved: false }),
-          )
-        ).status,
-      ).toBe(409);
     },
   ),
 );
 
 it(
-  "preserves citations when approvals resume an answer after a passage boundary changed",
+  "starts Correct with AI with the chat's model and notes when asked and knows its state later",
+  withAsk(
+    (_options, index, { mediaId }) =>
+      stream(
+        index === 0
+          ? call("correct_transcript", { mediaId, notes: "A talk about macOS shortcuts." })
+          : text("Correcting it now."),
+      ),
+    async ({ request, mediaId, calls, database }) => {
+      const chatId = await connectAndCreateChat(request, mediaId);
+      database.update(askSettings).set({ modelId: "model-b", modelName: "Model B" }).run();
+      await request(`/chats/${chatId}/messages`, json({ text: "Fix the whole transcript" }));
+      const done = await settled(request, chatId);
+      const correction = await (await request(`/../media/${mediaId}/correction`)).json();
+      expect(correction).toMatchObject({
+        status: "queued",
+        modelName: "Model A",
+        notes: "A talk about macOS shortcuts.",
+      });
+      expect(done.messages[1]?.parts.find((part) => part.type === "tool")).toMatchObject({
+        toolName: "correct_transcript",
+        state: "done",
+        attempt: correction.attempt,
+      });
+      expect(
+        systemTexts(calls[0])
+          .map((system) => system.text)
+          .join(" "),
+      ).not.toContain("Correct with AI run");
+
+      await request(`/chats/${chatId}/messages`, json({ text: "Is it done?" }));
+      await settled(request, chatId);
+      expect(
+        systemTexts(calls.at(-1))
+          .map((system) => system.text)
+          .join(" "),
+      ).toContain("The latest Correct with AI run on this recording is waiting to start.");
+    },
+  ),
+);
+
+it(
+  "preserves citations when an edit in the answer changed a passage boundary",
   withAsk(
     (_options, index, { mediaId, revision }) => {
       if (index === 0)
@@ -653,27 +680,10 @@ it(
         );
       return stream(text("Both changes are applied."));
     },
-    async ({ request, mediaId, calls }) => {
+    async ({ request, mediaId }) => {
       const chatId = await connectAndCreateChat(request, mediaId);
       await request(`/chats/${chatId}/messages`, json({ text: "Fix the punctuation and name" }));
-      for (const toolName of ["edit_transcript", "replace_in_transcript"]) {
-        const waiting = (await settled(request, chatId)).messages.at(-1);
-        expect(waiting?.state).toBe("waiting_approval");
-        const pending = waiting?.parts.find(
-          (part) =>
-            part.type === "tool" && part.toolName === toolName && part.state === "waiting_approval",
-        );
-        if (pending?.type !== "tool" || !pending.approvalId)
-          throw new Error("No approval request.");
-        const approved = await request(
-          `/chats/${chatId}/approval`,
-          json({ approvalId: pending.approvalId, approved: true }),
-        );
-        expect(approved.status).toBe(202);
-      }
       const result = (await settled(request, chatId)).messages.at(-1);
-      expect(systemTexts(calls[2])[1]?.text).toContain("[0] The budget meeting starts Anna");
-      expect(systemTexts(calls[2])[1]?.text).not.toContain("[600]");
       expect(result).toMatchObject({ state: "done", moments: [{ startMs: 600, mediaId }] });
     },
   ),
@@ -1097,7 +1107,7 @@ describe("requests sent to providers", () => {
         });
         const sent = await sentTo(provider("openai"), "/responses");
         const tools = Array.isArray(sent.tools) ? sent.tools : [];
-        expect(tools).toHaveLength(9);
+        expect(tools).toHaveLength(10);
         expect(tools.every((entry) => Predicate.isObject(entry) && entry.strict === false)).toBe(
           true,
         );

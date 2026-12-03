@@ -17,8 +17,6 @@ import {
   providerNames,
   type AiConnection,
   type AiModel,
-  type AnswerState,
-  type ApprovalDecision,
   type ChatPart,
   type ChatScope,
   type ChatSummary,
@@ -29,7 +27,6 @@ import {
   type LocalServer,
   type ModelChoice,
   type Passage,
-  type ToolActivityState,
   type TranscriptReading,
 } from "../../shared/contracts/ask.ts";
 import type { AppDatabase } from "../db/database.ts";
@@ -65,6 +62,7 @@ import {
   toolDefinitionCharacters,
 } from "./tools.ts";
 import {
+  correctionContext,
   overviewContext,
   transcriptContext,
   type TranscriptContext,
@@ -238,13 +236,19 @@ function summary(row: typeof chats.$inferSelect, recordingCount = 0): ChatSummar
   };
 }
 
-const outputCount = (output: unknown) => {
-  if (typeof output !== "object" || output === null) return null;
-  const count =
-    Reflect.get(output, "replacementCount") ??
-    Reflect.get(output, "partCount") ??
-    Reflect.get(output, "total");
-  return typeof count === "number" ? count : null;
+const outputValue = (output: unknown, keys: readonly string[]): unknown =>
+  typeof output === "object" && output !== null
+    ? keys.map((key) => Reflect.get(output, key)).find((found) => found !== undefined)
+    : undefined;
+
+const outputNumber = (output: unknown, ...keys: readonly string[]) => {
+  const value = outputValue(output, keys);
+  return typeof value === "number" ? value : null;
+};
+
+const outputText = (output: unknown, key: string) => {
+  const value = outputValue(output, [key]);
+  return typeof value === "string" ? value : null;
 };
 
 const textOf = (content: ModelMessage["content"]) =>
@@ -255,7 +259,6 @@ const textOf = (content: ModelMessage["content"]) =>
 export function displayParts(messages: readonly ModelMessage[]): ChatPart[] {
   const parts: ChatPart[] = [];
   const tools = new Map<string, Extract<ChatPart, { type: "tool" }>>();
-  const approvals = new Map<string, string>();
   for (const message of messages) {
     if (message.role === "user") {
       parts.push({ type: "text", text: textOf(message.content) });
@@ -275,69 +278,34 @@ export function displayParts(messages: readonly ModelMessage[]): ChatPart[] {
           toolName: part.toolName,
           input: part.input,
           state: "running" as const,
-          approvalId: null,
           resultCount: null,
+          revision: null,
+          attempt: null,
         };
         tools.set(part.toolCallId, activity);
         parts.push(activity);
       }
-      if (part.type === "tool-approval-request") {
-        approvals.set(part.approvalId, part.toolCallId);
-        const activity = tools.get(part.toolCallId);
-        if (activity) {
-          const waiting = {
-            ...activity,
-            state: "waiting_approval" as const,
-            approvalId: part.approvalId,
-          };
-          tools.set(part.toolCallId, waiting);
-          parts.splice(parts.indexOf(activity), 1, waiting);
-        }
-      }
-      if (part.type === "tool-approval-response" || part.type === "tool-result") {
-        const callId =
-          part.type === "tool-result" ? part.toolCallId : approvals.get(part.approvalId);
-        const activity = callId ? tools.get(callId) : undefined;
-        if (!activity || !callId) continue;
-        const state: ToolActivityState =
-          part.type === "tool-approval-response"
-            ? part.approved
-              ? "running"
-              : "denied"
-            : part.output.type === "execution-denied"
-              ? "denied"
-              : part.output.type === "error-text" || part.output.type === "error-json"
-                ? "failed"
-                : "done";
-        const updated = {
-          ...activity,
-          state,
-          approvalId: state === "running" ? null : activity.approvalId,
-          resultCount:
-            part.type === "tool-result" && part.output.type === "json"
-              ? outputCount(part.output.value)
-              : activity.resultCount,
-        };
-        tools.set(callId, updated);
-        parts.splice(parts.indexOf(activity), 1, updated);
-      }
+      if (part.type !== "tool-result") continue;
+      const activity = tools.get(part.toolCallId);
+      if (!activity) continue;
+      const value = part.output.type === "json" ? part.output.value : undefined;
+      const failed = ["error-text", "error-json", "execution-denied"].includes(part.output.type);
+      const previousName = outputValue(value, ["previousName"]);
+      const resultRevision = outputValue(outputValue(value, ["transcription"]), ["resultRevision"]);
+      const updated = {
+        ...activity,
+        state: failed ? "failed" : "done",
+        resultCount: outputNumber(value, "replacementCount", "partCount", "total"),
+        revision: outputNumber(value, "revision"),
+        attempt: outputText(value, "attempt"),
+        ...(previousName === null || typeof previousName === "string" ? { previousName } : {}),
+        ...(typeof resultRevision === "number" ? { resultRevision } : {}),
+      } as const;
+      tools.set(part.toolCallId, updated);
+      parts.splice(parts.indexOf(activity), 1, updated);
     }
   }
   return parts;
-}
-
-export function pendingApprovals(messages: readonly ModelMessage[]) {
-  const answered = new Set<string>();
-  const requested: string[] = [];
-  for (const message of messages) {
-    if (typeof message.content === "string") continue;
-    for (const part of message.content) {
-      if (part.type === "tool-approval-request" && !part.isAutomatic)
-        requested.push(part.approvalId);
-      if (part.type === "tool-approval-response") answered.add(part.approvalId);
-    }
-  }
-  return requested.filter((id) => !answered.has(id));
 }
 
 const tagList = new Intl.ListFormat("en", { type: "conjunction" });
@@ -395,7 +363,7 @@ function instructionsFor(
         ]
       : []),
     citeMoments,
-    "To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. The user approves each change. When a change is not approved, don't try it again.",
+    "To correct misheard words across the whole transcript, use correct_transcript instead of editing passages one by one. It runs in the background and the user follows its progress and result in a card under your answer, so say in one sentence that the correction started, or that one was already running when started is false, without offering to report back. Pass in notes what this conversation says about the recording that helps correct it, such as its topic, the right spelling of names and terms, or words the user said are misheard. To change a word or phrase wherever it appears, use replace_in_transcript, once for each spelling or form of it. To fix one passage, use edit_transcript with that passage's firstWord and wordCount; never use it to rewrite a longer part of the transcript. When speakers were identified, use rename_speaker to name a speaker, assign_speaker to attribute a passage to another speaker and merge_speakers when one person appears as two speakers. Changes apply immediately; the user sees each one and can undo it. So when the user points out a misheard word or name, or asks for a change, make it right away in every place it applies instead of asking for confirmation; ask only when the right form is genuinely unclear.",
   ].join("\n");
 }
 
@@ -621,6 +589,10 @@ export function createAsk(
       ),
       { signal },
     );
+  const loadCorrection = (mediaId: string, signal: AbortSignal) =>
+    Effect.runPromise(services.corrections.get(mediaId).pipe(Effect.map(correctionContext)), {
+      signal,
+    });
   const loadOverview = (mediaId: string, signal: AbortSignal) =>
     Effect.runPromise(services.overviews.get(mediaId).pipe(Effect.map(overviewContext)), {
       signal,
@@ -698,6 +670,7 @@ export function createAsk(
       const modelContext = JSON.stringify([chat.modelId, contextTokens, connection.verifiedAt]);
       const transcript = chat.mediaId ? await loadTranscript(chat.mediaId, signal) : null;
       const overview = chat.mediaId ? await loadOverview(chat.mediaId, signal) : null;
+      const correction = chat.mediaId ? await loadCorrection(chat.mediaId, signal) : null;
       const transcriptCharactersPerToken = calibratedCharactersPerToken(
         latestWholeMeasurement(connection.id, chat.modelId),
       );
@@ -771,6 +744,7 @@ export function createAsk(
             reading,
           ),
           overview?.text,
+          correction,
         ]
           .filter(Boolean)
           .join("\n");
@@ -812,7 +786,16 @@ export function createAsk(
             whole || overview ? rememberedMoments(whole?.moments ?? []) : row.transcriptMoments,
         });
         emit(chatId, { type: "step" });
-        const handlers = toolHandlers(services, "chat", chat.scope?.tagIds);
+        const handlers = toolHandlers(services, {
+          source: "chat",
+          scopeTagIds: chat.scope?.tagIds,
+          correctionModel: {
+            connectionId: connection.id,
+            modelId: chat.modelId,
+            modelName: chat.modelName,
+            contextTokens,
+          },
+        });
         const tools: ToolSet = {
           ...chatTools(handlers, services.library.get, {
             mediaId: chat.mediaId,
@@ -866,7 +849,7 @@ export function createAsk(
         const messages = [...base, ...responseMessages];
         updateAnswer(chatId, seq, {
           messages,
-          state: pendingApprovals(messages).length > 0 ? "waiting_approval" : "done",
+          state: "done",
           inputTokens: steps[0]?.usage.inputTokens ?? null,
           promptCharacters: prompt.promptCharacters,
           error: null,
@@ -1143,31 +1126,6 @@ export function createAsk(
           );
         const answerSeq = yield* storage(() =>
           database.transaction((transaction) => {
-            const waiting = transaction
-              .select()
-              .from(chatMessages)
-              .where(and(eq(chatMessages.chatId, id), eq(chatMessages.state, "waiting_approval")))
-              .all();
-            for (const row of waiting)
-              transaction
-                .update(chatMessages)
-                .set({
-                  state: "done",
-                  messages: [
-                    ...row.messages,
-                    {
-                      role: "tool",
-                      content: pendingApprovals(row.messages).map((approvalId) => ({
-                        type: "tool-approval-response" as const,
-                        approvalId,
-                        approved: false,
-                        reason: "The user asked something else instead.",
-                      })),
-                    },
-                  ],
-                })
-                .where(and(eq(chatMessages.chatId, id), eq(chatMessages.seq, row.seq)))
-                .run();
             const seq = nextSeq(id);
             const now = Date.now();
             transaction
@@ -1208,43 +1166,6 @@ export function createAsk(
           }),
         );
         start(id, answerSeq);
-        return yield* detail(id);
-      }),
-
-    decide: (id: string, decision: ApprovalDecision) =>
-      Effect.gen(function* () {
-        yield* requireChat(id);
-        yield* ensureIdle(id);
-        yield* storage(() => {
-          const row = database
-            .select()
-            .from(chatMessages)
-            .where(and(eq(chatMessages.chatId, id), eq(chatMessages.state, "waiting_approval")))
-            .orderBy(desc(chatMessages.seq))
-            .get();
-          if (!row || !pendingApprovals(row.messages).includes(decision.approvalId))
-            throw new MediaError("conflict", "This change was already decided.");
-          const remaining = pendingApprovals(row.messages).filter(
-            (approvalId) => approvalId !== decision.approvalId,
-          );
-          const messages: ModelMessage[] = [
-            ...row.messages,
-            {
-              role: "tool",
-              content: [
-                {
-                  type: "tool-approval-response",
-                  approvalId: decision.approvalId,
-                  approved: decision.approved,
-                  ...(decision.approved ? {} : { reason: "The user didn't approve this change." }),
-                },
-              ],
-            },
-          ];
-          const state: AnswerState = remaining.length > 0 ? "waiting_approval" : "answering";
-          updateAnswer(id, row.seq, { messages, state });
-          if (state === "answering") start(id, row.seq);
-        });
         return yield* detail(id);
       }),
 

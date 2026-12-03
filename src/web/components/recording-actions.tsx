@@ -1,5 +1,6 @@
 import { type RefObject, useState } from "react";
 import {
+  AiEditingIcon,
   CheckmarkSquare02Icon,
   Copy01Icon,
   Delete02Icon,
@@ -14,13 +15,23 @@ import {
   Tag01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Toast } from "@base-ui/react/toast";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { Schema } from "effect";
 import type { MediaDeletion, MediaItem } from "../../shared/contracts/media.ts";
 import { SpeakerModelId } from "../../shared/contracts/models.ts";
 import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
-import { mediaFileUrl, modelsOptions, transcriptionOptions } from "../lib/api.ts";
+import { correctionActive } from "../../shared/contracts/corrections.ts";
+import {
+  correctionOptions,
+  defaultModelOptions,
+  mediaFileUrl,
+  modelsOptions,
+  transcriptionOptions,
+} from "../lib/api.ts";
+import { useStartCorrection } from "../lib/correction.ts";
 import { speakerLabelsTitle } from "../lib/speaker-labels.ts";
 import {
   useDeleteRecording,
@@ -113,6 +124,45 @@ export function useRecordingActions({
   };
   const canReplaceTranscript =
     fileAvailable && originalTranscript !== null && !isActiveTranscription(job);
+  const canCorrect =
+    (originalTranscript?.words.length ?? 0) > 0 && !isActiveTranscription(job) && !translation;
+  const correction = useQuery({
+    ...correctionOptions(item.id, job?.revision),
+    enabled: loadTranscription && canCorrect,
+  });
+  const defaultModel = useQuery({
+    ...defaultModelOptions,
+    enabled: loadTranscription && canCorrect,
+  });
+  const startCorrection = useStartCorrection(item.id);
+  const { add: addToast } = Toast.useToastManager();
+  const navigate = useNavigate();
+  const correct = () =>
+    startCorrection.mutate(
+      undefined,
+      library
+        ? {
+            onSuccess: () =>
+              addToast({
+                title: `Correcting “${item.title}” with AI`,
+                description: "Open the recording to follow it.",
+                actionProps: {
+                  children: "Open",
+                  onClick: () =>
+                    void navigate({ to: "/media/$mediaId", params: { mediaId: item.id } }),
+                },
+              }),
+            onError: (error) =>
+              addToast({
+                title: "Could not start Correct with AI",
+                description: error.message,
+                priority: "high",
+              }),
+          }
+        : undefined,
+    );
+  const correcting = correction.data ? correctionActive(correction.data) : false;
+  const noModel = defaultModel.isSuccess && defaultModel.data === null;
   const openDialog = (next: RecordingDialog) => () => {
     remove.reset();
     removeFile.reset();
@@ -237,6 +287,16 @@ export function useRecordingActions({
             </DropdownMenuGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+      ) : null}
+      {canCorrect ? (
+        <DropdownMenuItem
+          disabled={correcting || noModel || startCorrection.isPending}
+          onClick={correct}
+        >
+          <MenuIcon icon={AiEditingIcon} />
+          {correcting ? "Correcting with AI…" : "Correct with AI"}
+          {noModel ? <DropdownMenuShortcut>Connect a model</DropdownMenuShortcut> : null}
+        </DropdownMenuItem>
       ) : null}
       {library ? (
         <DropdownMenuItem onClick={library.onSelect}>

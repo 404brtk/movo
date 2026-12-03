@@ -6,7 +6,6 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import {
-  ApprovalDecision,
   ChatListQuery,
   ChatQuestion,
   ConnectRequest,
@@ -28,7 +27,7 @@ import {
   maxDownloadRequestBytes,
 } from "../../shared/contracts/downloads.ts";
 import { LibraryQuery, maxSearchLength } from "../../shared/contracts/library.ts";
-import { SpeakerLabels } from "../../shared/contracts/models.ts";
+import { CorrectionSetting, SpeakerLabels } from "../../shared/contracts/models.ts";
 import {
   ChangeRecordingTags,
   ImportMediaQuery,
@@ -50,6 +49,8 @@ import {
   TranslationRequest,
 } from "../../shared/contracts/translations.ts";
 import { TranslationLanguage } from "../../shared/contracts/languages.ts";
+import { CorrectionAttempt, CorrectionAttemptRequest } from "../../shared/contracts/corrections.ts";
+import { createCorrections, type Corrections } from "../corrections/corrections.ts";
 import {
   defaultHistoryPage,
   maxHistoryPage,
@@ -63,9 +64,11 @@ import {
   TranscriptExportFormat,
   TranscriptExportQuery,
   TranscriptHistoryQuery,
+  ChangeRevisionParam,
   TranscriptionRetry,
   TranscriptReplace,
   TranscriptRestore,
+  TranscriptUndo,
 } from "../../shared/contracts/transcriptions.ts";
 import {
   ChapterCreate,
@@ -196,11 +199,26 @@ const overviewLimit = bodyLimit({
 });
 
 const chapterMessage = `Provide a time inside the recording and a single-line title of at most ${maxChapterTitleCharacters} characters.`;
+const readChangeRevision = (revision: string) => {
+  try {
+    return Schema.decodeUnknownSync(ChangeRevisionParam)(revision);
+  } catch (cause) {
+    throw new MediaError("invalid", "Choose a version from the transcript history.", cause);
+  }
+};
+const readCorrectionAttempt = (attempt: string) => {
+  try {
+    return Schema.decodeUnknownSync(CorrectionAttempt)(attempt);
+  } catch (cause) {
+    throw new MediaError("invalid", "Choose a correction of this recording.", cause);
+  }
+};
 const historyQueryMessage = `Request between 1 and ${maxHistoryPage} changes with a non-negative offset.`;
 const passageEditMessage = `Provide the transcript revision, a word range and its new text. Words can have at most ${maxWordCharacters} characters.`;
 const replaceMessage =
   "Provide the transcript revision, the text to find, its replacement and optionally speaker ids.";
 const restoreMessage = "Provide the transcript revision and the version to restore.";
+const undoMessage = "Provide the transcript revision and the change to undo.";
 
 function readTranslationLanguage(value: string) {
   if (!Schema.is(TranslationLanguage)(value))
@@ -232,11 +250,16 @@ export function createApp(
       config,
       tools,
       createTranscriptionEngine(tools, models),
+      {
+        wakeCorrections: () => corrections.wake(),
+        abortCorrection: (attempt) => corrections.abort(attempt),
+      },
     ),
     mcp,
     ask: askService,
     overviews: overviewService,
     translations = createTranslations(database),
+    corrections = createCorrections(database, transcriptions),
   }: {
     tools?: MediaTools;
     ytdlp?: Ytdlp;
@@ -248,6 +271,7 @@ export function createApp(
     ask?: Ask;
     overviews?: Overviews;
     translations?: Translations;
+    corrections?: Corrections;
   } = {},
 ) {
   const downloads = downloadsService ?? createDownloads(database, config, tools, downloader);
@@ -259,7 +283,15 @@ export function createApp(
   const tags = createTags(database, library);
   const ask =
     askService ??
-    createAsk(database, { library, downloads, transcriptions, overviews, translations, tags });
+    createAsk(database, {
+      library,
+      downloads,
+      transcriptions,
+      overviews,
+      translations,
+      corrections,
+      tags,
+    });
   const dictionary = createDictionary(database, transcriptions);
   const app = new Hono();
   app.use("*", async (context, next) => {
@@ -313,6 +345,14 @@ export function createApp(
     .get("/models", async (context) => {
       context.header("Cache-Control", "no-store");
       return context.json(await runMedia(models.list()));
+    })
+    .put("/models/correction", speakerLabelsLimit, async (context) => {
+      const { correctWithAi } = await readJson(
+        context.req.json(),
+        CorrectionSetting,
+        "Choose whether to correct new transcripts with AI.",
+      );
+      return context.json(await runMedia(models.chooseCorrection(correctWithAi)));
     })
     .put("/models/speaker-labels", speakerLabelsLimit, async (context) => {
       const { speakerModelId } = await readJson(
@@ -541,6 +581,43 @@ export function createApp(
       );
       return context.json(await runMedia(translations.list(context.req.param("id"))));
     })
+    .get("/media/:id/correction", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(await runMedia(corrections.get(context.req.param("id"))));
+    })
+    .get("/media/:id/correction/attempts/:attempt", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(
+        await runMedia(
+          corrections.attempt(
+            context.req.param("id"),
+            readCorrectionAttempt(context.req.param("attempt")),
+          ),
+        ),
+      );
+    })
+    .post("/media/:id/correction", async (context) =>
+      context.json(await runMedia(corrections.enqueue(context.req.param("id"))), 202),
+    )
+    .post("/media/:id/correction/resume", async (context) => {
+      const { attempt } = await readJson(
+        context.req.json(),
+        CorrectionAttemptRequest,
+        "Provide the correction attempt to continue.",
+      );
+      return context.json(
+        await runMedia(corrections.resume(context.req.param("id"), attempt)),
+        202,
+      );
+    })
+    .post("/media/:id/correction/cancel", async (context) => {
+      const { attempt } = await readJson(
+        context.req.json(),
+        CorrectionAttemptRequest,
+        "Provide the correction attempt to stop.",
+      );
+      return context.json(await runMedia(corrections.cancel(context.req.param("id"), attempt)));
+    })
     .post("/media/:id/translations/:language/cancel", async (context) => {
       const { attempt } = await readJson(
         context.req.json(),
@@ -612,6 +689,16 @@ export function createApp(
         );
       },
     )
+    .get("/media/:id/translations/:language/changes/:revision", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(
+        await runMedia(
+          transcriptions
+            .translation(readTranslationLanguage(context.req.param("language")))
+            .places(context.req.param("id"), readChangeRevision(context.req.param("revision"))),
+        ),
+      );
+    })
     .post("/media/:id/translations/:language/edit", transcriptChangeLimit, async (context) => {
       const request = await readJson(context.req.json(), PassageEdit, passageEditMessage);
       return context.json(
@@ -642,6 +729,16 @@ export function createApp(
         ),
       );
     })
+    .post("/media/:id/translations/:language/undo", transcriptChangeLimit, async (context) => {
+      const request = await readJson(context.req.json(), TranscriptUndo, undoMessage);
+      return context.json(
+        await runMedia(
+          transcriptions
+            .translation(readTranslationLanguage(context.req.param("language")))
+            .undo(context.req.param("id"), request, "app"),
+        ),
+      );
+    })
     .get(
       "/media/:id/transcription/changes",
       sValidator("query", Schema.toStandardSchemaV1(TranscriptHistoryQuery), (result) => {
@@ -655,6 +752,17 @@ export function createApp(
         );
       },
     )
+    .get("/media/:id/transcription/changes/:revision", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(
+        await runMedia(
+          transcriptions.places(
+            context.req.param("id"),
+            readChangeRevision(context.req.param("revision")),
+          ),
+        ),
+      );
+    })
     .post("/media/:id/transcription/edit", transcriptChangeLimit, async (context) => {
       const request = await readJson(context.req.json(), PassageEdit, passageEditMessage);
       return context.json(
@@ -671,6 +779,12 @@ export function createApp(
       const request = await readJson(context.req.json(), TranscriptRestore, restoreMessage);
       return context.json(
         await runMedia(transcriptions.restore(context.req.param("id"), request, "app")),
+      );
+    })
+    .post("/media/:id/transcription/undo", transcriptChangeLimit, async (context) => {
+      const request = await readJson(context.req.json(), TranscriptUndo, undoMessage);
+      return context.json(
+        await runMedia(transcriptions.undo(context.req.param("id"), request, "app")),
       );
     })
     .post("/media/:id/transcription/speakers/assign", transcriptChangeLimit, async (context) => {
@@ -700,7 +814,12 @@ export function createApp(
         `Provide the speaker and a name of at most ${maxSpeakerNameCharacters} characters.`,
       );
       return context.json(
-        await runMedia(transcriptions.renameSpeaker(context.req.param("id"), request)),
+        await runMedia(
+          Effect.map(
+            transcriptions.renameSpeaker(context.req.param("id"), request),
+            ({ job }) => job,
+          ),
+        ),
       );
     })
     .get("/media/:id/overview", async (context) => {
@@ -902,14 +1021,6 @@ export function createApp(
     .post("/ask/chats/:id/stop", async (context) =>
       context.json(await runMedia(ask.stop(context.req.param("id")))),
     )
-    .post("/ask/chats/:id/approval", async (context) => {
-      const decision = await readJson(
-        context.req.json(),
-        ApprovalDecision,
-        "Provide the approval ID and whether the change is approved.",
-      );
-      return context.json(await runMedia(ask.decide(context.req.param("id"), decision)), 202);
-    })
     .get("/ask/chats/:id/live", (context) => {
       const current = ask.liveAnswer(context.req.param("id"));
       context.header("Cache-Control", "no-store");

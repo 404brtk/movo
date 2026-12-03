@@ -35,7 +35,7 @@ import { cn } from "../lib/utils.ts";
 import { searchParams } from "../lib/search-params.ts";
 import { chosenSegments } from "../lib/speaker-filter.ts";
 import {
-  hasEdits,
+  useEditNote,
   type TranscriptionActionMutation,
   useResultDescription,
   useTranscriptionAction,
@@ -180,6 +180,11 @@ function RecordingTags({
   );
 }
 
+function EditNote({ job }: { job: TranscriptionJob }) {
+  const note = useEditNote(job);
+  return note ? ` · ${note}` : null;
+}
+
 function RecordingHeading({
   item,
   split,
@@ -208,7 +213,7 @@ function RecordingHeading({
       {job?.transcript ? (
         <p className="mt-1 text-xs text-muted-foreground">
           {describeResult(job)}
-          {hasEdits(job) ? " · edited" : ""}
+          <EditNote job={job} />
         </p>
       ) : null}
       <RecordingTags item={item} open={tagging} onOpenChange={onTaggingChange} />

@@ -3,6 +3,7 @@ import { Link01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { AskSettings } from "../components/ask-settings.tsx";
+import { CorrectionRow } from "../components/correction-row.tsx";
 import { DictionaryRow } from "../components/dictionary-row.tsx";
 import { ListSkeleton } from "../components/list-skeleton.tsx";
 import { MediaToolsSetup } from "../components/media-tools-setup.tsx";
@@ -97,6 +98,7 @@ function Settings() {
         ) : null}
         <ul className="mt-3">
           <DictionaryRow />
+          {models.data ? <CorrectionRow catalog={models.data} /> : null}
         </ul>
       </SettingsSection>
       <SettingsSection

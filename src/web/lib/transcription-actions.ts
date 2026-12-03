@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ModelId } from "../../shared/contracts/models.ts";
 import type {
+  TranscriptChange,
   TranscriptionDevice,
   TranscriptionJob,
   TranscriptionRetry,
@@ -14,6 +15,7 @@ import {
   transcriptionOptions,
 } from "./api.ts";
 import { formatDevice } from "./format.ts";
+import { originalVersion, versionHistoryOptions } from "./transcript-version.ts";
 
 export const isActiveTranscription = (job: TranscriptionJob | null | undefined) =>
   job?.status === "queued" || job?.status === "running";
@@ -46,6 +48,23 @@ export function useTranscriptionAction(mediaId: string) {
 export type TranscriptionActionMutation = ReturnType<typeof useTranscriptionAction>;
 
 export const hasEdits = (job: TranscriptionJob) => job.revision > job.resultRevision;
+
+export function editNote(changes: readonly TranscriptChange[], complete: boolean) {
+  const kinds = new Set(changes.map((change) => change.kind));
+  if (kinds.has("restore") || !kinds.has("correction")) return "edited";
+  return complete && kinds.size === 1 ? "corrected with AI" : "edited and corrected with AI";
+}
+
+export function useEditNote(job: TranscriptionJob) {
+  const edited = hasEdits(job);
+  const history = useInfiniteQuery({
+    ...versionHistoryOptions(originalVersion(job.mediaId), job.revision),
+    enabled: edited,
+  });
+  if (!edited) return null;
+  const changes = history.data?.pages.flatMap((page) => page.changes) ?? [];
+  return editNote(changes, !history.hasNextPage);
+}
 
 function useModelNames() {
   const models = useQuery(modelsOptions);

@@ -6,6 +6,7 @@ import { maxSearchLength } from "../../shared/contracts/library.ts";
 import type { ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import type { TranslationView } from "../../shared/contracts/translations.ts";
+import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { transcriptionOptions } from "../lib/api.ts";
 import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
@@ -19,6 +20,7 @@ import {
   useResultDescription,
 } from "../lib/transcription-actions.ts";
 import { ChangeHistory, type VersionResult } from "./change-history.tsx";
+import { CorrectionStatusLine } from "./correction-status.tsx";
 import { ReplaceEditsDialog } from "./confirm-dialog.tsx";
 import { useFindAndReplace } from "./find-and-replace.tsx";
 import { LanguageMenu, translatedBy } from "./language-menu.tsx";
@@ -115,6 +117,7 @@ function TranscriptView({
   const replace = useReplaceAll(version);
   const field = useRef<HTMLInputElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [expandedRevision, setExpandedRevision] = useState<number | null>(null);
   const edited = revision > resultRevision;
   const editing = useMemo<TranscriptEditing | undefined>(
     () => (editable ? { version, revision, original } : undefined),
@@ -168,8 +171,14 @@ function TranscriptView({
         revision={revision}
         resultRevision={resultRevision}
         result={result}
+        onSeek={playback?.onSeek}
+        speakerLabel={transcriptSpeakers(transcript).label}
+        expandedRevision={expandedRevision}
         open={historyOpen}
-        onOpenChange={setHistoryOpen}
+        onOpenChange={(next) => {
+          setHistoryOpen(next);
+          if (!next) setExpandedRevision(null);
+        }}
         withTrigger={withTrigger}
       />
     ) : null;
@@ -262,7 +271,19 @@ function TranscriptView({
         )}
       </ToolsZone>
       {shown ? history(false) : null}
-      <div className={statusClassName}>{status}</div>
+      <div className={statusClassName}>
+        {language === null && editable ? (
+          <CorrectionStatusLine
+            mediaId={mediaId}
+            revision={revision}
+            onShowChanges={(changed) => {
+              setExpandedRevision(changed);
+              setHistoryOpen(true);
+            }}
+          />
+        ) : null}
+        {status}
+      </div>
       {hasWords ? summary : null}
       {hasWords ? (
         <TranscriptReader

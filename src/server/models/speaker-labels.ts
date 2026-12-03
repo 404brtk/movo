@@ -5,6 +5,16 @@ import { modelSettings } from "./models.schema.ts";
 export const readSpeakerModelId = (database: Pick<AppDatabase, "select">) =>
   database.select().from(modelSettings).get()?.speakerModelId ?? null;
 
+export const readCorrectWithAi = (database: Pick<AppDatabase, "select">) =>
+  database.select().from(modelSettings).get()?.correctWithAi ?? false;
+
+export const saveCorrectWithAi = (database: Pick<AppDatabase, "insert">, correctWithAi: boolean) =>
+  database
+    .insert(modelSettings)
+    .values({ id: 1, correctWithAi })
+    .onConflictDoUpdate({ target: modelSettings.id, set: { correctWithAi } })
+    .run();
+
 export const saveSpeakerModelId = (
   database: Pick<AppDatabase, "insert">,
   speakerModelId: SpeakerModelId | null,

@@ -20,6 +20,7 @@ import { createAsk } from "./ask/ask.ts";
 import { createOverviews } from "./overview/overviews.ts";
 import { createTags } from "./tags/tags.ts";
 import { createTranslations } from "./translations/jobs.ts";
+import { createCorrections } from "./corrections/corrections.ts";
 
 const program = Effect.gen(function* () {
   const config = yield* Effect.try(() => readServerConfig(process.env));
@@ -58,12 +59,18 @@ const program = Effect.gen(function* () {
     config,
     tools,
     createTranscriptionEngine(tools, models),
+    {
+      wakeCorrections: () => corrections.wake(),
+      abortCorrection: (attempt) => corrections.abort(attempt),
+    },
   );
+  const corrections = createCorrections(database, transcriptions);
   const tags = createTags(database, library);
   const downloadWorker = yield* downloads.start();
   const transcriptionWorker = yield* transcriptions.start();
   const translations = createTranslations(database);
   const translationWorker = yield* translations.start();
+  const correctionWorker = yield* corrections.start();
   const overviews = yield* Effect.acquireRelease(
     Effect.sync(() => createOverviews(database, { library, transcriptions, translations })),
     (service) => service.close(),
@@ -77,6 +84,7 @@ const program = Effect.gen(function* () {
         transcriptions,
         overviews,
         translations,
+        corrections,
         tags,
         port: config.port,
       }),
@@ -91,6 +99,7 @@ const program = Effect.gen(function* () {
         transcriptions,
         overviews,
         translations,
+        corrections,
         tags,
       }),
     ),
@@ -105,6 +114,7 @@ const program = Effect.gen(function* () {
     models,
     transcriptions,
     translations,
+    corrections,
     mcp,
     ask,
     overviews,
@@ -134,7 +144,12 @@ const program = Effect.gen(function* () {
   );
   yield* Effect.log(`Local service listening on http://127.0.0.1:${config.port}`);
   return yield* Effect.all(
-    [Fiber.join(downloadWorker), Fiber.join(transcriptionWorker), Fiber.join(translationWorker)],
+    [
+      Fiber.join(downloadWorker),
+      Fiber.join(transcriptionWorker),
+      Fiber.join(translationWorker),
+      Fiber.join(correctionWorker),
+    ],
     {
       concurrency: "unbounded",
     },

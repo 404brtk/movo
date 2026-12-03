@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import {
+  correctionContext,
   overviewContext,
   transcriptContext,
 } from "../../../../src/server/ask/transcript-context.ts";
+import type { CorrectionStatus } from "../../../../src/shared/contracts/corrections.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
 
 it("lists every passage after the startMs a citation names, with each change of speaker", () => {
@@ -66,6 +68,7 @@ const savedSummary = {
   keyPoints: [{ startMs: 600, text: "Anna presents the numbers" }],
   source: "edited" as const,
   modelName: "Model A",
+  notes: null,
   updatedAt: 1,
 };
 
@@ -100,4 +103,42 @@ it("warns that a summary written before a transcript edit may be out of date", (
 
 it("adds nothing when the recording has neither a summary nor chapters", () => {
   expect(overviewContext({ summary: null, chapters: [], stale: null })).toBeNull();
+});
+
+const correction = (change: Partial<CorrectionStatus>): CorrectionStatus => ({
+  status: "completed",
+  attempt: "a",
+  modelName: "Model A",
+  notes: null,
+  done: 13,
+  total: 13,
+  error: null,
+  noModel: false,
+  correctedCount: 0,
+  resultRevision: null,
+  ...change,
+});
+
+it("tells the model how the latest correction went, so it never guesses", () => {
+  expect(correctionContext(null)).toBeNull();
+  expect(
+    [
+      correction({ status: "running", done: 3 }),
+      correction({ correctedCount: 2, resultRevision: 4 }),
+      correction({}),
+      correction({ status: "failed", error: "The model provider is busy." }),
+      correction({ status: "cancelled" }),
+    ].map((status) => correctionContext(status)),
+  ).toEqual(
+    [
+      "is running: 3 of 13 passages checked, and its changes appear as one new version when it finishes",
+      "finished and corrected 2 places, which the transcript above already includes",
+      "finished without finding anything to correct",
+      "failed: The model provider is busy.",
+      "stopped before it finished and changed nothing",
+    ].map(
+      (state) =>
+        `The latest Correct with AI run on this recording ${state}. It can miss misheard words, so fix any the user points out yourself.`,
+    ),
+  );
 });

@@ -407,23 +407,6 @@
     color: transparent;
     animation: ask-sweep 1.6s linear infinite;
   }
-  .ask-fold {
-    display: grid;
-    grid-template-rows: 1fr;
-    transition: grid-template-rows 200ms var(--ease-move);
-  }
-  .ask-fold[data-folded] {
-    grid-template-rows: 0fr;
-  }
-  .ask-fold > * {
-    overflow: hidden;
-    margin: 0 -4px -4px;
-    padding: 0 4px 4px;
-  }
-  .ask-fold[data-folded] > * {
-    margin-bottom: 0;
-    padding-bottom: 0;
-  }
   .ask-washed {
     animation: ask-wash 800ms var(--ease-snappy);
   }
@@ -443,8 +426,5 @@
     animation: none;
     background-image: none;
     color: var(--muted-foreground);
-  }
-  .ask-fold {
-    transition: none;
   }
 }

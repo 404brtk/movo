@@ -17,6 +17,8 @@ import type { Overviews } from "../overview/overviews.ts";
 import type { Tags } from "../tags/tags.ts";
 import type { Transcriptions } from "../transcriptions/jobs.ts";
 import type { Translations } from "../translations/jobs.ts";
+import type { Corrections } from "../corrections/corrections.ts";
+import type { CorrectionModel } from "../corrections/queue.ts";
 import { defaultListLimit, movoTools } from "./tools.ts";
 import { defaultPagePassages, transcriptPage } from "./transcript-page.ts";
 
@@ -26,6 +28,7 @@ export interface McpServices {
   transcriptions: Transcriptions;
   overviews: Pick<Overviews, "get">;
   translations: Pick<Translations, "list" | "view">;
+  corrections: Pick<Corrections, "get" | "enqueue">;
   tags: Tags;
   port: number;
 }
@@ -53,9 +56,24 @@ const reported = <A>(operation: Effect.Effect<A, MediaError>) =>
 const changeRequest = Schema.decodeUnknownEffect(ChangeRecordingTags);
 
 export const toolHandlers = (
-  { library, downloads, transcriptions, overviews, translations, tags }: Omit<McpServices, "port">,
-  source: TranscriptChangeSource,
-  scopeTagIds: readonly string[] = [],
+  {
+    library,
+    downloads,
+    transcriptions,
+    overviews,
+    translations,
+    corrections,
+    tags,
+  }: Omit<McpServices, "port">,
+  {
+    source,
+    scopeTagIds = [],
+    correctionModel,
+  }: {
+    source: TranscriptChangeSource;
+    scopeTagIds?: readonly string[] | undefined;
+    correctionModel?: CorrectionModel | undefined;
+  },
 ) =>
   ({
     search_library: ({ limit = defaultListLimit, offset = 0, tags: tagNames = [], ...query }) =>
@@ -80,15 +98,17 @@ export const toolHandlers = (
           recording: library.get(mediaId),
           transcription: transcriptions.get(mediaId).pipe(Effect.map(summarize)),
           overview: overviews.get(mediaId),
+          correction: corrections.get(mediaId),
           saved: translations.list(mediaId),
           translation: language ? translations.view(mediaId, language) : Effect.succeed(null),
         }).pipe(
-          Effect.map(({ recording, transcription, overview, saved, translation }) => {
+          Effect.map(({ recording, transcription, overview, correction, saved, translation }) => {
             const titles = new Map(translation?.chapters.map(({ id, title }) => [id, title]));
             const summary = translation ? translation.summary : overview.summary;
             return {
               recording,
               transcription,
+              correction,
               translations: saved.flatMap((entry) =>
                 entry.translatedAt === null
                   ? []
@@ -165,6 +185,18 @@ export const toolHandlers = (
       reported(transcriptions.cancel(mediaId).pipe(Effect.map(summarize))),
     retry_transcription: ({ mediaId, speakerModelId }) =>
       reported(transcriptions.retry(mediaId, speakerModelId).pipe(Effect.map(summarize))),
+    correct_transcript: ({ mediaId, notes }) =>
+      reported(corrections.enqueue(mediaId, { model: correctionModel, notes })),
+    apply_corrections: ({ mediaId, ...request }) =>
+      reported(
+        transcriptions.correct(mediaId, request, { modelName: null, source }).pipe(
+          Effect.map(({ job, corrected, rejected }) => ({
+            transcription: summarize(job),
+            correctedCount: corrected,
+            rejectedCount: rejected,
+          })),
+        ),
+      ),
     edit_transcript: ({ mediaId, ...request }) =>
       reported(transcriptions.edit(mediaId, request, source).pipe(Effect.map(summarize))),
     replace_in_transcript: ({ mediaId, ...request }) =>
@@ -174,7 +206,14 @@ export const toolHandlers = (
     merge_speakers: ({ mediaId, ...request }) =>
       reported(transcriptions.mergeSpeakers(mediaId, request, source).pipe(Effect.map(summarize))),
     rename_speaker: ({ mediaId, ...request }) =>
-      reported(transcriptions.renameSpeaker(mediaId, request).pipe(Effect.map(summarize))),
+      reported(
+        transcriptions.renameSpeaker(mediaId, request).pipe(
+          Effect.map(({ job, previousName }) => ({
+            transcription: summarize(job),
+            previousName,
+          })),
+        ),
+      ),
     list_transcript_changes: ({ mediaId, limit = defaultListLimit, offset = 0 }) =>
       reported(transcriptions.history(mediaId, { limit, offset })),
     restore_transcript: ({ mediaId, ...request }) =>
@@ -218,7 +257,7 @@ export const toolHandlers = (
 export function createMcpHandler(services: McpServices) {
   return HttpRouter.toWebHandler(
     McpServer.toolkit(movoTools).pipe(
-      Layer.provide(movoTools.toLayer(toolHandlers(services, "mcp"))),
+      Layer.provide(movoTools.toLayer(toolHandlers(services, { source: "mcp" }))),
       Layer.provideMerge(
         McpServer.layerHttp({
           name: "movo",

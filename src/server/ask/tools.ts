@@ -6,6 +6,7 @@ import type { MediaItem } from "../../shared/contracts/media.ts";
 import { MediaError } from "../media/error.ts";
 import type { toolHandlers } from "../mcp/server.ts";
 import {
+  chatCorrectionDescription,
   defaultListLimit,
   movoTools,
   originalTranscriptDescription,
@@ -19,6 +20,7 @@ export const chatReadTools = [
   "list_transcript_changes",
 ] as const;
 export const chatEditTools = [
+  "correct_transcript",
   "edit_transcript",
   "replace_in_transcript",
   "assign_speaker",
@@ -35,6 +37,12 @@ export const chatDefinitions = {
     success: movoTools.tools.read_transcript.successSchema,
     failure: movoTools.tools.read_transcript.failureSchema,
   }),
+  correct_transcript: Tool.make("correct_transcript", {
+    description: chatCorrectionDescription,
+    parameters: movoTools.tools.correct_transcript.parametersSchema,
+    success: movoTools.tools.correct_transcript.successSchema,
+    failure: movoTools.tools.correct_transcript.failureSchema,
+  }),
 };
 type Handlers = ReturnType<typeof toolHandlers>;
 export interface ToolScope {
@@ -43,8 +51,6 @@ export interface ToolScope {
   pagePassages: number;
 }
 type FindRecording = (mediaId: string) => Effect.Effect<MediaItem, MediaError>;
-
-const isEditTool = (name: ChatToolName) => chatEditTools.some((editTool) => editTool === name);
 
 const withoutNulls = (input: unknown) =>
   Predicate.isObject(input)
@@ -133,6 +139,11 @@ const runners = (
     decodeInput(movoTools.tools.list_transcript_changes.parametersSchema, input).pipe(
       Effect.tap((request) => withinScope(scope, request.mediaId, find)),
       Effect.flatMap(handlers.list_transcript_changes),
+    ),
+  correct_transcript: (input, scope) =>
+    decodeInput(chatDefinitions.correct_transcript.parametersSchema, input).pipe(
+      Effect.tap((request) => withinScope(scope, request.mediaId, find)),
+      Effect.flatMap(handlers.correct_transcript),
     ),
   edit_transcript: (input, scope) =>
     decodeInput(movoTools.tools.edit_transcript.parametersSchema, input).pipe(
@@ -240,7 +251,6 @@ export function chatTools(handlers: Handlers, find: FindRecording, scope: ToolSc
         tool({
           description: Tool.getDescription(definition) ?? name,
           inputSchema: jsonSchema(Tool.getJsonSchema(definition)),
-          needsApproval: isEditTool(name),
           execute: (input, { abortSignal }) => settle(run[name](input, scope), abortSignal),
         }),
       ];

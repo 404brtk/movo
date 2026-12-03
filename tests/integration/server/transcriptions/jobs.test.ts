@@ -636,6 +636,13 @@ it("edits, replaces and restores a transcript while keeping search and history c
           { revision: 2, kind: "edit", source: "app", before: "saved", after: "corrected" },
         ],
       });
+      const places = (yield* jobs.places(media.id, 3)).places;
+      expect(places.map(({ before, after }) => [before, after])).toEqual([
+        ["passage.", "section."],
+        ["passage.", "section."],
+      ]);
+      expect(places[0]?.startMs).toBeLessThan(places[1]?.startMs ?? 0);
+      expect((yield* Effect.flip(jobs.places(media.id, 9))).reason).toBe("notFound");
 
       const restored = yield* jobs.restore(media.id, { revision: 3, target: 1 }, "app");
       expect(restored?.revision).toBe(4);
@@ -725,6 +732,49 @@ it("keeps one restore while switching versions and resolves restores of restores
   );
 });
 
+it("undoes a change by restoring the listed version before it, also across a removed restore", async ({
+  signal,
+}) => {
+  await withRecording(signal, (database, directory, tools, _library, media) =>
+    Effect.gen(function* () {
+      const jobs = completingJobs(database, directory, tools);
+      yield* jobs.enqueue(media.id);
+      const worker = yield* jobs.start();
+      yield* waitFor(jobs, media.id, "completed");
+      const edit = (revision: number, text: string) =>
+        jobs.edit(media.id, { revision, firstWord: 3, wordCount: 2, text }, "app");
+      const restoreTo = (revision: number, target: number) =>
+        jobs.restore(media.id, { revision, target }, "app");
+      const undo = (revision: number, change: number) =>
+        jobs.undo(media.id, { revision, change }, "app");
+      const latest = () =>
+        Effect.map(jobs.history(media.id, { limit: 1, offset: 0 }), (page) => page.changes[0]);
+
+      yield* edit(1, "Another section.");
+      yield* edit(2, "Another chapter.");
+      yield* restoreTo(3, 1);
+      yield* restoreTo(4, 2);
+      expect((yield* Effect.flip(restoreTo(5, 4))).reason).toBe("invalid");
+      expect(wordTexts(yield* undo(5, 5))).toBe("A saved passage. Another chapter.");
+      expect(yield* latest()).toMatchObject({ revision: 3, kind: "edit" });
+
+      yield* restoreTo(6, 2);
+      yield* restoreTo(7, 3);
+      expect(yield* latest()).toMatchObject({ revision: 3, kind: "edit" });
+      yield* jobs.edit(media.id, { revision: 8, firstWord: 0, wordCount: 1, text: "One" }, "app");
+      expect(wordTexts(yield* undo(9, 9))).toBe("A saved passage. Another chapter.");
+      expect(yield* latest()).toMatchObject({
+        revision: 10,
+        kind: "restore",
+        restoredRevision: 3,
+        restored: { kind: "edit", after: "chapter." },
+      });
+      expect((yield* Effect.flip(undo(10, 4))).reason).toBe("notFound");
+      yield* Fiber.interrupt(worker);
+    }),
+  );
+});
+
 it("rejects edits during a new attempt and never reuses a revision after it completes", async ({
   signal,
 }) => {
@@ -775,6 +825,68 @@ it("rejects edits during a new attempt and never reuses a revision after it comp
 const speakersOf = (job: { transcript: Transcript | null } | null) =>
   job?.transcript?.words.map((word) => word.speaker);
 
+it("lists a speaker change across two speakers as one place for each of them", async ({
+  signal,
+}) => {
+  await withRecording(signal, (database, directory, tools, _library, media) =>
+    Effect.gen(function* () {
+      const spoken = {
+        ...transcript,
+        words: transcript.words.map((word, index) => ({ ...word, speaker: index < 3 ? 1 : 2 })),
+      };
+      const jobs = createTranscriptions(database, { dataDirectory: directory }, tools, {
+        check: () => Effect.void,
+        transcribe: (_request, report) =>
+          Effect.sync(() => {
+            report.device(device);
+            return spoken;
+          }),
+      });
+      yield* jobs.enqueue(media.id);
+      const worker = yield* jobs.start();
+      yield* waitFor(jobs, media.id, "completed");
+
+      const assigned = yield* jobs.assignSpeaker(
+        media.id,
+        { revision: 1, firstWord: 2, wordCount: 3, speaker: 3 },
+        "app",
+      );
+      expect(speakersOf(assigned)).toEqual([1, 1, 3, 3, 3]);
+      expect((yield* jobs.places(media.id, 2)).places).toMatchObject([
+        { startMs: transcript.words[2]?.startMs, speaker: { before: 1, after: 3 } },
+        { startMs: transcript.words[3]?.startMs, speaker: { before: 2, after: 3 } },
+      ]);
+      expect((yield* jobs.history(media.id, { limit: 10, offset: 0 })).changes).toMatchObject([
+        { revision: 2, kind: "speaker", replacementCount: 2 },
+      ]);
+
+      yield* jobs.edit(
+        media.id,
+        { revision: 2, firstWord: 2, wordCount: 1, text: "passage, really." },
+        "app",
+      );
+      const restored = yield* jobs.restore(media.id, { revision: 3, target: 1 }, "app");
+      expect(speakersOf(restored)).toEqual([1, 1, 1, 2, 2]);
+      expect((yield* jobs.places(media.id, 4)).places).toMatchObject([
+        { before: "passage, really.", after: "passage.", speaker: { before: 3, after: 1 } },
+        { before: "Another passage.", after: "Another passage.", speaker: { before: 3, after: 2 } },
+      ]);
+
+      yield* jobs.edit(media.id, { revision: 4, firstWord: 2, wordCount: 2, text: "word" }, "app");
+      yield* jobs.assignSpeaker(
+        media.id,
+        { revision: 5, firstWord: 2, wordCount: 1, speaker: 3 },
+        "app",
+      );
+      yield* jobs.restore(media.id, { revision: 6, target: 4 }, "app");
+      expect((yield* jobs.places(media.id, 7)).places).toEqual([
+        expect.objectContaining({ before: "word", after: "passage. Another", speaker: null }),
+      ]);
+      yield* Fiber.interrupt(worker);
+    }),
+  );
+});
+
 it("assigns, merges and names speakers, keeping names apart from the history it restores", async ({
   signal,
 }) => {
@@ -798,8 +910,8 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
 
       const named = yield* jobs.renameSpeaker(media.id, { speaker: 2, name: "  Ann  " });
       expect(named).toMatchObject({
-        revision: 1,
-        transcript: { speakers: [{ id: 2, name: "Ann" }] },
+        job: { revision: 1, transcript: { speakers: [{ id: 2, name: "Ann" }] } },
+        previousName: null,
       });
       expect(
         (yield* Effect.flip(jobs.renameSpeaker(media.id, { speaker: 3, name: "Bob" }))).reason,
@@ -812,6 +924,9 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
       );
       expect(assigned?.revision).toBe(2);
       expect(speakersOf(assigned)).toEqual([1, 1, 1, 3, 3]);
+      expect((yield* jobs.places(media.id, 2)).places).toMatchObject([
+        { speaker: { before: 2, after: 3 } },
+      ]);
       expect(assigned?.transcript?.speakers).toEqual([{ id: 2, name: "Ann" }]);
       for (const request of [
         { revision: 2, firstWord: 0, wordCount: 1, speaker: 5 },
@@ -863,12 +978,34 @@ it("assigns, merges and names speakers, keeping names apart from the history it 
       const restored = yield* jobs.restore(media.id, { revision: 3, target: 2 }, "app");
       expect(restored).toMatchObject({
         revision: 4,
+        resultRevision: 1,
         transcript: { speakers: [{ id: 2, name: "Ann" }] },
       });
       expect(speakersOf(restored)).toEqual([1, 1, 1, 3, 3]);
-      const cleared = yield* jobs.renameSpeaker(media.id, { speaker: 2, name: " " });
-      expect(cleared?.revision).toBe(4);
-      expect(cleared?.transcript).not.toHaveProperty("speakers");
+      const stale = yield* Effect.flip(
+        jobs.renameSpeaker(media.id, { speaker: 2, name: "Hanna", expectedName: "Anna" }),
+      );
+      expect(stale.reason).toBe("conflict");
+      const transcribedAgain = yield* Effect.flip(
+        jobs.renameSpeaker(media.id, {
+          speaker: 2,
+          name: "",
+          expectedName: "Ann",
+          expectedResultRevision: 2,
+        }),
+      );
+      expect(transcribedAgain.message).toBe(
+        "The recording was transcribed again since, so its speakers may be different people.",
+      );
+      const cleared = yield* jobs.renameSpeaker(media.id, {
+        speaker: 2,
+        name: " ",
+        expectedName: "Ann",
+        expectedResultRevision: 1,
+      });
+      expect(cleared.previousName).toBe("Ann");
+      expect(cleared.job?.revision).toBe(4);
+      expect(cleared.job?.transcript).not.toHaveProperty("speakers");
       yield* Fiber.interrupt(worker);
     }),
   );

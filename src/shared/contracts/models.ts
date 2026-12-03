@@ -45,8 +45,11 @@ export const ModelStatus = Schema.Struct({
 export type ModelStatus = typeof ModelStatus.Type;
 export const SpeakerLabels = Schema.Struct({ speakerModelId: Schema.NullOr(SpeakerModelId) });
 export type SpeakerLabels = typeof SpeakerLabels.Type;
+export const CorrectionSetting = Schema.Struct({ correctWithAi: Schema.Boolean });
+export type CorrectionSetting = typeof CorrectionSetting.Type;
 export const ModelCatalog = Schema.Struct({
   models: Schema.Array(ModelStatus),
   ...SpeakerLabels.fields,
+  ...CorrectionSetting.fields,
 });
 export type ModelCatalog = typeof ModelCatalog.Type;

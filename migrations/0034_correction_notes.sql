@@ -1,0 +1,1 @@
+ALTER TABLE `transcript_corrections` ADD `notes` text;

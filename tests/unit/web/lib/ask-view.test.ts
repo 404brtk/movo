@@ -1,17 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { AiConnection, ChatMessage, ChatPart } from "../../../../src/shared/contracts/ask.ts";
-import type {
-  TranscriptionJob,
-  TranscriptWord,
-} from "../../../../src/shared/contracts/transcriptions.ts";
+import type { CorrectionStatus } from "../../../../src/shared/contracts/corrections.ts";
 import {
   connectionLabel,
-  editReceipt,
+  changedRevision,
+  correctionEffect,
+  editEffect,
+  speakerNameUndo,
   editRevision,
   isEditTool,
   mediaLink,
   modelChanges,
-  proposedChanges,
   revealHiddenCharacters,
   stepReceipt,
   toolLabel,
@@ -89,14 +88,39 @@ it("names connections by provider or by local server", () => {
 });
 
 type ToolPart = Extract<ChatPart, { type: "tool" }>;
+const named = (name: string, resultRevision = 4) => ({
+  resultRevision,
+  transcript: { language: "en", words: [], speakers: [{ id: 2, name }] },
+});
+const unnamed = { resultRevision: 4, transcript: { language: "en", words: [] } };
+const label = (speaker: number) => (speaker === 1 ? "Bob" : `Speaker ${speaker}`);
 const tool = (toolName: string, input: unknown, extra: Partial<ToolPart> = {}): ToolPart => ({
   type: "tool",
   toolName,
   input,
   state: "done",
-  approvalId: null,
   resultCount: null,
+  revision: null,
+  attempt: null,
   ...extra,
+});
+
+const replace = (resultCount: number, revision: number) =>
+  tool("replace_in_transcript", { revision: 4 }, { resultCount, revision });
+const edit = (revision: number | null) => tool("edit_transcript", { revision: 4 }, { revision });
+
+const correction = (change: Partial<CorrectionStatus>): CorrectionStatus => ({
+  status: "running",
+  attempt: "a",
+  modelName: "Model",
+  notes: null,
+  done: 3,
+  total: 13,
+  error: null,
+  noModel: false,
+  correctedCount: null,
+  resultRevision: null,
+  ...change,
 });
 
 const scan = (progress: { done: number; total: number } | null) =>
@@ -155,130 +179,158 @@ describe("answer receipts", () => {
     expect(stepReceipt([tool("read_transcript", {}, { state: "running" })], false)).toEqual([]);
   });
 
-  it("describes the model's transcript context when there is answer text", () => {
-    const whole: ChatMessage = {
+  it("notes only an answer whose transcript didn't fit, once it has text", () => {
+    const parts: ChatMessage = {
       ...message(2, "Model A"),
-      transcriptReading: "whole",
+      transcriptReading: "parts",
       parts: [{ type: "text", text: "An answer." }],
     };
-    expect(transcriptReceipt(whole)).toBe("Read the whole transcript");
-    expect(transcriptReceipt({ ...whole, transcriptReading: "parts" })).toBe(
+    expect(transcriptReceipt(parts)).toBe("The whole transcript didn't fit in Model A's context");
+    expect(transcriptReceipt({ ...parts, transcriptReading: "whole" })).toBeNull();
+    expect(transcriptReceipt({ ...parts, transcriptReading: null })).toBeNull();
+    expect(transcriptReceipt({ ...parts, state: "stopped", parts: [] })).toBeNull();
+    expect(transcriptReceipt({ ...parts, state: "answering", parts: [] }, "Live text")).toBe(
       "The whole transcript didn't fit in Model A's context",
     );
-    expect(transcriptReceipt({ ...whole, transcriptReading: null })).toBeNull();
-    expect(transcriptReceipt({ ...whole, state: "stopped", parts: [] })).toBeNull();
-    expect(transcriptReceipt({ ...whole, state: "answering", parts: [] }, "Live text")).toBe(
-      "Read the whole transcript",
-    );
   });
 
-  it("describes what an approved or declined change did", () => {
-    expect(editReceipt(tool("replace_in_transcript", {}, { resultCount: 3 }))).toBe(
-      "Replaced 3 places",
-    );
-    expect(editReceipt(tool("replace_in_transcript", {}, { resultCount: 1 }))).toBe(
-      "Replaced 1 place",
-    );
-    expect(editReceipt(tool("replace_in_transcript", {}, { resultCount: 0 }))).toBe(
-      "Nothing matched, so nothing changed",
-    );
-    expect(editReceipt(tool("edit_transcript", {}, { state: "denied" }))).toBe("Not changed");
+  it("shows a change that changed something and only notes one that didn't", () => {
+    expect([replace(3, 5), replace(1, 5), replace(0, 4)].map((part) => editEffect(part))).toEqual([
+      { tone: "done", text: "Replaced 3 places" },
+      { tone: "done", text: "Replaced 1 place" },
+      { tone: "note", text: "Nothing matched, so nothing changed" },
+    ]);
+    expect([edit(5), edit(4), edit(null)].map((part) => editEffect(part))).toEqual([
+      { tone: "done", text: "Changed a passage" },
+      { tone: "note", text: "Nothing changed" },
+      { tone: "note", text: "Nothing changed" },
+    ]);
+    expect([edit(5), edit(4)].map(changedRevision)).toEqual([5, null]);
+    expect(changedRevision({ ...edit(5), state: "running" })).toBeNull();
+    expect(editEffect({ ...edit(null), state: "running" })).toEqual({
+      tone: "working",
+      text: "Changing the transcript…",
+    });
+    expect(editEffect({ ...edit(null), state: "failed" })).toEqual({
+      tone: "problem",
+      text: "The change couldn't be made",
+    });
   });
 
-  it("treats speaker tools as approved changes and previews the passage and speakers", () => {
-    const assign = tool("assign_speaker", { revision: 4, firstWord: 1, wordCount: 2, speaker: 3 });
-    const merge = tool("merge_speakers", { revision: 4, speaker: 2, into: 1 });
+  it("follows the correction its tool started to the end and notes what changed nothing", () => {
+    const started = tool("correct_transcript", {}, { attempt: "a" });
+    expect(isEditTool(started)).toBe(true);
+    expect(
+      [
+        correction({ status: "queued", done: 0, total: 0 }),
+        correction({ done: 0 }),
+        correction({}),
+        correction({ done: 13 }),
+        correction({ status: "completed", correctedCount: 2, resultRevision: 5 }),
+        correction({ status: "completed", correctedCount: 0 }),
+        correction({ status: "failed", error: "The model provider is busy." }),
+        correction({ status: "cancelled" }),
+        null,
+        undefined,
+      ].map((status) => correctionEffect(started, status)),
+    ).toEqual([
+      { tone: "working", text: "Waiting to correct the transcript…" },
+      { tone: "working", text: "Correcting the transcript…", detail: "Checking 13 passages" },
+      { tone: "working", text: "Correcting the transcript…", detail: "3 of 13 passages checked" },
+      { tone: "working", text: "Saving the corrections…" },
+      { tone: "done", text: "Corrected 2 places", detail: "By Model" },
+      { tone: "note", text: "Model found nothing to correct" },
+      {
+        tone: "problem",
+        text: "Couldn't correct the transcript. The model provider is busy.",
+      },
+      { tone: "note", text: "Correct with AI stopped before it changed anything" },
+      { tone: "note", text: "Correct with AI ran on an earlier transcript" },
+      null,
+    ]);
+    expect(correctionEffect({ ...started, state: "running" }, undefined)).toEqual({
+      tone: "working",
+      text: "Starting Correct with AI…",
+    });
+    expect(correctionEffect({ ...started, state: "failed" }, undefined)).toEqual({
+      tone: "problem",
+      text: "Couldn't start Correct with AI",
+    });
+  });
+
+  it("treats speaker tools as changes and names the speakers they changed", () => {
+    const assign = tool(
+      "assign_speaker",
+      { revision: 4, firstWord: 1, wordCount: 2, speaker: 3 },
+      { revision: 5 },
+    );
+    const merge = tool("merge_speakers", { revision: 4, speaker: 2, into: 1 }, { revision: 5 });
     const rename = tool("rename_speaker", { speaker: 2, name: " Ann " });
-    const job = speakerJob(4, [
-      { startMs: 0, endMs: 500, text: "Hello.", speaker: 1 },
-      { startMs: 61000, endMs: 61400, text: "Fine,", speaker: 2 },
-      { startMs: 61400, endMs: 62000, text: "thanks.", speaker: 2 },
-    ]);
     expect([assign, merge, rename].every(isEditTool)).toBe(true);
-    expect([assign, merge, rename].map(editReceipt)).toEqual([
-      "Changed the speaker",
-      "Merged speakers",
-      "Named a speaker",
+    expect([assign, merge, rename].map((part) => editEffect(part, label).text)).toEqual([
+      "Changed the speaker to Speaker 3",
+      "Merged Speaker 2 into Bob",
+      "Named Speaker 2 “Ann”",
     ]);
-    expect([assign, merge, rename].map((part) => proposedChanges(part, job))).toEqual([
-      [{ context: "1:01 “Fine, thanks.”", before: "Bob", after: "Speaker 3" }],
-      [{ context: null, before: "Bob", after: "Speaker 1" }],
-      [{ context: null, before: "Bob", after: "Ann" }],
-    ]);
-    expect(proposedChanges(tool("rename_speaker", { speaker: 2, name: "" }), job)).toEqual([
-      { context: null, before: "Bob", after: "Speaker 2" },
-    ]);
+    expect(editEffect(tool("rename_speaker", { speaker: 2, name: "" })).text).toBe(
+      "Removed the name of Speaker 2",
+    );
     expect([assign, merge, rename].map(editRevision)).toEqual([4, 4, null]);
     expect(stepReceipt([assign, merge, rename], false)).toEqual([]);
   });
 
-  it("names only the word range of a speaker change it cannot read in the current transcript", () => {
-    const assign = tool("assign_speaker", { revision: 4, firstWord: 0, wordCount: 14, speaker: 2 });
-    expect(proposedChanges(assign)).toEqual([
-      { context: "Words 1–14", before: null, after: "Speaker 2" },
-    ]);
-    const words = Array.from({ length: 14 }, (_, index) => ({
-      startMs: index * 100,
-      endMs: index * 100 + 100,
-      text: `w${index}`,
-      speaker: 1,
-    }));
-    expect(proposedChanges(assign, speakerJob(5, words))).toEqual([
-      { context: "Words 1–14", before: null, after: "Bob" },
-    ]);
-    expect(proposedChanges(assign, speakerJob(4, words))).toEqual([
-      {
-        context: "0:00 “w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11…”",
-        before: "Speaker 1",
-        after: "Bob",
-      },
-    ]);
-  });
-
-  it("previews each changed run of an edit and the whole text when it cannot read the transcript", () => {
-    const words = [
-      { startMs: 1000, endMs: 1500, text: "The", speaker: 1 },
-      { startMs: 1500, endMs: 2000, text: "Avatar", speaker: 1 },
-      { startMs: 2000, endMs: 2500, text: "met", speaker: 1 },
-      { startMs: 62000, endMs: 62500, text: "the", speaker: 1 },
-      { startMs: 62500, endMs: 63000, text: "Avatar", speaker: 1 },
-      { startMs: 63000, endMs: 63500, text: "again", speaker: 1 },
-    ];
-    const edit = tool("edit_transcript", {
-      revision: 4,
-      firstWord: 0,
-      wordCount: 6,
-      text: "The sravatar met the sravatar",
+  it("undoes a speaker name back to the previous one while it is still the speaker's name", () => {
+    const rename = tool(
+      "rename_speaker",
+      { speaker: 2, name: " Ann " },
+      { previousName: "Anna", resultRevision: 4 },
+    );
+    expect(speakerNameUndo(rename, named("Ann"))).toEqual({
+      speaker: 2,
+      name: "Anna",
+      expectedName: "Ann",
+      expectedResultRevision: 4,
     });
-    expect(proposedChanges(edit, speakerJob(4, words))).toEqual([
-      { context: "0:01", before: "Avatar", after: "sravatar" },
-      { context: "1:02", before: "Avatar again", after: "sravatar" },
-    ]);
-    expect(proposedChanges(edit, speakerJob(5, words))).toEqual([
-      { context: null, before: null, after: "The sravatar met the sravatar" },
-    ]);
+    expect(speakerNameUndo(rename, named("Hanna"))).toBeNull();
+    expect(speakerNameUndo(rename, named("Ann", 9))).toBeNull();
+    expect(speakerNameUndo({ ...rename, state: "failed" }, named("Ann"))).toBeNull();
+    const first = tool(
+      "rename_speaker",
+      { speaker: 2, name: "Ann" },
+      { previousName: null, resultRevision: 4 },
+    );
+    expect(speakerNameUndo(first, named("Ann"))).toEqual({
+      speaker: 2,
+      name: "",
+      expectedName: "Ann",
+      expectedResultRevision: 4,
+    });
+    const cleared = tool(
+      "rename_speaker",
+      { speaker: 2, name: "" },
+      { previousName: "Ann", resultRevision: 4 },
+    );
+    expect(speakerNameUndo(cleared, unnamed)).toEqual({
+      speaker: 2,
+      name: "Ann",
+      expectedName: "",
+      expectedResultRevision: 4,
+    });
+    expect(speakerNameUndo(cleared, { ...unnamed, resultRevision: 9 })).toBeNull();
+    expect(
+      speakerNameUndo(
+        tool("rename_speaker", { speaker: 2, name: "" }, { previousName: "Ann" }),
+        unnamed,
+      ),
+    ).toBeNull();
+    expect(
+      speakerNameUndo(
+        tool("rename_speaker", { speaker: 2, name: "" }, { previousName: null, resultRevision: 4 }),
+        unnamed,
+      ),
+    ).toBeNull();
+    expect(
+      speakerNameUndo(tool("rename_speaker", { speaker: 2, name: "Ann" }), named("Ann")),
+    ).toBeNull();
   });
 });
-
-function speakerJob(revision: number, words: TranscriptWord[]): TranscriptionJob {
-  return {
-    mediaId: id,
-    modelId: "parakeet-ultra-q8",
-    speakerModelId: null,
-    resultSpeakerModelId: null,
-    status: "completed",
-    phase: "finished",
-    phaseProgress: null,
-    transcript: { language: "en", words, speakers: [{ id: 2, name: "Bob" }] },
-    revision,
-    resultRevision: 1,
-    device: null,
-    speakerDevice: null,
-    resultDevice: null,
-    resultSpeakerDevice: null,
-    error: null,
-    cleanupError: null,
-    createdAt: 1,
-    updatedAt: 1,
-  };
-}

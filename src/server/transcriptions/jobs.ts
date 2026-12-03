@@ -11,11 +11,14 @@ import {
   type SpeakerAssignment,
   type SpeakerMerge,
   type SpeakerRename,
+  type PassageCorrection,
   type TranscriptChangeSource,
+  type TranscriptCorrection,
   type TranscriptionDevice,
   type TranscriptionPhase,
   type TranscriptReplace,
   type TranscriptRestore,
+  type TranscriptUndo,
 } from "../../shared/contracts/transcriptions.ts";
 import {
   applyPatch,
@@ -23,6 +26,7 @@ import {
   diffWords,
   editWords,
   invertPatch,
+  isCorrection,
   mergeSpeaker,
   replaceRanges,
   replaceWords,
@@ -48,8 +52,10 @@ import {
 import {
   type HistoryScope,
   hasVersion,
+  versionBefore,
   latestRestore,
   listChanges,
+  changePlaces,
   patchesBackTo,
   recordChange,
   removeChange,
@@ -57,12 +63,18 @@ import {
 } from "./history.ts";
 import { addFixes, applyDictionary } from "./dictionary-store.ts";
 import { queueTranscription } from "./queue.ts";
+import { restartCorrection, stopCorrection } from "../corrections/queue.ts";
 import { transcriptionJobs, type transcriptChanges } from "./transcriptions.schema.ts";
 
 type TranscriptWriter = Pick<
   AppDatabase,
   "select" | "update" | "insert" | "delete" | "run" | "all"
 >;
+
+export type SavedChangeHook = (
+  transaction: TranscriptWriter,
+  saved: { revision: number; places: number },
+) => void;
 
 interface TranscriptStore<Result> {
   scope: HistoryScope;
@@ -76,7 +88,10 @@ interface TranscriptStore<Result> {
 }
 
 type ChangePlan = Effect.Effect<
-  Pick<typeof transcriptChanges.$inferInsert, "kind" | "restoredRevision" | "patch"> & {
+  Pick<
+    typeof transcriptChanges.$inferInsert,
+    "kind" | "restoredRevision" | "patch" | "modelName"
+  > & {
     replacing?: { revision: number; words: Transcript["words"] } | undefined;
   },
   MediaError
@@ -103,6 +118,9 @@ export interface TranscriptionEngine {
   ) => Effect.Effect<Transcript, MediaError>;
 }
 
+const passageEnd = (correction: PassageCorrection | undefined) =>
+  correction ? correction.firstWord + correction.wordCount : 0;
+
 const storage = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
@@ -121,6 +139,10 @@ export function createTranscriptions(
   config: { dataDirectory: string },
   tools: Pick<MediaTools, "resolve">,
   engine: TranscriptionEngine,
+  {
+    wakeCorrections,
+    abortCorrection,
+  }: { wakeCorrections?: () => void; abortCorrection?: (attempt: string) => void } = {},
 ) {
   const library = createMediaLibrary(database, config.dataDirectory, () =>
     tools.resolve("ffprobe"),
@@ -224,7 +246,7 @@ export function createTranscriptions(
                 "The engine returned words outside this recording.",
               );
             const labeled = transcript.words.some((word) => word.speaker !== undefined);
-            database.transaction((transaction) => {
+            const correcting = database.transaction((transaction) => {
               const completed = updateRunning(
                 job.mediaId,
                 {
@@ -238,14 +260,16 @@ export function createTranscriptions(
                 },
                 transaction,
               );
-              if (completed.changes === 0) return;
+              if (completed.changes === 0) return false;
               restartHistory(transaction, job.mediaId);
               setSearchTranscript(
                 transaction,
                 job.mediaId,
                 applyDictionary(transaction, job.mediaId, transcript),
               );
+              return restartCorrection(transaction, job.mediaId);
             });
+            if (correcting) wakeCorrections?.();
           });
         }),
       );
@@ -363,6 +387,7 @@ export function createTranscriptions(
     revision: number,
     source: TranscriptChangeSource,
     plan: (transcript: Transcript, resultRevision: number) => ChangePlan,
+    whenSaved?: SavedChangeHook,
   ) =>
     Effect.gen(function* () {
       const job = yield* store.load;
@@ -397,15 +422,52 @@ export function createTranscriptions(
               patch,
               ...description,
             });
+          whenSaved?.(transaction, { revision: revision + 1, places: patch.length });
         });
       });
       return yield* store.result;
     }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions));
+  const restoreVersion = <Result>(
+    store: TranscriptStore<Result>,
+    revision: number,
+    source: TranscriptChangeSource,
+    chooseTarget: (resultRevision: number) => number,
+  ) =>
+    change(store, revision, source, ({ words }, resultRevision) =>
+      storage(() => {
+        const target = chooseTarget(resultRevision);
+        const restored = patchesBackTo(database, store.scope, target).reduce(applyPatch, words);
+        const description = { kind: "restore" as const, restoredRevision: target };
+        if (diffWords(words, restored).length === 0) return { ...description, patch: [] };
+        const previousRestore = latestRestore(database, store.scope);
+        const replacing = previousRestore && {
+          revision: previousRestore.revision,
+          words: applyPatch(words, invertPatch(previousRestore.patch)),
+        };
+        return {
+          ...description,
+          patch: diffWords(replacing?.words ?? words, restored),
+          replacing,
+        };
+      }),
+    );
   const editing = <Result>(storeOf: (id: string) => TranscriptStore<Result>) => ({
     history: (id: string, page: { limit: number; offset: number }) => {
       const store = storeOf(id);
       return Effect.andThen(store.check, () =>
         storage(() => listChanges(database, store.scope, page)),
+      );
+    },
+    places: (id: string, revision: number) => {
+      const store = storeOf(id);
+      return Effect.andThen(store.check, () =>
+        storage(() => changePlaces(database, store.scope, revision)),
+      ).pipe(
+        Effect.flatMap((places) =>
+          places
+            ? Effect.succeed(places)
+            : Effect.fail(new MediaError("notFound", "This change is no longer in the history.")),
+        ),
       );
     },
     edit: (id: string, request: PassageEdit, source: TranscriptChangeSource) =>
@@ -435,31 +497,22 @@ export function createTranscriptions(
       ),
     restore: (id: string, request: TranscriptRestore, source: TranscriptChangeSource) => {
       const store = storeOf(id);
-      return change(store, request.revision, source, ({ words }, resultRevision) =>
-        storage(() => {
-          if (
-            ![resultRevision, request.revision].includes(request.target) &&
-            !hasVersion(database, store.scope, request.target)
-          )
-            throw new MediaError("invalid", "Choose a version from the transcript history.");
-          const restored = patchesBackTo(database, store.scope, request.target).reduce(
-            applyPatch,
-            words,
-          );
-          const description = { kind: "restore" as const, restoredRevision: request.target };
-          if (diffWords(words, restored).length === 0) return { ...description, patch: [] };
-          const previousRestore = latestRestore(database, store.scope);
-          const replacing = previousRestore && {
-            revision: previousRestore.revision,
-            words: applyPatch(words, invertPatch(previousRestore.patch)),
-          };
-          return {
-            ...description,
-            patch: diffWords(replacing?.words ?? words, restored),
-            replacing,
-          };
-        }),
-      );
+      return restoreVersion(store, request.revision, source, (resultRevision) => {
+        if (
+          ![resultRevision, request.revision].includes(request.target) &&
+          !hasVersion(database, store.scope, request.target)
+        )
+          throw new MediaError("invalid", "Choose a version from the transcript history.");
+        return request.target;
+      });
+    },
+    undo: (id: string, request: TranscriptUndo, source: TranscriptChangeSource) => {
+      const store = storeOf(id);
+      return restoreVersion(store, request.revision, source, (resultRevision) => {
+        if (!hasVersion(database, store.scope, request.change))
+          throw new MediaError("notFound", "This change is no longer in the history.");
+        return versionBefore(database, store.scope, request.change) ?? resultRevision;
+      });
     },
   });
   const chosenSpeakerModel = () => storage(() => readSpeakerModelId(database));
@@ -499,6 +552,61 @@ export function createTranscriptions(
         });
         yield* storage(() => addFixes(database, entries, fixes));
         return { job, fixed: fixes.length };
+      }),
+    correct: (
+      id: string,
+      { revision, corrections }: TranscriptCorrection,
+      {
+        modelName,
+        source,
+        whenSaved,
+      }: {
+        modelName: string | null;
+        source: TranscriptChangeSource;
+        whenSaved?: SavedChangeHook;
+      },
+    ) =>
+      Effect.gen(function* () {
+        let corrected = 0;
+        let rejected = 0;
+        const job = yield* change(
+          originalStore(id),
+          revision,
+          source,
+          ({ words }) => {
+            const ordered = corrections.toSorted(
+              (first, second) => first.firstWord - second.firstWord,
+            );
+            const misplaced = ordered.some(
+              (correction, index) =>
+                correction.firstWord + correction.wordCount > words.length ||
+                correction.firstWord < passageEnd(ordered[index - 1]),
+            );
+            if (misplaced)
+              return Effect.fail(
+                new MediaError(
+                  "invalid",
+                  "Choose words inside the transcript, with corrections that don't overlap.",
+                ),
+              );
+            const accepted = ordered.filter((correction) => {
+              const original = words
+                .slice(correction.firstWord, passageEnd(correction))
+                .map((word) => word.text)
+                .join(" ");
+              if (isCorrection(original, correction.text)) return true;
+              rejected++;
+              return false;
+            });
+            const patch = accepted.flatMap((correction) =>
+              editWords(words, correction.firstWord, correction.wordCount, correction.text),
+            );
+            corrected = patch.length;
+            return Effect.succeed({ kind: "correction", restoredRevision: null, patch, modelName });
+          },
+          whenSaved,
+        );
+        return { job, corrected, rejected };
       }),
     assignSpeaker: (id: string, request: SpeakerAssignment, source: TranscriptChangeSource) =>
       change(originalStore(id), request.revision, source, (transcript) => {
@@ -546,12 +654,34 @@ export function createTranscriptions(
       }),
     renameSpeaker: (id: string, request: SpeakerRename) =>
       Effect.gen(function* () {
-        const { transcript } = yield* editable(id);
+        const { transcript, resultRevision } = yield* editable(id);
+        if (
+          request.expectedResultRevision !== undefined &&
+          request.expectedResultRevision !== resultRevision
+        )
+          return yield* Effect.fail(
+            new MediaError(
+              "conflict",
+              "The recording was transcribed again since, so its speakers may be different people.",
+            ),
+          );
         if (!transcriptSpeakers(transcript).known(request.speaker))
           return yield* Effect.fail(
             new MediaError("invalid", "Choose a speaker from the transcript."),
           );
         const name = request.name.trim();
+        const previousName =
+          transcript.speakers?.find((speaker) => speaker.id === request.speaker)?.name ?? null;
+        if (
+          request.expectedName !== undefined &&
+          request.expectedName.trim() !== (previousName ?? "")
+        )
+          return yield* Effect.fail(
+            new MediaError(
+              "conflict",
+              "The speaker's name changed since. Reload the transcript and try again.",
+            ),
+          );
         const named = [
           ...(transcript.speakers ?? []).filter((speaker) => speaker.id !== request.speaker),
           ...(name ? [{ id: request.speaker, name }] : []),
@@ -571,7 +701,7 @@ export function createTranscriptions(
             setSearchTranscript(transaction, id, renamed);
           });
         });
-        return yield* read(id);
+        return { job: yield* read(id), previousName };
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
     removeMediaFile: (id: string) =>
       library.removeFile(id).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
@@ -620,22 +750,28 @@ export function createTranscriptions(
         yield* engine.check(speakers);
         const cleaned = yield* cleanup(id);
         if (Result.isFailure(cleaned)) return yield* Effect.fail(cleaned.failure);
-        yield* storage(() =>
-          database
-            .update(transcriptionJobs)
-            .set({
-              speakerModelId: speakers,
-              status: "queued",
-              phase: "queued",
-              phaseProgress: null,
-              device: null,
-              speakerDevice: null,
-              error: null,
-              updatedAt: Date.now(),
-            })
-            .where(and(eq(transcriptionJobs.mediaId, id), eq(transcriptionJobs.status, job.status)))
-            .run(),
+        const stopped = yield* storage(() =>
+          database.transaction((transaction) => {
+            transaction
+              .update(transcriptionJobs)
+              .set({
+                speakerModelId: speakers,
+                status: "queued",
+                phase: "queued",
+                phaseProgress: null,
+                device: null,
+                speakerDevice: null,
+                error: null,
+                updatedAt: Date.now(),
+              })
+              .where(
+                and(eq(transcriptionJobs.mediaId, id), eq(transcriptionJobs.status, job.status)),
+              )
+              .run();
+            return stopCorrection(transaction, id);
+          }),
         );
+        if (stopped) abortCorrection?.(stopped);
         return yield* read(id);
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
     start: () =>

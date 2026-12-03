@@ -7,10 +7,9 @@ import {
   type ChatPart,
   type FailureKind,
 } from "../../shared/contracts/ask.ts";
-import type { TranscriptionJob, TranscriptWord } from "../../shared/contracts/transcriptions.ts";
-import { editWords } from "../../shared/transcript-edits.ts";
-import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
-import { formatDuration } from "./format.ts";
+import type { CorrectionStatus } from "../../shared/contracts/corrections.ts";
+import type { SpeakerRename, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
+import { passageProgress } from "./correction.ts";
 
 export function connectionLabel(connection: AiConnection) {
   if (connection.kind !== "server") return providerNames[connection.kind];
@@ -67,11 +66,12 @@ const toolLabels: Record<string, { now: string; done: string }> = {
   read_transcript: { now: "Reading the transcript", done: "Read the transcript" },
   get_recording: { now: "Checking the recording", done: "Checked the recording" },
   list_transcript_changes: { now: "Reading the change history", done: "Read the change history" },
-  edit_transcript: { now: "Preparing a change", done: "Prepared a change" },
-  replace_in_transcript: { now: "Preparing a change", done: "Prepared a change" },
-  assign_speaker: { now: "Preparing a change", done: "Prepared a change" },
-  merge_speakers: { now: "Preparing a change", done: "Prepared a change" },
-  rename_speaker: { now: "Preparing a change", done: "Prepared a change" },
+  correct_transcript: { now: "Starting Correct with AI", done: "Started Correct with AI" },
+  edit_transcript: { now: "Changing the transcript", done: "Changed the transcript" },
+  replace_in_transcript: { now: "Changing the transcript", done: "Changed the transcript" },
+  assign_speaker: { now: "Changing the transcript", done: "Changed the transcript" },
+  merge_speakers: { now: "Changing the transcript", done: "Changed the transcript" },
+  rename_speaker: { now: "Changing the transcript", done: "Changed the transcript" },
 };
 
 function scanLabel(
@@ -90,11 +90,7 @@ function scanLabel(
   return "Reading the whole transcript";
 }
 
-const speakerReceipts: Record<string, string> = {
-  assign_speaker: "Changed the speaker",
-  merge_speakers: "Merged speakers",
-  rename_speaker: "Named a speaker",
-};
+const speakerTools = new Set(["assign_speaker", "merge_speakers", "rename_speaker"]);
 
 export function toolLabel(
   activity: {
@@ -143,22 +139,84 @@ export function stepReceipt(parts: readonly ChatPart[], library: boolean) {
 export function transcriptReceipt(message: ChatMessage, liveText?: string) {
   const hasText =
     liveText?.trim() || message.parts.some((part) => part.type === "text" && part.text.trim());
-  if (message.state === "failed" || !hasText) return null;
-  if (message.transcriptReading === "whole") return "Read the whole transcript";
-  if (message.transcriptReading === "parts")
-    return `The whole transcript didn't fit in ${message.modelName ?? "this model"}'s context`;
-  return null;
+  if (message.state === "failed" || !hasText || message.transcriptReading !== "parts") return null;
+  return `The whole transcript didn't fit in ${message.modelName ?? "this model"}'s context`;
 }
 
-export function editReceipt(part: ToolPart) {
-  if (part.state === "denied") return "Not changed";
-  if (part.state === "running") return "Changing the transcript…";
-  if (part.toolName === "replace_in_transcript") {
-    const count = part.resultCount ?? 0;
-    if (count === 0) return "Nothing matched, so nothing changed";
-    return `Replaced ${count} ${count === 1 ? "place" : "places"}`;
+export type ChangeEffect = {
+  tone: "working" | "done" | "note" | "problem";
+  text: string;
+  detail?: string;
+};
+
+const places = (count: number) => `${count} ${count === 1 ? "place" : "places"}`;
+
+function changedText(part: ToolPart, label: (speaker: number) => string) {
+  const speakerAt = (key: string) => label(numberField(part.input, key) ?? 0);
+  if (part.toolName === "assign_speaker") return `Changed the speaker to ${speakerAt("speaker")}`;
+  if (part.toolName === "merge_speakers")
+    return `Merged ${speakerAt("speaker")} into ${speakerAt("into")}`;
+  if (part.toolName === "replace_in_transcript") return `Replaced ${places(part.resultCount ?? 0)}`;
+  return "Changed a passage";
+}
+
+export function editEffect(
+  part: ToolPart,
+  label: (speaker: number) => string = (speaker) => `Speaker ${speaker}`,
+): ChangeEffect {
+  if (part.state === "running") return { tone: "working", text: "Changing the transcript…" };
+  if (part.state === "failed") return { tone: "problem", text: "The change couldn't be made" };
+  if (part.toolName === "rename_speaker") {
+    const name = textField(part.input, "name").trim();
+    const speaker = `Speaker ${numberField(part.input, "speaker") ?? 0}`;
+    return {
+      tone: "done",
+      text: name ? `Named ${speaker} “${name}”` : `Removed the name of ${speaker}`,
+    };
   }
-  return speakerReceipts[part.toolName] ?? "Changed a passage";
+  if (changedRevision(part) === null)
+    return {
+      tone: "note",
+      text:
+        part.toolName === "replace_in_transcript"
+          ? "Nothing matched, so nothing changed"
+          : "Nothing changed",
+    };
+  return { tone: "done", text: changedText(part, label) };
+}
+
+export function correctionEffect(
+  part: ToolPart,
+  correction: CorrectionStatus | null | undefined,
+): ChangeEffect | null {
+  if (part.state === "running") return { tone: "working", text: "Starting Correct with AI…" };
+  if (part.state === "failed") return { tone: "problem", text: "Couldn't start Correct with AI" };
+  if (correction === undefined) return null;
+  if (correction === null)
+    return { tone: "note", text: "Correct with AI ran on an earlier transcript" };
+  const { status, done, total } = correction;
+  if (status === "queued" || (status === "running" && total === 0))
+    return { tone: "working", text: "Waiting to correct the transcript…" };
+  if (status === "running")
+    return done >= total
+      ? { tone: "working", text: "Saving the corrections…" }
+      : {
+          tone: "working",
+          text: "Correcting the transcript…",
+          detail: passageProgress(done, total),
+        };
+  if (status === "failed")
+    return {
+      tone: "problem",
+      text: `Couldn't correct the transcript. ${correction.error ?? "The model stopped answering."}`,
+    };
+  if (status === "cancelled" || status === "interrupted")
+    return { tone: "note", text: "Correct with AI stopped before it changed anything" };
+  const corrected = correction.correctedCount ?? 0;
+  const model = correction.modelName ?? "Correct with AI";
+  return corrected > 0
+    ? { tone: "done", text: `Corrected ${places(corrected)}`, detail: `By ${model}` }
+    : { tone: "note", text: `${model} found nothing to correct` };
 }
 
 export const failureActions = {
@@ -171,9 +229,10 @@ export const failureActions = {
 } as const satisfies Record<FailureKind, string>;
 
 export const isEditTool = (part: ToolPart) =>
+  part.toolName === "correct_transcript" ||
   part.toolName === "edit_transcript" ||
   part.toolName === "replace_in_transcript" ||
-  part.toolName in speakerReceipts;
+  speakerTools.has(part.toolName);
 
 const numberField = (input: unknown, key: string) => {
   const value = field(input, key);
@@ -182,88 +241,41 @@ const numberField = (input: unknown, key: string) => {
 
 export const editRevision = (part: ToolPart) => numberField(part.input, "revision");
 
-const maxContextWords = 12;
-
-function assignedWords(part: ToolPart, job: TranscriptionJob | null | undefined) {
-  const firstWord = numberField(part.input, "firstWord") ?? 0;
-  const wordCount = numberField(part.input, "wordCount") ?? 0;
-  const words =
-    job?.revision === editRevision(part)
-      ? (job.transcript?.words.slice(firstWord, firstWord + wordCount) ?? [])
-      : [];
-  const [first] = words;
-  if (!first)
-    return { context: `Words ${firstWord + 1}–${firstWord + wordCount}`, speaker: undefined };
-  const quoted = words
-    .slice(0, maxContextWords)
-    .map((word) => word.text)
-    .join(" ");
-  const more = words.length > maxContextWords ? "…" : "";
-  return {
-    context: `${formatDuration(first.startMs / 1000)} “${quoted}${more}”`,
-    speaker: first.speaker,
-  };
-}
-
-export interface ProposedChange {
-  context: string | null;
-  before: string | null;
-  after: string;
-}
-
-const joinedTexts = (words: readonly TranscriptWord[]) => words.map((word) => word.text).join(" ");
-
-function editedRuns(part: ToolPart, job: TranscriptionJob | null | undefined): ProposedChange[] {
-  const text = textField(part.input, "text");
-  const words = job?.revision === editRevision(part) ? job.transcript?.words : undefined;
-  const patch = words
-    ? editWords(
-        words,
-        numberField(part.input, "firstWord") ?? 0,
-        numberField(part.input, "wordCount") ?? 0,
-        text,
-      )
-    : [];
-  if (patch.length === 0) return [{ context: null, before: null, after: text }];
-  return patch.map(({ removed, inserted }) => ({
-    context: formatDuration(((removed[0] ?? inserted[0])?.startMs ?? 0) / 1000),
-    before: removed.length > 0 ? joinedTexts(removed) : null,
-    after: joinedTexts(inserted),
-  }));
-}
-
-export function proposedChanges(
+export function speakerNameUndo(
   part: ToolPart,
-  job?: TranscriptionJob | null,
-): readonly ProposedChange[] {
-  const speakers = job?.transcript ? transcriptSpeakers(job.transcript) : null;
-  const label = (id: number | null | undefined) =>
-    id === null || id === undefined ? null : (speakers?.label(id) ?? `Speaker ${id}`);
-  const speakerAt = (key: string) => label(numberField(part.input, key)) ?? "";
-  if (part.toolName === "replace_in_transcript")
-    return [
-      {
-        context: null,
-        before: textField(part.input, "find"),
-        after: textField(part.input, "replacement"),
-      },
-    ];
-  if (part.toolName === "assign_speaker") {
-    const { context, speaker } = assignedWords(part, job);
-    return [{ context, before: label(speaker), after: speakerAt("speaker") }];
-  }
-  if (part.toolName === "merge_speakers")
-    return [{ context: null, before: speakerAt("speaker"), after: speakerAt("into") }];
-  if (part.toolName === "rename_speaker")
-    return [
-      {
-        context: null,
-        before: speakerAt("speaker"),
-        after:
-          textField(part.input, "name").trim() || `Speaker ${numberField(part.input, "speaker")}`,
-      },
-    ];
-  return editedRuns(part, job);
+  job: Pick<TranscriptionJob, "resultRevision" | "transcript"> | null | undefined,
+): SpeakerRename | null {
+  const speaker = numberField(part.input, "speaker");
+  if (
+    part.toolName !== "rename_speaker" ||
+    part.state !== "done" ||
+    speaker === null ||
+    part.previousName === undefined ||
+    part.resultRevision === undefined ||
+    job?.resultRevision !== part.resultRevision
+  )
+    return null;
+  const given = textField(part.input, "name").trim();
+  const current = job.transcript?.speakers?.find((named) => named.id === speaker)?.name ?? "";
+  const previous = part.previousName ?? "";
+  return current === given && previous !== given
+    ? {
+        speaker,
+        name: previous,
+        expectedName: given,
+        expectedResultRevision: part.resultRevision,
+      }
+    : null;
+}
+
+export function changedRevision(part: ToolPart) {
+  const before = editRevision(part);
+  return part.state === "done" &&
+    before !== null &&
+    part.revision !== null &&
+    part.revision > before
+    ? part.revision
+    : null;
 }
 
 export function modelChanges(messages: readonly ChatMessage[]) {

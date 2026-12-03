@@ -17,6 +17,12 @@ import {
 } from "../../shared/contracts/media.ts";
 import { ChapterTitle } from "../../shared/contracts/overview.ts";
 import {
+  CorrectionNotes,
+  CorrectionStart,
+  CorrectionView,
+  maxCorrectionNotes,
+} from "../../shared/contracts/corrections.ts";
+import {
   maxTaggedRecordings,
   maxTagsPerRecording,
   Tag,
@@ -35,6 +41,8 @@ import {
   TranscriptHistory,
   TranscriptionJob,
   TranscriptionRetry,
+  TranscriptCorrection,
+  maxTranscriptCorrections,
   TranscriptReplace,
   TranscriptRestore,
 } from "../../shared/contracts/transcriptions.ts";
@@ -76,6 +84,12 @@ export const OriginalTranscriptPage = Schema.Struct({
   maxPassages: limit(maxPagePassages),
 });
 export const originalTranscriptDescription = `Read a saved transcript as timestamped passages, starting at the first passage that begins at or after fromMs (default 0). Returns at most maxPassages passages (default 200, up to ${maxPagePassages}); continue with nextFromMs until it is null. Each passage has the firstWord and wordCount that edit_transcript accepts, and revision identifies the transcript version that edits must name. When speakers were identified, each passage has the id of its speaker and speakers lists every speaker with its name, or Speaker and the id when it has no name.`;
+const correctionDescription = `Correct speech recognition errors in a recording's whole original transcript, such as misheard names and terms, without rewording it. Use it when the user asks to correct or clean up the whole transcript instead of editing passages one by one. notes, at most ${maxCorrectionNotes} characters, pass on what is known about the recording, such as its topic, names and terms with their spelling, or words the user said are misheard; leave them out when nothing is known. It runs in the background and saves its fixes as one change in the transcript history, which can be undone. It is not possible while a transcription is queued or running. started is false when a correction was already in progress; that correction is returned unchanged, with its own notes.`;
+const CorrectionRequest = Schema.Struct({
+  ...Recording.fields,
+  notes: Schema.optional(CorrectionNotes),
+});
+export const chatCorrectionDescription = `${correctionDescription} It uses the model of this chat.`;
 const failure = Schema.instanceOf(MediaError);
 const TagNames = Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(
   Schema.isMaxLength(maxTagsPerRecording),
@@ -120,11 +134,12 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(reads),
   Tool.make("get_recording", {
     description:
-      "Get a recording's details, the state of its transcription, its summary and its chapters. transcription is null when it was never transcribed. A completed transcript stays available while a new attempt runs. summary is null until the user writes one in Movo; its first sentence states the main point, and each key point and chapter starts at startMs. chapters is empty when the recording has none. translations lists the languages the user saved translations in; outdated is true when the original changed after the translation. Pass language to get the summary and chapter titles in a saved translation, and read the translated transcript with read_transcript and the same language.",
+      "Get a recording's details, the state of its transcription, its summary and its chapters. transcription is null when it was never transcribed. A completed transcript stays available while a new attempt runs. summary is null until the user writes one in Movo; its first sentence states the main point, and each key point and chapter starts at startMs. chapters is empty when the recording has none. correction is the latest Correct with AI run, or null when there was none. translations lists the languages the user saved translations in; outdated is true when the original changed after the translation. Pass language to get the summary and chapter titles in a saved translation, and read the translated transcript with read_transcript and the same language.",
     parameters: InLanguage,
     success: Schema.Struct({
       recording: MediaItem,
       transcription: TranscriptionSummary,
+      correction: CorrectionView,
       translations: Schema.Array(
         Schema.Struct({
           language: TranslationLanguage,
@@ -231,6 +246,22 @@ export const movoTools = Toolkit.make(
     success: TranscriptionSummary,
     failure,
   }).annotateMerge(changes({ destructive: true, idempotent: false })),
+  Tool.make("correct_transcript", {
+    description: `${correctionDescription} It uses the model chosen for new chats in Movo. Check it with get_recording: correction.status becomes completed with correctedCount, or failed with error.`,
+    parameters: CorrectionRequest,
+    success: CorrectionStart,
+    failure,
+  }).annotateMerge(changes({ idempotent: true })),
+  Tool.make("apply_corrections", {
+    description: `Save corrections you made yourself to misheard words in several passages of a recording's original transcript as one change, shown in the transcript history as Corrected with AI by an AI agent and undone together. Use it instead of edit_transcript when correcting more than one passage, and instead of correct_transcript when you correct the transcript with your own model. Take every correction from one read_transcript: revision from it, and firstWord and wordCount of the passage, whose whole corrected text is text. Corrections must not overlap; at most ${maxTranscriptCorrections}. Keep the wording, word order and punctuation; a correction that changes more than half of a passage's words, and at least three, is a rewrite and is skipped. Unchanged words keep their timestamps. Returns the transcription with its new revision, correctedCount, the number of places changed, and rejectedCount, the number of corrections skipped as rewrites. Nothing is saved when nothing changed.`,
+    parameters: Schema.Struct({ ...Recording.fields, ...TranscriptCorrection.fields }),
+    success: Schema.Struct({
+      transcription: TranscriptionSummary,
+      correctedCount: Count,
+      rejectedCount: Count,
+    }),
+    failure,
+  }).annotateMerge(changes({ idempotent: false })),
   Tool.make("edit_transcript", {
     description:
       "Replace the text of consecutive transcript words, usually a passage from read_transcript given by its firstWord and wordCount. To change a word or phrase wherever it appears, use replace_in_transcript instead. revision must be the current one from read_transcript or get_recording; after any other change the edit is rejected, so read the transcript again. Unchanged words keep their timestamps and new words share the time of the words they replace. Empty text removes the words. Editing is not possible while a new transcription attempt is queued or running. Returns the transcription with its new revision.",
@@ -261,9 +292,12 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(changes({ idempotent: false })),
   Tool.make("rename_speaker", {
     description:
-      "Name a speaker of a transcript, for example after the speakers introduce themselves. speaker is an id from speakers in read_transcript. An empty name removes the name. Names are not part of the transcript history and do not change its revision.",
+      "Name a speaker of a transcript, for example after the speakers introduce themselves. speaker is an id from speakers in read_transcript. An empty name removes the name. Names are not part of the transcript history and do not change its revision; previousName is the name the speaker had, or null when it had none, so renaming back to it undoes the change. With expectedName, the rename applies only while the speaker's name is still expectedName (empty for no name), which keeps an undo from overwriting a later rename. With expectedResultRevision, the resultRevision of the transcription in the rename's result, it applies only while the recording was not transcribed again, because a new transcription can give a speaker id to another person.",
     parameters: Schema.Struct({ ...Recording.fields, ...SpeakerRename.fields }),
-    success: TranscriptionSummary,
+    success: Schema.Struct({
+      transcription: TranscriptionSummary,
+      previousName: Schema.NullOr(Schema.String),
+    }),
     failure,
   }).annotateMerge(changes({ idempotent: true })),
   Tool.make("list_transcript_changes", {

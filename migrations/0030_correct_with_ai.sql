@@ -1,0 +1,1 @@
+ALTER TABLE `model_settings` ADD `correct_with_ai` integer DEFAULT false NOT NULL;

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import type { LanguageModel } from "ai";
-import { Cause, Effect, Exit, Queue, Schema, Semaphore } from "effect";
+import { Effect, Queue, Schema } from "effect";
 import { Transcript } from "../../shared/contracts/transcriptions.ts";
 import {
   TranslationList,
@@ -14,7 +13,6 @@ import { type TranslationLanguage } from "../../shared/contracts/languages.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
 import { findConnection } from "../ask/connections.ts";
 import { aiConnections } from "../ask/ask.schema.ts";
-import { providerError } from "../ask/model-errors.ts";
 import { languageModel } from "../ask/providers.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { MediaError } from "../media/error.ts";
@@ -24,15 +22,12 @@ import { clearVersionHistory } from "../transcriptions/history.ts";
 import { readOverview, translatedChapterRows, type OverviewSnapshot } from "./overview-source.ts";
 import { forTranslation, sourceTranscript, translationRow, translationView } from "./storage.ts";
 import {
-  modelOutputTimeout,
-  preparePassages,
-  streamResponse,
-  TranslatedPassageText,
-  translateOverview,
-  translatePassages,
-  translationMetrics,
-  type ModelRequest,
-} from "./translate.ts";
+  cloudConcurrency,
+  createModelRequests,
+  type RequestedModel,
+} from "../ai/model-requests.ts";
+import { passageMetrics, preparePassages, type PassageMetrics } from "../ai/passage-batches.ts";
+import { TranslatedPassageText, translateOverview, translatePassages } from "./translate.ts";
 import {
   deletedTranslationRevisions,
   translationChapters,
@@ -43,13 +38,10 @@ import { matchTranslation, passageWords, withSpans, translatedSources } from "./
 
 const activeStatuses = ["queued", "running"] as const;
 const translationPromptVersion = 2;
-const cloudConcurrency = 2;
 const changed = () =>
   new MediaError("conflict", "The original transcript changed. Translate the current transcript.");
 const notRunning = () => new MediaError("conflict", "The translation was stopped.");
 const unexpectedFailure = "The translation stopped because of an unexpected error. Try again.";
-const disconnected = () =>
-  new MediaError("unavailable", "The model connection was removed. Connect a model and try again.");
 
 const storage = <A>(operation: () => A) =>
   Effect.try({
@@ -91,10 +83,6 @@ const forAttempt = (job: Pick<TranslationJob, "mediaId" | "language" | "attempt"
   );
 const forCheckpoints = ({ mediaId, language }: Pick<TranslationJob, "mediaId" | "language">) =>
   and(eq(translationPassages.mediaId, mediaId), eq(translationPassages.language, language));
-const rejectedKey = (error: unknown) => {
-  const status = providerError(error)?.statusCode;
-  return status === 401 || status === 403;
-};
 
 function staleness(
   database: Pick<AppDatabase, "select">,
@@ -172,7 +160,7 @@ const queueSummary = (
 
 export function createTranslations(database: AppDatabase, createModel = languageModel) {
   const active = new Map<string, AbortController>();
-  const cloudRequests = Semaphore.makeUnsafe(cloudConcurrency);
+  const modelRequests = createModelRequests(database, createModel);
   let wakeups: readonly Queue.Queue<void>[] = [];
   let started = false;
 
@@ -228,65 +216,26 @@ export function createTranslations(database: AppDatabase, createModel = language
     return saved;
   }
 
-  function requestModel(job: TranslationJob, connectionId: string, signal: AbortSignal) {
-    const connection = findConnection(database, connectionId);
-    if (!connection) throw disconnected();
-    const assertCurrent = () => {
-      if (
-        job.scope === "all" &&
-        sourceTranscript(database, job.mediaId)?.revision !== job.sourceRevision
-      )
-        throw changed();
-      const latest = findConnection(database, connection.id);
-      if (!latest) throw disconnected();
-      return latest;
-    };
-    let reached = {
-      verifiedAt: connection.verifiedAt,
-      model: createModel(connection, job.modelId),
-    };
-    const currentModel = () => {
-      const latest = assertCurrent();
-      if (latest.verifiedAt !== reached.verifiedAt)
-        reached = { verifiedAt: latest.verifiedAt, model: createModel(latest, job.modelId) };
-      return reached.model;
-    };
-    const cloud = connection.kind !== "server";
-    const stream = async (options: ModelRequest) => {
-      signal.throwIfAborted();
-      const send = (model: LanguageModel) =>
-        streamResponse({ ...options, model, timeout: modelOutputTimeout, maxRetries: 1 });
-      const model = currentModel();
-      const verifiedAt = reached.verifiedAt;
-      try {
-        return await send(model);
-      } catch (cause) {
-        if (!rejectedKey(cause) || signal.aborted) throw cause;
-        const renewed = currentModel();
-        if (reached.verifiedAt === verifiedAt) throw cause;
-        return send(renewed);
-      }
-    };
-    const generate = async (options: ModelRequest) => {
-      if (!cloud) return stream(options);
-      const exit = await Effect.runPromiseExit(
-        Effect.tryPromise({ try: () => stream(options), catch: (cause) => cause }).pipe(
-          Semaphore.withPermit(cloudRequests),
-        ),
-        { signal },
-      );
-      if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
-      return exit.value;
-    };
-    return { connection, cloud, generate, assertCurrent };
-  }
+  const requestModel = (job: TranslationJob, signal: AbortSignal) =>
+    modelRequests({
+      connectionId: job.connectionId,
+      modelId: job.modelId,
+      signal,
+      ensureSource: () => {
+        if (
+          job.scope === "all" &&
+          sourceTranscript(database, job.mediaId)?.revision !== job.sourceRevision
+        )
+          throw changed();
+      },
+    });
 
   async function translateTranscript(
     job: TranslationJob,
     source: Transcript,
-    model: ReturnType<typeof requestModel>,
+    model: RequestedModel,
     signal: AbortSignal,
-    metrics: ReturnType<typeof translationMetrics>,
+    metrics: PassageMetrics,
   ) {
     const passages = transcriptPassages(source.words);
     const previous =
@@ -351,11 +300,7 @@ export function createTranslations(database: AppDatabase, createModel = language
     };
   }
 
-  async function translateSummary(
-    job: TranslationJob,
-    model: ReturnType<typeof requestModel>,
-    signal: AbortSignal,
-  ) {
+  async function translateSummary(job: TranslationJob, model: RequestedModel, signal: AbortSignal) {
     const overview = readOverview(database, job.mediaId);
     const translated = translatedChapterRows(database, job.mediaId, job.language);
     const writesSummary =
@@ -417,16 +362,15 @@ export function createTranslations(database: AppDatabase, createModel = language
     const controller = new AbortController();
     active.set(job.attempt, controller);
     const startedAt = Date.now();
-    const metrics = translationMetrics();
+    const metrics = passageMetrics();
     let outcome: "completed" | "failed" | "cancelled" | "interrupted" = "completed";
     let unexpected: unknown;
     try {
       const source = sourceTranscript(database, job.mediaId);
       if (!source?.transcript || (job.scope === "all" && source.revision !== job.sourceRevision))
         throw changed();
-      if (!job.connectionId) throw disconnected();
       const abortSignal = AbortSignal.any([signal, controller.signal]);
-      const model = requestModel(job, job.connectionId, abortSignal);
+      const model = requestModel(job, abortSignal);
       const result =
         job.scope === "all"
           ? await translateTranscript(job, source.transcript, model, abortSignal, metrics)

@@ -7,6 +7,7 @@ import {
   skipToken,
 } from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
+import { correctionActive, CorrectionView } from "../../shared/contracts/corrections.ts";
 import {
   AiConnection,
   AiConnectionList,
@@ -16,7 +17,6 @@ import {
   DefaultModel,
   LocalServerList,
   ModelChoice,
-  type ApprovalDecision,
   type ChatScope,
   type ConnectRequest,
   type Passage,
@@ -69,10 +69,12 @@ import {
   activeModelPhases,
   ModelCatalog,
   ModelStatus,
+  CorrectionSetting,
   SpeakerLabels,
 } from "../../shared/contracts/models.ts";
 import {
   TranscriptHistory,
+  ChangePlaces,
   TranscriptionJob,
   TranscriptionStatus,
   type TranscriptionRetry,
@@ -84,6 +86,7 @@ import {
   type TranscriptExportOptions,
   type TranscriptReplace,
   type TranscriptRestore,
+  type TranscriptUndo,
 } from "../../shared/contracts/transcriptions.ts";
 import {
   TranslationList,
@@ -292,6 +295,8 @@ export const installModel = (id: string) =>
   readResponse(client.api.models[":id"].install.$post({ param: { id } }), ModelStatus);
 export const cancelModelInstallation = (id: string) =>
   readResponse(client.api.models[":id"].cancel.$post({ param: { id } }), ModelStatus);
+export const chooseCorrection = (choice: CorrectionSetting) =>
+  readResponse(client.api.models.correction.$put({}, jsonBody(choice)), CorrectionSetting);
 export const chooseSpeakerLabels = (choice: SpeakerLabels) =>
   readResponse(client.api.models["speaker-labels"].$put({}, jsonBody(choice)), SpeakerLabels);
 
@@ -458,6 +463,50 @@ export const enqueueTranslation = (id: string, request: TranslationRequest) =>
     client.api.media[":id"].translations.$post({ param: { id } }, jsonBody(request)),
     TranslationStatus,
   );
+export const correctionOptions = (id: string, revision: number | undefined) =>
+  queryOptions({
+    queryKey: ["correction", id, revision],
+    queryFn: ({ signal }) =>
+      readResponse(
+        client.api.media[":id"].correction.$get({ param: { id } }, { init: { signal } }),
+        CorrectionView,
+      ),
+    refetchInterval: (query) => {
+      const status = query.state.data;
+      return status && correctionActive(status) ? 1000 : false;
+    },
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+export const correctionAttemptOptions = (id: string, attempt: string) =>
+  queryOptions({
+    queryKey: ["correction-attempt", id, attempt],
+    queryFn: ({ signal }) =>
+      readResponse(
+        client.api.media[":id"].correction.attempts[":attempt"].$get(
+          { param: { id, attempt } },
+          { init: { signal } },
+        ),
+        CorrectionView,
+      ),
+    refetchInterval: (query) => {
+      const status = query.state.data;
+      return status && correctionActive(status) ? 1000 : false;
+    },
+    retry: false,
+  });
+export const startCorrection = (id: string) =>
+  readResponse(client.api.media[":id"].correction.$post({ param: { id } }), CorrectionView);
+export const resumeCorrection = (id: string, attempt: string) =>
+  readResponse(
+    client.api.media[":id"].correction.resume.$post({ param: { id } }, jsonBody({ attempt })),
+    CorrectionView,
+  );
+export const cancelCorrection = (id: string, attempt: string) =>
+  readResponse(
+    client.api.media[":id"].correction.cancel.$post({ param: { id } }, jsonBody({ attempt })),
+    CorrectionView,
+  );
 export const cancelTranslation = (id: string, language: TranslationLanguage, attempt: string) =>
   readResponse(
     client.api.media[":id"].translations[":language"].cancel.$post(
@@ -527,6 +576,18 @@ export const restoreTranslation = (
     ),
     TranslationView,
   );
+export const undoTranslationChange = (
+  id: string,
+  language: TranslationLanguage,
+  undo: TranscriptUndo,
+) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].undo.$post(
+      { param: { id, language } },
+      jsonBody(undo),
+    ),
+    TranslationView,
+  );
 export const readTranslationChanges = (
   id: string,
   language: TranslationLanguage,
@@ -542,6 +603,19 @@ export const readTranslationChanges = (
       { init: { signal } },
     ),
     TranscriptHistory,
+  );
+export const readTranslationChangePlaces = (
+  id: string,
+  language: TranslationLanguage,
+  revision: number,
+  signal: AbortSignal | null = null,
+) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].changes[":revision"].$get(
+      { param: { id, language, revision: String(revision) } },
+      { init: { signal } },
+    ),
+    ChangePlaces,
   );
 export const enqueueTranscription = (id: string) =>
   readResponse(client.api.media[":id"].transcription.$post({ param: { id } }), TranscriptionJob);
@@ -570,6 +644,18 @@ export const readTranscriptChanges = (
     ),
     TranscriptHistory,
   );
+export const readTranscriptChangePlaces = (
+  id: string,
+  revision: number,
+  signal: AbortSignal | null = null,
+) =>
+  readResponse(
+    client.api.media[":id"].transcription.changes[":revision"].$get(
+      { param: { id, revision: String(revision) } },
+      { init: { signal } },
+    ),
+    ChangePlaces,
+  );
 export const editTranscript = (id: string, edit: PassageEdit) =>
   readResponse(
     client.api.media[":id"].transcription.edit.$post({ param: { id } }, jsonBody(edit)),
@@ -583,6 +669,11 @@ export const replaceInTranscript = (id: string, replace: TranscriptReplace) =>
 export const restoreTranscript = (id: string, restore: TranscriptRestore) =>
   readResponse(
     client.api.media[":id"].transcription.restore.$post({ param: { id } }, jsonBody(restore)),
+    TranscriptionJob,
+  );
+export const undoTranscriptChange = (id: string, undo: TranscriptUndo) =>
+  readResponse(
+    client.api.media[":id"].transcription.undo.$post({ param: { id } }, jsonBody(undo)),
     TranscriptionJob,
   );
 export const assignSpeaker = (id: string, assignment: SpeakerAssignment) =>
@@ -738,11 +829,6 @@ export async function deleteChat(id: string) {
 }
 export const stopAnswer = (id: string) =>
   readResponse(client.api.ask.chats[":id"].stop.$post({ param: { id } }), ChatDetail);
-export const decideApproval = (id: string, decision: ApprovalDecision) =>
-  readResponse(
-    client.api.ask.chats[":id"].approval.$post({ param: { id } }, jsonBody(decision)),
-    ChatDetail,
-  );
 export const setChatModel = (id: string, choice: ModelChoice) =>
   readResponse(
     client.api.ask.chats[":id"].model.$put({ param: { id } }, jsonBody(choice)),

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, mediaListKey, translationsOptions } from "./api.ts";
-import type { TranscriptVersion } from "./transcript-version.ts";
+import { originalVersion, type TranscriptVersion } from "./transcript-version.ts";
 
 export function useTranscriptChange<Request, Result>(
   version: Pick<TranscriptVersion, "mediaId" | "queryKey">,
@@ -33,4 +33,13 @@ export function useTranscriptChange<Request, Result>(
         await client.invalidateQueries({ queryKey });
     },
   });
+}
+
+export function useUndoChange(mediaId: string, onSuccess?: () => void) {
+  const version = originalVersion(mediaId);
+  return useTranscriptChange(
+    version,
+    (change: number) => version.undo({ revision: change, change }),
+    onSuccess ? { onSuccess } : {},
+  );
 }

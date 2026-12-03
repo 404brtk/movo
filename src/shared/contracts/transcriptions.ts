@@ -154,13 +154,23 @@ export const wordText = (maxLength: number) =>
   );
 export const maxEditCharacters = 10000;
 export const maxReplaceCharacters = 512;
-export const PassageEdit = Schema.Struct({
-  revision: Revision,
+export const PassageCorrection = Schema.Struct({
   firstWord: Count,
   wordCount: Count.check(Schema.isGreaterThan(0)),
   text: wordText(maxEditCharacters),
 });
+export type PassageCorrection = typeof PassageCorrection.Type;
+export const PassageEdit = Schema.Struct({ revision: Revision, ...PassageCorrection.fields });
 export type PassageEdit = typeof PassageEdit.Type;
+export const maxTranscriptCorrections = 500;
+export const TranscriptCorrection = Schema.Struct({
+  revision: Revision,
+  corrections: Schema.Array(PassageCorrection).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maxTranscriptCorrections),
+  ),
+});
+export type TranscriptCorrection = typeof TranscriptCorrection.Type;
 export const TranscriptReplace = Schema.Struct({
   revision: Revision,
   find: wordText(maxReplaceCharacters).check(
@@ -172,6 +182,8 @@ export const TranscriptReplace = Schema.Struct({
 export type TranscriptReplace = typeof TranscriptReplace.Type;
 export const TranscriptRestore = Schema.Struct({ revision: Revision, target: Revision });
 export type TranscriptRestore = typeof TranscriptRestore.Type;
+export const TranscriptUndo = Schema.Struct({ revision: Revision, change: Revision });
+export type TranscriptUndo = typeof TranscriptUndo.Type;
 export const SpeakerAssignment = Schema.Struct({
   revision: Revision,
   firstWord: Count,
@@ -185,16 +197,19 @@ export const SpeakerMerge = Schema.Struct({
   into: SpeakerId,
 });
 export type SpeakerMerge = typeof SpeakerMerge.Type;
+const RequestedSpeakerName = Schema.String.check(
+  Schema.makeFilter(
+    (name) =>
+      name.trim().length <= maxSpeakerNameCharacters ||
+      `A speaker name can have at most ${maxSpeakerNameCharacters} characters.`,
+  ),
+  singleLine,
+);
 export const SpeakerRename = Schema.Struct({
   speaker: SpeakerId,
-  name: Schema.String.check(
-    Schema.makeFilter(
-      (name) =>
-        name.trim().length <= maxSpeakerNameCharacters ||
-        `A speaker name can have at most ${maxSpeakerNameCharacters} characters.`,
-    ),
-    singleLine,
-  ),
+  name: RequestedSpeakerName,
+  expectedName: Schema.optional(RequestedSpeakerName),
+  expectedResultRevision: Schema.optional(Revision),
 });
 export type SpeakerRename = typeof SpeakerRename.Type;
 export const transcriptChangeKinds = [
@@ -202,6 +217,7 @@ export const transcriptChangeKinds = [
   "replace",
   "speaker",
   "dictionary",
+  "correction",
   "restore",
 ] as const;
 export const transcriptChangeSources = ["app", "mcp", "chat"] as const;
@@ -212,11 +228,12 @@ const ChangeVersion = {
   createdAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
 };
 export const TranscriptEdit = Schema.Struct({
-  kind: Schema.Literals(["edit", "replace", "speaker", "dictionary"]),
+  kind: Schema.Literals(["edit", "replace", "speaker", "dictionary", "correction"]),
   replacementCount: Count,
   startMs: Schema.NullOr(Milliseconds),
   before: Schema.String,
   after: Schema.String,
+  modelName: Schema.NullOr(Schema.String),
 });
 export type TranscriptEdit = typeof TranscriptEdit.Type;
 export const TranscriptChange = Schema.Union([
@@ -243,3 +260,18 @@ export const TranscriptHistory = Schema.Struct({
   total: Count,
 });
 export type TranscriptHistory = typeof TranscriptHistory.Type;
+export const ChangeRevisionParam = Schema.NumberFromString.check(
+  Schema.isInt(),
+  Schema.isGreaterThan(0),
+);
+export const ChangePlace = Schema.Struct({
+  startMs: Schema.NullOr(Milliseconds),
+  before: Schema.String,
+  after: Schema.String,
+  speaker: Schema.NullOr(
+    Schema.Struct({ before: Schema.NullOr(SpeakerId), after: Schema.NullOr(SpeakerId) }),
+  ),
+});
+export type ChangePlace = typeof ChangePlace.Type;
+export const ChangePlaces = Schema.Struct({ places: Schema.Array(ChangePlace) });
+export type ChangePlaces = typeof ChangePlaces.Type;

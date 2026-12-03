@@ -1,11 +1,16 @@
-import { and, count, desc, eq, gt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { Schema } from "effect";
 import {
   TranscriptChange,
   TranscriptPatch,
+  type ChangePlace,
+  type ChangePlaces,
+  type WordReplacement,
   type TranscriptHistory,
+  type TranscriptWord,
 } from "../../shared/contracts/transcriptions.ts";
 import type { TranscriptVersion } from "../../shared/contracts/translations.ts";
+import { changedRuns } from "../../shared/sequence-diff.ts";
 import { invertPatch } from "../../shared/transcript-edits.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { transcriptChanges, transcriptionJobs } from "./transcriptions.schema.ts";
@@ -78,6 +83,15 @@ const changeAt = (database: HistoryDatabase, scope: HistoryScope, revision: numb
 export const hasVersion = (database: HistoryDatabase, scope: HistoryScope, revision: number) =>
   changeAt(database, scope, revision) !== undefined;
 
+export const versionBefore = (database: HistoryDatabase, scope: HistoryScope, revision: number) =>
+  database
+    .select({ revision: transcriptChanges.revision })
+    .from(transcriptChanges)
+    .where(and(forScope(scope), lt(transcriptChanges.revision, revision)))
+    .orderBy(desc(transcriptChanges.revision))
+    .limit(1)
+    .get()?.revision;
+
 export function latestRestore(database: HistoryDatabase, scope: HistoryScope) {
   const latest = database
     .select()
@@ -109,16 +123,110 @@ function originalVersion(
     : { revision, change };
 }
 
-function describeEdit({ kind, patch }: ChangeRow) {
-  const replacements = decodePatch(patch);
-  const [example] = replacements;
+const describePlace = (replacement?: WordReplacement) => ({
+  startMs: (replacement?.removed[0] ?? replacement?.inserted[0])?.startMs ?? null,
+  before: joinedText(replacement?.removed),
+  after: joinedText(replacement?.inserted),
+});
+
+interface ChangedPlace {
+  kind: string;
+  firstWord: number;
+  removed: TranscriptWord[];
+  inserted: TranscriptWord[];
+}
+
+const texts = (words: readonly TranscriptWord[]) => words.map((word) => word.text);
+
+function changedPlaces(patch: TranscriptPatch): WordReplacement[] {
+  return patch.flatMap(({ firstWord, removed, inserted }) => {
+    const places: ChangedPlace[] = [];
+    const add = (
+      kind: string,
+      offset: number,
+      removedWords: readonly TranscriptWord[],
+      insertedWords: readonly TranscriptWord[],
+    ) => {
+      if (removedWords.length === 0 && insertedWords.length === 0) return;
+      const place = places.at(-1);
+      if (place?.kind === kind) {
+        place.removed.push(...removedWords);
+        place.inserted.push(...insertedWords);
+      } else
+        places.push({
+          kind,
+          firstWord: firstWord + offset,
+          removed: [...removedWords],
+          inserted: [...insertedWords],
+        });
+    };
+    const end = {
+      beforeStart: removed.length,
+      beforeEnd: removed.length,
+      afterStart: inserted.length,
+      afterEnd: inserted.length,
+    };
+    let before = 0;
+    let after = 0;
+    for (const run of [...changedRuns(texts(removed), texts(inserted)), end]) {
+      for (; before < run.beforeStart; before++, after++) {
+        const removedWord = removed[before];
+        const insertedWord = inserted[after];
+        if (!removedWord || !insertedWord) break;
+        add(
+          removedWord.speaker === insertedWord.speaker
+            ? "text"
+            : `speaker ${removedWord.speaker} to ${insertedWord.speaker}`,
+          before,
+          [removedWord],
+          [insertedWord],
+        );
+      }
+      add(
+        "text",
+        run.beforeStart,
+        removed.slice(run.beforeStart, run.beforeEnd),
+        inserted.slice(run.afterStart, run.afterEnd),
+      );
+      before = run.beforeEnd;
+      after = run.afterEnd;
+    }
+    return places.map(({ kind: _kind, ...place }) => place);
+  });
+}
+
+const onlySpeaker = (words: readonly TranscriptWord[]) => {
+  const speakers = new Set(words.map((word) => word.speaker ?? null));
+  return speakers.size === 1 ? [...speakers][0] : undefined;
+};
+
+function describeChangedPlace(replacement: WordReplacement): ChangePlace {
+  const before = onlySpeaker(replacement.removed);
+  const after = onlySpeaker(replacement.inserted);
+  return {
+    ...describePlace(replacement),
+    speaker:
+      before === undefined || after === undefined || before === after ? null : { before, after },
+  };
+}
+
+function describeEdit({ kind, patch, modelName }: ChangeRow) {
+  const replacements = changedPlaces(decodePatch(patch));
   return {
     kind,
     replacementCount: replacements.length,
-    startMs: (example?.removed[0] ?? example?.inserted[0])?.startMs ?? null,
-    before: joinedText(example?.removed),
-    after: joinedText(example?.inserted),
+    modelName,
+    ...describePlace(replacements[0]),
   };
+}
+
+export function changePlaces(
+  database: HistoryDatabase,
+  scope: HistoryScope,
+  revision: number,
+): ChangePlaces | undefined {
+  const change = changeAt(database, scope, revision);
+  return change && { places: changedPlaces(decodePatch(change.patch)).map(describeChangedPlace) };
 }
 
 function summarize(database: HistoryDatabase, row: ChangeRow): TranscriptChange {
