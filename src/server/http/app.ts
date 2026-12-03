@@ -49,7 +49,7 @@ import {
   TranslationRequest,
 } from "../../shared/contracts/translations.ts";
 import { TranslationLanguage } from "../../shared/contracts/languages.ts";
-import { CorrectionAttempt, CorrectionCancel } from "../../shared/contracts/corrections.ts";
+import { CorrectionAttempt, CorrectionAttemptRequest } from "../../shared/contracts/corrections.ts";
 import { createCorrections, type Corrections } from "../corrections/corrections.ts";
 import {
   defaultHistoryPage,
@@ -597,10 +597,21 @@ export function createApp(
     .post("/media/:id/correction", async (context) =>
       context.json(await runMedia(corrections.enqueue(context.req.param("id"))), 202),
     )
+    .post("/media/:id/correction/resume", async (context) => {
+      const { attempt } = await readJson(
+        context.req.json(),
+        CorrectionAttemptRequest,
+        "Provide the correction attempt to continue.",
+      );
+      return context.json(
+        await runMedia(corrections.resume(context.req.param("id"), attempt)),
+        202,
+      );
+    })
     .post("/media/:id/correction/cancel", async (context) => {
       const { attempt } = await readJson(
         context.req.json(),
-        CorrectionCancel,
+        CorrectionAttemptRequest,
         "Provide the correction attempt to stop.",
       );
       return context.json(await runMedia(corrections.cancel(context.req.param("id"), attempt)));

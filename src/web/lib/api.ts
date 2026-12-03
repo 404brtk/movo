@@ -496,6 +496,11 @@ export const correctionAttemptOptions = (id: string, attempt: string) =>
   });
 export const startCorrection = (id: string) =>
   readResponse(client.api.media[":id"].correction.$post({ param: { id } }), CorrectionView);
+export const resumeCorrection = (id: string, attempt: string) =>
+  readResponse(
+    client.api.media[":id"].correction.resume.$post({ param: { id } }, jsonBody({ attempt })),
+    CorrectionView,
+  );
 export const cancelCorrection = (id: string, attempt: string) =>
   readResponse(
     client.api.media[":id"].correction.cancel.$post({ param: { id } }, jsonBody({ attempt })),

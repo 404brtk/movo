@@ -19,7 +19,7 @@ export const CorrectionNotes = Schema.String.check(
 );
 
 export const CorrectionAttempt = Schema.String.check(Schema.isUUID(4));
-export const CorrectionCancel = Schema.Struct({ attempt: CorrectionAttempt });
+export const CorrectionAttemptRequest = Schema.Struct({ attempt: CorrectionAttempt });
 
 export const CorrectionStatus = Schema.Struct({
   status: Schema.Literals(correctionStates),

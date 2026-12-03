@@ -32,6 +32,7 @@ import {
   defaultCorrectionModel,
   noCorrectionModel,
   queueCorrection,
+  type CorrectionModel,
   type CorrectionRequest,
 } from "./queue.ts";
 
@@ -205,6 +206,39 @@ export function createCorrections(
             .onConflictDoNothing()
             .run();
       });
+
+  const queueAttempt = (
+    mediaId: string,
+    request: (transaction: Pick<AppDatabase, "select">) => {
+      model: CorrectionModel;
+      notes: string | undefined;
+    },
+  ) =>
+    storage(() => {
+      requireMedia(mediaId);
+      const startedNow = database.transaction((transaction) => {
+        const source = transcription(transaction, mediaId);
+        if (source?.status === "queued" || source?.status === "running")
+          throw new MediaError(
+            "conflict",
+            "Wait for the transcription to finish before correcting it.",
+          );
+        if (!source?.transcript?.words.length)
+          throw new MediaError("invalid", "Transcribe this recording before correcting it.");
+        const existing = transaction
+          .select({ attempt: transcriptCorrections.attempt })
+          .from(transcriptCorrections)
+          .where(and(forMedia(mediaId), activeCorrection))
+          .get();
+        if (existing) return false;
+        queueCorrection(transaction, mediaId, request(transaction));
+        return true;
+      });
+      if (startedNow) wake();
+      const correction = describe(latest(mediaId));
+      if (!correction) throw transcribing();
+      return { ...correction, started: startedNow };
+    });
 
   async function correct(
     job: CorrectionJob,
@@ -418,32 +452,33 @@ export function createCorrections(
         );
       }),
     enqueue: (mediaId: string, { model, notes }: CorrectionRequest = {}) =>
-      storage(() => {
-        requireMedia(mediaId);
-        const startedNow = database.transaction((transaction) => {
-          const source = transcription(transaction, mediaId);
-          if (source?.status === "queued" || source?.status === "running")
-            throw new MediaError(
-              "conflict",
-              "Wait for the transcription to finish before correcting it.",
-            );
-          if (!source?.transcript?.words.length)
-            throw new MediaError("invalid", "Transcribe this recording before correcting it.");
-          const existing = transaction
-            .select({ attempt: transcriptCorrections.attempt })
-            .from(transcriptCorrections)
-            .where(and(forMedia(mediaId), activeCorrection))
-            .get();
-          if (existing) return false;
-          const chosen = model ?? defaultCorrectionModel(transaction);
-          if (!chosen) throw new MediaError("conflict", noCorrectionModel);
-          queueCorrection(transaction, mediaId, { model: chosen, notes });
-          return true;
-        });
-        if (startedNow) wake();
-        const correction = describe(latest(mediaId));
-        if (!correction) throw transcribing();
-        return { ...correction, started: startedNow };
+      queueAttempt(mediaId, (transaction) => {
+        const chosen = model ?? defaultCorrectionModel(transaction);
+        if (!chosen) throw new MediaError("conflict", noCorrectionModel);
+        return { model: chosen, notes };
+      }),
+    resume: (mediaId: string, attempt: string) =>
+      queueAttempt(mediaId, (transaction) => {
+        const previous = transaction
+          .select()
+          .from(transcriptCorrections)
+          .where(and(forMedia(mediaId), eq(transcriptCorrections.attempt, attempt)))
+          .get();
+        if (!previous) throw new MediaError("notFound", "This correction no longer exists.");
+        if (!previous.connectionId || !previous.modelId || !previous.modelName)
+          throw new MediaError(
+            "unavailable",
+            "The model connection was removed. Correct the transcript again with another model.",
+          );
+        return {
+          model: {
+            connectionId: previous.connectionId,
+            modelId: previous.modelId,
+            modelName: previous.modelName,
+            contextTokens: previous.contextTokens,
+          },
+          notes: previous.notes ?? undefined,
+        };
       }),
     cancel: (mediaId: string, attempt: string) =>
       storage(() => {

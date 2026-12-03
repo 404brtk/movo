@@ -16,7 +16,7 @@ export function CorrectionStatusLine({
   revision: number;
   onShowChanges: (revision: number) => void;
 }) {
-  const { status, justFinished, startError, start, stop } = useCorrection(mediaId, revision);
+  const { status, justFinished, startError, resume, stop } = useCorrection(mediaId, revision);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const key = status ? `${status.attempt}:${status.status}` : null;
   const dismiss = () => setDismissed(key);
@@ -40,11 +40,11 @@ export function CorrectionStatusLine({
     <Button
       variant="outline"
       size="sm"
-      aria-busy={start.isPending}
-      disabled={start.isPending}
-      onClick={() => start.mutate()}
+      aria-busy={resume.isPending}
+      disabled={resume.isPending}
+      onClick={() => resume.mutate(status.attempt)}
     >
-      {start.isPending ? <Spinner /> : null}
+      {resume.isPending ? <Spinner /> : null}
       {label}
     </Button>
   );

@@ -6,6 +6,7 @@ import {
   correctionAttemptOptions,
   correctionOptions,
   mediaListKey,
+  resumeCorrection,
   startCorrection,
   transcriptionOptions,
 } from "./api.ts";
@@ -74,7 +75,11 @@ export function useCorrection(mediaId: string, revision: number | undefined) {
     status,
     justFinished,
     startError: startError ?? null,
-    start: useStartCorrection(mediaId),
+    resume: useMutation({
+      mutationKey: startingCorrection(mediaId),
+      mutationFn: (attempt: string) => resumeCorrection(mediaId, attempt),
+      onSuccess: settle,
+    }),
     stop: useMutation({
       mutationFn: (attempt: string) => cancelCorrection(mediaId, attempt),
       onSuccess: settle,

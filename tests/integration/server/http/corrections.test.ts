@@ -4,11 +4,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Deferred, Effect, Schema } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { aiConnections, askSettings } from "../../../../src/server/ask/ask.schema.ts";
 import { createCorrections } from "../../../../src/server/corrections/corrections.ts";
+import { transcriptCorrections } from "../../../../src/server/corrections/corrections.schema.ts";
 import { openDatabase, type AppDatabase } from "../../../../src/server/db/database.ts";
 import { createApp } from "../../../../src/server/http/app.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
@@ -283,7 +284,7 @@ it("applies the corrections to a transcript edited during the correction and che
   });
 });
 
-it("stops a correction, continues it from the saved answers and explains a missing model", async ({
+it("stops a correction, continues it with its model and notes from the saved answers and explains a missing model or connection", async ({
   signal,
 }) => {
   await withCorrections(signal, async (harness) => {
@@ -302,11 +303,39 @@ it("stops a correction, continues it from the saved answers and explains a missi
 
     harness.hold(undefined);
     harness.termsRequested.length = 0;
-    expect((await correction.start()).status).toBe(202);
-    expect(await correction.settled()).toMatchObject({ status: "completed", correctedCount: 1 });
+    harness.database.update(askSettings).set({ modelId: "other", modelName: "Other model" }).run();
+    const resume = (chosen: string | undefined) =>
+      harness.app.request(`${harness.api}/correction/resume`, json("POST", { attempt: chosen }));
+    expect((await resume(attempt)).status).toBe(202);
+    expect(await correction.settled()).toMatchObject({
+      status: "completed",
+      correctedCount: 1,
+      modelName: "Test model",
+    });
     expect(harness.termsRequested).toEqual([]);
 
+    harness.database
+      .update(transcriptCorrections)
+      .set({ notes: "A talk about Kubernetes." })
+      .where(eq(transcriptCorrections.attempt, attempt ?? ""))
+      .run();
+    harness.instructions.length = 0;
+    expect((await resume(attempt)).status).toBe(202);
+    expect(await correction.settled()).toMatchObject({
+      status: "completed",
+      modelName: "Test model",
+      notes: "A talk about Kubernetes.",
+    });
+    expect(harness.instructions).toEqual([expect.stringContaining("A talk about Kubernetes.")]);
+    expect(await (await resume(randomUUID())).json()).toEqual({
+      error: "This correction no longer exists.",
+    });
+
     harness.database.delete(askSettings).run();
+    harness.database.delete(aiConnections).run();
+    expect(await (await resume(attempt)).json()).toEqual({
+      error: "The model connection was removed. Correct the transcript again with another model.",
+    });
     const missing = await correction.start();
     expect(missing.status).toBe(409);
     expect(await missing.json()).toEqual({
