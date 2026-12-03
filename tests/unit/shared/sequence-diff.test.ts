@@ -112,6 +112,17 @@ describe("changed runs", () => {
     expect(applyRuns(before, after, runs ?? [])).toEqual(after);
   });
 
+  it("aligns one long insertion or removal however long it is", () => {
+    const removed = Array.from({ length: 2 * maxAlignedEdits }, (_, index) => `removed ${index}`);
+    const before = ["start", ...removed, "end"];
+    const after = ["start", "end"];
+    const removal = [{ beforeStart: 1, beforeEnd: before.length - 1, afterStart: 1, afterEnd: 1 }];
+    expect(alignedRuns(before, after)).toEqual(removal);
+    expect(alignedRuns(after, before)).toEqual([
+      { beforeStart: 1, beforeEnd: 1, afterStart: 1, afterEnd: before.length - 1 },
+    ]);
+  });
+
   it("anchors on the rarest items shared evenly when none is shared once", () => {
     const before = Array.from({ length: maxAlignedEdits + 1 }, () => ["Acme.", "Next."]).flat();
     const after = before.map((item) => (item === "Acme." ? "Apex." : item));

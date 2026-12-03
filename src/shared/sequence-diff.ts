@@ -108,7 +108,10 @@ function alignment<T>(before: readonly T[], after: readonly T[]) {
     suffix,
     beforeLength: middleBefore.length,
     afterLength: middleAfter.length,
-    matches: shortestEditMatches(middleBefore, middleAfter),
+    matches:
+      middleBefore.length === 0 || middleAfter.length === 0
+        ? []
+        : shortestEditMatches(middleBefore, middleAfter),
   };
 }
 
