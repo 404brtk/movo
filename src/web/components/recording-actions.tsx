@@ -15,7 +15,9 @@ import {
   Tag01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Toast } from "@base-ui/react/toast";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { Schema } from "effect";
 import type { MediaDeletion, MediaItem } from "../../shared/contracts/media.ts";
 import { SpeakerModelId } from "../../shared/contracts/models.ts";
@@ -133,6 +135,32 @@ export function useRecordingActions({
     enabled: loadTranscription && canCorrect,
   });
   const startCorrection = useStartCorrection(item.id);
+  const { add: addToast } = Toast.useToastManager();
+  const navigate = useNavigate();
+  const correct = () =>
+    startCorrection.mutate(
+      undefined,
+      library
+        ? {
+            onSuccess: () =>
+              addToast({
+                title: `Correcting “${item.title}” with AI`,
+                description: "Open the recording to follow it.",
+                actionProps: {
+                  children: "Open",
+                  onClick: () =>
+                    void navigate({ to: "/media/$mediaId", params: { mediaId: item.id } }),
+                },
+              }),
+            onError: (error) =>
+              addToast({
+                title: "Could not start Correct with AI",
+                description: error.message,
+                priority: "high",
+              }),
+          }
+        : undefined,
+    );
   const correcting = correction.data ? correctionActive(correction.data) : false;
   const noModel = defaultModel.isSuccess && defaultModel.data === null;
   const openDialog = (next: RecordingDialog) => () => {
@@ -263,7 +291,7 @@ export function useRecordingActions({
       {canCorrect ? (
         <DropdownMenuItem
           disabled={correcting || noModel || startCorrection.isPending}
-          onClick={() => startCorrection.mutate()}
+          onClick={correct}
         >
           <MenuIcon icon={AiEditingIcon} />
           {correcting ? "Correcting with AI…" : "Correct with AI"}

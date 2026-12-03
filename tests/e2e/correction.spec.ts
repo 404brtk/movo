@@ -30,7 +30,7 @@ function gate() {
 }
 
 const test = base.extend<{
-  recording: { origin: string; url: string; release: () => void };
+  recording: { origin: string; url: string; title: string; release: () => void };
 }>({
   recording: async ({ request }, use) => {
     const directory = await mkdtemp(join(tmpdir(), "movo-browser-correction-"));
@@ -105,7 +105,7 @@ const test = base.extend<{
                 headers: { "x-file-name": encodeURIComponent(`Correction ${randomUUID()}.wav`) },
               });
               expect(uploaded.status()).toBe(201);
-              const media: { id: string } = await uploaded.json();
+              const media: { id: string; title: string } = await uploaded.json();
               const statusUrl = `${origin}/api/media/${media.id}/transcription`;
               expect((await request.post(statusUrl)).status()).toBe(202);
               await expect
@@ -114,7 +114,12 @@ const test = base.extend<{
                   return job.status;
                 })
                 .toBe("completed");
-              await use({ origin, url: `${origin}/media/${media.id}`, release });
+              await use({
+                origin,
+                url: `${origin}/media/${media.id}`,
+                title: media.title,
+                release,
+              });
             });
           }),
         ),
@@ -170,6 +175,23 @@ test("corrects the transcript from More actions and lists every correction in Hi
   ]);
   await expect(page.getByText("Corrected 2 places")).toHaveCount(0);
   await expect(page.getByText(/ · edited$/u)).toBeVisible();
+});
+
+test("starts a correction from a library row and offers to open the recording", async ({
+  page,
+  recording,
+}) => {
+  await page.goto(recording.origin);
+  await page
+    .getByRole("button", { name: `More actions for ${recording.title}`, exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Correct with AI" }).click();
+  await expect(page.getByText(`Correcting “${recording.title}” with AI`)).toBeVisible();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page).toHaveURL(recording.url);
+  await expect(page.getByText("Checking 2 passages. You can keep reading.")).toBeVisible();
+  recording.release();
+  await expect(page.getByText("Corrected 2 places")).toBeVisible();
 });
 
 test("corrects a new transcript automatically once Settings turn it on", async ({
