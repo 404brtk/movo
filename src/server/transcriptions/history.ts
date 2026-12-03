@@ -7,6 +7,7 @@ import {
   type ChangePlaces,
   type WordReplacement,
   type TranscriptHistory,
+  type TranscriptWord,
 } from "../../shared/contracts/transcriptions.ts";
 import type { TranscriptVersion } from "../../shared/contracts/translations.ts";
 import { invertPatch } from "../../shared/transcript-edits.ts";
@@ -127,6 +128,36 @@ const describePlace = (replacement?: WordReplacement) => ({
   after: joinedText(replacement?.inserted),
 });
 
+const changesSpeaker = ({ removed, inserted }: WordReplacement) =>
+  removed.length === inserted.length &&
+  removed.some((word, index) => word.speaker !== inserted[index]?.speaker);
+
+function changedPlaces(patch: TranscriptPatch): WordReplacement[] {
+  return patch.flatMap((replacement) => {
+    if (!changesSpeaker(replacement)) return [replacement];
+    const places: { firstWord: number; removed: TranscriptWord[]; inserted: TranscriptWord[] }[] =
+      [];
+    replacement.removed.forEach((removed, index) => {
+      const inserted = replacement.inserted[index] ?? removed;
+      const place = places.at(-1);
+      if (
+        place &&
+        place.removed.at(-1)?.speaker === removed.speaker &&
+        place.inserted.at(-1)?.speaker === inserted.speaker
+      ) {
+        place.removed.push(removed);
+        place.inserted.push(inserted);
+      } else
+        places.push({
+          firstWord: replacement.firstWord + index,
+          removed: [removed],
+          inserted: [inserted],
+        });
+    });
+    return places;
+  });
+}
+
 function describeChangedPlace(replacement: WordReplacement): ChangePlace {
   const before = replacement.removed[0]?.speaker ?? null;
   const after = replacement.inserted[0]?.speaker ?? null;
@@ -140,7 +171,7 @@ function describeChangedPlace(replacement: WordReplacement): ChangePlace {
 }
 
 function describeEdit({ kind, patch, modelName }: ChangeRow) {
-  const replacements = decodePatch(patch);
+  const replacements = changedPlaces(decodePatch(patch));
   return {
     kind,
     replacementCount: replacements.length,
@@ -155,7 +186,7 @@ export function changePlaces(
   revision: number,
 ): ChangePlaces | undefined {
   const change = changeAt(database, scope, revision);
-  return change && { places: decodePatch(change.patch).map(describeChangedPlace) };
+  return change && { places: changedPlaces(decodePatch(change.patch)).map(describeChangedPlace) };
 }
 
 function summarize(database: HistoryDatabase, row: ChangeRow): TranscriptChange {

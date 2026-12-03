@@ -825,6 +825,45 @@ it("rejects edits during a new attempt and never reuses a revision after it comp
 const speakersOf = (job: { transcript: Transcript | null } | null) =>
   job?.transcript?.words.map((word) => word.speaker);
 
+it("lists a speaker change across two speakers as one place for each of them", async ({
+  signal,
+}) => {
+  await withRecording(signal, (database, directory, tools, _library, media) =>
+    Effect.gen(function* () {
+      const spoken = {
+        ...transcript,
+        words: transcript.words.map((word, index) => ({ ...word, speaker: index < 3 ? 1 : 2 })),
+      };
+      const jobs = createTranscriptions(database, { dataDirectory: directory }, tools, {
+        check: () => Effect.void,
+        transcribe: (_request, report) =>
+          Effect.sync(() => {
+            report.device(device);
+            return spoken;
+          }),
+      });
+      yield* jobs.enqueue(media.id);
+      const worker = yield* jobs.start();
+      yield* waitFor(jobs, media.id, "completed");
+
+      const assigned = yield* jobs.assignSpeaker(
+        media.id,
+        { revision: 1, firstWord: 2, wordCount: 3, speaker: 3 },
+        "app",
+      );
+      expect(speakersOf(assigned)).toEqual([1, 1, 3, 3, 3]);
+      expect((yield* jobs.places(media.id, 2)).places).toMatchObject([
+        { startMs: transcript.words[2]?.startMs, speaker: { before: 1, after: 3 } },
+        { startMs: transcript.words[3]?.startMs, speaker: { before: 2, after: 3 } },
+      ]);
+      expect((yield* jobs.history(media.id, { limit: 10, offset: 0 })).changes).toMatchObject([
+        { revision: 2, kind: "speaker", replacementCount: 2 },
+      ]);
+      yield* Fiber.interrupt(worker);
+    }),
+  );
+});
+
 it("assigns, merges and names speakers, keeping names apart from the history it restores", async ({
   signal,
 }) => {
