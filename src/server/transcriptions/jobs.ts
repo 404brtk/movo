@@ -18,6 +18,7 @@ import {
   type TranscriptionPhase,
   type TranscriptReplace,
   type TranscriptRestore,
+  type TranscriptUndo,
 } from "../../shared/contracts/transcriptions.ts";
 import {
   applyPatch,
@@ -50,7 +51,8 @@ import {
 } from "../translations/storage.ts";
 import {
   type HistoryScope,
-  isSavedOrBeforeChange,
+  hasVersion,
+  versionBefore,
   latestRestore,
   listChanges,
   changePlaces,
@@ -425,6 +427,30 @@ export function createTranscriptions(
       });
       return yield* store.result;
     }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions));
+  const restoreVersion = <Result>(
+    store: TranscriptStore<Result>,
+    revision: number,
+    source: TranscriptChangeSource,
+    chooseTarget: (resultRevision: number) => number,
+  ) =>
+    change(store, revision, source, ({ words }, resultRevision) =>
+      storage(() => {
+        const target = chooseTarget(resultRevision);
+        const restored = patchesBackTo(database, store.scope, target).reduce(applyPatch, words);
+        const description = { kind: "restore" as const, restoredRevision: target };
+        if (diffWords(words, restored).length === 0) return { ...description, patch: [] };
+        const previousRestore = latestRestore(database, store.scope);
+        const replacing = previousRestore && {
+          revision: previousRestore.revision,
+          words: applyPatch(words, invertPatch(previousRestore.patch)),
+        };
+        return {
+          ...description,
+          patch: diffWords(replacing?.words ?? words, restored),
+          replacing,
+        };
+      }),
+    );
   const editing = <Result>(storeOf: (id: string) => TranscriptStore<Result>) => ({
     history: (id: string, page: { limit: number; offset: number }) => {
       const store = storeOf(id);
@@ -471,31 +497,22 @@ export function createTranscriptions(
       ),
     restore: (id: string, request: TranscriptRestore, source: TranscriptChangeSource) => {
       const store = storeOf(id);
-      return change(store, request.revision, source, ({ words }, resultRevision) =>
-        storage(() => {
-          if (
-            ![resultRevision, request.revision].includes(request.target) &&
-            !isSavedOrBeforeChange(database, store.scope, request.target)
-          )
-            throw new MediaError("invalid", "Choose a version from the transcript history.");
-          const restored = patchesBackTo(database, store.scope, request.target).reduce(
-            applyPatch,
-            words,
-          );
-          const description = { kind: "restore" as const, restoredRevision: request.target };
-          if (diffWords(words, restored).length === 0) return { ...description, patch: [] };
-          const previousRestore = latestRestore(database, store.scope);
-          const replacing = previousRestore && {
-            revision: previousRestore.revision,
-            words: applyPatch(words, invertPatch(previousRestore.patch)),
-          };
-          return {
-            ...description,
-            patch: diffWords(replacing?.words ?? words, restored),
-            replacing,
-          };
-        }),
-      );
+      return restoreVersion(store, request.revision, source, (resultRevision) => {
+        if (
+          ![resultRevision, request.revision].includes(request.target) &&
+          !hasVersion(database, store.scope, request.target)
+        )
+          throw new MediaError("invalid", "Choose a version from the transcript history.");
+        return request.target;
+      });
+    },
+    undo: (id: string, request: TranscriptUndo, source: TranscriptChangeSource) => {
+      const store = storeOf(id);
+      return restoreVersion(store, request.revision, source, (resultRevision) => {
+        if (!hasVersion(database, store.scope, request.change))
+          throw new MediaError("notFound", "This change is no longer in the history.");
+        return versionBefore(database, store.scope, request.change) ?? resultRevision;
+      });
     },
   });
   const chosenSpeakerModel = () => storage(() => readSpeakerModelId(database));

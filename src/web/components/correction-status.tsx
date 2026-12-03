@@ -126,7 +126,7 @@ export function CorrectionStatusLine({
                 size="sm"
                 aria-busy={undo.isPending}
                 disabled={undo.isPending}
-                onClick={() => undo.mutate({ revision: changed, target: changed - 1 })}
+                onClick={() => undo.mutate(changed)}
               >
                 {undo.isPending ? <Spinner /> : null}
                 Undo

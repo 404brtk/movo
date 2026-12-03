@@ -12,6 +12,7 @@ import {
   type TranscriptHistory,
   type TranscriptReplace,
   type TranscriptRestore,
+  type TranscriptUndo,
 } from "../../shared/contracts/transcriptions.ts";
 import {
   editTranscript,
@@ -24,6 +25,8 @@ import {
   replaceInTranslation,
   restoreTranscript,
   restoreTranslation,
+  undoTranscriptChange,
+  undoTranslationChange,
   transcriptionOptions,
   translationOptions,
 } from "./api.ts";
@@ -40,6 +43,7 @@ export interface TranscriptVersion {
   edit: (edit: PassageEdit) => Promise<VersionContent>;
   replace: (replace: TranscriptReplace) => Promise<VersionContent>;
   restore: (restore: TranscriptRestore) => Promise<VersionContent>;
+  undo: (undo: TranscriptUndo) => Promise<VersionContent>;
   readChanges: (
     page: { limit: number; offset: number },
     signal?: AbortSignal | null,
@@ -54,6 +58,7 @@ export const originalVersion = (mediaId: string): TranscriptVersion => ({
   edit: (edit) => editTranscript(mediaId, edit),
   replace: (replace) => replaceInTranscript(mediaId, replace),
   restore: (restore) => restoreTranscript(mediaId, restore),
+  undo: (undo) => undoTranscriptChange(mediaId, undo),
   readChanges: (page, signal) => readTranscriptChanges(mediaId, page, signal),
   readPlaces: (revision, signal) => readTranscriptChangePlaces(mediaId, revision, signal),
 });
@@ -68,6 +73,7 @@ export const translatedVersion = (
   edit: (edit) => editTranslation(mediaId, language, edit),
   replace: (replace) => replaceInTranslation(mediaId, language, replace),
   restore: (restore) => restoreTranslation(mediaId, language, restore),
+  undo: (undo) => undoTranslationChange(mediaId, language, undo),
   readChanges: (page, signal) => readTranslationChanges(mediaId, language, page, signal),
   readPlaces: (revision, signal) =>
     readTranslationChangePlaces(mediaId, language, revision, signal),

@@ -316,7 +316,7 @@ it("removes the saved copy over HTTP while keeping the transcript and its export
   }
 });
 
-it("edits, replaces and restores a transcript over HTTP and lists its changes", async () => {
+it("edits, replaces, restores and undoes a transcript over HTTP and lists its changes", async () => {
   const directory = await mkdtemp(join(tmpdir(), "movo-transcript-edits-http-"));
   try {
     await Effect.runPromise(
@@ -419,6 +419,9 @@ it("edits, replaces and restores a transcript over HTTP and lists its changes", 
             expect((await post("restore", { revision: 3, target: 1 })).status).toBe(200);
             expect(await text()).toBe("We use kubernetis daily.");
             expect((await post("restore", { revision: 1, target: 1 })).status).toBe(409);
+            expect((await post("undo", { revision: 4, change: 4 })).status).toBe(200);
+            expect(await text()).toBe("We use Kubernetes every day.");
+            expect((await post("undo", { revision: 5, change: 9 })).status).toBe(404);
           });
           yield* Fiber.interrupt(worker);
         }),

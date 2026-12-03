@@ -68,6 +68,7 @@ import {
   TranscriptionRetry,
   TranscriptReplace,
   TranscriptRestore,
+  TranscriptUndo,
 } from "../../shared/contracts/transcriptions.ts";
 import {
   ChapterCreate,
@@ -217,6 +218,7 @@ const passageEditMessage = `Provide the transcript revision, a word range and it
 const replaceMessage =
   "Provide the transcript revision, the text to find, its replacement and optionally speaker ids.";
 const restoreMessage = "Provide the transcript revision and the version to restore.";
+const undoMessage = "Provide the transcript revision and the change to undo.";
 
 function readTranslationLanguage(value: string) {
   if (!Schema.is(TranslationLanguage)(value))
@@ -727,6 +729,16 @@ export function createApp(
         ),
       );
     })
+    .post("/media/:id/translations/:language/undo", transcriptChangeLimit, async (context) => {
+      const request = await readJson(context.req.json(), TranscriptUndo, undoMessage);
+      return context.json(
+        await runMedia(
+          transcriptions
+            .translation(readTranslationLanguage(context.req.param("language")))
+            .undo(context.req.param("id"), request, "app"),
+        ),
+      );
+    })
     .get(
       "/media/:id/transcription/changes",
       sValidator("query", Schema.toStandardSchemaV1(TranscriptHistoryQuery), (result) => {
@@ -767,6 +779,12 @@ export function createApp(
       const request = await readJson(context.req.json(), TranscriptRestore, restoreMessage);
       return context.json(
         await runMedia(transcriptions.restore(context.req.param("id"), request, "app")),
+      );
+    })
+    .post("/media/:id/transcription/undo", transcriptChangeLimit, async (context) => {
+      const request = await readJson(context.req.json(), TranscriptUndo, undoMessage);
+      return context.json(
+        await runMedia(transcriptions.undo(context.req.param("id"), request, "app")),
       );
     })
     .post("/media/:id/transcription/speakers/assign", transcriptChangeLimit, async (context) => {

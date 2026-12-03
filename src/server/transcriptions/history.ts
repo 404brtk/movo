@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { Schema } from "effect";
 import {
   TranscriptChange,
@@ -78,13 +78,17 @@ const changeAt = (database: HistoryDatabase, scope: HistoryScope, revision: numb
     .where(and(forScope(scope), eq(transcriptChanges.revision, revision)))
     .get();
 
-export const isSavedOrBeforeChange = (
-  database: HistoryDatabase,
-  scope: HistoryScope,
-  revision: number,
-) =>
-  changeAt(database, scope, revision) !== undefined ||
-  changeAt(database, scope, revision + 1) !== undefined;
+export const hasVersion = (database: HistoryDatabase, scope: HistoryScope, revision: number) =>
+  changeAt(database, scope, revision) !== undefined;
+
+export const versionBefore = (database: HistoryDatabase, scope: HistoryScope, revision: number) =>
+  database
+    .select({ revision: transcriptChanges.revision })
+    .from(transcriptChanges)
+    .where(and(forScope(scope), lt(transcriptChanges.revision, revision)))
+    .orderBy(desc(transcriptChanges.revision))
+    .limit(1)
+    .get()?.revision;
 
 export function latestRestore(database: HistoryDatabase, scope: HistoryScope) {
   const latest = database

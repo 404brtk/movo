@@ -86,6 +86,7 @@ import {
   type TranscriptExportOptions,
   type TranscriptReplace,
   type TranscriptRestore,
+  type TranscriptUndo,
 } from "../../shared/contracts/transcriptions.ts";
 import {
   TranslationList,
@@ -575,6 +576,18 @@ export const restoreTranslation = (
     ),
     TranslationView,
   );
+export const undoTranslationChange = (
+  id: string,
+  language: TranslationLanguage,
+  undo: TranscriptUndo,
+) =>
+  readResponse(
+    client.api.media[":id"].translations[":language"].undo.$post(
+      { param: { id, language } },
+      jsonBody(undo),
+    ),
+    TranslationView,
+  );
 export const readTranslationChanges = (
   id: string,
   language: TranslationLanguage,
@@ -656,6 +669,11 @@ export const replaceInTranscript = (id: string, replace: TranscriptReplace) =>
 export const restoreTranscript = (id: string, restore: TranscriptRestore) =>
   readResponse(
     client.api.media[":id"].transcription.restore.$post({ param: { id } }, jsonBody(restore)),
+    TranscriptionJob,
+  );
+export const undoTranscriptChange = (id: string, undo: TranscriptUndo) =>
+  readResponse(
+    client.api.media[":id"].transcription.undo.$post({ param: { id } }, jsonBody(undo)),
     TranscriptionJob,
   );
 export const assignSpeaker = (id: string, assignment: SpeakerAssignment) =>

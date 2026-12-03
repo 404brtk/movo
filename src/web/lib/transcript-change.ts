@@ -39,7 +39,7 @@ export function useUndoChange(mediaId: string, onSuccess?: () => void) {
   const version = originalVersion(mediaId);
   return useTranscriptChange(
     version,
-    (request: { revision: number; target: number }) => version.restore(request),
+    (change: number) => version.undo({ revision: change, change }),
     onSuccess ? { onSuccess } : {},
   );
 }

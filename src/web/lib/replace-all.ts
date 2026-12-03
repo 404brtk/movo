@@ -8,18 +8,10 @@ interface Replacement {
   notice: { title: string; description?: string };
 }
 
-async function undoReplacement(version: TranscriptVersion, replaced: VersionContent) {
-  const { changes } = await version.readChanges({ limit: 2, offset: 0 });
-  return version.restore({
-    revision: replaced.revision,
-    target: changes[1]?.revision ?? replaced.resultRevision,
-  });
-}
-
 export function useReplaceAll(version: TranscriptVersion) {
   const undo = useTranscriptChange(
     version,
-    (replaced: VersionContent) => undoReplacement(version, replaced),
+    ({ revision }: VersionContent) => version.undo({ revision, change: revision }),
     {
       onError: (error) =>
         toastManager.add({

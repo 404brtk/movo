@@ -182,6 +182,8 @@ export const TranscriptReplace = Schema.Struct({
 export type TranscriptReplace = typeof TranscriptReplace.Type;
 export const TranscriptRestore = Schema.Struct({ revision: Revision, target: Revision });
 export type TranscriptRestore = typeof TranscriptRestore.Type;
+export const TranscriptUndo = Schema.Struct({ revision: Revision, change: Revision });
+export type TranscriptUndo = typeof TranscriptUndo.Type;
 export const SpeakerAssignment = Schema.Struct({
   revision: Revision,
   firstWord: Count,

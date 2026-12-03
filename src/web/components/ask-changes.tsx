@@ -108,10 +108,7 @@ function useChangeControls(mediaId: string, changed: number | null) {
   const canUndo = changed !== null && transcription.data?.revision === changed;
   const undoButton =
     canUndo && !undo.isSuccess ? (
-      <UndoButton
-        pending={undo.isPending}
-        onClick={() => undo.mutate({ revision: changed, target: changed - 1 })}
-      />
+      <UndoButton pending={undo.isPending} onClick={() => undo.mutate(changed)} />
     ) : null;
   return {
     undo,

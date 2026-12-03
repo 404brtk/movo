@@ -673,7 +673,7 @@ it("edits, replaces and restores a transcript while keeping search and history c
   );
 });
 
-it("keeps one restore while switching versions, resolves restores of restores and undoes a change saved after a removed restore", async ({
+it("keeps one restore while switching versions and resolves restores of restores", async ({
   signal,
 }) => {
   await withRecording(signal, (database, directory, tools, _library, media) =>
@@ -727,12 +727,49 @@ it("keeps one restore while switching versions, resolves restores of restores an
       ]);
       expect(patchSizes()).toEqual([[2], [2], [2], [2, 2]]);
       expect(yield* restoreTo(8, 2)).toMatchObject({ revision: 8 });
+      yield* Fiber.interrupt(worker);
+    }),
+  );
+});
 
+it("undoes a change by restoring the listed version before it, also across a removed restore", async ({
+  signal,
+}) => {
+  await withRecording(signal, (database, directory, tools, _library, media) =>
+    Effect.gen(function* () {
+      const jobs = completingJobs(database, directory, tools);
+      yield* jobs.enqueue(media.id);
+      const worker = yield* jobs.start();
+      yield* waitFor(jobs, media.id, "completed");
+      const edit = (revision: number, text: string) =>
+        jobs.edit(media.id, { revision, firstWord: 3, wordCount: 2, text }, "app");
+      const restoreTo = (revision: number, target: number) =>
+        jobs.restore(media.id, { revision, target }, "app");
+      const undo = (revision: number, change: number) =>
+        jobs.undo(media.id, { revision, change }, "app");
+      const latest = () =>
+        Effect.map(jobs.history(media.id, { limit: 1, offset: 0 }), (page) => page.changes[0]);
+
+      yield* edit(1, "Another section.");
+      yield* edit(2, "Another chapter.");
+      yield* restoreTo(3, 1);
+      yield* restoreTo(4, 2);
+      expect((yield* Effect.flip(restoreTo(5, 4))).reason).toBe("invalid");
+      expect(wordTexts(yield* undo(5, 5))).toBe("A saved passage. Another chapter.");
+      expect(yield* latest()).toMatchObject({ revision: 3, kind: "edit" });
+
+      yield* restoreTo(6, 2);
+      yield* restoreTo(7, 3);
+      expect(yield* latest()).toMatchObject({ revision: 3, kind: "edit" });
       yield* jobs.edit(media.id, { revision: 8, firstWord: 0, wordCount: 1, text: "One" }, "app");
-      yield* restoreTo(9, 8);
-      expect(wordTexts(yield* restoreTo(10, 9))).toBe("One saved passage. Another section.");
-      yield* jobs.edit(media.id, { revision: 11, firstWord: 1, wordCount: 1, text: "kept" }, "app");
-      expect(wordTexts(yield* restoreTo(12, 11))).toBe("One saved passage. Another section.");
+      expect(wordTexts(yield* undo(9, 9))).toBe("A saved passage. Another chapter.");
+      expect(yield* latest()).toMatchObject({
+        revision: 10,
+        kind: "restore",
+        restoredRevision: 3,
+        restored: { kind: "edit", after: "chapter." },
+      });
+      expect((yield* Effect.flip(undo(10, 4))).reason).toBe("notFound");
       yield* Fiber.interrupt(worker);
     }),
   );
