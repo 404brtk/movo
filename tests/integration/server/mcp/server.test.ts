@@ -211,6 +211,7 @@ describe("MCP endpoint", () => {
         "cancel_transcription",
         "retry_transcription",
         "correct_transcript",
+        "apply_corrections",
         "edit_transcript",
         "replace_in_transcript",
         "assign_speaker",
@@ -421,6 +422,32 @@ describe("MCP endpoint", () => {
           target: 1,
         }),
       ).toMatchObject({ revision: 4 });
+
+      const corrections = [
+        { firstWord: 0, wordCount: 2, text: "Something else was said here instead." },
+        { firstWord: 4, wordCount: 2, text: "Third Sentence." },
+        { firstWord: 2, wordCount: 2, text: "Second Sentence." },
+      ];
+      expect(
+        (await callTool(app, "apply_corrections", { mediaId: item.id, revision: 4, corrections }))
+          .structuredContent,
+      ).toMatchObject({ transcription: { revision: 5 }, correctedCount: 2, rejectedCount: 1 });
+      expect(
+        (await callTool(app, "list_transcript_changes", { mediaId: item.id, limit: 1 }))
+          .structuredContent,
+      ).toMatchObject({
+        changes: [{ revision: 5, kind: "correction", source: "mcp", replacementCount: 2 }],
+      });
+      expect(
+        await toolError(app, "apply_corrections", {
+          mediaId: item.id,
+          revision: 5,
+          corrections: [
+            { firstWord: 0, wordCount: 3, text: "First sentence. Second" },
+            { firstWord: 2, wordCount: 2, text: "Second sentence." },
+          ],
+        }),
+      ).toBe("Choose words inside the transcript, with corrections that don't overlap.");
 
       const renamed = await toolSuccess(MediaItem, app, "rename_recording", {
         mediaId: item.id,

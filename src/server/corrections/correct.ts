@@ -1,7 +1,5 @@
 import { Schema } from "effect";
 import { wordText } from "../../shared/contracts/transcriptions.ts";
-import { changedRuns } from "../../shared/sequence-diff.ts";
-import { wordTokens } from "../../shared/transcript-edits.ts";
 import { jsonText, type PlannedPassage, type SavedPassage } from "../ai/passage-batches.ts";
 import { MediaError } from "../media/error.ts";
 
@@ -91,24 +89,7 @@ export function correctionInstructions({
   ].join(" ");
 }
 
-const changedWords = (before: readonly string[], after: readonly string[]) =>
-  changedRuns(before, after).reduce(
-    (total, run) =>
-      total + Math.max(run.beforeEnd - run.beforeStart, run.afterEnd - run.afterStart),
-    0,
-  );
-
-export function isCorrection(original: string, corrected: string) {
-  const before = wordTokens(original);
-  const after = wordTokens(corrected);
-  return after.length > 0 && changedWords(before, after) <= Math.max(2, before.length / 2);
-}
-
-export function readCorrections(
-  text: string,
-  batch: readonly PlannedPassage[],
-  onRejected: () => void,
-): SavedPassage[] {
+export function readCorrections(text: string, batch: readonly PlannedPassage[]): SavedPassage[] {
   let corrections: Map<number, string>;
   try {
     const output = Schema.decodeUnknownSync(Response)(jsonText(text));
@@ -123,11 +104,8 @@ export function readCorrections(
       cause,
     );
   }
-  return batch.map(({ id, key, passage }) => {
-    const corrected = corrections.get(id);
-    if (corrected === undefined || corrected === passage.text) return { key, text: passage.text };
-    if (isCorrection(passage.text, corrected)) return { key, text: corrected };
-    onRejected();
-    return { key, text: passage.text };
-  });
+  return batch.map(({ id, key, passage }) => ({
+    key,
+    text: corrections.get(id) ?? passage.text,
+  }));
 }

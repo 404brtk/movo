@@ -10,6 +10,7 @@ import {
   applyPatch,
   assignSpeaker,
   diffWords,
+  isCorrection,
   editWords,
   findWords,
   invertPatch,
@@ -339,4 +340,11 @@ describe("speakers", () => {
     expect(diffWords(words, changed)).toEqual(assignSpeaker(words, 0, 2, 2));
     expect(applyPatch(changed, diffWords(changed, words))).toEqual(words);
   });
+});
+
+it("tells a correction of misheard words from a rewrite", () => {
+  expect(isCorrection("We use kubernetis daily.", "We use Kubernetes daily.")).toBe(true);
+  expect(isCorrection("Yes.", "Yeah.")).toBe(true);
+  expect(isCorrection("Then Anna leaves.", "Something else was said here instead.")).toBe(false);
+  expect(isCorrection("Then Anna leaves.", "")).toBe(false);
 });

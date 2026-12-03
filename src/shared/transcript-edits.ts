@@ -9,6 +9,19 @@ const edgePunctuation = /^(\p{P}*)(.*?)(\p{P}*)$/su;
 
 export const wordTokens = (text: string) => text.split(/\s+/u).filter(Boolean);
 
+const changedWords = (before: readonly string[], after: readonly string[]) =>
+  changedRuns(before, after).reduce(
+    (total, run) =>
+      total + Math.max(run.beforeEnd - run.beforeStart, run.afterEnd - run.afterStart),
+    0,
+  );
+
+export function isCorrection(original: string, corrected: string) {
+  const before = wordTokens(original);
+  const after = wordTokens(corrected);
+  return after.length > 0 && changedWords(before, after) <= Math.max(2, before.length / 2);
+}
+
 const sameWord = (first: TranscriptWord, second: TranscriptWord) =>
   first.startMs === second.startMs &&
   first.endMs === second.endMs &&

@@ -41,6 +41,8 @@ import {
   TranscriptHistory,
   TranscriptionJob,
   TranscriptionRetry,
+  TranscriptCorrection,
+  maxTranscriptCorrections,
   TranscriptReplace,
   TranscriptRestore,
 } from "../../shared/contracts/transcriptions.ts";
@@ -250,6 +252,16 @@ export const movoTools = Toolkit.make(
     success: CorrectionStart,
     failure,
   }).annotateMerge(changes({ idempotent: true })),
+  Tool.make("apply_corrections", {
+    description: `Save corrections you made yourself to misheard words in several passages of a recording's original transcript as one change, shown in the transcript history as Corrected with AI by an AI agent and undone together. Use it instead of edit_transcript when correcting more than one passage, and instead of correct_transcript when you correct the transcript with your own model. Take every correction from one read_transcript: revision from it, and firstWord and wordCount of the passage, whose whole corrected text is text. Corrections must not overlap; at most ${maxTranscriptCorrections}. Keep the wording, word order and punctuation; a correction that changes more than half of a passage's words, and at least three, is a rewrite and is skipped. Unchanged words keep their timestamps. Returns the transcription with its new revision, correctedCount, the number of places changed, and rejectedCount, the number of corrections skipped as rewrites. Nothing is saved when nothing changed.`,
+    parameters: Schema.Struct({ ...Recording.fields, ...TranscriptCorrection.fields }),
+    success: Schema.Struct({
+      transcription: TranscriptionSummary,
+      correctedCount: Count,
+      rejectedCount: Count,
+    }),
+    failure,
+  }).annotateMerge(changes({ idempotent: false })),
   Tool.make("edit_transcript", {
     description:
       "Replace the text of consecutive transcript words, usually a passage from read_transcript given by its firstWord and wordCount. To change a word or phrase wherever it appears, use replace_in_transcript instead. revision must be the current one from read_transcript or get_recording; after any other change the edit is rejected, so read the transcript again. Unchanged words keep their timestamps and new words share the time of the words they replace. Empty text removes the words. Editing is not possible while a new transcription attempt is queued or running. Returns the transcription with its new revision.",

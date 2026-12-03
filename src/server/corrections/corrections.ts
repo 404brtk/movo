@@ -242,31 +242,37 @@ export function createCorrections(
         instructions,
         retryInstructions: correctionRetryInstructions,
         outputGrowth: correctionOutputGrowth,
-        readBatch: (text, batch) =>
-          readCorrections(text, batch, () => {
-            metrics.rejectedPassages++;
-          }),
+        readBatch: readCorrections,
         task: "correction",
         saveBatch: saveBatch(job, passages.length),
         metrics,
       });
       signal.throwIfAborted();
-      const edits = passages.flatMap((passage, index) => {
+      const corrections = passages.flatMap((passage, index) => {
         const text = texts[index];
         return text === undefined || text === passage.text
           ? []
           : [{ firstWord: passage.firstWord, wordCount: passage.words.length, text }];
       });
       const applied = await Effect.runPromise(
-        transcriptions.correct(job.mediaId, source.revision, edits, job.modelName).pipe(
-          Effect.catchIf(
-            (error) => error.reason === "conflict" && round < maxRounds,
-            () => Effect.succeed(null),
+        transcriptions
+          .correct(
+            job.mediaId,
+            { revision: source.revision, corrections },
+            { modelName: job.modelName, source: "app" },
+          )
+          .pipe(
+            Effect.catchIf(
+              (error) => error.reason === "conflict" && round < maxRounds,
+              () => Effect.succeed(null),
+            ),
+            Effect.mapError((error) => (error.reason === "conflict" ? keptChanging() : error)),
           ),
-          Effect.mapError((error) => (error.reason === "conflict" ? keptChanging() : error)),
-        ),
       );
-      if (applied) return applied;
+      if (applied) {
+        metrics.rejectedPassages = applied.rejected;
+        return applied;
+      }
       metrics.rounds++;
       source = currentSource(job);
     }

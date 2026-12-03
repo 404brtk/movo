@@ -24,32 +24,20 @@ const batch = preparePassages(
 );
 const keys = batch.map(({ key }) => key);
 
-it("keeps passages the model left out and rejects a rewrite instead of a correction", () => {
-  let rejected = 0;
+it("keeps passages the model left out and tidies the spaces of those it returned", () => {
   const read = (answer: unknown) =>
-    readCorrections(JSON.stringify(answer), batch, () => {
-      rejected++;
-    }).map(({ text }) => text);
+    readCorrections(JSON.stringify(answer), batch).map(({ text }) => text);
   expect(read([[0, "We use  Kubernetes daily. "]])).toEqual([
     "We use Kubernetes daily.",
     "Anna joined the call.",
     "Yes.",
   ]);
-  expect(
-    read([
-      [1, "Hanna joined the meeting late."],
-      [2, "Yeah."],
-    ]),
-  ).toEqual(["We use kubernetis daily.", "Anna joined the call.", "Yeah."]);
-  expect(rejected).toBe(1);
-  expect(readCorrections("```json\n[]\n```", batch, () => undefined).map(({ key }) => key)).toEqual(
-    keys,
-  );
+  expect(readCorrections("```json\n[]\n```", batch).map(({ key }) => key)).toEqual(keys);
 });
 
 it("refuses answers with unknown or repeated passages", () => {
   for (const answer of ['[[3, "Extra."]]', '[[0, "A."], [0, "B."]]', '{"0": "A."}', "Sure!"])
-    expect(() => readCorrections(answer, batch, () => undefined)).toThrow(
+    expect(() => readCorrections(answer, batch)).toThrow(
       "The model returned corrections in a form Movo can't read. Try again or choose another model.",
     );
 });

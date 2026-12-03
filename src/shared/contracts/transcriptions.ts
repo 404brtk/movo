@@ -154,13 +154,23 @@ export const wordText = (maxLength: number) =>
   );
 export const maxEditCharacters = 10000;
 export const maxReplaceCharacters = 512;
-export const PassageEdit = Schema.Struct({
-  revision: Revision,
+export const PassageCorrection = Schema.Struct({
   firstWord: Count,
   wordCount: Count.check(Schema.isGreaterThan(0)),
   text: wordText(maxEditCharacters),
 });
+export type PassageCorrection = typeof PassageCorrection.Type;
+export const PassageEdit = Schema.Struct({ revision: Revision, ...PassageCorrection.fields });
 export type PassageEdit = typeof PassageEdit.Type;
+export const maxTranscriptCorrections = 500;
+export const TranscriptCorrection = Schema.Struct({
+  revision: Revision,
+  corrections: Schema.Array(PassageCorrection).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maxTranscriptCorrections),
+  ),
+});
+export type TranscriptCorrection = typeof TranscriptCorrection.Type;
 export const TranscriptReplace = Schema.Struct({
   revision: Revision,
   find: wordText(maxReplaceCharacters).check(

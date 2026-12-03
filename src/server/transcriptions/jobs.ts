@@ -11,7 +11,9 @@ import {
   type SpeakerAssignment,
   type SpeakerMerge,
   type SpeakerRename,
+  type PassageCorrection,
   type TranscriptChangeSource,
+  type TranscriptCorrection,
   type TranscriptionDevice,
   type TranscriptionPhase,
   type TranscriptReplace,
@@ -23,6 +25,7 @@ import {
   diffWords,
   editWords,
   invertPatch,
+  isCorrection,
   mergeSpeaker,
   replaceRanges,
   replaceWords,
@@ -107,6 +110,9 @@ export interface TranscriptionEngine {
     report: TranscriptionReport,
   ) => Effect.Effect<Transcript, MediaError>;
 }
+
+const passageEnd = (correction: PassageCorrection | undefined) =>
+  correction ? correction.firstWord + correction.wordCount : 0;
 
 const storage = <A>(operation: () => A) =>
   Effect.try({
@@ -522,20 +528,44 @@ export function createTranscriptions(
       }),
     correct: (
       id: string,
-      revision: number,
-      edits: readonly { firstWord: number; wordCount: number; text: string }[],
-      modelName: string | null,
+      { revision, corrections }: TranscriptCorrection,
+      { modelName, source }: { modelName: string | null; source: TranscriptChangeSource },
     ) =>
       Effect.gen(function* () {
         let corrected = 0;
-        const job = yield* change(originalStore(id), revision, "app", ({ words }) => {
-          const patch = edits.flatMap((edit) =>
-            editWords(words, edit.firstWord, edit.wordCount, edit.text),
+        let rejected = 0;
+        const job = yield* change(originalStore(id), revision, source, ({ words }) => {
+          const ordered = corrections.toSorted(
+            (first, second) => first.firstWord - second.firstWord,
+          );
+          const misplaced = ordered.some(
+            (correction, index) =>
+              correction.firstWord + correction.wordCount > words.length ||
+              correction.firstWord < passageEnd(ordered[index - 1]),
+          );
+          if (misplaced)
+            return Effect.fail(
+              new MediaError(
+                "invalid",
+                "Choose words inside the transcript, with corrections that don't overlap.",
+              ),
+            );
+          const accepted = ordered.filter((correction) => {
+            const original = words
+              .slice(correction.firstWord, passageEnd(correction))
+              .map((word) => word.text)
+              .join(" ");
+            if (isCorrection(original, correction.text)) return true;
+            rejected++;
+            return false;
+          });
+          const patch = accepted.flatMap((correction) =>
+            editWords(words, correction.firstWord, correction.wordCount, correction.text),
           );
           corrected = patch.length;
           return Effect.succeed({ kind: "correction", restoredRevision: null, patch, modelName });
         });
-        return { job, corrected };
+        return { job, corrected, rejected };
       }),
     assignSpeaker: (id: string, request: SpeakerAssignment, source: TranscriptChangeSource) =>
       change(originalStore(id), request.revision, source, (transcript) => {
