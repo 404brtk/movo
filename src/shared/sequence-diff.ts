@@ -8,6 +8,7 @@ export interface ChangedRun {
 type Match = readonly [before: number, after: number];
 
 export const maxAlignedEdits = 1000;
+const maxAnchorDepth = 32;
 
 function sharedEdges<T>(before: readonly T[], after: readonly T[]) {
   const shorter = Math.min(before.length, after.length);
@@ -153,7 +154,8 @@ function uniqueAnchors<T>(before: readonly T[], after: readonly T[]) {
   );
 }
 
-function anchoredMatches<T>(before: readonly T[], after: readonly T[]): Match[] | null {
+function anchoredMatches<T>(before: readonly T[], after: readonly T[], depth = 0): Match[] | null {
+  if (depth > maxAnchorDepth) return null;
   const anchors = uniqueAnchors(before, after);
   if (anchors.length === 0) return null;
   const matches: Match[] = [];
@@ -164,6 +166,7 @@ function anchoredMatches<T>(before: readonly T[], after: readonly T[]): Match[] 
     const gap = sequenceMatches(
       before.slice(beforeStart, beforeEnd),
       after.slice(afterStart, afterEnd),
+      depth,
     );
     if (!gap) return null;
     for (const [matchBefore, matchAfter] of gap)
@@ -175,9 +178,13 @@ function anchoredMatches<T>(before: readonly T[], after: readonly T[]): Match[] 
   return matches;
 }
 
-function sequenceMatches<T>(before: readonly T[], after: readonly T[]): Match[] | null {
+function sequenceMatches<T>(
+  before: readonly T[],
+  after: readonly T[],
+  depth: number,
+): Match[] | null {
   const { prefix, suffix, beforeLength, afterLength, matches } = alignment(before, after);
-  if (!matches) return anchoredMatches(before, after);
+  if (!matches) return anchoredMatches(before, after, depth + 1);
   return [
     ...Array.from({ length: prefix }, (_, index): Match => [index, index]),
     ...matches.map(([matchBefore, matchAfter]): Match => [
