@@ -32,7 +32,7 @@ import {
   defaultCorrectionModel,
   noCorrectionModel,
   queueCorrection,
-  type CorrectionModel,
+  type CorrectionRequest,
 } from "./queue.ts";
 
 type CorrectionJob = typeof transcriptCorrections.$inferSelect;
@@ -85,6 +85,7 @@ const describe = (row: CorrectionJob | undefined): CorrectionStatus | null =>
         status: row.status,
         attempt: row.attempt,
         modelName: row.modelName,
+        notes: row.notes,
         done: row.done,
         total: row.total,
         error: row.error,
@@ -198,7 +199,7 @@ export function createCorrections(
       ensureCurrent: model.assertCurrent,
     };
     const modelScope = [correctionPromptVersion, model.connection.id, job.modelId];
-    const termRequest = termInstructions(title);
+    const termRequest = termInstructions(title, job.notes);
     const termPassages = preparePassages(transcriptPassages(source.transcript.words), [
       ...modelScope,
       termRequest,
@@ -221,6 +222,7 @@ export function createCorrections(
     const dictionary = readDictionary(database);
     const instructions = correctionInstructions({
       title,
+      notes: job.notes,
       terms,
       spellings: dictionary.map((entry) => entry.spelling),
       neverChange: dictionary.flatMap((entry) => entry.neverChange),
@@ -385,7 +387,7 @@ export function createCorrections(
             .get(),
         );
       }),
-    enqueue: (mediaId: string, model?: CorrectionModel) =>
+    enqueue: (mediaId: string, { model, notes }: CorrectionRequest = {}) =>
       storage(() => {
         requireMedia(mediaId);
         const startedNow = database.transaction((transaction) => {
@@ -405,7 +407,7 @@ export function createCorrections(
           if (existing) return false;
           const chosen = model ?? defaultCorrectionModel(transaction);
           if (!chosen) throw new MediaError("conflict", noCorrectionModel);
-          queueCorrection(transaction, mediaId, chosen);
+          queueCorrection(transaction, mediaId, { model: chosen, notes });
           return true;
         });
         if (startedNow) wake();

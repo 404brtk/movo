@@ -16,6 +16,7 @@ export const transcriptCorrections = sqliteTable(
     }),
     modelId: text("model_id"),
     modelName: text("model_name"),
+    notes: text("notes"),
     contextTokens: integer("context_tokens"),
     done: integer("done").notNull(),
     total: integer("total").notNull(),

@@ -16,7 +16,12 @@ import {
   MediaTitle,
 } from "../../shared/contracts/media.ts";
 import { ChapterTitle } from "../../shared/contracts/overview.ts";
-import { CorrectionStart, CorrectionView } from "../../shared/contracts/corrections.ts";
+import {
+  CorrectionNotes,
+  CorrectionStart,
+  CorrectionView,
+  maxCorrectionNotes,
+} from "../../shared/contracts/corrections.ts";
 import {
   maxTaggedRecordings,
   maxTagsPerRecording,
@@ -77,8 +82,11 @@ export const OriginalTranscriptPage = Schema.Struct({
   maxPassages: limit(maxPagePassages),
 });
 export const originalTranscriptDescription = `Read a saved transcript as timestamped passages, starting at the first passage that begins at or after fromMs (default 0). Returns at most maxPassages passages (default 200, up to ${maxPagePassages}); continue with nextFromMs until it is null. Each passage has the firstWord and wordCount that edit_transcript accepts, and revision identifies the transcript version that edits must name. When speakers were identified, each passage has the id of its speaker and speakers lists every speaker with its name, or Speaker and the id when it has no name.`;
-const correctionDescription =
-  "Correct speech recognition errors in a recording's whole original transcript, such as misheard names and terms, without rewording it. Use it when the user asks to correct or clean up the whole transcript instead of editing passages one by one. It runs in the background and saves its fixes as one change in the transcript history, which can be undone. It is not possible while a transcription is queued or running. started is false when a correction was already in progress; that correction is returned unchanged.";
+const correctionDescription = `Correct speech recognition errors in a recording's whole original transcript, such as misheard names and terms, without rewording it. Use it when the user asks to correct or clean up the whole transcript instead of editing passages one by one. notes, at most ${maxCorrectionNotes} characters, pass on what is known about the recording, such as its topic, names and terms with their spelling, or words the user said are misheard; leave them out when nothing is known. It runs in the background and saves its fixes as one change in the transcript history, which can be undone. It is not possible while a transcription is queued or running. started is false when a correction was already in progress; that correction is returned unchanged, with its own notes.`;
+const CorrectionRequest = Schema.Struct({
+  ...Recording.fields,
+  notes: Schema.optional(CorrectionNotes),
+});
 export const chatCorrectionDescription = `${correctionDescription} It uses the model of this chat.`;
 const failure = Schema.instanceOf(MediaError);
 const TagNames = Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(
@@ -238,7 +246,7 @@ export const movoTools = Toolkit.make(
   }).annotateMerge(changes({ destructive: true, idempotent: false })),
   Tool.make("correct_transcript", {
     description: `${correctionDescription} It uses the model chosen for new chats in Movo. Check it with get_recording: correction.status becomes completed with correctedCount, or failed with error.`,
-    parameters: Recording,
+    parameters: CorrectionRequest,
     success: CorrectionStart,
     failure,
   }).annotateMerge(changes({ idempotent: true })),

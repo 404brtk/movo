@@ -12,6 +12,12 @@ export const correctionStates = [
 ] as const;
 export type CorrectionState = (typeof correctionStates)[number];
 
+export const maxCorrectionNotes = 500;
+export const CorrectionNotes = Schema.String.check(
+  Schema.isMaxLength(maxCorrectionNotes),
+  Schema.makeFilter((notes) => notes.trim().length > 0 || "Write the notes or leave them out."),
+);
+
 export const CorrectionAttempt = Schema.String.check(Schema.isUUID(4));
 export const CorrectionCancel = Schema.Struct({ attempt: CorrectionAttempt });
 
@@ -19,6 +25,7 @@ export const CorrectionStatus = Schema.Struct({
   status: Schema.Literals(correctionStates),
   attempt: Schema.String,
   modelName: Schema.NullOr(Schema.String),
+  notes: Schema.NullOr(Schema.String),
   done: Count,
   total: Count,
   error: Schema.NullOr(Schema.String),

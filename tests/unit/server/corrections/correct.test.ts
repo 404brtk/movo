@@ -5,6 +5,7 @@ import {
   correctionInstructions,
   readCorrections,
   readTerms,
+  termInstructions,
 } from "../../../../src/server/corrections/correct.ts";
 import type { TranscriptPassage } from "../../../../src/shared/transcript-passages.ts";
 
@@ -68,18 +69,31 @@ it("keeps the names a batch lists once, on its first passage, and refuses anythi
     );
 });
 
-it("gives the model the recording title, its names and the dictionary", () => {
+it("gives both steps the recording title and the user's notes, and corrections its names and the dictionary", () => {
+  const notes = "macOS keyboard shortcuts; “kommand” is Command";
   const instructions = correctionInstructions({
     title: "Weekly sync",
+    notes,
     terms: ["Kojec RUN"],
     spellings: ["Kubernetes", "Hanna"],
     neverChange: ["kube"],
   });
   expect(instructions).toContain('titled "Weekly sync"');
+  expect(instructions).toContain(`Notes from the user about this recording`);
+  expect(instructions).toContain(JSON.stringify(notes));
   expect(instructions).toContain('Known correct spellings: "Kubernetes", "Hanna".');
   expect(instructions).toContain('Never change these words: "kube".');
   expect(instructions).toContain('as it spells them: "Kojec RUN".');
-  const bare = correctionInstructions({ title: "A", terms: [], spellings: [], neverChange: [] });
+  expect(termInstructions("Weekly sync", notes)).toContain(JSON.stringify(notes));
+  const bare = correctionInstructions({
+    title: "A",
+    notes: null,
+    terms: [],
+    spellings: [],
+    neverChange: [],
+  });
   expect(bare).not.toContain("Known correct spellings");
   expect(bare).not.toContain("as it spells them");
+  expect(bare).not.toContain("Notes from the user");
+  expect(termInstructions("A", null)).not.toContain("Notes from the user");
 });

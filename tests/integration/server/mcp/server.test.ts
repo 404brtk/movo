@@ -348,6 +348,9 @@ describe("MCP endpoint", () => {
       expect(await toolError(app, "correct_transcript", { mediaId: item.id })).toBe(
         "Connect a model in Settings to correct transcripts with AI.",
       );
+      expect(
+        await toolError(app, "correct_transcript", { mediaId: item.id, notes: "x".repeat(501) }),
+      ).toContain("500");
       await app.request(`http://127.0.0.1:4310/api/media/${item.id}/chapters`, {
         method: "POST",
         headers: { "content-type": "application/json" },

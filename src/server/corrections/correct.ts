@@ -25,9 +25,17 @@ export const termOutputGrowth = 0.1;
 
 export const termRetryInstructions = "The previous response was not a JSON array of strings.";
 
-export const termInstructions = (title: string) =>
+const userNotes = (notes: string | null) =>
+  notes
+    ? [
+        `Notes from the user about this recording, to guide you only on what it is about and how its names and terms are spelled: ${JSON.stringify(notes)}.`,
+      ]
+    : [];
+
+export const termInstructions = (title: string, notes: string | null) =>
   [
     `Read passages of the transcript of a recording titled ${JSON.stringify(title)}, made by speech recognition.`,
+    ...userNotes(notes),
     "List the proper names, brands, products, places and technical terms they mention, each once, spelled and capitalized as the recording uses them where the recognizer got them right.",
     "When the recognizer wrote the same name in different ways, list only its correct form.",
     "The optional before and after passages are context only. Each requested passage is [id, text].",
@@ -54,11 +62,13 @@ export const collectTerms = (saved: readonly string[]) =>
 
 export function correctionInstructions({
   title,
+  notes,
   terms,
   spellings,
   neverChange,
 }: {
   title: string;
+  notes: string | null;
   terms: readonly string[];
   spellings: readonly string[];
   neverChange: readonly string[];
@@ -66,6 +76,7 @@ export function correctionInstructions({
   return [
     `Correct speech recognition errors in passages of the transcript of a recording titled ${JSON.stringify(title)}.`,
     "Fix only words the recognizer misheard, such as misspelled names, brands, places and technical terms, and words that are clearly wrong for the context.",
+    ...userNotes(notes),
     ...(terms.length > 0
       ? [
           `Names and terms this recording uses, as it spells them: ${quotedList(terms)}. Spell and capitalize a misheard form of one of them the same way, keeping its grammatical form.`,

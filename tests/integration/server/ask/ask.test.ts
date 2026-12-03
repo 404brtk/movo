@@ -618,17 +618,25 @@ it(
 );
 
 it(
-  "starts Correct with AI with the chat's model when asked and knows its state later",
+  "starts Correct with AI with the chat's model and notes when asked and knows its state later",
   withAsk(
     (_options, index, { mediaId }) =>
-      stream(index === 0 ? call("correct_transcript", { mediaId }) : text("Correcting it now.")),
+      stream(
+        index === 0
+          ? call("correct_transcript", { mediaId, notes: "A talk about macOS shortcuts." })
+          : text("Correcting it now."),
+      ),
     async ({ request, mediaId, calls, database }) => {
       const chatId = await connectAndCreateChat(request, mediaId);
       database.update(askSettings).set({ modelId: "model-b", modelName: "Model B" }).run();
       await request(`/chats/${chatId}/messages`, json({ text: "Fix the whole transcript" }));
       const done = await settled(request, chatId);
       const correction = await (await request(`/../media/${mediaId}/correction`)).json();
-      expect(correction).toMatchObject({ status: "queued", modelName: "Model A" });
+      expect(correction).toMatchObject({
+        status: "queued",
+        modelName: "Model A",
+        notes: "A talk about macOS shortcuts.",
+      });
       expect(done.messages[1]?.parts.find((part) => part.type === "tool")).toMatchObject({
         toolName: "correct_transcript",
         state: "done",

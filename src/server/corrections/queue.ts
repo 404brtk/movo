@@ -26,10 +26,15 @@ export const defaultCorrectionModel = (database: Pick<AppDatabase, "select">) =>
     .from(askSettings)
     .get();
 
+export interface CorrectionRequest {
+  model?: CorrectionModel | undefined;
+  notes?: string | undefined;
+}
+
 export function queueCorrection(
   database: CorrectionDatabase,
   mediaId: string,
-  model: CorrectionModel | undefined = defaultCorrectionModel(database),
+  { model = defaultCorrectionModel(database), notes }: CorrectionRequest = {},
 ) {
   database
     .insert(transcriptCorrections)
@@ -41,6 +46,7 @@ export function queueCorrection(
       modelId: model?.modelId ?? null,
       modelName: model?.modelName ?? null,
       contextTokens: model?.contextTokens ?? null,
+      notes: notes?.trim() ?? null,
       done: 0,
       total: 0,
       error: model ? null : noCorrectionModel,

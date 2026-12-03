@@ -68,6 +68,7 @@ const savedSummary = {
   keyPoints: [{ startMs: 600, text: "Anna presents the numbers" }],
   source: "edited" as const,
   modelName: "Model A",
+  notes: null,
   updatedAt: 1,
 };
 
@@ -108,6 +109,7 @@ const correction = (change: Partial<CorrectionStatus>): CorrectionStatus => ({
   status: "completed",
   attempt: "a",
   modelName: "Model A",
+  notes: null,
   done: 13,
   total: 13,
   error: null,

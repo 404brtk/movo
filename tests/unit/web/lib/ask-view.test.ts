@@ -107,6 +107,7 @@ const correction = (change: Partial<CorrectionStatus>): CorrectionStatus => ({
   status: "running",
   attempt: "a",
   modelName: "Model",
+  notes: null,
   done: 3,
   total: 13,
   error: null,

@@ -1136,6 +1136,7 @@ test("follows the correction an answer started below its text and keeps its outc
     status: "running",
     attempt,
     modelName: "Model A",
+    notes: null,
     done: 3,
     total: 13,
     error: null,

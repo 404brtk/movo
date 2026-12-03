@@ -185,7 +185,8 @@ export const toolHandlers = (
       reported(transcriptions.cancel(mediaId).pipe(Effect.map(summarize))),
     retry_transcription: ({ mediaId, speakerModelId }) =>
       reported(transcriptions.retry(mediaId, speakerModelId).pipe(Effect.map(summarize))),
-    correct_transcript: ({ mediaId }) => reported(corrections.enqueue(mediaId, correctionModel)),
+    correct_transcript: ({ mediaId, notes }) =>
+      reported(corrections.enqueue(mediaId, { model: correctionModel, notes })),
     edit_transcript: ({ mediaId, ...request }) =>
       reported(transcriptions.edit(mediaId, request, source).pipe(Effect.map(summarize))),
     replace_in_transcript: ({ mediaId, ...request }) =>
