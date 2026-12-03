@@ -871,6 +871,17 @@ it("lists a speaker change across two speakers as one place for each of them", a
         { before: "passage, really.", after: "passage.", speaker: { before: 3, after: 1 } },
         { before: "Another passage.", after: "Another passage.", speaker: { before: 3, after: 2 } },
       ]);
+
+      yield* jobs.edit(media.id, { revision: 4, firstWord: 2, wordCount: 2, text: "word" }, "app");
+      yield* jobs.assignSpeaker(
+        media.id,
+        { revision: 5, firstWord: 2, wordCount: 1, speaker: 3 },
+        "app",
+      );
+      yield* jobs.restore(media.id, { revision: 6, target: 4 }, "app");
+      expect((yield* jobs.places(media.id, 7)).places).toEqual([
+        expect.objectContaining({ before: "word", after: "passage. Another", speaker: null }),
+      ]);
       yield* Fiber.interrupt(worker);
     }),
   );

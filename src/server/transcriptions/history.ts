@@ -195,15 +195,18 @@ function changedPlaces(patch: TranscriptPatch): WordReplacement[] {
   });
 }
 
+const onlySpeaker = (words: readonly TranscriptWord[]) => {
+  const speakers = new Set(words.map((word) => word.speaker ?? null));
+  return speakers.size === 1 ? [...speakers][0] : undefined;
+};
+
 function describeChangedPlace(replacement: WordReplacement): ChangePlace {
-  const before = replacement.removed[0]?.speaker ?? null;
-  const after = replacement.inserted[0]?.speaker ?? null;
+  const before = onlySpeaker(replacement.removed);
+  const after = onlySpeaker(replacement.inserted);
   return {
     ...describePlace(replacement),
     speaker:
-      before === after || replacement.removed.length === 0 || replacement.inserted.length === 0
-        ? null
-        : { before, after },
+      before === undefined || after === undefined || before === after ? null : { before, after },
   };
 }
 
