@@ -39,12 +39,20 @@ export function useStartCorrection(mediaId: string) {
 
 function useRefreshWhenFinished(mediaId: string, status: CorrectionStatus | null) {
   const client = useQueryClient();
+  const shownRevision = useQuery(transcriptionOptions(mediaId)).data?.revision;
   const [seenActive, setSeenActive] = useState<ReadonlySet<string>>(() => new Set());
   if (status && correctionActive(status) && !seenActive.has(status.attempt))
     setSeenActive(new Set([...seenActive, status.attempt]));
   const justFinished =
     status !== null && !correctionActive(status) && seenActive.has(status.attempt);
-  const finished = justFinished ? `${status.attempt}:${status.status}` : null;
+  const savedAfterShown =
+    status?.resultRevision != null &&
+    shownRevision !== undefined &&
+    status.resultRevision > shownRevision;
+  const finished =
+    status !== null && (justFinished || savedAfterShown)
+      ? `${status.attempt}:${status.status}`
+      : null;
   useEffect(() => {
     if (finished === null) return;
     void client.invalidateQueries({ queryKey: transcriptionOptions(mediaId).queryKey });
