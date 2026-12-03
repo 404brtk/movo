@@ -8,7 +8,7 @@ export interface ChangedRun {
 type Match = readonly [before: number, after: number];
 
 export const maxAlignedEdits = 1000;
-const maxAnchorDepth = 32;
+export const maxAnchorDepth = 32;
 
 function sharedEdges<T>(before: readonly T[], after: readonly T[]) {
   const shorter = Math.min(before.length, after.length);
@@ -134,29 +134,37 @@ function longestIncreasingChain(pairs: readonly Match[]) {
   return chain.toReversed();
 }
 
-function uniqueAnchors<T>(before: readonly T[], after: readonly T[]) {
-  const positions = new Map<T, { before: number; after: number | null; unique: boolean }>();
+function rarestSharedAnchors<T>(before: readonly T[], after: readonly T[]) {
+  const positions = new Map<T, { before: number[]; after: number[] }>();
   before.forEach((item, index) => {
     const seen = positions.get(item);
-    if (seen) seen.unique = false;
-    else positions.set(item, { before: index, after: null, unique: true });
+    if (seen) seen.before.push(index);
+    else positions.set(item, { before: [index], after: [] });
   });
-  after.forEach((item, index) => {
-    const seen = positions.get(item);
-    if (!seen) return;
-    if (seen.after === null) seen.after = index;
-    else seen.unique = false;
-  });
+  after.forEach((item, index) => positions.get(item)?.after.push(index));
+  const evenlyShared = [...positions.values()].filter(
+    (seen) => seen.before.length === seen.after.length,
+  );
+  const rarest = evenlyShared.reduce(
+    (fewest, seen) => Math.min(fewest, seen.before.length),
+    Number.POSITIVE_INFINITY,
+  );
   return longestIncreasingChain(
-    [...positions.values()].flatMap(({ before: beforeIndex, after: afterIndex, unique }) =>
-      unique && afterIndex !== null ? [[beforeIndex, afterIndex] as const] : [],
-    ),
+    evenlyShared
+      .filter((seen) => seen.before.length === rarest)
+      .flatMap((seen) =>
+        seen.before.map((beforeIndex, occurrence): Match => [
+          beforeIndex,
+          seen.after[occurrence] ?? 0,
+        ]),
+      )
+      .toSorted((first, second) => first[0] - second[0]),
   );
 }
 
 function anchoredMatches<T>(before: readonly T[], after: readonly T[], depth = 0): Match[] | null {
   if (depth > maxAnchorDepth) return null;
-  const anchors = uniqueAnchors(before, after);
+  const anchors = rarestSharedAnchors(before, after);
   if (anchors.length === 0) return null;
   const matches: Match[] = [];
   let beforeStart = 0;

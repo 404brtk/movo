@@ -3,6 +3,7 @@ import {
   alignedRuns,
   changedRuns,
   maxAlignedEdits,
+  maxAnchorDepth,
   type ChangedRun,
 } from "../../../src/shared/sequence-diff.ts";
 
@@ -43,6 +44,23 @@ function seededSequences(seed: number) {
   };
   const sequence = () => Array.from({ length: next(12) }, () => next(4));
   return [sequence(), sequence()] as const;
+}
+
+const level = (index: number) => `level ${index}`;
+
+function nestedAnchors(levels: number) {
+  const anchors = Array.from({ length: maxAlignedEdits }, (_, index) => `anchor ${index}`);
+  const base = (changed: string) => anchors.flatMap((anchor) => [anchor, changed]);
+  const before = [...base("old"), level(levels)];
+  for (let index = levels - 1; index >= 1; index--) {
+    if (index === levels - 1) before.push(...anchors);
+    before.push(level(index), level(index + 1));
+  }
+  const after = [
+    ...base("new"),
+    ...Array.from({ length: levels }, (_, index) => level(levels - index)),
+  ];
+  return [before, after] as const;
 }
 
 describe("changed runs", () => {
@@ -92,5 +110,16 @@ describe("changed runs", () => {
     const runs = alignedRuns(before, after);
     expect(runs).toHaveLength(before.length / 5 + 1);
     expect(applyRuns(before, after, runs ?? [])).toEqual(after);
+  });
+
+  it("anchors on the rarest items shared evenly when none is shared once", () => {
+    const before = Array.from({ length: maxAlignedEdits + 1 }, () => ["Acme.", "Next."]).flat();
+    const after = before.map((item) => (item === "Acme." ? "Apex." : item));
+    expect(alignedRuns(before, after)).toHaveLength(maxAlignedEdits + 1);
+  });
+
+  it("stops anchoring deeper than the limit", () => {
+    expect(alignedRuns(...nestedAnchors(maxAnchorDepth))).not.toBeNull();
+    expect(alignedRuns(...nestedAnchors(maxAnchorDepth + 2))).toBeNull();
   });
 });

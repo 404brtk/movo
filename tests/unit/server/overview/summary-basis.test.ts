@@ -102,6 +102,9 @@ it("counts many scattered changes, like a large Replace all", () => {
     index % 5 === 0 ? `term${index}` : `word${index}`,
   );
   expect(placesBetween(before, after)).toBe((3 * maxAlignedEdits) / 5);
+  const repeated = numbered(1002, (index) => (index % 2 === 0 ? "Acme." : "Next."));
+  const replaced = numbered(1002, (index) => (index % 2 === 0 ? "Apex." : "Next."));
+  expect(placesBetween(repeated, replaced)).toBe(501);
 });
 
 it("gives no count when the transcript changed too much to align", () => {
