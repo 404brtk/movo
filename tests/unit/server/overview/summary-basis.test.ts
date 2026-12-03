@@ -84,11 +84,24 @@ it("counts a name only when it changes the label the summary saw", () => {
   );
 });
 
-const many = (prefix: string) =>
-  Array.from({ length: maxAlignedEdits }, (_, index) => `${prefix} ${index}.`);
+const numbered = (count: number, text: (index: number) => string) =>
+  transcript(
+    timedWords(0, count * 300, Array.from({ length: count }, (_, index) => text(index)).join(" ")),
+  );
+
+it("counts many scattered changes, like a large Replace all", () => {
+  const before = numbered(3 * maxAlignedEdits, (index) => `word${index}`);
+  const after = numbered(3 * maxAlignedEdits, (index) =>
+    index % 5 === 0 ? `term${index}` : `word${index}`,
+  );
+  expect(placesBetween(before, after)).toBe((3 * maxAlignedEdits) / 5);
+});
 
 it("gives no count when the transcript changed too much to align", () => {
   expect(
-    placesBetween(transcript(spoken(many("Before"))), transcript(spoken(many("After")))),
+    placesBetween(
+      numbered(maxAlignedEdits, (index) => `before${index}`),
+      numbered(maxAlignedEdits, (index) => `after${index}`),
+    ),
   ).toBeNull();
 });

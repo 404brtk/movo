@@ -84,4 +84,13 @@ describe("changed runs", () => {
       changedRuns(words("a b c"), words("a x c")),
     );
   });
+
+  it("aligns more scattered changes than the limit around the items both sequences share once", () => {
+    const before = Array.from({ length: 3 * maxAlignedEdits }, (_, index) => `w${index}`);
+    const after = before.map((item, index) => (index % 5 === 0 ? `${item} changed` : item));
+    after.splice(7, 0, "inserted", "w9");
+    const runs = alignedRuns(before, after);
+    expect(runs).toHaveLength(before.length / 5 + 1);
+    expect(applyRuns(before, after, runs ?? [])).toEqual(after);
+  });
 });

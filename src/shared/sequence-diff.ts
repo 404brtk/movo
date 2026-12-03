@@ -104,10 +104,91 @@ function alignment<T>(before: readonly T[], after: readonly T[]) {
   const middleAfter = after.slice(prefix, after.length - suffix);
   return {
     prefix,
+    suffix,
     beforeLength: middleBefore.length,
     afterLength: middleAfter.length,
     matches: shortestEditMatches(middleBefore, middleAfter),
   };
+}
+
+function longestIncreasingChain(pairs: readonly Match[]) {
+  const chainEnds: number[] = [];
+  const previous: number[] = [];
+  pairs.forEach(([, after], index) => {
+    let low = 0;
+    let high = chainEnds.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((pairs[chainEnds[middle] ?? 0]?.[1] ?? 0) < after) low = middle + 1;
+      else high = middle;
+    }
+    previous[index] = chainEnds[low - 1] ?? -1;
+    chainEnds[low] = index;
+  });
+  const chain: Match[] = [];
+  for (let index = chainEnds.at(-1) ?? -1; index >= 0; index = previous[index] ?? -1) {
+    const pair = pairs[index];
+    if (pair) chain.push(pair);
+  }
+  return chain.toReversed();
+}
+
+function uniqueAnchors<T>(before: readonly T[], after: readonly T[]) {
+  const positions = new Map<T, { before: number; after: number | null; unique: boolean }>();
+  before.forEach((item, index) => {
+    const seen = positions.get(item);
+    if (seen) seen.unique = false;
+    else positions.set(item, { before: index, after: null, unique: true });
+  });
+  after.forEach((item, index) => {
+    const seen = positions.get(item);
+    if (!seen) return;
+    if (seen.after === null) seen.after = index;
+    else seen.unique = false;
+  });
+  return longestIncreasingChain(
+    [...positions.values()].flatMap(({ before: beforeIndex, after: afterIndex, unique }) =>
+      unique && afterIndex !== null ? [[beforeIndex, afterIndex] as const] : [],
+    ),
+  );
+}
+
+function anchoredMatches<T>(before: readonly T[], after: readonly T[]): Match[] | null {
+  const anchors = uniqueAnchors(before, after);
+  if (anchors.length === 0) return null;
+  const matches: Match[] = [];
+  let beforeStart = 0;
+  let afterStart = 0;
+  for (const anchor of [...anchors, [before.length, after.length] as const]) {
+    const [beforeEnd, afterEnd] = anchor;
+    const gap = sequenceMatches(
+      before.slice(beforeStart, beforeEnd),
+      after.slice(afterStart, afterEnd),
+    );
+    if (!gap) return null;
+    for (const [matchBefore, matchAfter] of gap)
+      matches.push([beforeStart + matchBefore, afterStart + matchAfter]);
+    if (beforeEnd < before.length) matches.push(anchor);
+    beforeStart = beforeEnd + 1;
+    afterStart = afterEnd + 1;
+  }
+  return matches;
+}
+
+function sequenceMatches<T>(before: readonly T[], after: readonly T[]): Match[] | null {
+  const { prefix, suffix, beforeLength, afterLength, matches } = alignment(before, after);
+  if (!matches) return anchoredMatches(before, after);
+  return [
+    ...Array.from({ length: prefix }, (_, index): Match => [index, index]),
+    ...matches.map(([matchBefore, matchAfter]): Match => [
+      prefix + matchBefore,
+      prefix + matchAfter,
+    ]),
+    ...Array.from({ length: suffix }, (_, index): Match => [
+      prefix + beforeLength + index,
+      prefix + afterLength + index,
+    ]),
+  ];
 }
 
 export function changedRuns<T>(before: readonly T[], after: readonly T[]): ChangedRun[] {
@@ -117,7 +198,17 @@ export function changedRuns<T>(before: readonly T[], after: readonly T[]): Chang
 
 export function alignedRuns<T>(before: readonly T[], after: readonly T[]): ChangedRun[] | null {
   const aligned = alignment(before, after);
-  return aligned.matches && runsBetween({ ...aligned, matches: aligned.matches });
+  if (aligned.matches) return runsBetween({ ...aligned, matches: aligned.matches });
+  const anchored = anchoredMatches(before, after);
+  return (
+    anchored &&
+    runsBetween({
+      prefix: 0,
+      beforeLength: before.length,
+      afterLength: after.length,
+      matches: anchored,
+    })
+  );
 }
 
 function runsBetween({
