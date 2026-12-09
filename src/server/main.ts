@@ -21,9 +21,11 @@ import { createOverviews } from "./overview/overviews.ts";
 import { createTags } from "./tags/tags.ts";
 import { createTranslations } from "./translations/jobs.ts";
 import { createCorrections } from "./corrections/corrections.ts";
+import { windowsSystemDirectory } from "./process/platform.ts";
 
 const program = Effect.gen(function* () {
   const config = yield* Effect.try(() => readServerConfig(process.env));
+  if (process.platform === "win32") yield* Effect.try(() => windowsSystemDirectory());
   yield* acquireDataDirectory(config.dataDirectory);
   const database = yield* openDatabase(config.databasePath);
   const staticDirectory = process.env.NODE_ENV === "production" ? resolve("dist/web") : undefined;

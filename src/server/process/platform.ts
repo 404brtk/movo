@@ -1,5 +1,5 @@
 import { chmod } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { win32 } from "node:path";
 import { MediaError } from "../media/error.ts";
 
 export const executableName = (name: string) =>
@@ -9,13 +9,16 @@ export async function makeExecutable(path: string) {
   if (process.platform !== "win32") await chmod(path, 0o700);
 }
 
-export function windowsSystemExecutable(filename: string) {
-  const systemRoot = process.env.SystemRoot;
-  if (!systemRoot || !isAbsolute(systemRoot)) {
+export function windowsSystemDirectory(environment: NodeJS.ProcessEnv = process.env) {
+  const systemRoot = environment.SystemRoot;
+  if (!systemRoot || !win32.isAbsolute(systemRoot)) {
     throw new MediaError(
       "unavailable",
-      "Windows SystemRoot is unavailable. Movo could not locate its system tools.",
+      "Windows SystemRoot is unavailable. Start Movo from a standard Windows environment.",
     );
   }
-  return join(systemRoot, "System32", filename);
+  return win32.join(systemRoot, "System32");
 }
+
+export const windowsSystemExecutable = (filename: string) =>
+  win32.join(windowsSystemDirectory(), filename);
