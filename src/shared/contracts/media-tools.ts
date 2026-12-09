@@ -24,6 +24,11 @@ export const ToolDownload = Schema.Struct({
 });
 export type ToolDownload = typeof ToolDownload.Type;
 
+export const mediaToolsManualSetup =
+  "Install FFmpeg and FFprobe, add them to PATH or set FFPROBE_PATH and FFMPEG_PATH, then restart Movo.";
+export const ytdlpManualSetup =
+  "Install the official yt-dlp standalone executable, add it to PATH or set YTDLP_PATH, then restart Movo.";
+
 export const activeInstallationPhases = ["downloading", "verifying", "extracting", "validating"];
 
 export const ToolInstallation = Schema.Struct({

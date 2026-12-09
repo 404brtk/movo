@@ -1,40 +1,24 @@
 import { spawn } from "node:child_process";
-import { chmod, open, stat } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { open, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { MediaError } from "../media/error.ts";
-import type { MediaToolsPackage } from "./packages.ts";
+import { windowsSystemExecutable } from "../process/platform.ts";
 
-export function tarExecutable() {
-  if (process.platform !== "win32") return "tar";
-  const systemRoot = process.env.SystemRoot;
-  if (!systemRoot || !isAbsolute(systemRoot)) {
-    throw new MediaError(
-      "unavailable",
-      "Windows SystemRoot is unavailable. Movo could not locate the system archive tool.",
-    );
-  }
-  return join(systemRoot, "System32", "tar.exe");
-}
+export const tarExecutable = () =>
+  process.platform === "win32" ? windowsSystemExecutable("tar.exe") : "tar";
 
-export async function extractArchive(
-  build: MediaToolsPackage,
+export async function extractMembers(
   archive: string,
+  members: Readonly<Record<string, string>>,
   directory: string,
   signal: AbortSignal,
 ) {
-  const suffix = process.platform === "win32" ? ".exe" : "";
-  const members = [
-    [`bin/ffmpeg${suffix}`, `ffmpeg${suffix}`],
-    [`bin/ffprobe${suffix}`, `ffprobe${suffix}`],
-    [build.license, "LICENSE"],
-  ];
-  for (const [member, filename] of members) {
-    if (!member || !filename) throw new Error("Media tools package has no archive member");
+  for (const [filename, member] of Object.entries(members)) {
     const path = join(directory, filename);
-    const output = await open(path, "wx", 0o700);
+    const output = await open(path, "wx");
     try {
       await new Promise<void>((resolve, reject) => {
-        const child = spawn(tarExecutable(), ["-xOf", archive, `${build.root}/${member}`], {
+        const child = spawn(tarExecutable(), ["-xOf", archive, member], {
           stdio: ["ignore", output.fd, "pipe"],
           windowsHide: true,
           timeout: 120000,
@@ -53,7 +37,7 @@ export async function extractArchive(
             reject(
               new MediaError(
                 "unavailable",
-                "Could not unpack media tools. Check that tar is available and supports this archive.",
+                "Could not unpack the download. Check that tar is available and supports this archive.",
                 failure ?? new Error(diagnostic),
               ),
             );
@@ -65,8 +49,7 @@ export async function extractArchive(
     }
     const file = await stat(path);
     if (!file.isFile() || file.size === 0 || file.size > 1024 * 1024 * 1024) {
-      throw new MediaError("unavailable", "The media tools archive contains an invalid file.");
+      throw new MediaError("unavailable", "The downloaded archive contains an invalid file.");
     }
-    if (process.platform !== "win32" && filename !== "LICENSE") await chmod(path, 0o700);
   }
 }

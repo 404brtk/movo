@@ -9,8 +9,9 @@ import { describe, expect, it } from "vitest";
 import { activeInstallationPhases } from "../../../../src/shared/contracts/media-tools.ts";
 import type { ToolPackage } from "../../../../src/server/media-tools/managed.ts";
 import { createYtdlp, type Ytdlp } from "../../../../src/server/media-tools/ytdlp.ts";
+import { executableName } from "../../../../src/server/process/platform.ts";
 
-const suffix = process.platform === "win32" ? ".exe" : "";
+const ytdlpFilename = executableName("yt-dlp");
 const readVersion = async (path: string) => readFile(path, "utf8");
 
 async function withRelease(
@@ -36,10 +37,16 @@ async function withRelease(
       id: "ytdlp-fixture",
       provider: "Local test server",
       sourceUrl: `http://127.0.0.1:${address.port}`,
-      url: `http://127.0.0.1:${address.port}/yt-dlp`,
       version: "2026.10.26",
-      bytes: Buffer.byteLength(executable),
-      sha256: createHash("sha256").update(executable).digest("hex"),
+      artifacts: [
+        {
+          kind: "file",
+          filename: ytdlpFilename,
+          url: `http://127.0.0.1:${address.port}/yt-dlp`,
+          bytes: Buffer.byteLength(executable),
+          sha256: createHash("sha256").update(executable).digest("hex"),
+        },
+      ],
     };
     const create = ({ ytdlpPath, PATH = "" }: { ytdlpPath?: string; PATH?: string } = {}) => {
       const ytdlp = createYtdlp(
@@ -84,7 +91,7 @@ describe("managed yt-dlp", () => {
       expect(installed.installation.phase).toBe("complete");
       expect(installed.ytdlp).toEqual({ state: "ready", source: "managed", version: "2026.10.26" });
       const path = await Effect.runPromise(ytdlp.resolve("ytdlp"));
-      expect(await readdir(join(path, ".."))).toEqual([`yt-dlp${suffix}`]);
+      expect(await readdir(join(path, ".."))).toEqual([ytdlpFilename]);
       await expect(access(path, constants.X_OK)).resolves.toBeUndefined();
       expect(await readdir(join(directory, "tools", "yt-dlp"))).not.toContain(".installing");
       const reopened = create();
@@ -98,7 +105,7 @@ describe("managed yt-dlp", () => {
     await withRelease("2026.10.26\n", async ({ directory, create, requests }) => {
       const system = join(directory, "system");
       await mkdir(system);
-      await writeFile(join(system, `yt-dlp${suffix}`), "2026.10.21\n");
+      await writeFile(join(system, ytdlpFilename), "2026.10.21\n");
       const ytdlp = create({ PATH: system });
       expect((await Effect.runPromise(ytdlp.status())).ytdlp).toEqual({
         state: "ready",
@@ -116,7 +123,7 @@ describe("managed yt-dlp", () => {
       await writeFile(configured, "not a version\n");
       const system = join(directory, "system");
       await mkdir(system);
-      await writeFile(join(system, `yt-dlp${suffix}`), "2026.10.21\n");
+      await writeFile(join(system, ytdlpFilename), "2026.10.21\n");
       const ytdlp = create({ ytdlpPath: configured, PATH: system });
       expect((await Effect.runPromise(ytdlp.status())).ytdlp).toMatchObject({
         state: "broken",
