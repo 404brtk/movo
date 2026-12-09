@@ -1,8 +1,7 @@
-import { MediaToolsStatus } from "../../shared/contracts/media-tools.ts";
-import { MediaError } from "../media/error.ts";
-import { extractArchive, tarExecutable } from "./archive.ts";
-import { createManagedTools, runExecutable, type ManagedToolsOptions } from "./managed.ts";
-import { mediaToolsPackage, type MediaToolsPackage } from "./packages.ts";
+import { MediaToolsStatus, mediaToolsManualSetup } from "../../shared/contracts/media-tools.ts";
+import { createManagedTools, type ManagedToolsOptions } from "./managed.ts";
+import { mediaToolsCatalog } from "./packages.ts";
+import { selectPackage } from "./targets.ts";
 
 export interface MediaToolsConfig {
   dataDirectory: string;
@@ -12,13 +11,13 @@ export interface MediaToolsConfig {
 
 export function createMediaTools(
   config: MediaToolsConfig,
-  { build = mediaToolsPackage(), ...options }: Partial<ManagedToolsOptions<MediaToolsPackage>> = {},
+  { build = selectPackage(mediaToolsCatalog), ...options }: Partial<ManagedToolsOptions> = {},
 ) {
   return createManagedTools(
     {
       name: "media tools",
       directory: "ffmpeg",
-      manualSetup: "Install FFmpeg and FFprobe manually and configure their paths.",
+      manualSetup: mediaToolsManualSetup,
       status: MediaToolsStatus,
       executables: {
         ffprobe: {
@@ -38,18 +37,6 @@ export function createMediaTools(
           readVersion: (output) => /^ffmpeg version (\S+)/u.exec(output)?.[1],
         },
       },
-      prepare: async (signal) => {
-        try {
-          await runExecutable(tarExecutable(), ["--version"], signal);
-        } catch (cause) {
-          throw new MediaError(
-            "unavailable",
-            "Media tools need tar to unpack their download. Install tar (and xz on Linux), then try again, or configure existing FFmpeg and FFprobe.",
-            cause,
-          );
-        }
-      },
-      unpack: extractArchive,
     },
     config.dataDirectory,
     { build, ...options },

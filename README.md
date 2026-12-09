@@ -9,7 +9,7 @@ A local media workspace. Import audio and video or download public videos and po
 - FFprobe for imports. Movo detects existing tools and offers an explicit download of FFmpeg and FFprobe when needed. The app starts without either tool or any model weights.
 - Native model loading uses the bundled `transcribe-cpp` Node binding and its optional platform-native package. Keep optional dependencies enabled when installing the app. On Windows x64, native loading requires [Microsoft Visual C++ 2015–2022 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) version 14.40 or newer. Cache discovery and model downloads do not load the native engine.
 - For link downloads, both FFmpeg and FFprobe plus the [official yt-dlp standalone executable](https://github.com/yt-dlp/yt-dlp#installation). Movo detects an existing yt-dlp and offers an explicit download of a private copy when needed. Its bundled JavaScript components use Movo's Node executable.
-- Windows' system `tar`, or `tar` and `xz` on Linux, for downloading/unpacking tools and running integration tests. Movo selects `%SystemRoot%/System32/tar.exe` on Windows so Git's bundled GNU tar cannot override it. Existing FFmpeg/FFprobe installations can be used without unpacking anything.
+- The system `tar` (on Linux with `xz`) for downloading/unpacking tools and running integration tests. Windows and macOS include one. Movo selects `%SystemRoot%/System32/tar.exe` on Windows so Git's bundled GNU tar cannot override it. It also stops process trees with `taskkill` from the same directory, so on Windows it refuses to start without an absolute `SystemRoot`. Existing FFmpeg/FFprobe installations can be used without unpacking anything.
 
 Bun manages dependencies and invokes scripts. Node runs the backend and JavaScript tooling. Use the pinned Node version when installing dependencies because SQLite uses a native addon.
 
@@ -41,7 +41,7 @@ One backend owns a data directory at a time. Movo holds an exclusive SQLite tran
 
 Choose **Download media tools** to download a private copy of both executables. The panel shows the build provider, version, compressed size and progress. Downloads continue when the panel is closed or the page is reloaded. Movo verifies the pinned size and SHA-256, extracts only the selected executables and license, checks both executables, then activates the completed installation without restarting the app. Existing system installations and `PATH` are untouched.
 
-Automatic downloads support Windows x64 and Linux x64 with glibc 2.28 or newer. Other platforms can use manually installed tools. A stopped download is retried from the beginning; an interrupted staging directory is cleared on the next installation attempt. Previous managed copies remain available to processes already using them, and a failed repair preserves the active installation. See [media tools](docs/media-tools.md) for sources, configuration and validation.
+Automatic downloads support Windows x64, Linux x64 with glibc 2.28 or newer, and macOS on Apple silicon and Intel. Other platforms can use manually installed tools. A stopped download is retried from the beginning; an interrupted staging directory is cleared on the next installation attempt. Previous managed copies remain available to processes already using them, and a failed repair preserves the active installation. See [media tools](docs/media-tools.md) for sources, configuration and validation.
 
 ## Import local media
 

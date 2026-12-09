@@ -20,18 +20,35 @@ import {
   activeInstallationPhases,
   MediaToolsStatus,
 } from "../../../../src/shared/contracts/media-tools.ts";
+import { tarExecutable } from "../../../../src/server/media-tools/archive.ts";
+import type { ToolArtifact, ToolPackage } from "../../../../src/server/media-tools/managed.ts";
 import { createMediaTools, type MediaTools } from "../../../../src/server/media-tools/tools.ts";
-import type { MediaToolsPackage } from "../../../../src/server/media-tools/packages.ts";
+import { executableName } from "../../../../src/server/process/platform.ts";
 
 const execute = promisify(execFile);
-const suffix = process.platform === "win32" ? ".exe" : "";
+const ffmpeg = executableName("ffmpeg");
+const ffprobe = executableName("ffprobe");
 const readVersion = async (path: string) => readFile(path, "utf8");
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+async function packTar(directory: string, name: string, files: Record<string, string>) {
+  const root = join(directory, name);
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(join(root, path, ".."), { recursive: true });
+    await writeFile(join(root, path), content);
+  }
+  const archivePath = join(directory, `${name}.tar`);
+  await execute(tarExecutable(), ["-cf", archivePath, "-C", directory, name]);
+  return readFile(archivePath);
+}
 
 async function withInstallation(
   test: (context: {
     directory: string;
-    build: MediaToolsPackage;
-    create: (build?: MediaToolsPackage) => MediaTools;
+    build: ToolPackage;
+    archive: ToolArtifact;
+    origin: string;
+    create: (build?: ToolPackage) => MediaTools;
     requests: () => number;
     response: (handler: RequestListener) => void;
   }) => Promise<void>,
@@ -47,32 +64,33 @@ async function withInstallation(
     else response.end(archive);
   });
   try {
-    const archivePath = join(directory, "fixture.tar");
-    const fixture = join(directory, "fixture-tools");
-    await mkdir(join(fixture, "bin"), { recursive: true });
-    await writeFile(join(fixture, `bin/ffprobe${suffix}`), "ffprobe version 9.0.2\n");
-    await writeFile(join(fixture, `bin/ffmpeg${suffix}`), "ffmpeg version 9.0.2\n");
-    await writeFile(join(fixture, "LICENSE"), "Generated test fixture, no executable code.\n");
-    await writeFile(join(fixture, "unrelated.txt"), "This must not be extracted.\n");
-    const fixtureTar =
-      process.platform === "win32"
-        ? join(process.env.SystemRoot ?? "", "System32", "tar.exe")
-        : "tar";
-    await execute(fixtureTar, ["-cf", archivePath, "-C", directory, "fixture-tools"]);
-    archive = await readFile(archivePath);
+    archive = await packTar(directory, "fixture-tools", {
+      [`bin/${ffprobe}`]: "ffprobe version 9.0.2\n",
+      [`bin/${ffmpeg}`]: "ffmpeg version 9.0.2\n",
+      LICENSE: "Generated test fixture, no executable code.\n",
+      "unrelated.txt": "This must not be extracted.\n",
+    });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Download fixture has no port");
-    const build: MediaToolsPackage = {
+    const origin = `http://127.0.0.1:${address.port}`;
+    const archiveArtifact: ToolArtifact = {
+      kind: "archive",
+      url: `${origin}/download`,
+      sha256: sha256(archive),
+      bytes: archive.length,
+      members: {
+        [ffprobe]: `fixture-tools/bin/${ffprobe}`,
+        [ffmpeg]: `fixture-tools/bin/${ffmpeg}`,
+        LICENSE: "fixture-tools/LICENSE",
+      },
+    };
+    const build: ToolPackage = {
       id: "fixture-9.0.2-tools",
       provider: "Local test server",
-      sourceUrl: `http://127.0.0.1:${address.port}`,
-      url: `http://127.0.0.1:${address.port}/download`,
+      sourceUrl: origin,
       version: "9.0.2",
-      sha256: createHash("sha256").update(archive).digest("hex"),
-      bytes: archive.length,
-      root: "fixture-tools",
-      license: "LICENSE",
+      artifacts: [archiveArtifact],
     };
     const create = (selected = build) => {
       const tools = createMediaTools(
@@ -85,6 +103,8 @@ async function withInstallation(
     await test({
       directory,
       build,
+      archive: archiveArtifact,
+      origin,
       create,
       requests: () => requests,
       response: (handler) => {
@@ -117,11 +137,11 @@ async function finished(tools: MediaTools) {
 }
 
 describe("media tools", () => {
-  it("uses native Windows tar when PATH is shadowed and reports an incompatible PATH tar on Linux", async () => {
+  it("uses native Windows tar when PATH is shadowed and reports an incompatible PATH tar elsewhere", async () => {
     await withInstallation(async ({ directory, create }) => {
       const shadow = join(directory, "shadow");
       await mkdir(shadow);
-      const executable = join(shadow, `tar${suffix}`);
+      const executable = join(shadow, executableName("tar"));
       if (process.platform === "win32") await copyFile(process.execPath, executable);
       else {
         await writeFile(executable, "#!/bin/sh\nexit 1\n");
@@ -136,7 +156,7 @@ describe("media tools", () => {
           process.platform === "win32" ? "complete" : "failed",
         );
         expect(status.installation.error ?? "").toMatch(
-          process.platform === "win32" ? /^$/u : /need tar/u,
+          process.platform === "win32" ? /^$/u : /needs tar/u,
         );
       } finally {
         vi.unstubAllEnvs();
@@ -180,7 +200,7 @@ describe("media tools", () => {
     );
     expect((await Effect.runPromise(tools.status())).ffprobe).toEqual({ state: "missing" });
     await expect(Effect.runPromise(tools.install())).rejects.toThrow(
-      "unavailable for this platform",
+      "unavailable on this platform",
     );
     await Effect.runPromise(tools.close());
   });
@@ -203,7 +223,7 @@ describe("media tools", () => {
       });
       expect(await Effect.runPromise(reopened.resolve("ffprobe"))).toBe(path);
       expect(new Set(await readdir(join(path, "..")))).toEqual(
-        new Set(["LICENSE", `ffmpeg${suffix}`, `ffprobe${suffix}`]),
+        new Set(["LICENSE", ffmpeg, ffprobe]),
       );
       expect(await readdir(join(directory, "tools", "ffmpeg"))).not.toContain(".installing");
       await Effect.runPromise(reopened.install());
@@ -211,15 +231,75 @@ describe("media tools", () => {
     });
   });
 
+  it("installs a package split across several downloads and reports their combined progress", async () => {
+    await withInstallation(async ({ directory, build, origin, create, response, requests }) => {
+      const files = new Map([
+        [
+          "/ffmpeg.tar",
+          await packTar(directory, "ffmpeg-only", { [ffmpeg]: "ffmpeg version 9.1\n" }),
+        ],
+        [
+          "/ffprobe.tar",
+          await packTar(directory, "ffprobe-only", { [ffprobe]: "ffprobe version 9.1\n" }),
+        ],
+        ["/LICENSE", Buffer.from("Generated license fixture.\n")],
+      ]);
+      response((request, reply) => {
+        const file = files.get(request.url ?? "");
+        if (file) reply.end(file);
+        else reply.writeHead(404).end();
+      });
+      const artifact = (path: string) => {
+        const bytes = files.get(path);
+        if (!bytes) throw new Error(`Missing fixture ${path}`);
+        return { url: `${origin}${path}`, bytes: bytes.length, sha256: sha256(bytes) };
+      };
+      const tools = create({
+        ...build,
+        version: "9.1",
+        artifacts: [
+          {
+            kind: "archive",
+            members: { [ffmpeg]: `ffmpeg-only/${ffmpeg}` },
+            ...artifact("/ffmpeg.tar"),
+          },
+          {
+            kind: "archive",
+            members: { [ffprobe]: `ffprobe-only/${ffprobe}` },
+            ...artifact("/ffprobe.tar"),
+          },
+          { kind: "file", filename: "LICENSE", ...artifact("/LICENSE") },
+        ],
+      });
+      const combinedBytes = [...files.values()].reduce((total, file) => total + file.length, 0);
+      expect((await Effect.runPromise(tools.status())).download?.bytes).toBe(combinedBytes);
+      await Effect.runPromise(tools.install());
+      const installed = await finished(tools);
+      expect(installed.installation).toMatchObject({
+        phase: "complete",
+        downloadedBytes: combinedBytes,
+      });
+      expect(installed.ffmpeg).toEqual({ state: "ready", source: "managed", version: "9.1" });
+      expect(installed.ffprobe).toEqual({ state: "ready", source: "managed", version: "9.1" });
+      expect(requests()).toBe(3);
+      const path = await Effect.runPromise(tools.resolve("ffmpeg"));
+      expect(new Set(await readdir(join(path, "..")))).toEqual(
+        new Set(["LICENSE", ffmpeg, ffprobe]),
+      );
+      expect(await readFile(join(path, "..", "LICENSE"), "utf8")).toBe(
+        "Generated license fixture.\n",
+      );
+    });
+  });
+
   it("keeps FFprobe usable without FFmpeg and preserves that copy after a failed repair", async () => {
-    await withInstallation(async ({ create, build, directory }) => {
+    await withInstallation(async ({ create, build, archive, directory }) => {
       const tools = create();
       await Effect.runPromise(tools.install());
       await finished(tools);
       const probe = await Effect.runPromise(tools.resolve("ffprobe"));
-      const ffmpeg = await Effect.runPromise(tools.resolve("ffmpeg"));
-      await rm(ffmpeg);
-      const repair = create({ ...build, sha256: "0".repeat(64) });
+      await rm(await Effect.runPromise(tools.resolve("ffmpeg")));
+      const repair = create({ ...build, artifacts: [{ ...archive, sha256: "0".repeat(64) }] });
       const before = await Effect.runPromise(repair.status());
       expect(before.ffprobe.state).toBe("ready");
       expect(before.ffmpeg.state).toBe("broken");
@@ -252,8 +332,11 @@ describe("media tools", () => {
   it.each(["too short", "too large"])(
     "rejects a download that is %s and allows retry",
     async (kind) => {
-      await withInstallation(async ({ create, build, requests }) => {
-        const broken = create({ ...build, bytes: build.bytes + (kind === "too short" ? 1 : -1) });
+      await withInstallation(async ({ create, build, archive, requests }) => {
+        const broken = create({
+          ...build,
+          artifacts: [{ ...archive, bytes: archive.bytes + (kind === "too short" ? 1 : -1) }],
+        });
         await Effect.runPromise(broken.install());
         expect((await finished(broken)).installation.phase).toBe("failed");
         const retry = create();
@@ -278,15 +361,14 @@ describe("media tools", () => {
   });
 
   it("rejects a corrupt archive even when its download hash is correct", async () => {
-    await withInstallation(async ({ create, response, build, directory }) => {
+    await withInstallation(async ({ create, response, build, archive, directory }) => {
       const corrupt = Buffer.from("This is not a media tools archive.");
       response((_request, reply) => {
         reply.end(corrupt);
       });
       const tools = create({
         ...build,
-        bytes: corrupt.length,
-        sha256: createHash("sha256").update(corrupt).digest("hex"),
+        artifacts: [{ ...archive, bytes: corrupt.length, sha256: sha256(corrupt) }],
       });
       await Effect.runPromise(tools.install());
       expect((await finished(tools)).installation.error).toContain("Could not unpack");

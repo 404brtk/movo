@@ -1,57 +1,67 @@
-import { chmod, rename } from "node:fs/promises";
-import { join } from "node:path";
-import { YtdlpStatus } from "../../shared/contracts/media-tools.ts";
-import { hasGlibc } from "./glibc.ts";
-import {
-  createManagedTools,
-  executableSuffix,
-  type ManagedToolsOptions,
-  type ToolPackage,
-} from "./managed.ts";
+import { YtdlpStatus, ytdlpManualSetup } from "../../shared/contracts/media-tools.ts";
+import { createManagedTools, type ManagedToolsOptions, type ToolPackage } from "./managed.ts";
+import { selectPackage, type ToolCatalog } from "./targets.ts";
 
 export interface YtdlpConfig {
   dataDirectory: string;
   ytdlpPath?: string | undefined;
 }
 
-export const pinnedYtdlpVersion = "2026.10.26";
+export const pinnedYtdlpVersion = "2026.12.06";
 
-export function ytdlpPackage(): ToolPackage | null {
-  if (process.arch !== "x64") return null;
-  if (process.platform === "win32") {
-    return {
-      id: `ytdlp-${pinnedYtdlpVersion}-win32-x64`,
-      provider: "yt-dlp",
-      sourceUrl: `https://github.com/yt-dlp/yt-dlp/releases/tag/${pinnedYtdlpVersion}`,
-      version: pinnedYtdlpVersion,
-      bytes: 23575744,
-      url: `https://github.com/yt-dlp/yt-dlp/releases/download/${pinnedYtdlpVersion}/yt-dlp.exe`,
-      sha256: "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d",
-    };
-  }
-  if (hasGlibc(2, 17)) {
-    return {
-      id: `ytdlp-${pinnedYtdlpVersion}-linux-x64`,
-      provider: "yt-dlp",
-      sourceUrl: `https://github.com/yt-dlp/yt-dlp/releases/tag/${pinnedYtdlpVersion}`,
-      version: pinnedYtdlpVersion,
-      bytes: 41166968,
-      url: `https://github.com/yt-dlp/yt-dlp/releases/download/${pinnedYtdlpVersion}/yt-dlp_linux`,
-      sha256: "767ba9dce7052aa196f8b12652f433d76de128ba168966fa84b6394d5e6c6795",
-    };
-  }
-  return null;
+function ytdlpRelease(
+  system: string,
+  asset: string,
+  download: { filename: string; bytes: number; sha256: string },
+): ToolPackage {
+  return {
+    id: `ytdlp-${pinnedYtdlpVersion}-${system}`,
+    provider: "yt-dlp",
+    sourceUrl: `https://github.com/yt-dlp/yt-dlp/releases/tag/${pinnedYtdlpVersion}`,
+    version: pinnedYtdlpVersion,
+    artifacts: [
+      {
+        kind: "file",
+        url: `https://github.com/yt-dlp/yt-dlp/releases/download/${pinnedYtdlpVersion}/${asset}`,
+        ...download,
+      },
+    ],
+  };
 }
+
+const macosRelease = ytdlpRelease("macos", "yt-dlp_macos", {
+  filename: "yt-dlp",
+  bytes: 37491008,
+  sha256: "4cc85940e10e5d7f8705d1461dba87fda6d9f703fc3ea3de978349c4492c1417",
+});
+
+export const ytdlpCatalog: ToolCatalog = {
+  "win32-x64": ytdlpRelease("win32-x64", "yt-dlp.exe", {
+    filename: "yt-dlp.exe",
+    bytes: 23634477,
+    sha256: "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5",
+  }),
+  "linux-x64": {
+    ...ytdlpRelease("linux-x64", "yt-dlp_linux", {
+      filename: "yt-dlp",
+      bytes: 41146552,
+      sha256: "babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427046",
+    }),
+    glibc: [2, 17],
+  },
+  "darwin-arm64": macosRelease,
+  "darwin-x64": macosRelease,
+};
 
 export function createYtdlp(
   config: YtdlpConfig,
-  { build = ytdlpPackage(), ...options }: Partial<ManagedToolsOptions<ToolPackage>> = {},
+  { build = selectPackage(ytdlpCatalog), ...options }: Partial<ManagedToolsOptions> = {},
 ) {
   return createManagedTools(
     {
       name: "yt-dlp",
       directory: "yt-dlp",
-      manualSetup: "Install the official yt-dlp standalone executable and set YTDLP_PATH.",
+      manualSetup: ytdlpManualSetup,
       status: YtdlpStatus,
       executables: {
         ytdlp: {
@@ -62,11 +72,6 @@ export function createYtdlp(
           versionArguments: ["--version"],
           readVersion: (output) => /^(\d{4}\.\d+\.\d+(?:\.\d+)?)\s*$/u.exec(output)?.[1],
         },
-      },
-      unpack: async (_build, download, destination) => {
-        const executable = join(destination, `yt-dlp${executableSuffix}`);
-        await rename(download, executable);
-        if (process.platform !== "win32") await chmod(executable, 0o700);
       },
     },
     config.dataDirectory,

@@ -1,3 +1,4 @@
+import { ytdlpManualSetup } from "../../shared/contracts/media-tools.ts";
 import { installYtdlp, ytdlpOptions } from "../lib/api.ts";
 import { ToolSetup } from "./tool-setup.tsx";
 
@@ -13,7 +14,7 @@ export function YtdlpSetup({ onClose, className }: { onClose: () => void; classN
       install={installYtdlp}
       tools={(status) => ({ "yt-dlp": status.ytdlp })}
       provider="the official project"
-      manualSetup="Install the official yt-dlp standalone executable, add it to PATH or set YTDLP_PATH, then restart Movo."
+      manualSetup={ytdlpManualSetup}
       readyMessage="You can check the link."
       onClose={onClose}
       className={className}

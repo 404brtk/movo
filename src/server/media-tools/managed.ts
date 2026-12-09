@@ -10,14 +10,15 @@ import type {
   ToolDownload,
   ToolInstallation,
 } from "../../shared/contracts/media-tools.ts";
-import { downloadFile } from "../files/download.ts";
+import { downloadFile, type DownloadSource } from "../files/download.ts";
 import { MediaError } from "../media/error.ts";
+import { executableName, makeExecutable } from "../process/platform.ts";
+import { extractMembers, tarExecutable } from "./archive.ts";
 
 const execute = promisify(execFile);
 const ActiveInstallation = Schema.Struct({
   directory: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9.-]+$/u)),
 });
-export const executableSuffix = process.platform === "win32" ? ".exe" : "";
 type LocatedTool = { status: ToolAvailability; path: string | null };
 
 export type ToolsStatus<Name extends string> = { readonly [Tool in Name]: ToolAvailability } & {
@@ -25,11 +26,23 @@ export type ToolsStatus<Name extends string> = { readonly [Tool in Name]: ToolAv
   readonly installation: ToolInstallation;
 };
 
-export interface ToolPackage extends ToolDownload {
+export type ToolArtifact = DownloadSource &
+  (
+    | { kind: "file"; filename: string }
+    | { kind: "archive"; members: Readonly<Record<string, string>> }
+  );
+
+export interface ToolPackage {
   id: string;
-  url: string;
-  sha256: string;
+  provider: string;
+  sourceUrl: string;
+  version: string;
+  glibc?: readonly [number, number];
+  artifacts: readonly [ToolArtifact, ...ToolArtifact[]];
 }
+
+const downloadBytes = (selected: ToolPackage) =>
+  selected.artifacts.reduce((total, artifact) => total + artifact.bytes, 0);
 
 export interface ManagedExecutable {
   label: string;
@@ -40,27 +53,16 @@ export interface ManagedExecutable {
   readVersion: (output: string) => string | undefined;
 }
 
-export interface ManagedToolsDefinition<
-  Name extends string,
-  Status extends ToolsStatus<Name>,
-  Package extends ToolPackage,
-> {
+export interface ManagedToolsDefinition<Name extends string, Status extends ToolsStatus<Name>> {
   name: string;
   directory: string;
   manualSetup: string;
   executables: Record<Name, ManagedExecutable>;
   status: Schema.Codec<Status, unknown>;
-  prepare?: (signal: AbortSignal) => Promise<void>;
-  unpack: (
-    build: Package,
-    archive: string,
-    destination: string,
-    signal: AbortSignal,
-  ) => Promise<void>;
 }
 
-export interface ManagedToolsOptions<Package extends ToolPackage> {
-  build: Package | null;
+export interface ManagedToolsOptions {
+  build: ToolPackage | null;
   environment?: NodeJS.ProcessEnv;
   run?: typeof runExecutable;
 }
@@ -76,14 +78,10 @@ export async function runExecutable(path: string, args: string[], signal: AbortS
   return stdout;
 }
 
-export function createManagedTools<
-  Name extends string,
-  Status extends ToolsStatus<Name>,
-  Package extends ToolPackage,
->(
-  definition: ManagedToolsDefinition<Name, Status, Package>,
+export function createManagedTools<Name extends string, Status extends ToolsStatus<Name>>(
+  definition: ManagedToolsDefinition<Name, Status>,
   dataDirectory: string,
-  { build, environment = process.env, run = runExecutable }: ManagedToolsOptions<Package>,
+  { build, environment = process.env, run = runExecutable }: ManagedToolsOptions,
 ) {
   const root = join(dataDirectory, "tools", definition.directory);
   const activePath = join(root, "active.json");
@@ -138,7 +136,7 @@ export function createManagedTools<
         "configured",
         signal,
       );
-    const filename = `${executable.filename}${executableSuffix}`;
+    const filename = executableName(executable.filename);
     try {
       const active = Schema.decodeUnknownSync(ActiveInstallation)(
         JSON.parse(await readFile(activePath, "utf8")),
@@ -194,7 +192,7 @@ export function createManagedTools<
                   provider: build.provider,
                   sourceUrl: build.sourceUrl,
                   version: build.version,
-                  bytes: build.bytes,
+                  bytes: downloadBytes(build),
                 }
               : null,
             installation,
@@ -205,7 +203,7 @@ export function createManagedTools<
     });
   const status = () => inspect().pipe(Effect.map((current) => current.status));
 
-  const installBuild = (selected: Package) =>
+  const installBuild = (selected: ToolPackage) =>
     Effect.tryPromise({
       try: async (parentSignal) => {
         const signal = AbortSignal.any([
@@ -219,26 +217,49 @@ export function createManagedTools<
         const activeTemporary = join(root, `.active-${randomUUID()}`);
         let activated = false;
         try {
-          await definition.prepare?.(signal);
+          if (selected.artifacts.some((artifact) => artifact.kind === "archive")) {
+            try {
+              await runExecutable(tarExecutable(), ["--version"], signal);
+            } catch (cause) {
+              throw new MediaError(
+                "unavailable",
+                `Movo needs tar to unpack the ${definition.name} download. Install tar (and xz on Linux), then try again.`,
+                cause,
+              );
+            }
+          }
           await rm(staging, { recursive: true, force: true });
           await mkdir(staging);
-          const archive = join(staging, "download");
+          const downloads = selected.artifacts.map((artifact, index) => ({
+            artifact,
+            path: join(staging, `download-${index}`),
+          }));
+          const totalBytes = downloadBytes(selected);
+          let completedBytes = 0;
           installation = { phase: "downloading", downloadedBytes: 0, error: null };
-          await downloadFile(selected, archive, signal, (downloadedBytes) => {
-            installation = {
-              ...installation,
-              downloadedBytes,
-              phase: downloadedBytes === selected.bytes ? "verifying" : "downloading",
-            };
-          });
+          for (const { artifact, path } of downloads) {
+            await downloadFile(artifact, path, signal, (bytes) => {
+              const downloadedBytes = completedBytes + bytes;
+              installation = {
+                ...installation,
+                downloadedBytes,
+                phase: downloadedBytes === totalBytes ? "verifying" : "downloading",
+              };
+            });
+            completedBytes += artifact.bytes;
+          }
           installation = { ...installation, phase: "verifying" };
           const unpacked = join(staging, "unpacked");
           await mkdir(unpacked);
           installation = { ...installation, phase: "extracting" };
-          await definition.unpack(selected, archive, unpacked, signal);
+          for (const { artifact, path } of downloads) {
+            if (artifact.kind === "file") await rename(path, join(unpacked, artifact.filename));
+            else await extractMembers(path, artifact.members, unpacked, signal);
+          }
           installation = { ...installation, phase: "validating" };
           for (const executable of Object.values<ManagedExecutable>(definition.executables)) {
-            const path = join(unpacked, `${executable.filename}${executableSuffix}`);
+            const path = join(unpacked, executableName(executable.filename));
+            await makeExecutable(path);
             const inspected = await inspectExecutable(path, executable, "managed", signal);
             if (inspected.status.state !== "ready")
               throw new MediaError(
@@ -299,7 +320,7 @@ export function createManagedTools<
           return yield* Effect.fail(
             new MediaError(
               "unavailable",
-              `Automatic ${definition.name} downloads are unavailable for this platform. ${definition.manualSetup}`,
+              `Automatic ${definition.name} downloads are unavailable on this platform. ${definition.manualSetup}`,
             ),
           );
         if (lifetime.signal.aborted)

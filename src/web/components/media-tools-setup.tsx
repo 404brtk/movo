@@ -1,3 +1,4 @@
+import { mediaToolsManualSetup } from "../../shared/contracts/media-tools.ts";
 import { installMediaTools, mediaToolsOptions } from "../lib/api.ts";
 import { ToolSetup } from "./tool-setup.tsx";
 
@@ -21,7 +22,7 @@ export function MediaToolsSetup({
       install={installMediaTools}
       tools={(status) => ({ FFprobe: status.ffprobe, FFmpeg: status.ffmpeg })}
       provider="an independent FFmpeg build provider"
-      manualSetup="Install FFmpeg and FFprobe, add them to PATH or set FFPROBE_PATH and FFMPEG_PATH, then restart Movo."
+      manualSetup={mediaToolsManualSetup}
       readyMessage={readyMessage}
       onClose={onClose}
       className={className}

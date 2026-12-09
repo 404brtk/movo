@@ -1,8 +1,8 @@
 import { execFile, spawn } from "node:child_process";
-import { join } from "node:path";
 import { promisify } from "node:util";
 import { Effect } from "effect";
 import { MediaError } from "../media/error.ts";
+import { windowsSystemExecutable } from "./platform.ts";
 
 const execute = promisify(execFile);
 
@@ -62,7 +62,7 @@ function startCommand(
       if (process.platform === "win32") {
         try {
           await execute(
-            join(process.env.SystemRoot ?? "", "System32", "taskkill.exe"),
+            windowsSystemExecutable("taskkill.exe"),
             ["/PID", String(child.pid), "/T", "/F"],
             { timeout: 5000, windowsHide: true },
           );
