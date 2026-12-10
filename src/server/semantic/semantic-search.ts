@@ -201,7 +201,8 @@ export function createSemanticSearch(
     models.resolve(searchModel.id).pipe(
       Effect.flatMap(({ search, searchData, tokenizer, tokenizerConfig }) =>
         search && searchData && tokenizer && tokenizerConfig
-          ? Effect.sync(() => {
+          ? storage(() => {
+              if (!enabled()) throw new MediaError("unavailable", "Search by meaning is off.");
               encoder ??= createEncoder({ model: search, tokenizer, tokenizerConfig });
               return encoder;
             })
@@ -210,6 +211,15 @@ export function createSemanticSearch(
             ),
       ),
     );
+  const active = () =>
+    Effect.gen(function* () {
+      if (!(yield* storage(enabled))) return false;
+      return Option.isSome(yield* models.resolve(searchModel.id).pipe(Effect.option));
+    });
+  const stop = (cause: unknown, fallback: string) =>
+    Effect.sync(() => {
+      failure = cause instanceof MediaError ? cause.message : fallback;
+    }).pipe(Effect.andThen(Effect.logError(fallback, cause)));
 
   const status = () =>
     storage((): SearchByMeaningStatus => ({
@@ -218,7 +228,7 @@ export function createSemanticSearch(
       error: failure,
     }));
 
-  async function indexSource(source: StaleSource, active: Encoder, signal: AbortSignal) {
+  async function indexSource(source: StaleSource, model: Encoder, signal: AbortSignal) {
     const stored = readSource(database, source);
     if (stored?.revision !== source.revision) return;
     const windows = textWindows(stored.transcript.words);
@@ -226,7 +236,7 @@ export function createSemanticSearch(
     for (let first = 0; first < windows.length; first += batchSize) {
       signal.throwIfAborted();
       vectors.push(
-        ...(await active.encode(
+        ...(await model.encode(
           windows
             .slice(first, first + batchSize)
             .map((window) => `${documentPrompt(stored.title)}${window.text}`),
@@ -269,36 +279,36 @@ export function createSemanticSearch(
     Effect.forever(
       Effect.gen(function* () {
         if (failure !== null || !(yield* storage(enabled))) return yield* Queue.take(queue);
-        const active = yield* readyEncoder().pipe(Effect.option);
-        if (Option.isNone(active)) return yield* waitForChange(queue);
-        const source = yield* storage(() =>
-          transcriptionRunning(database) ? undefined : nextStaleSource(database),
-        );
-        if (!source) return yield* waitForChange(queue);
         const controller = new AbortController();
         indexing = controller;
-        const indexed = yield* Effect.tryPromise({
-          try: () => indexSource(source, active.value, controller.signal),
-          catch: (cause) => cause,
+        return yield* Effect.gen(function* () {
+          const ready = yield* readyEncoder().pipe(Effect.option);
+          if (Option.isNone(ready)) return yield* waitForChange(queue);
+          const source = yield* storage(() =>
+            transcriptionRunning(database) ? undefined : nextStaleSource(database),
+          );
+          if (!source) return yield* waitForChange(queue);
+          const indexed = yield* Effect.tryPromise({
+            try: () => indexSource(source, ready.value, controller.signal),
+            catch: (cause) => cause,
+          }).pipe(Effect.result);
+          if (Result.isSuccess(indexed) || controller.signal.aborted) return yield* Effect.void;
+          return yield* stop(
+            indexed.failure,
+            "Could not index a transcript for search by meaning.",
+          );
         }).pipe(
           Effect.ensuring(
             Effect.sync(() => {
               if (indexing === controller) indexing = undefined;
             }),
           ),
-          Effect.result,
         );
-        if (Result.isSuccess(indexed) || controller.signal.aborted) return yield* Effect.void;
-        failure =
-          indexed.failure instanceof MediaError
-            ? indexed.failure.message
-            : "Could not index a transcript for search by meaning.";
-        return yield* Effect.logError("Search by meaning indexing failed", indexed.failure);
       }),
     );
 
   return {
-    enabled,
+    active,
     status,
     wake,
     choose: (choice: boolean) =>
@@ -318,18 +328,22 @@ export function createSemanticSearch(
       }),
     find: (query: string, mediaIds: ReadonlySet<string>) =>
       Effect.gen(function* () {
-        if (!(yield* storage(enabled)) || mediaIds.size === 0) return null;
-        const active = yield* readyEncoder().pipe(Effect.option);
-        if (Option.isNone(active)) return null;
-        const [vector] = yield* Effect.tryPromise({
-          try: () => active.value.encode([`${queryPrompt}${query}`]),
-          catch: (cause) =>
-            cause instanceof MediaError
-              ? cause
-              : new MediaError("unavailable", "Could not search by meaning.", cause),
-        });
-        if (!vector)
-          return yield* Effect.fail(new MediaError("unavailable", "Could not search by meaning."));
+        if (failure !== null || mediaIds.size === 0 || !(yield* storage(enabled))) return null;
+        const ready = yield* readyEncoder().pipe(Effect.option);
+        if (Option.isNone(ready)) return null;
+        const encoded = yield* Effect.tryPromise({
+          try: async () => {
+            const [vector] = await ready.value.encode([`${queryPrompt}${query}`]);
+            if (!vector) throw new Error("The search model returned no vector for the query.");
+            return vector;
+          },
+          catch: (cause) => cause,
+        }).pipe(Effect.result);
+        if (Result.isFailure(encoded)) {
+          yield* stop(encoded.failure, "Could not search by meaning.");
+          return null;
+        }
+        const vector = encoded.success;
         return yield* storage(() => {
           const similarity = createSimilarity(vector);
           const found = new Map<string, MeaningMatch>();

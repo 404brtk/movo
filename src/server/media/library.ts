@@ -143,7 +143,7 @@ export function createMediaLibrary(
   database: AppDatabase,
   dataDirectory: string,
   resolveProbe: () => Effect.Effect<string, MediaError>,
-  meaning: Pick<SemanticSearch, "enabled" | "find" | "status"> | null = null,
+  meaning: Pick<SemanticSearch, "active" | "find" | "status"> | null = null,
 ) {
   const mediaDirectory = join(dataDirectory, "media");
   const filePath = (item: MediaItem) =>
@@ -373,13 +373,11 @@ export function createMediaLibrary(
     Effect.gen(function* () {
       const text = query.q ?? "";
       const terms = searchTerms(text);
-      const { wordRanks, byMeaning } = yield* Effect.try({
-        try: () => ({
-          wordRanks: terms.length > 0 ? rankSearchMatches(database, terms) : null,
-          byMeaning: terms.length > 0 && meaning !== null && meaning.enabled(),
-        }),
+      const wordRanks = yield* Effect.try({
+        try: () => (terms.length > 0 ? rankSearchMatches(database, terms) : null),
         catch: storageError,
       });
+      const byMeaning = terms.length > 0 && meaning !== null && (yield* meaning.active());
       if (wordRanks?.size === 0 && !byMeaning) return [];
       const rows = yield* Effect.try({
         try: () => filteredRows(query, wordRanks && !byMeaning ? [...wordRanks.keys()] : null),
@@ -583,7 +581,9 @@ export function createMediaLibrary(
           catch: storageError,
         });
         const index =
-          meaning && searchTerms(query.q ?? "").length > 0 ? yield* meaning.status() : null;
+          meaning && searchTerms(query.q ?? "").length > 0 && (yield* meaning.active())
+            ? yield* meaning.status()
+            : null;
         return {
           items,
           transcribing,

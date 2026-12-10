@@ -384,6 +384,7 @@ it("waits for a running transcription and for the model, and reports a failure u
         yield* Effect.sleep(100);
         expect(yield* meaning.status()).toMatchObject({ indexed: 0, total: 1 });
         expect(yield* library.list({ q: "money" })).toEqual([]);
+        expect(yield* library.browse({ q: "money" })).not.toHaveProperty("searchByMeaning");
         expect(encoder.calls).toEqual([]);
 
         const release = yield* holdTranscriptions();
@@ -407,6 +408,15 @@ it("waits for a running transcription and for the model, and reports a failure u
         expect(yield* meaning.choose(true)).toMatchObject({ error: null });
         yield* indexed(meaning, { indexed: 2, total: 2 });
         expect(titles(yield* library.list({ q: "cooking" }))).toEqual(["Review"]);
+
+        encoder.failOnce("The model process stopped.");
+        expect(titles(yield* library.list({ q: "dinner" }))).toEqual(["Meeting"]);
+        expect(yield* library.browse({ q: "dinner" })).toMatchObject({
+          searchByMeaning: { error: "The model process stopped." },
+        });
+        const queries = encoder.calls.length;
+        expect(titles(yield* library.list({ q: "dinner" }))).toEqual(["Meeting"]);
+        expect(encoder.calls).toHaveLength(queries);
       }),
   );
 });
