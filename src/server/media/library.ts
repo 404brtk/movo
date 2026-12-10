@@ -402,7 +402,7 @@ export function createMediaLibrary(
           const passages = findPassageMatches(
             database,
             terms,
-            ordered.map((item) => item.id),
+            ordered.map((item) => item.id).filter((id) => wordRanks.has(id)),
           );
           return ordered.map((item) => ({
             ...item,

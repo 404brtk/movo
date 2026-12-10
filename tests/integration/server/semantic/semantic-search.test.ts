@@ -309,6 +309,21 @@ it("finds recordings by meaning once it is turned on, beside word matches and in
         });
         expect(encoder.calls.at(-1)).toEqual([`${queryPrompt}pieniądze`]);
 
+        const [partlyWords] = yield* library.list({ q: "money tomorrow" });
+        expect(partlyWords).toMatchObject({
+          id: review.id,
+          match: {
+            passages: [
+              {
+                text: "The budget is clear. Plan for tomorrow.",
+                ranges: [],
+                byMeaning: true,
+              },
+            ],
+            passageCount: 0,
+          },
+        });
+
         const [wordMatch] = yield* library.list({ q: "budget" });
         expect(wordMatch?.match?.passages).toEqual([
           { startMs: 0, text: "The budget is clear.", ranges: [{ start: 4, end: 10 }] },
