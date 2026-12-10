@@ -33,7 +33,22 @@ The transcription model is **Parakeet Ultra Q8_0** (`parakeet-ultra-q8`).
 
 The voice model card lists English, so speakers in other languages may be separated less reliably. The pinned `sherpa-onnx-node` package runs both files on the processor; its prebuilt packages do not include a GPU runtime; see the [sherpa-onnx speaker diarization documentation](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/index.html).
 
-The catalog is shipped with Movo. Each model has a role, `transcription` or `speakers`, and is downloaded with its own action. A model is ready only when all of its files are verified, and a download fetches only the files that are missing. Only these pinned artifacts are recognized; arbitrary cached LLMs, other formats and other revisions are not imported automatically. GGUF verification also checks each file's declared architecture (`parakeet` or `sortformer`); ONNX files are verified by their exact length and SHA-256.
+## Search by meaning
+
+**Search by meaning** under **Library search** in Settings uses **Multilingual E5 Small INT8** (`multilingual-e5-small-int8`). Turning it on downloads the model; turning it off keeps the files in the cache and removes only the prepared index.
+
+- Model: [intfloat/multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx), revision `614241f622f53c4eeff9890bdc4f31cfecc418b3`, [MIT license](https://huggingface.co/intfloat/multilingual-e5-small/blob/614241f622f53c4eeff9890bdc4f31cfecc418b3/README.md).
+- `onnx/model_qint8_avx512_vnni.onnx`, exactly `118346824` bytes, SHA-256 `dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88`.
+- `onnx/tokenizer.json`, exactly `17082730` bytes, SHA-256 `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39`.
+- `onnx/tokenizer_config.json`, exactly `443` bytes, SHA-256 `a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b`.
+
+The pinned `onnxruntime-node` package runs the model on the processor in a separate Node process, with half of the processor's threads, started on the first search or preparation and stopped after five minutes without work. With the model loaded the process uses about 430 MiB of memory; it starts in under a second. Its install script only fetches CUDA libraries on Linux x64, which Movo does not use, so it stays blocked. The 8-bit weights were quantized for processors with AVX-512 VNNI and also run on Arm and on x64 processors with AVX2 alone; ONNX Runtime notes that results can be slightly less precise on processors with AVX2 but without VNNI ([quantization notes](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html)).
+
+Movo splits each saved transcript and translation into windows of up to 35 seconds and 700 characters from whole passages, each starting with the last passage of the previous one, and stores a 384-number vector per window in `semantic_sources` and `semantic_windows` of `app.sqlite`. Each prepared transcript records its version and the model and window rules, so an edit, a replaced transcript or a new translation is prepared again, and outdated windows are never searched in the meantime. Preparation waits while a transcription runs. Deleting a recording or translation deletes its windows. A search compares the query with every current window, keeps the best window of each recording and, among recordings at least 0.80 similar, those within 0.06 of the best match, at most 20; it then merges them with word matches by reciprocal rank fusion.
+
+## Model catalog
+
+The catalog is shipped with Movo. Each model has a role, `transcription`, `speakers` or `search`, and is downloaded with its own action. A model is ready only when all of its files are verified, and a download fetches only the files that are missing. Only these pinned artifacts are recognized; arbitrary cached LLMs, other formats and other revisions are not imported automatically. GGUF verification also checks each file's declared architecture (`parakeet` or `sortformer`); ONNX files are verified by their exact length and SHA-256.
 
 ## Shared Hugging Face cache
 
@@ -60,6 +75,10 @@ Movo recognizes these files under the shared cache.
     snapshots/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx
   models--csukuangfj--speaker-embedding-models/
     snapshots/a8055d6daef723a6a4ecf4de233708575bf4994f/wespeaker_en_voxceleb_resnet34_LM.onnx
+  models--intfloat--multilingual-e5-small/
+    snapshots/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx/model_qint8_avx512_vnni.onnx
+    snapshots/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx/tokenizer.json
+    snapshots/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx/tokenizer_config.json
 ```
 
 When the Settings page first discovers these files, Movo verifies each file’s exact length and SHA-256. For GGUF files, it also verifies the declared architecture using the official [`@huggingface/gguf` parser](https://huggingface.co/docs/huggingface.js/gguf/README). Checks are coalesced in memory and reused while file identity, size, modification time and change time remain unchanged. A caller that stops waiting, such as a cancelled download, does not fail the others waiting for the same check, which stops only when no caller waits for it. Restarting the server or changing a file causes verification again. Model downloads start only on request.
@@ -92,6 +111,7 @@ Shared cache files must be treated as immutable. Another tool can remove or repl
 
 - `GET /api/models` returns `{ "models", "speakerModelId" }`: the curated catalog with verified availability and current download state, and the speaker model new transcripts use, or `null` when speaker labels are off. The response has `Cache-Control: no-store`.
 - `PUT /api/models/speaker-labels` chooses speaker labels with JSON `{ "speakerModelId" }`, a speaker model ID or `null`, in a body of at most 4 KiB. A model that is not verified is rejected with HTTP 400 and the reason.
+- `GET /api/search-by-meaning` returns `{ "enabled", "indexed", "total", "error" }`: whether search by meaning is on, how many saved transcripts and translations are prepared out of all of them, and the reason preparation stopped, or `null`. `PUT /api/search-by-meaning` with JSON `{ "enabled" }` in a body of at most 4 KiB turns it on, which starts the model download when it is missing, or off, which removes the prepared index. A damaged model is rejected with its reason and leaves the setting unchanged.
 - `POST /api/models/:id/install` starts a download and returns HTTP 202.
 - `POST /api/models/:id/cancel` waits for owned work to stop and returns its current state.
 
