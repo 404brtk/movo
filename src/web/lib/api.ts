@@ -30,6 +30,11 @@ import {
 } from "../../shared/contracts/dictionary.ts";
 import { LibraryList, type LibraryQuery } from "../../shared/contracts/library.ts";
 import {
+  type MeaningIndex,
+  type SearchByMeaningChoice,
+  SearchByMeaningStatus,
+} from "../../shared/contracts/search-by-meaning.ts";
+import {
   ChapterRemoval,
   RecordingOverview,
   type ChapterCreate,
@@ -165,9 +170,30 @@ export const mediaListOptions = (query: LibraryQuery) =>
     queryFn: ({ signal }) =>
       readResponse(client.api.media.$get({ query }, { init: { signal } }), LibraryList),
     placeholderData: keepPreviousData,
-    refetchInterval: (listing) => (listing.state.data?.transcribing ? 2000 : false),
+    refetchInterval: (listing) =>
+      listing.state.data?.transcribing || indexingByMeaning(listing.state.data?.searchByMeaning)
+        ? 2000
+        : false,
     retry: false,
   });
+
+const indexingByMeaning = (index: MeaningIndex | undefined) =>
+  index !== undefined && index.error === null && index.indexed < index.total;
+
+export const searchByMeaningKey = ["search-by-meaning"] as const;
+export const searchByMeaningOptions = queryOptions({
+  queryKey: searchByMeaningKey,
+  queryFn: ({ signal }) =>
+    readResponse(
+      client.api["search-by-meaning"].$get({}, { init: { signal } }),
+      SearchByMeaningStatus,
+    ),
+  refetchInterval: (query) =>
+    query.state.data?.enabled && indexingByMeaning(query.state.data) ? 2000 : false,
+  retry: false,
+});
+export const chooseSearchByMeaning = (choice: SearchByMeaningChoice) =>
+  readResponse(client.api["search-by-meaning"].$put({}, jsonBody(choice)), SearchByMeaningStatus);
 
 export const mediaItemOptions = (id: string) =>
   queryOptions({

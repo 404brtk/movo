@@ -52,7 +52,11 @@ function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
                 <span className="text-xs/[21px] text-muted-foreground tabular-nums">
                   {formatDuration(passage.startMs / 1000)}
                 </span>
-                <span className="wrap-anywhere" lang={passage.language}>
+                {passage.byMeaning ? <span className="sr-only">Similar in meaning: </span> : null}
+                <span
+                  className={passage.byMeaning ? "line-clamp-2 wrap-anywhere" : "wrap-anywhere"}
+                  lang={passage.language}
+                >
                   {passage.language ? (
                     <span className="mr-1.5 rounded-[5px] bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground">
                       {languageName(passage.language)}

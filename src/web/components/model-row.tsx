@@ -210,7 +210,7 @@ export function ModelDetails({
           {failure}
         </p>
       ) : null}
-      {note ? <p className="mt-1.5 text-pretty text-muted-foreground">{note}</p> : null}
+      {note ? <div className="mt-1.5 text-pretty text-muted-foreground">{note}</div> : null}
       <CollapsibleContent>
         <dl className="mt-2.5 grid grid-cols-[76px_1fr] gap-x-3 gap-y-1">
           <dt className="text-muted-foreground">Size</dt>

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { type LibraryItem, LibraryQuery, librarySort } from "../../shared/contracts/library.ts";
+import type { MeaningIndex } from "../../shared/contracts/search-by-meaning.ts";
 import { searchTerms } from "../../shared/search-text.ts";
 import { LibraryActions } from "../components/library-actions.tsx";
 import { LibraryFilters } from "../components/library-filters.tsx";
@@ -17,6 +18,7 @@ import { Button } from "../components/ui/button.tsx";
 import { mediaListOptions } from "../lib/api.ts";
 import { recordingCount } from "../lib/library-selection.ts";
 import { searchParams } from "../lib/search-params.ts";
+import { cn } from "../lib/utils.ts";
 
 export const Route = createFileRoute("/")({
   validateSearch: searchParams(LibraryQuery),
@@ -52,6 +54,9 @@ function Library() {
         ) : (
           <div className="w-full">
             <LibraryControls search={search} items={items} searching={searching} />
+            {searching && library.data?.searchByMeaning ? (
+              <MeaningIndexNote index={library.data.searchByMeaning} />
+            ) : null}
             {library.isPending ? <ListSkeleton /> : null}
             {library.isError ? (
               <div role="alert" className="mt-8 space-y-4 rounded-lg border p-6">
@@ -75,6 +80,29 @@ function Library() {
         )}
       </LibraryManagement>
     </main>
+  );
+}
+
+function MeaningIndexNote({ index }: { index: MeaningIndex }) {
+  if (index.error === null && index.indexed === index.total) return null;
+  return (
+    <p
+      role={index.error ? "alert" : undefined}
+      className={cn(
+        "mt-3 text-xs/[18px] text-pretty",
+        index.error ? "wrap-anywhere text-destructive" : "text-muted-foreground tabular-nums",
+      )}
+    >
+      {index.error
+        ? `Search by meaning stopped: ${index.error} `
+        : `Search by meaning covers ${index.indexed} of ${index.total} transcripts while it prepares the rest. `}
+      <Link
+        to="/settings"
+        className="font-medium text-primary-strong hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        Settings
+      </Link>
+    </p>
   );
 }
 

@@ -15,39 +15,15 @@ import {
   createSemanticSearch,
   type SemanticSearch,
 } from "../../../../src/server/semantic/semantic-search.ts";
-import { vectorDimensions } from "../../../../src/server/semantic/vectors.ts";
 import { createTranscriptions } from "../../../../src/server/transcriptions/jobs.ts";
 import { translations } from "../../../../src/server/translations/translations.schema.ts";
 import type { MediaItem } from "../../../../src/shared/contracts/media.ts";
 import type { Transcript } from "../../../../src/shared/contracts/transcriptions.ts";
+import { conceptVector } from "../../../helpers/concept-encoder.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
 
 const audio = readFileSync(new URL("../../../fixtures/tone.wav", import.meta.url));
 const video = readFileSync(new URL("../../../fixtures/sample.webm", import.meta.url));
-
-const concepts = [
-  ["money", "budget", "pieniądze", "geld"],
-  ["cooking", "recipes", "gotowanie", "kochen"],
-];
-
-function conceptVector(text: string) {
-  const vector = new Float32Array(vectorDimensions);
-  const words =
-    text
-      .replace(/^(query|passage): /u, "")
-      .toLowerCase()
-      .match(/\p{L}+/gu) ?? [];
-  for (const word of words) {
-    const concept = concepts.findIndex((group) => group.includes(word));
-    const dimension =
-      concept >= 0
-        ? concept
-        : concepts.length + ((word.length * 31 + (word.codePointAt(0) ?? 0)) % 300);
-    vector[dimension] = (vector[dimension] ?? 0) + (concept >= 0 ? 1 : 0.05);
-  }
-  const norm = Math.hypot(...vector) || 1;
-  return vector.map((value) => value / norm);
-}
 
 function createFakeEncoder() {
   const calls: string[][] = [];
