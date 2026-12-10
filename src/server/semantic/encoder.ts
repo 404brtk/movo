@@ -41,7 +41,10 @@ interface Running {
 
 export function createProcessEncoder(
   files: EncoderFiles,
-  { idleMs = 5 * 60 * 1000 }: { idleMs?: number } = {},
+  {
+    idleMs = 5 * 60 * 1000,
+    command = process.execPath,
+  }: { idleMs?: number; command?: string } = {},
 ): Encoder {
   const workerPath = fileURLToPath(
     new URL(
@@ -69,7 +72,7 @@ export function createProcessEncoder(
   const start = (): Running => {
     let stderr = "";
     const child = spawn(
-      process.execPath,
+      command,
       [workerPath, files.model, files.tokenizer, files.tokenizerConfig],
       {
         env: { ...process.env, WATCH_REPORT_DEPENDENCIES: undefined },
@@ -86,9 +89,12 @@ export function createProcessEncoder(
     const ready = new Promise<void>((resolve, reject) => {
       settleReady = { resolve, reject };
     });
+    const forget = () => {
+      if (running?.child === child) running = undefined;
+    };
     const exited = new Promise<void>((resolve) => {
-      child.once("exit", () => {
-        if (running?.child === child) running = undefined;
+      child.once("close", () => {
+        forget();
         const failure = workerFailure(stderr.trim().split(/\r?\n/u).at(-1) ?? "");
         settleReady?.reject(failure);
         for (const request of pending.values()) request.reject(failure);
@@ -97,6 +103,7 @@ export function createProcessEncoder(
       });
     });
     const fail = (failure: MediaError) => {
+      forget();
       settleReady?.reject(failure);
       settleReady = undefined;
       for (const request of pending.values()) request.reject(failure);
@@ -104,7 +111,8 @@ export function createProcessEncoder(
       child.kill();
     };
     const unexpected = () => fail(workerFailure("It sent an unexpected message."));
-    child.once("error", (cause) => fail(workerFailure(cause.message, cause)));
+    child.on("error", (cause) => fail(workerFailure(cause.message, cause)));
+    child.once("disconnect", forget);
     child.on("message", (message) => {
       if (settleReady) {
         if (!Schema.is(WorkerReady)(message)) return unexpected();
@@ -142,7 +150,11 @@ export function createProcessEncoder(
         const id = nextId++;
         const vectors = await new Promise<Float32Array[]>((resolve, reject) => {
           pending.set(id, { resolve, reject });
-          child.send({ id, texts });
+          child.send({ id, texts }, (error) => {
+            if (!error) return;
+            pending.delete(id);
+            reject(workerFailure(error.message, error));
+          });
         });
         if (
           vectors.length !== texts.length ||

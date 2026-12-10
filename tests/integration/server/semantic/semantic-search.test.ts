@@ -79,7 +79,9 @@ interface Fixture {
   meeting: MediaItem;
   review: MediaItem;
   installs: () => number;
+  encodersCreated: () => number;
   setModelReady: (ready: boolean) => void;
+  holdModelCheck: () => { checking: () => boolean; release: () => void };
   transcribe: (media: MediaItem, text: string) => Effect.Effect<void>;
   holdTranscriptions: () => Effect.Effect<Deferred.Deferred<void>>;
   startTranscription: (media: MediaItem, text: string) => Effect.Effect<void>;
@@ -97,20 +99,36 @@ async function withMeaning(
         const tools = createMediaTools({ dataDirectory: directory });
         const encoder = createFakeEncoder();
         let installs = 0;
+        let encodersCreated = 0;
         let modelReady = true;
+        let modelCheck: { waiting: number; gate: Promise<void> } | undefined;
         const meaning = createSemanticSearch(
           database,
           {
             resolve: () =>
-              modelReady
-                ? Effect.succeed(modelFiles)
-                : Effect.fail(new MediaError("unavailable", "Not installed.")),
+              Effect.promise(async () => {
+                if (!modelCheck) return;
+                modelCheck.waiting += 1;
+                await modelCheck.gate;
+              }).pipe(
+                Effect.flatMap(() =>
+                  modelReady
+                    ? Effect.succeed(modelFiles)
+                    : Effect.fail(new MediaError("unavailable", "Not installed.")),
+                ),
+              ),
             install: () =>
               Effect.sync(() => {
                 installs += 1;
               }),
           },
-          { createEncoder: () => encoder.encoder, pollMs: 20 },
+          {
+            createEncoder: () => {
+              encodersCreated += 1;
+              return encoder.encoder;
+            },
+            pollMs: 20,
+          },
         );
         yield* meaning.start();
         const library = createMediaLibrary(
@@ -151,8 +169,26 @@ async function withMeaning(
           meeting,
           review,
           installs: () => installs,
+          encodersCreated: () => encodersCreated,
           setModelReady: (ready) => {
             modelReady = ready;
+          },
+          holdModelCheck: () => {
+            let open: (() => void) | undefined;
+            const check = {
+              waiting: 0,
+              gate: new Promise<void>((resolve) => {
+                open = resolve;
+              }),
+            };
+            modelCheck = check;
+            return {
+              checking: () => check.waiting > 0,
+              release: () => {
+                modelCheck = undefined;
+                open?.();
+              },
+            };
           },
           holdTranscriptions: () =>
             Effect.gen(function* () {
@@ -358,6 +394,24 @@ it("keeps the index in step with new versions, deletions and turning it off", as
         expect(yield* library.list({ q: "cooking" })).toEqual([]);
         expect(encoder.calls).toHaveLength(calls);
       }),
+  );
+});
+
+it("does not start the model when it is turned off while the model files are being checked", async ({
+  signal,
+}) => {
+  await withMeaning(signal, ({ meaning, transcribe, review, encodersCreated, holdModelCheck }) =>
+    Effect.gen(function* () {
+      yield* transcribe(review, "The budget is clear.");
+      const check = holdModelCheck();
+      yield* meaning.choose(true);
+      yield* Effect.promise(() => expect.poll(check.checking, { timeout: 10000 }).toBe(true));
+      yield* meaning.choose(false);
+      check.release();
+      yield* Effect.sleep(100);
+      expect(encodersCreated()).toBe(0);
+      expect(yield* meaning.status()).toMatchObject({ enabled: false, indexed: 0 });
+    }),
   );
 });
 

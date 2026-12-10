@@ -26,3 +26,17 @@ it("loads the native runtime in its own process and reports a model it cannot re
   await encoder.close();
   await expect(encoder.encode(["query: test"])).rejects.toThrow("shutting down");
 });
+
+it("reports a process that cannot start, starts again on the next request and closes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "movo-encoder-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const encoder = createProcessEncoder(
+    { model: "model", tokenizer: "tokenizer", tokenizerConfig: "config" },
+    { command: join(directory, "missing-node") },
+  );
+  for (const attempt of [1, 2])
+    await expect(encoder.encode([`query: ${attempt}`]), `attempt ${attempt}`).rejects.toThrow(
+      /^The search by meaning model stopped working\..*ENOENT/su,
+    );
+  await expect(encoder.close()).resolves.toBeUndefined();
+});
