@@ -28,6 +28,8 @@ import {
 } from "../../shared/contracts/downloads.ts";
 import { LibraryQuery, maxSearchLength } from "../../shared/contracts/library.ts";
 import { CorrectionSetting, SpeakerLabels } from "../../shared/contracts/models.ts";
+import { SearchByMeaningChoice } from "../../shared/contracts/search-by-meaning.ts";
+import { createSemanticSearch, type SemanticSearch } from "../semantic/semantic-search.ts";
 import {
   ChangeRecordingTags,
   ImportMediaQuery,
@@ -178,10 +180,9 @@ const dictionaryLimit = bodyLimit({
 
 const dictionaryDraftMessage = `Provide a spelling and lists of up to ${maxTermVariants} words or phrases of at most ${maxTermCharacters} characters each.`;
 
-const speakerLabelsLimit = bodyLimit({
+const settingLimit = bodyLimit({
   maxSize: 4096,
-  onError: (context) =>
-    context.json({ error: "Speaker label requests must be 4 KiB or smaller." }, 413),
+  onError: (context) => context.json({ error: "Settings requests must be 4 KiB or smaller." }, 413),
 });
 
 const speakerLabelsMessage = "Choose a speaker model from Settings, or turn speaker labels off.";
@@ -260,6 +261,7 @@ export function createApp(
     overviews: overviewService,
     translations = createTranslations(database),
     corrections = createCorrections(database, transcriptions),
+    searchByMeaning = createSemanticSearch(database, models),
   }: {
     tools?: MediaTools;
     ytdlp?: Ytdlp;
@@ -272,11 +274,15 @@ export function createApp(
     overviews?: Overviews;
     translations?: Translations;
     corrections?: Corrections;
+    searchByMeaning?: SemanticSearch;
   } = {},
 ) {
   const downloads = downloadsService ?? createDownloads(database, config, tools, downloader);
-  const library = createMediaLibrary(database, config.dataDirectory, () =>
-    tools.resolve("ffprobe"),
+  const library = createMediaLibrary(
+    database,
+    config.dataDirectory,
+    () => tools.resolve("ffprobe"),
+    searchByMeaning,
   );
   const overviews =
     overviewService ?? createOverviews(database, { library, transcriptions, translations });
@@ -346,7 +352,7 @@ export function createApp(
       context.header("Cache-Control", "no-store");
       return context.json(await runMedia(models.list()));
     })
-    .put("/models/correction", speakerLabelsLimit, async (context) => {
+    .put("/models/correction", settingLimit, async (context) => {
       const { correctWithAi } = await readJson(
         context.req.json(),
         CorrectionSetting,
@@ -354,7 +360,19 @@ export function createApp(
       );
       return context.json(await runMedia(models.chooseCorrection(correctWithAi)));
     })
-    .put("/models/speaker-labels", speakerLabelsLimit, async (context) => {
+    .get("/search-by-meaning", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(await runMedia(searchByMeaning.status()));
+    })
+    .put("/search-by-meaning", settingLimit, async (context) => {
+      const { enabled } = await readJson(
+        context.req.json(),
+        SearchByMeaningChoice,
+        "Choose whether to search by meaning.",
+      );
+      return context.json(await runMedia(searchByMeaning.choose(enabled)));
+    })
+    .put("/models/speaker-labels", settingLimit, async (context) => {
       const { speakerModelId } = await readJson(
         context.req.json(),
         SpeakerLabels,
@@ -915,7 +933,7 @@ export function createApp(
     .post("/media/:id/transcription/cancel", async (context) =>
       context.json(await runMedia(transcriptions.cancel(context.req.param("id")))),
     )
-    .post("/media/:id/transcription/retry", speakerLabelsLimit, async (context) => {
+    .post("/media/:id/transcription/retry", settingLimit, async (context) => {
       const { speakerModelId } = await readJson(
         context.req.text().then((body): unknown => (body ? JSON.parse(body) : {})),
         TranscriptionRetry,

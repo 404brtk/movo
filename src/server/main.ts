@@ -21,6 +21,7 @@ import { createOverviews } from "./overview/overviews.ts";
 import { createTags } from "./tags/tags.ts";
 import { createTranslations } from "./translations/jobs.ts";
 import { createCorrections } from "./corrections/corrections.ts";
+import { createSemanticSearch } from "./semantic/semantic-search.ts";
 import { windowsSystemDirectory } from "./process/platform.ts";
 
 const program = Effect.gen(function* () {
@@ -38,8 +39,19 @@ const program = Effect.gen(function* () {
     Effect.sync(() => createMediaTools(config)),
     (managedTools) => managedTools.close(),
   );
-  const library = createMediaLibrary(database, config.dataDirectory, () =>
-    tools.resolve("ffprobe"),
+  const models = yield* Effect.acquireRelease(
+    Effect.sync(() => createModels({ database })),
+    (manager) => manager.close(),
+  );
+  const searchByMeaning = yield* Effect.acquireRelease(
+    Effect.sync(() => createSemanticSearch(database, models)),
+    (service) => service.close(),
+  );
+  const library = createMediaLibrary(
+    database,
+    config.dataDirectory,
+    () => tools.resolve("ffprobe"),
+    searchByMeaning,
   );
   yield* library.recoverDeletions();
   yield* library.syncSearchIndex();
@@ -52,10 +64,6 @@ const program = Effect.gen(function* () {
     (service) => service.closeCollections(),
   );
   const downloads = createDownloads(database, config, tools, downloader);
-  const models = yield* Effect.acquireRelease(
-    Effect.sync(() => createModels({ database })),
-    (manager) => manager.close(),
-  );
   const transcriptions = createTranscriptions(
     database,
     config,
@@ -73,6 +81,7 @@ const program = Effect.gen(function* () {
   const translations = createTranslations(database);
   const translationWorker = yield* translations.start();
   const correctionWorker = yield* corrections.start();
+  const meaningWorker = yield* searchByMeaning.start();
   const overviews = yield* Effect.acquireRelease(
     Effect.sync(() => createOverviews(database, { library, transcriptions, translations })),
     (service) => service.close(),
@@ -120,6 +129,7 @@ const program = Effect.gen(function* () {
     mcp,
     ask,
     overviews,
+    searchByMeaning,
   });
   yield* Effect.acquireRelease(
     Effect.tryPromise(
@@ -151,6 +161,7 @@ const program = Effect.gen(function* () {
       Fiber.join(transcriptionWorker),
       Fiber.join(translationWorker),
       Fiber.join(correctionWorker),
+      Fiber.join(meaningWorker),
     ],
     {
       concurrency: "unbounded",

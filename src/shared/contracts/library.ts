@@ -3,6 +3,7 @@ import { searchTerms } from "../search-text.ts";
 import { MediaItem, mediaKinds } from "./media.ts";
 import { TagIdList } from "./tags.ts";
 import { TranslationLanguage } from "./languages.ts";
+import { MeaningIndex } from "./search-by-meaning.ts";
 
 export const librarySorts = ["relevance", "newest", "oldest", "title"] as const;
 export type LibrarySort = (typeof librarySorts)[number];
@@ -38,6 +39,7 @@ const PassageMatch = Schema.Struct({
   speaker: Schema.optionalKey(
     Schema.Struct({ name: Schema.String, ranges: Schema.Array(TextRange) }),
   ),
+  byMeaning: Schema.optionalKey(Schema.Literal(true)),
 });
 export const LibraryMatch = Schema.Struct({
   title: Schema.Array(TextRange),
@@ -55,5 +57,6 @@ export type LibraryItem = typeof LibraryItem.Type;
 export const LibraryList = Schema.Struct({
   items: Schema.Array(LibraryItem),
   transcribing: Schema.Boolean,
+  searchByMeaning: Schema.optionalKey(MeaningIndex),
 });
 export type LibraryList = typeof LibraryList.Type;

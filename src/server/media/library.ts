@@ -34,6 +34,7 @@ import { normalizeSiteChapters, type SiteChapter } from "../overview/chapters.ts
 import { removeOverview, saveSiteChapters } from "../overview/storage.ts";
 import { addTagsToRecording, readTagRefs, requireTags } from "../tags/tags.ts";
 import { mediaTags } from "../tags/tags.schema.ts";
+import type { SemanticSearch } from "../semantic/semantic-search.ts";
 import { tagIdsIn, type TagRef } from "../../shared/contracts/tags.ts";
 import { MediaError } from "./error.ts";
 import { mediaItems } from "./media.schema.ts";
@@ -42,6 +43,7 @@ import {
   addSearchEntry,
   describeMatch,
   findPassageMatches,
+  fuseRanks,
   rankSearchMatches,
   removeSearchEntry,
   setSearchTitle,
@@ -141,6 +143,7 @@ export function createMediaLibrary(
   database: AppDatabase,
   dataDirectory: string,
   resolveProbe: () => Effect.Effect<string, MediaError>,
+  meaning: Pick<SemanticSearch, "enabled" | "find" | "status"> | null = null,
 ) {
   const mediaDirectory = join(dataDirectory, "media");
   const filePath = (item: MediaItem) =>
@@ -319,11 +322,8 @@ export function createMediaLibrary(
       );
     });
 
-  const listItems = (query: LibraryQuery): LibraryItem[] => {
-    const terms = searchTerms(query.q ?? "");
-    const ranks = terms.length > 0 ? rankSearchMatches(database, terms) : null;
-    if (ranks?.size === 0) return [];
-    const rows = database
+  const filteredRows = (query: LibraryQuery, ids: readonly string[] | null) =>
+    database
       .select({
         item: getTableColumns(mediaItems),
         status: transcriptionJobs.status,
@@ -339,7 +339,7 @@ export function createMediaLibrary(
             : query.transcript === "missing"
               ? isNull(transcriptionJobs.transcript)
               : undefined,
-          ranks ? inArray(mediaItems.id, [...ranks.keys()]) : undefined,
+          ids ? inArray(mediaItems.id, [...ids]) : undefined,
           ...tagIdsIn(query.tags).map((tagId) =>
             exists(
               database
@@ -351,26 +351,69 @@ export function createMediaLibrary(
         ),
       )
       .all();
+
+  const describeItems = (
+    query: LibraryQuery,
+    rows: ReturnType<typeof filteredRows>,
+    ranks: ReadonlyMap<string, number> | null,
+  ) => {
     const tags = readTagRefs(
       database,
       rows.map(({ item }) => item.id),
     );
-    const items = rows.map(({ item, status, transcribed }) => ({
-      ...decodeRow(item, tags),
-      transcription: describeTranscription(status, transcribed === 1),
-    }));
-    const ordered = items.toSorted(compareItems(librarySort(query), ranks));
-    if (!ranks) return ordered;
-    const passages = findPassageMatches(
-      database,
-      terms,
-      ordered.map((item) => item.id),
-    );
-    return ordered.map((item) => ({
-      ...item,
-      match: describeMatch(item.title, passages.get(item.id), terms),
-    }));
+    return rows
+      .map(({ item, status, transcribed }) => ({
+        ...decodeRow(item, tags),
+        transcription: describeTranscription(status, transcribed === 1),
+      }))
+      .toSorted(compareItems(librarySort(query), ranks));
   };
+
+  const listItems = (query: LibraryQuery) =>
+    Effect.gen(function* () {
+      const text = query.q ?? "";
+      const terms = searchTerms(text);
+      const { wordRanks, byMeaning } = yield* Effect.try({
+        try: () => ({
+          wordRanks: terms.length > 0 ? rankSearchMatches(database, terms) : null,
+          byMeaning: terms.length > 0 && meaning !== null && meaning.enabled(),
+        }),
+        catch: storageError,
+      });
+      if (wordRanks?.size === 0 && !byMeaning) return [];
+      const rows = yield* Effect.try({
+        try: () => filteredRows(query, wordRanks && !byMeaning ? [...wordRanks.keys()] : null),
+        catch: storageError,
+      });
+      const meanings =
+        meaning && byMeaning
+          ? yield* meaning.find(text, new Set(rows.map(({ item }) => item.id)))
+          : null;
+      return yield* Effect.try({
+        try: (): LibraryItem[] => {
+          if (!wordRanks) return describeItems(query, rows, null);
+          const matched = new Set(
+            rows.map(({ item }) => item.id).filter((id) => wordRanks.has(id) || meanings?.has(id)),
+          );
+          const ranks = meanings ? fuseRanks(wordRanks, [...meanings.keys()], matched) : wordRanks;
+          const ordered = describeItems(
+            query,
+            rows.filter(({ item }) => matched.has(item.id)),
+            ranks,
+          );
+          const passages = findPassageMatches(
+            database,
+            terms,
+            ordered.map((item) => item.id),
+          );
+          return ordered.map((item) => ({
+            ...item,
+            match: describeMatch(item.title, passages.get(item.id), terms, meanings?.get(item.id)),
+          }));
+        },
+        catch: storageError,
+      });
+    });
 
   const importMedia = (
     body: ReadableStream<Uint8Array> | Readable | null,
@@ -525,21 +568,31 @@ export function createMediaLibrary(
       }),
     syncSearchIndex: () =>
       Effect.try({ try: () => syncSearchIndex(database), catch: storageError }),
-    list: (query: LibraryQuery = {}) =>
-      Effect.try({ try: () => listItems(query), catch: storageError }),
+    list: (query: LibraryQuery = {}) => listItems(query),
     browse: (query: LibraryQuery) =>
-      Effect.try({
-        try: (): LibraryList => ({
-          items: listItems(query),
-          transcribing:
+      Effect.gen(function* () {
+        const items = yield* listItems(query);
+        const transcribing = yield* Effect.try({
+          try: () =>
             database
               .select({ mediaId: transcriptionJobs.mediaId })
               .from(transcriptionJobs)
               .where(inArray(transcriptionJobs.status, ["queued", "running"]))
               .limit(1)
               .get() !== undefined,
-        }),
-        catch: storageError,
+          catch: storageError,
+        });
+        const index =
+          meaning && searchTerms(query.q ?? "").length > 0 ? yield* meaning.status() : null;
+        return {
+          items,
+          transcribing,
+          ...(index?.enabled
+            ? {
+                searchByMeaning: { indexed: index.indexed, total: index.total, error: index.error },
+              }
+            : {}),
+        } satisfies LibraryList;
       }),
     get,
     rename: (id: string, title: string) =>

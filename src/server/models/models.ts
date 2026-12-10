@@ -43,10 +43,13 @@ const settingsStorage = <A>(operation: () => A) =>
       ),
   });
 
-const missingMessage = (definition: ModelDefinition) =>
-  definition.role === "speakers"
-    ? `Speaker labels use ${definition.name}, which is not installed. Download it in Settings or choose another option under Speaker labels.`
-    : `Download ${definition.name} from Settings before transcribing a recording.`;
+const missingMessages: Record<ModelDefinition["role"], (name: string) => string> = {
+  transcription: (name) => `Download ${name} from Settings before transcribing a recording.`,
+  speakers: (name) =>
+    `Speaker labels use ${name}, which is not installed. Download it in Settings or choose another option under Speaker labels.`,
+  search: (name) =>
+    `Search by meaning uses ${name}, which is not installed. Download it in Settings or turn off search by meaning.`,
+};
 
 function createModel(cacheDirectory: string, definition: ModelDefinition, onInstalled: () => void) {
   const files = Object.entries(definition.files).map(([role, file]) => ({
@@ -121,7 +124,7 @@ function createModel(cacheDirectory: string, definition: ModelDefinition, onInst
               current.message ?? "The cached model needs repair.",
             );
           if (current.state === "missing")
-            throw new MediaError("unavailable", missingMessage(definition));
+            throw new MediaError("unavailable", missingMessages[definition.role](definition.name));
           return Object.fromEntries(
             files.map(({ role, file }) => [role, modelCachePath(cacheDirectory, file)]),
           );

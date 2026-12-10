@@ -10,7 +10,14 @@ export interface ModelFile extends DownloadSource {
   ggufArchitecture?: string;
 }
 
-type ModelFileRole = "transcription" | "diarization" | "segmentation" | "embedding";
+type ModelFileRole =
+  | "transcription"
+  | "diarization"
+  | "segmentation"
+  | "embedding"
+  | "search"
+  | "tokenizer"
+  | "tokenizerConfig";
 export type ModelPaths = Partial<Record<ModelFileRole, string>>;
 
 export interface ModelDefinition {
@@ -134,5 +141,137 @@ export const pyannoteModel = {
   maxSpeakers,
 } satisfies SpeakerModelDefinition;
 
+const e5File = (file: Pick<ModelFile, "title" | "filename" | "bytes" | "sha256">) =>
+  huggingFaceFile({
+    ...file,
+    repository: "intfloat/multilingual-e5-small",
+    revision: "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+  });
+
+export const searchModel = {
+  id: "multilingual-e5-small-int8",
+  role: "search",
+  name: "Multilingual E5 Small",
+  description: "Finds what was said by meaning, also across languages",
+  sourceUrl:
+    "https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx",
+  files: {
+    search: e5File({
+      title: "Multilingual E5 Small INT8",
+      filename: "onnx/model_qint8_avx512_vnni.onnx",
+      bytes: 118346824,
+      sha256: "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88",
+    }),
+    tokenizer: e5File({
+      title: "Tokenizer",
+      filename: "onnx/tokenizer.json",
+      bytes: 17082730,
+      sha256: "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+    }),
+    tokenizerConfig: e5File({
+      title: "Tokenizer settings",
+      filename: "onnx/tokenizer_config.json",
+      bytes: 443,
+      sha256: "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b",
+    }),
+  },
+  license: "MIT",
+  languages: [
+    "af",
+    "am",
+    "ar",
+    "as",
+    "az",
+    "be",
+    "bg",
+    "bn",
+    "br",
+    "bs",
+    "ca",
+    "cs",
+    "cy",
+    "da",
+    "de",
+    "el",
+    "en",
+    "eo",
+    "es",
+    "et",
+    "eu",
+    "fa",
+    "fi",
+    "fr",
+    "fy",
+    "ga",
+    "gd",
+    "gl",
+    "gu",
+    "ha",
+    "he",
+    "hi",
+    "hr",
+    "hu",
+    "hy",
+    "id",
+    "is",
+    "it",
+    "ja",
+    "jv",
+    "ka",
+    "kk",
+    "km",
+    "kn",
+    "ko",
+    "ku",
+    "ky",
+    "la",
+    "lo",
+    "lt",
+    "lv",
+    "mg",
+    "mk",
+    "ml",
+    "mn",
+    "mr",
+    "ms",
+    "my",
+    "ne",
+    "nl",
+    "no",
+    "om",
+    "or",
+    "pa",
+    "pl",
+    "ps",
+    "pt",
+    "ro",
+    "ru",
+    "sa",
+    "sd",
+    "si",
+    "sk",
+    "sl",
+    "so",
+    "sq",
+    "sr",
+    "su",
+    "sv",
+    "sw",
+    "ta",
+    "te",
+    "th",
+    "tl",
+    "tr",
+    "ug",
+    "uk",
+    "ur",
+    "uz",
+    "vi",
+    "xh",
+    "yi",
+    "zh",
+  ],
+} satisfies ModelDefinition;
+
 export const speakerModels = [sortformerModel, pyannoteModel];
-export const modelCatalog = [transcriptionModel, ...speakerModels];
+export const modelCatalog = [transcriptionModel, ...speakerModels, searchModel];
