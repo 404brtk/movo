@@ -1,11 +1,12 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { MediaError } from "../../../../src/server/media/error.ts";
 import { createProcessEncoder } from "../../../../src/server/semantic/encoder.ts";
 
 it("loads the native runtime in its own process and reports a model it cannot read", async () => {
+  vi.stubEnv("WATCH_REPORT_DEPENDENCIES", "1");
   const directory = await mkdtemp(join(tmpdir(), "movo-encoder-"));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   const file = (name: string) => join(directory, name);

@@ -72,6 +72,7 @@ export function createProcessEncoder(
       process.execPath,
       [workerPath, files.model, files.tokenizer, files.tokenizerConfig],
       {
+        env: { ...process.env, WATCH_REPORT_DEPENDENCIES: undefined },
         windowsHide: true,
         stdio: ["ignore", "ignore", "pipe", "ipc"],
         serialization: "advanced",
@@ -95,20 +96,30 @@ export function createProcessEncoder(
         resolve();
       });
     });
-    child.once("error", (cause) => settleReady?.reject(workerFailure(cause.message, cause)));
+    const fail = (failure: MediaError) => {
+      settleReady?.reject(failure);
+      settleReady = undefined;
+      for (const request of pending.values()) request.reject(failure);
+      pending.clear();
+      child.kill();
+    };
+    const unexpected = () => fail(workerFailure("It sent an unexpected message."));
+    child.once("error", (cause) => fail(workerFailure(cause.message, cause)));
     child.on("message", (message) => {
       if (settleReady) {
-        const state = Schema.decodeUnknownSync(WorkerReady)(message);
-        if (state.ready) settleReady.resolve();
-        else settleReady.reject(workerFailure(state.error));
+        if (!Schema.is(WorkerReady)(message)) return unexpected();
+        if (message.ready) settleReady.resolve();
+        else settleReady.reject(workerFailure(message.error));
         settleReady = undefined;
-        return;
+        return undefined;
       }
-      const reply = Schema.decodeUnknownSync(WorkerReply)(message);
+      if (!Schema.is(WorkerReply)(message)) return unexpected();
+      const reply = message;
       const request = pending.get(reply.id);
       pending.delete(reply.id);
       if ("error" in reply) request?.reject(workerFailure(reply.error));
       else request?.resolve([...reply.vectors]);
+      return undefined;
     });
     ready.catch(() => undefined);
     return { child, ready, exited };
