@@ -1,3 +1,4 @@
+import { queryPrompt } from "../../src/server/semantic/semantic-search.ts";
 import { vectorDimensions } from "../../src/server/semantic/vectors.ts";
 
 const concepts = [
@@ -8,8 +9,10 @@ const concepts = [
 export function conceptVector(text: string) {
   const vector = new Float32Array(vectorDimensions);
   const words =
-    text
-      .replace(/^(query|passage): /u, "")
+    (text.startsWith(queryPrompt)
+      ? text.slice(queryPrompt.length)
+      : text.replace(/^title: .*? \| text: /u, "")
+    )
       .toLowerCase()
       .match(/\p{L}+/gu) ?? [];
   for (const word of words) {

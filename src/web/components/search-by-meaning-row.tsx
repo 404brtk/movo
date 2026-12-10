@@ -103,8 +103,17 @@ export function SearchByMeaningRow({ model }: { model: ModelStatus }) {
               id={descriptionId}
               className="mt-px text-xs/[18px] text-pretty text-muted-foreground tabular-nums"
             >
-              Also finds passages that say it in other words or in another language. Uses{" "}
-              {model.name} · {formatBytes(model.bytes)}
+              Also finds passages that say the same thing in other words or another language. Uses{" "}
+              {model.name} · {formatBytes(model.bytes)}. Gemma is provided under and subject to the{" "}
+              <a
+                href="https://ai.google.dev/gemma/terms"
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-sm font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                Gemma Terms of Use
+              </a>
+              .
             </p>
           </div>
           {enabled ? (

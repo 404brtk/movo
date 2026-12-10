@@ -20,13 +20,13 @@ it("keeps a short transcript in one window and leaves an empty one without windo
 });
 
 it("starts each window with the last passage of the previous one", () => {
-  const windows = textWindows(sentences(30, 4000));
+  const windows = textWindows(sentences(60, 4000));
   expect(windows.length).toBeGreaterThan(2);
   windows.slice(1).forEach((window, index) => {
     const previous = windows[index];
     expect(previous?.text.endsWith(window.text.slice(0, window.text.indexOf(".") + 1))).toBe(true);
   });
-  expect(windows.at(-1)?.text.endsWith(sentence(29))).toBe(true);
+  expect(windows.at(-1)?.text.endsWith(sentence(59))).toBe(true);
 });
 
 it("limits each window by duration and length", () => {

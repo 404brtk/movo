@@ -1,6 +1,6 @@
 import { endianness } from "node:os";
 
-export const vectorDimensions = 384;
+export const vectorDimensions = 768;
 const vectorByteLength = vectorDimensions * Float32Array.BYTES_PER_ELEMENT;
 
 if (endianness() !== "LE")

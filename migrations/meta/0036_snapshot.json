@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2a163bf7-2430-44a2-9e39-a04f7b495788",
+  "id": "e305bdbe-fde7-4a64-92b2-e7ce1fd9ff49",
   "prevId": "0500800a-6577-49d1-af1d-e14909baf34a",
   "tables": {
     "ai_connections": {
@@ -1171,6 +1171,13 @@
         "revision": {
           "name": "revision",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false

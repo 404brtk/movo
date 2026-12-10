@@ -35,6 +35,7 @@ const test = base.extend<{ library: { origin: string; meeting: MediaItem } }>({
                 resolve: () =>
                   Effect.succeed({
                     search: "model",
+                    searchData: "model data",
                     tokenizer: "tokenizer",
                     tokenizerConfig: "config",
                   }),

@@ -375,19 +375,20 @@ test("keeps showing the latest speaker labels choice until it is saved, through 
 });
 
 const searchModel: ModelStatus = {
-  id: "multilingual-e5-small-int8",
+  id: "embeddinggemma-300m-q4",
   role: "search",
-  name: "Multilingual E5 Small",
-  description: "Finds what was said by meaning, also across languages",
-  bytes: 135429997,
+  name: "EmbeddingGemma",
+  description: "Finds what was said by meaning in over 100 languages",
+  bytes: 218725224,
   parts: [
-    { name: "Multilingual E5 Small INT8", bytes: 118346824 },
-    { name: "Tokenizer", bytes: 17082730 },
-    { name: "Tokenizer settings", bytes: 443 },
+    { name: "EmbeddingGemma 300M Q4", bytes: 519322 },
+    { name: "EmbeddingGemma 300M Q4 weights", bytes: 196725760 },
+    { name: "Tokenizer", bytes: 20323312 },
+    { name: "Tokenizer settings", bytes: 1156830 },
   ],
-  sourceUrl: "https://huggingface.co/intfloat/multilingual-e5-small",
-  license: "MIT",
-  languages: ["en", "pl"],
+  sourceUrl: "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX",
+  license: "Gemma Terms of Use",
+  languages: [],
   state: "missing",
   message: null,
   installation: { phase: "idle", downloadedBytes: 0, error: null },
@@ -419,7 +420,11 @@ test("turns search by meaning on, follows the download and preparation, retries 
   const section = page.getByRole("region", { name: "Library search" });
   const toggle = section.getByRole("switch", { name: "Search by meaning", exact: true });
   await expect(toggle).not.toBeChecked();
-  await expect(section).toContainText("Uses Multilingual E5 Small ·");
+  await expect(section).toContainText("Uses EmbeddingGemma · 208.6 MiB.");
+  await expect(section.getByRole("link", { name: "Gemma Terms of Use" })).toHaveAttribute(
+    "href",
+    "https://ai.google.dev/gemma/terms",
+  );
   await expect(section.getByRole("button", { name: /download/iu })).toHaveCount(0);
 
   await toggle.click();

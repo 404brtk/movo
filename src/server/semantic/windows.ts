@@ -1,8 +1,8 @@
 import type { TranscriptWord } from "../../shared/contracts/transcriptions.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
 
-export const maxWindowMs = 35_000;
-export const maxWindowCharacters = 700;
+export const maxWindowMs = 70_000;
+export const maxWindowCharacters = 1400;
 
 export interface TextWindow {
   startMs: number;

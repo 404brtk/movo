@@ -5,7 +5,7 @@ export type SpeakerModelId = typeof SpeakerModelId.Type;
 export const ModelId = Schema.Literals([
   "parakeet-ultra-q8",
   ...SpeakerModelId.literals,
-  "multilingual-e5-small-int8",
+  "embeddinggemma-300m-q4",
 ]);
 export type ModelId = typeof ModelId.Type;
 export const ModelRole = Schema.Literals(["transcription", "speakers", "search"]);

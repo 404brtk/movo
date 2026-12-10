@@ -234,10 +234,16 @@ export function ModelDetails({
           ) : null}
           <dt className="text-muted-foreground">License</dt>
           <dd>{model.license}</dd>
-          <dt className="text-muted-foreground">Languages</dt>
-          <dd className="text-pretty">
-            {model.languages.map((language) => languageNames.of(language) ?? language).join(", ")}
-          </dd>
+          {model.languages.length > 0 ? (
+            <>
+              <dt className="text-muted-foreground">Languages</dt>
+              <dd className="text-pretty">
+                {model.languages
+                  .map((language) => languageNames.of(language) ?? language)
+                  .join(", ")}
+              </dd>
+            </>
+          ) : null}
           <dt className="text-muted-foreground">Source</dt>
           <dd>
             <a

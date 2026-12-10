@@ -6,6 +6,7 @@ import type { SearchByMeaningStatus } from "../../shared/contracts/search-by-mea
 import { Transcript } from "../../shared/contracts/transcriptions.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { MediaError } from "../media/error.ts";
+import { mediaItems } from "../media/media.schema.ts";
 import { searchModel } from "../models/catalog.ts";
 import type { Models } from "../models/models.ts";
 import { readSearchByMeaning, saveSearchByMeaning } from "../models/speaker-labels.ts";
@@ -16,9 +17,11 @@ import { semanticSources, semanticWindows } from "./semantic.schema.ts";
 import { createSimilarity, vectorBytes } from "./vectors.ts";
 import { maxWindowCharacters, maxWindowMs, textWindows } from "./windows.ts";
 
-export const meaningRecipe = `${searchModel.id}@${searchModel.files.search.revision}:${maxWindowMs}ms:${maxWindowCharacters}c`;
-export const minimumSimilarity = 0.8;
-export const similarityMargin = 0.06;
+export const queryPrompt = "task: search result | query: ";
+export const documentPrompt = (title: string) => `title: ${title} | text: `;
+export const meaningRecipe = `${searchModel.id}@${searchModel.files.search.revision}:${documentPrompt("{title}")}:${maxWindowMs}ms:${maxWindowCharacters}c`;
+export const minimumSimilarity = 0.35;
+export const similarityMargin = 0.1;
 export const maxMeaningMatches = 20;
 const batchSize = 8;
 const windowsPerInsert = 200;
@@ -102,25 +105,34 @@ function readSource(database: MeaningDatabase, { mediaId, language }: SourceKey)
           .from(translations)
           .where(and(eq(translations.mediaId, mediaId), eq(translations.language, language)))
           .get();
-  return row?.transcript
-    ? { revision: row.revision, transcript: Schema.decodeUnknownSync(Transcript)(row.transcript) }
+  const media = database
+    .select({ title: mediaItems.title })
+    .from(mediaItems)
+    .where(eq(mediaItems.id, mediaId))
+    .get();
+  return row?.transcript && media
+    ? {
+        revision: row.revision,
+        title: media.title,
+        transcript: Schema.decodeUnknownSync(Transcript)(row.transcript),
+      }
     : undefined;
 }
 
 function nextStaleSource(database: MeaningDatabase): StaleSource | undefined {
   return database.get<StaleSource>(sql`select mediaId, language, revision from (
       select j.media_id as mediaId, null as language, j.revision as revision, 0 as kind
-      from transcription_jobs j
+      from transcription_jobs j join media_items m on m.id = j.media_id
       where j.transcript is not null and not exists (
         select 1 from semantic_sources s
-        where s.media_id = j.media_id and s.language is null and s.revision = j.revision and s.recipe = ${meaningRecipe}
+        where s.media_id = j.media_id and s.language is null and s.revision = j.revision and s.title = m.title and s.recipe = ${meaningRecipe}
       )
       union all
       select t.media_id, t.language, t.revision, 1
-      from transcript_translations t
+      from transcript_translations t join media_items m on m.id = t.media_id
       where t.transcript is not null and not exists (
         select 1 from semantic_sources s
-        where s.media_id = t.media_id and s.language = t.language and s.revision = t.revision and s.recipe = ${meaningRecipe}
+        where s.media_id = t.media_id and s.language = t.language and s.revision = t.revision and s.title = m.title and s.recipe = ${meaningRecipe}
       )
     ) order by kind limit 1`);
 }
@@ -187,8 +199,8 @@ export function createSemanticSearch(
   };
   const readyEncoder = () =>
     models.resolve(searchModel.id).pipe(
-      Effect.flatMap(({ search, tokenizer, tokenizerConfig }) =>
-        search && tokenizer && tokenizerConfig
+      Effect.flatMap(({ search, searchData, tokenizer, tokenizerConfig }) =>
+        search && searchData && tokenizer && tokenizerConfig
           ? Effect.sync(() => {
               encoder ??= createEncoder({ model: search, tokenizer, tokenizerConfig });
               return encoder;
@@ -215,18 +227,21 @@ export function createSemanticSearch(
       signal.throwIfAborted();
       vectors.push(
         ...(await active.encode(
-          windows.slice(first, first + batchSize).map((window) => `passage: ${window.text}`),
+          windows
+            .slice(first, first + batchSize)
+            .map((window) => `${documentPrompt(stored.title)}${window.text}`),
         )),
       );
     }
     signal.throwIfAborted();
     database.transaction((transaction) => {
       if (!readSearchByMeaning(transaction)) return;
-      if (readSource(transaction, source)?.revision !== source.revision) return;
+      const current = readSource(transaction, source);
+      if (current?.revision !== source.revision || current.title !== stored.title) return;
       transaction.delete(semanticSources).where(sourceFilter(source)).run();
       const { id } = transaction
         .insert(semanticSources)
-        .values({ ...source, recipe: meaningRecipe })
+        .values({ ...source, title: stored.title, recipe: meaningRecipe })
         .returning({ id: semanticSources.id })
         .get();
       const rows = windows.map((window, index) => {
@@ -307,7 +322,7 @@ export function createSemanticSearch(
         const active = yield* readyEncoder().pipe(Effect.option);
         if (Option.isNone(active)) return null;
         const [vector] = yield* Effect.tryPromise({
-          try: () => active.value.encode([`query: ${query}`]),
+          try: () => active.value.encode([`${queryPrompt}${query}`]),
           catch: (cause) =>
             cause instanceof MediaError
               ? cause

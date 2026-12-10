@@ -41,7 +41,7 @@ it("reads and changes the search by meaning choice, starting the model download"
   const on = await choose(JSON.stringify({ enabled: true }));
   expect(on.status).toBe(200);
   expect(await on.json()).toEqual({ enabled: true, indexed: 0, total: 0, error: null });
-  expect(installed).toEqual(["multilingual-e5-small-int8"]);
+  expect(installed).toEqual(["embeddinggemma-300m-q4"]);
 
   for (const body of ["{", JSON.stringify({}), JSON.stringify({ enabled: "yes" })]) {
     const rejected = await choose(body);

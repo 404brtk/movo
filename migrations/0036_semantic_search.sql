@@ -3,6 +3,7 @@ CREATE TABLE `semantic_sources` (
 	`media_id` text NOT NULL,
 	`language` text,
 	`revision` integer NOT NULL,
+	`title` text NOT NULL,
 	`recipe` text NOT NULL,
 	FOREIGN KEY (`media_id`) REFERENCES `media_items`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`media_id`,`language`) REFERENCES `transcript_translations`(`media_id`,`language`) ON UPDATE no action ON DELETE cascade

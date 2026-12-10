@@ -4,7 +4,7 @@ import { Tokenizer } from "@huggingface/tokenizers";
 import { Schema } from "effect";
 import { InferenceSession, Tensor } from "onnxruntime-node";
 
-const maxTokens = 512;
+const maxTokens = 2048;
 const EncodeRequest = Schema.Struct({ id: Schema.Number, texts: Schema.Array(Schema.String) });
 
 const ownerDisconnected = () => process.kill(process.pid, "SIGKILL");
@@ -57,20 +57,15 @@ async function encode(
   };
   if (session.inputNames.includes("token_type_ids"))
     feeds.token_type_ids = new Tensor("int64", new BigInt64Array(ids.length), shape);
-  const outputName = session.outputNames[0];
-  if (outputName === undefined) throw new Error("The search model has no output.");
-  const output = (await session.run(feeds))[outputName];
-  const dimensions = output?.dims[2];
-  const hidden = output?.data;
-  if (!(hidden instanceof Float32Array) || dimensions === undefined)
+  if (!session.outputNames.includes("sentence_embedding"))
+    throw new Error("The search model has no sentence embedding output.");
+  const output = (await session.run(feeds)).sentence_embedding;
+  const dimensions = output?.dims[1];
+  const embeddings = output?.data;
+  if (!(embeddings instanceof Float32Array) || dimensions === undefined)
     throw new Error("The search model returned an unexpected output.");
-  return encoded.map((row, rowIndex) => {
-    const vector = new Float32Array(dimensions);
-    for (let column = 0; column < row.length; column += 1) {
-      const offset = (rowIndex * width + column) * dimensions;
-      for (let dimension = 0; dimension < dimensions; dimension += 1)
-        vector[dimension] = (vector[dimension] ?? 0) + (hidden[offset + dimension] ?? 0);
-    }
+  return encoded.map((_, rowIndex) => {
+    const vector = embeddings.slice(rowIndex * dimensions, (rowIndex + 1) * dimensions);
     const norm = Math.hypot(...vector);
     if (!(norm > 0)) throw new Error("The search model returned an empty vector.");
     return vector.map((value) => value / norm);

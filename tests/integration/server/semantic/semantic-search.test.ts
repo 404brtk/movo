@@ -13,6 +13,8 @@ import type { ModelPaths } from "../../../../src/server/models/catalog.ts";
 import type { Encoder } from "../../../../src/server/semantic/encoder.ts";
 import {
   createSemanticSearch,
+  documentPrompt,
+  queryPrompt,
   type SemanticSearch,
 } from "../../../../src/server/semantic/semantic-search.ts";
 import { createTranscriptions } from "../../../../src/server/transcriptions/jobs.ts";
@@ -33,7 +35,7 @@ function createFakeEncoder() {
   const encoder: Encoder = {
     encode: async (texts) => {
       calls.push([...texts]);
-      if (texts.some((text) => text.startsWith("passage: "))) await gate;
+      if (texts.some((text) => !text.startsWith(queryPrompt))) await gate;
       if (failure) {
         const thrown = failure;
         failure = undefined;
@@ -64,6 +66,7 @@ function createFakeEncoder() {
 
 const modelFiles: ModelPaths = {
   search: "model",
+  searchData: "model data",
   tokenizer: "tokenizer",
   tokenizerConfig: "config",
 };
@@ -245,7 +248,10 @@ it("finds recordings by meaning once it is turned on, beside word matches and in
         expect(yield* meaning.choose(true)).toMatchObject({ enabled: true, error: null });
         expect(installs()).toBe(1);
         yield* indexed(meaning, { indexed: 2, total: 2 });
-        expect(encoder.calls.flat().every((text) => text.startsWith("passage: "))).toBe(true);
+        expect(encoder.calls.flat().toSorted()).toEqual([
+          `${documentPrompt("Meeting")}We talked about dinner at home.`,
+          `${documentPrompt("Review")}The budget is clear. Plan for tomorrow.`,
+        ]);
 
         const [found, ...others] = yield* library.list({ q: "pieniądze" });
         expect(others).toEqual([]);
@@ -265,7 +271,7 @@ it("finds recordings by meaning once it is turned on, beside word matches and in
             everyWordPassageCount: 0,
           },
         });
-        expect(encoder.calls.at(-1)).toEqual(["query: pieniądze"]);
+        expect(encoder.calls.at(-1)).toEqual([`${queryPrompt}pieniądze`]);
 
         const [wordMatch] = yield* library.list({ q: "budget" });
         expect(wordMatch?.match?.passages).toEqual([
@@ -290,6 +296,24 @@ it("finds recordings by meaning once it is turned on, beside word matches and in
           searchByMeaning: { indexed: 3, total: 3, error: null },
         });
         expect(yield* library.browse({})).not.toHaveProperty("searchByMeaning");
+
+        yield* library.rename(meeting.id, "Dinner plans");
+        yield* Effect.promise(() =>
+          expect
+            .poll(
+              () =>
+                encoder.calls
+                  .flat()
+                  .filter((text) => text.startsWith(documentPrompt("Dinner plans")))
+                  .toSorted(),
+              { timeout: 10000 },
+            )
+            .toEqual([
+              `${documentPrompt("Dinner plans")}We talked about dinner at home.`,
+              `${documentPrompt("Dinner plans")}Wir sprachen über Geld zu Hause.`,
+            ]),
+        );
+        yield* indexed(meaning, { indexed: 3, total: 3 });
       }),
   );
 });

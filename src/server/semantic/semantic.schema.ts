@@ -12,6 +12,7 @@ export const semanticSources = sqliteTable(
       .references(() => mediaItems.id, { onDelete: "cascade" }),
     language: text("language", { enum: translationLanguages }),
     revision: integer("revision").notNull(),
+    title: text("title").notNull(),
     recipe: text("recipe").notNull(),
   },
   (table) => [

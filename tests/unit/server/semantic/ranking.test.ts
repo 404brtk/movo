@@ -27,7 +27,7 @@ it("compares a query with stored vector bytes and rejects vectors of another siz
   unaligned.set(vectorBytes(stored), 1);
   expect(similarity(unaligned.subarray(1))).toBeCloseTo(0.8);
   expect(() => similarity(new Uint8Array(12))).toThrow(/12 bytes/u);
-  expect(() => vectorBytes(new Float32Array(3))).toThrow(/384 numbers/u);
+  expect(() => vectorBytes(new Float32Array(3))).toThrow(/768 numbers/u);
 });
 
 it("keeps only recordings close to the best match and above the minimum", () => {
