@@ -430,6 +430,35 @@ it("does not start the model when it is turned off while the model files are bei
   );
 });
 
+it("pauses preparing a long transcript when a transcription starts and finishes it afterwards", async ({
+  signal,
+}) => {
+  await withMeaning(
+    signal,
+    ({ meaning, encoder, meeting, review, transcribe, holdTranscriptions, startTranscription }) =>
+      Effect.gen(function* () {
+        yield* transcribe(review, "The budget is clear. ".repeat(700));
+        const documents = () =>
+          encoder.calls.filter((call) => !call.some((text) => text.startsWith(queryPrompt)));
+        const releaseEncoder = encoder.hold();
+        yield* meaning.choose(true);
+        yield* Effect.promise(() =>
+          expect.poll(() => documents().length, { timeout: 10000 }).toBe(1),
+        );
+        const releaseTranscription = yield* holdTranscriptions();
+        yield* startTranscription(meeting, "We talked about dinner.");
+        releaseEncoder();
+        yield* Effect.sleep(200);
+        expect(documents()).toHaveLength(1);
+        expect(yield* meaning.status()).toMatchObject({ indexed: 0, total: 1 });
+
+        yield* Deferred.succeed(releaseTranscription, undefined);
+        yield* indexed(meaning, { indexed: 2, total: 2 });
+        expect(documents().length).toBeGreaterThan(2);
+      }),
+  );
+});
+
 it("waits for a running transcription and for the model, and reports a failure until turned on again", async ({
   signal,
 }) => {

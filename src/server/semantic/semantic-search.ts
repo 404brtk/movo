@@ -235,6 +235,7 @@ export function createSemanticSearch(
     const vectors: Float32Array[] = [];
     for (let first = 0; first < windows.length; first += batchSize) {
       signal.throwIfAborted();
+      if (transcriptionRunning(database)) return;
       vectors.push(
         ...(await model.encode(
           windows
