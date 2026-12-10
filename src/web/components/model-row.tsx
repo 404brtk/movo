@@ -101,30 +101,39 @@ export function ModelActions({
   installation,
   downloadLabel,
   subject,
+  download,
+  readyControl,
 }: {
   model: ModelStatus;
   title: string;
   installation: ModelInstallation;
   downloadLabel: string;
   subject?: string;
+  download?: { start: () => void; pending: boolean };
+  readyControl?: ReactNode;
 }) {
   const named = (label: string) => (subject ? `${label} ${subject}` : undefined);
   const { action, busy } = installation;
   const { phase } = model.installation;
   const retry = phase === "failed" || phase === "interrupted";
+  const starting = download?.pending ?? action.isPending;
   return (
     <div className="ml-auto flex items-center gap-2 text-[12.5px]/[normal] tabular-nums">
-      <output className="flex">
-        {busy ? (
-          <span className="font-medium">{activeLabels[phase]}</span>
-        ) : model.state === "ready" ? (
-          <StatusIndicator tone="success">Installed</StatusIndicator>
-        ) : model.state === "broken" ? (
-          <StatusIndicator tone="warning">Needs repair</StatusIndicator>
-        ) : (
-          <span className="font-medium">{missingLabels[phase]}</span>
-        )}
-      </output>
+      {readyControl && model.state === "ready" && !busy ? (
+        readyControl
+      ) : (
+        <output className="flex">
+          {busy ? (
+            <span className="font-medium">{activeLabels[phase]}</span>
+          ) : model.state === "ready" ? (
+            <StatusIndicator tone="success">Installed</StatusIndicator>
+          ) : model.state === "broken" ? (
+            <StatusIndicator tone="warning">Needs repair</StatusIndicator>
+          ) : (
+            <span className="font-medium">{missingLabels[phase]}</span>
+          )}
+        </output>
+      )}
       {busy ? (
         <Button
           variant="ghost"
@@ -140,17 +149,17 @@ export function ModelActions({
       ) : model.state === "missing" ? (
         <Button
           size="sm"
-          aria-busy={action.isPending}
+          aria-busy={starting}
           aria-label={named(retry ? "Retry download" : downloadLabel)}
-          disabled={action.isPending}
-          onClick={() => action.mutate(false)}
+          disabled={starting}
+          onClick={download?.start ?? (() => action.mutate(false))}
         >
-          {action.isPending ? (
+          {starting ? (
             <Spinner />
           ) : (
             <HugeiconsIcon icon={Download04Icon} data-icon="inline-start" aria-hidden="true" />
           )}
-          {action.isPending ? "Starting…" : retry ? "Retry download" : downloadLabel}
+          {starting ? "Starting…" : retry ? "Retry download" : downloadLabel}
         </Button>
       ) : model.state === "broken" ? (
         <CheckAgainButton model={model} installation={installation} />

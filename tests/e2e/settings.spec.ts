@@ -378,7 +378,7 @@ const searchModel: ModelStatus = {
   id: "embeddinggemma-300m-q4",
   role: "search",
   name: "EmbeddingGemma",
-  description: "Finds what was said by meaning in over 100 languages",
+  description: "Finds the same idea in other words or languages",
   bytes: 218725224,
   parts: [
     { name: "EmbeddingGemma 300M Q4", bytes: 519322 },
@@ -419,19 +419,21 @@ test("turns search by meaning on, follows the download and preparation, retries 
   await page.goto("/settings");
   const section = page.getByRole("region", { name: "Library search" });
   const toggle = section.getByRole("switch", { name: "Search by meaning", exact: true });
-  await expect(toggle).not.toBeChecked();
-  await expect(section).toContainText("Uses EmbeddingGemma · 208.6 MiB.");
-  await expect(section.getByRole("link", { name: "Gemma Terms of Use" })).toHaveAttribute(
-    "href",
-    "https://ai.google.dev/gemma/terms",
+  await expect(section.getByText("Experimental", { exact: true })).toBeVisible();
+  await expect(section).toContainText(
+    "Finds the same idea in other words or languages · 208.6 MiB",
   );
-  await expect(section.getByRole("button", { name: /download/iu })).toHaveCount(0);
+  await expect(section).toContainText(
+    "Download EmbeddingGemma once to search transcripts by meaning on this computer.",
+  );
+  await expect(section.getByText("Not installed", { exact: true })).toBeVisible();
+  await expect(toggle).toHaveCount(0);
 
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  await section.getByRole("button", { name: "Download model EmbeddingGemma" }).click();
   expect(choices).toEqual([true]);
   await expect(section.getByText("Downloading model…", { exact: true })).toBeVisible();
-  await expect(section).toContainText("Search by meaning starts once the download is verified.");
+  await expect(section).toContainText("Search by meaning starts when the download is verified.");
+  await expect(toggle).toHaveCount(0);
 
   model = {
     ...model,
@@ -439,6 +441,8 @@ test("turns search by meaning on, follows the download and preparation, retries 
     installation: { phase: "complete", downloadedBytes: model.bytes, error: null },
   };
   status = { ...status, indexed: 1 };
+  await expect(toggle).toBeChecked();
+  await expect(section.getByText("Installed", { exact: true })).toHaveCount(0);
   await expect(section).toContainText("Preparing 1 of 2 transcripts.");
   await expect(
     section.getByRole("progressbar", { name: "Preparing transcripts for search by meaning" }),
@@ -456,7 +460,8 @@ test("turns search by meaning on, follows the download and preparation, retries 
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   expect(choices).toEqual([true, true, false]);
-  await expect(section.getByText("Installed", { exact: true })).toHaveCount(0);
+  await expect(section.getByText(/can be searched by meaning/u)).toHaveCount(0);
+  await expect(section.getByRole("button", { name: /download/iu })).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 720 });
   await toggle.scrollIntoViewIfNeeded();
   await expect(toggle).toBeInViewport();

@@ -61,7 +61,7 @@ function IndexProgress({
 }
 
 export function SearchByMeaningRow({ model }: { model: ModelStatus }) {
-  const switchId = useId();
+  const headingId = useId();
   const descriptionId = useId();
   const queryClient = useQueryClient();
   const status = useQuery(searchByMeaningOptions);
@@ -76,61 +76,56 @@ export function SearchByMeaningRow({ model }: { model: ModelStatus }) {
   });
   const enabled = choice.isPending ? choice.variables.enabled : status.data?.enabled;
   const ready = model.state === "ready" && !installation.busy;
-  const note =
-    enabled && status.data ? (
-      ready ? (
-        <IndexProgress
-          status={status.data}
-          retrying={choice.isPending}
-          onRetry={() => choice.mutate({ enabled: true })}
-        />
-      ) : installation.busy ? (
-        "Search by meaning starts once the download is verified. You can keep using Movo."
-      ) : null
-    ) : null;
+  const note = installation.busy ? (
+    "You can keep using Movo. Search by meaning starts when the download is verified."
+  ) : model.state === "missing" ? (
+    `Download ${model.name} once to search transcripts by meaning on this computer.`
+  ) : ready && enabled && status.data ? (
+    <IndexProgress
+      status={status.data}
+      retrying={choice.isPending}
+      onRetry={() => choice.mutate({ enabled: true })}
+    />
+  ) : null;
   return (
-    <li className="py-3">
+    <li aria-labelledby={headingId} className="py-3">
       <Collapsible>
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
           <span className="w-[30px] shrink-0 self-start pt-px">
             <AccentIcon icon={AiSearchIcon} size={20} />
           </span>
           <div className="min-w-[200px] flex-1">
-            <label htmlFor={switchId} className="block text-[13.5px]/[normal] font-medium">
-              Search by meaning
-            </label>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 id={headingId} className="text-[13.5px]/[normal] font-medium">
+                Search by meaning
+              </h3>
+              <span className="inline-flex h-4 items-center rounded-[4px] bg-primary/10 px-[5px] text-[11px]/4 font-medium text-primary-strong">
+                Experimental
+              </span>
+            </div>
             <p
               id={descriptionId}
               className="mt-px text-xs/[18px] text-pretty text-muted-foreground tabular-nums"
             >
-              Also finds passages that say the same thing in other words or another language. Uses{" "}
-              {model.name} · {formatBytes(model.bytes)}. Gemma is provided under and subject to the{" "}
-              <a
-                href="https://ai.google.dev/gemma/terms"
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-sm font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                Gemma Terms of Use
-              </a>
-              .
+              {model.description} · {formatBytes(model.bytes)}
             </p>
           </div>
-          {enabled ? (
-            <ModelActions
-              model={model}
-              title="Search by meaning"
-              installation={installation}
-              downloadLabel="Download model"
-              subject={model.name}
-            />
-          ) : null}
-          <Switch
-            id={switchId}
-            checked={enabled ?? false}
-            disabled={choice.isPending || !status.data}
-            aria-describedby={descriptionId}
-            onCheckedChange={(checked) => choice.mutate({ enabled: checked })}
+          <ModelActions
+            model={model}
+            title="Search by meaning"
+            installation={installation}
+            downloadLabel="Download model"
+            subject={model.name}
+            download={{ start: () => choice.mutate({ enabled: true }), pending: choice.isPending }}
+            readyControl={
+              <Switch
+                checked={enabled ?? false}
+                disabled={choice.isPending || !status.data}
+                aria-labelledby={headingId}
+                aria-describedby={descriptionId}
+                onCheckedChange={(checked) => choice.mutate({ enabled: checked })}
+              />
+            }
           />
         </div>
         <ModelDetails

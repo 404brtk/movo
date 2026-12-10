@@ -153,7 +153,7 @@ export const searchModel = {
   id: "embeddinggemma-300m-q4",
   role: "search",
   name: "EmbeddingGemma",
-  description: "Finds what was said by meaning in over 100 languages",
+  description: "Finds the same idea in other words or languages",
   sourceUrl:
     "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/tree/5090578d9565bb06545b4552f76e6bc2c93e4a66",
   files: {

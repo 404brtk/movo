@@ -26,7 +26,7 @@ function SettingsSection({
 }: {
   id?: string;
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
 }) {
   const headingId = useId();
@@ -35,7 +35,9 @@ function SettingsSection({
       <h2 id={headingId} className="text-[17px]/6 font-semibold tracking-[-0.01em]">
         {title}
       </h2>
-      <p className="mt-0.5 text-[13px]/5 text-pretty text-muted-foreground">{description}</p>
+      {description ? (
+        <p className="mt-0.5 text-[13px]/5 text-pretty text-muted-foreground">{description}</p>
+      ) : null}
       {children}
     </section>
   );
@@ -103,10 +105,7 @@ function Settings() {
           {models.data ? <CorrectionRow catalog={models.data} /> : null}
         </ul>
       </SettingsSection>
-      <SettingsSection
-        title="Library search"
-        description="Runs on this computer. Transcripts never leave it."
-      >
+      <SettingsSection title="Library search">
         {searchModel ? (
           <ul className="mt-2">
             <SearchByMeaningRow model={searchModel} />
