@@ -15,6 +15,19 @@ export const saveCorrectWithAi = (database: Pick<AppDatabase, "insert">, correct
     .onConflictDoUpdate({ target: modelSettings.id, set: { correctWithAi } })
     .run();
 
+export const readSearchByMeaning = (database: Pick<AppDatabase, "select">) =>
+  database.select().from(modelSettings).get()?.searchByMeaning ?? false;
+
+export const saveSearchByMeaning = (
+  database: Pick<AppDatabase, "insert">,
+  searchByMeaning: boolean,
+) =>
+  database
+    .insert(modelSettings)
+    .values({ id: 1, searchByMeaning })
+    .onConflictDoUpdate({ target: modelSettings.id, set: { searchByMeaning } })
+    .run();
+
 export const saveSpeakerModelId = (
   database: Pick<AppDatabase, "insert">,
   speakerModelId: SpeakerModelId | null,

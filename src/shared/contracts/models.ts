@@ -2,9 +2,13 @@ import { Schema } from "effect";
 
 export const SpeakerModelId = Schema.Literals(["sortformer-4spk-q8", "pyannote-wespeaker"]);
 export type SpeakerModelId = typeof SpeakerModelId.Type;
-export const ModelId = Schema.Literals(["parakeet-ultra-q8", ...SpeakerModelId.literals]);
+export const ModelId = Schema.Literals([
+  "parakeet-ultra-q8",
+  ...SpeakerModelId.literals,
+  "embeddinggemma-300m-q4",
+]);
 export type ModelId = typeof ModelId.Type;
-export const ModelRole = Schema.Literals(["transcription", "speakers"]);
+export const ModelRole = Schema.Literals(["transcription", "speakers", "search"]);
 export type ModelRole = typeof ModelRole.Type;
 export const activeModelPhases = ["checking", "downloading", "verifying"];
 export const ModelInstallation = Schema.Struct({

@@ -8,6 +8,7 @@ export const modelSettings = sqliteTable(
     id: integer("id").primaryKey(),
     speakerModelId: text("speaker_model_id", { enum: SpeakerModelId.literals }),
     correctWithAi: integer("correct_with_ai", { mode: "boolean" }).notNull().default(false),
+    searchByMeaning: integer("search_by_meaning", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [check("model_settings_single_row", sql`${table.id} = 1`)],
 );

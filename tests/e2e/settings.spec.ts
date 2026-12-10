@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { Schema } from "effect";
 import type { ModelCatalog, ModelStatus } from "../../src/shared/contracts/models.ts";
+import {
+  SearchByMeaningChoice,
+  type SearchByMeaningStatus,
+} from "../../src/shared/contracts/search-by-meaning.ts";
 
 const initial: ModelStatus = {
   id: "parakeet-ultra-q8",
@@ -367,6 +372,100 @@ test("keeps showing the latest speaker labels choice until it is saved, through 
   await expect.poll(() => current.speakerModelId).toBeNull();
   await page.reload();
   await expect(off).toBeChecked();
+});
+
+const searchModel: ModelStatus = {
+  id: "embeddinggemma-300m-q4",
+  role: "search",
+  name: "EmbeddingGemma",
+  description: "Finds the same idea in other words or languages",
+  bytes: 218725224,
+  parts: [
+    { name: "EmbeddingGemma 300M Q4", bytes: 519322 },
+    { name: "EmbeddingGemma 300M Q4 weights", bytes: 196725760 },
+    { name: "Tokenizer", bytes: 20323312 },
+    { name: "Tokenizer settings", bytes: 1156830 },
+  ],
+  sourceUrl: "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX",
+  license: "Gemma Terms of Use",
+  languages: [],
+  state: "missing",
+  message: null,
+  installation: { phase: "idle", downloadedBytes: 0, error: null },
+};
+
+test("turns search by meaning on, follows the download and preparation, retries a failure and turns it off", async ({
+  page,
+}) => {
+  let model = searchModel;
+  let status: SearchByMeaningStatus = { enabled: false, indexed: 0, total: 2, error: null };
+  const choices: boolean[] = [];
+  await page.route("**/api/models", (route) => route.fulfill({ json: catalog(initial, model) }));
+  await page.route("**/api/search-by-meaning", async (route) => {
+    if (route.request().method() === "PUT") {
+      const { enabled } = Schema.decodeUnknownSync(SearchByMeaningChoice)(
+        route.request().postDataJSON(),
+      );
+      choices.push(enabled);
+      status = { ...status, enabled, error: null };
+      if (enabled && model.state === "missing")
+        model = {
+          ...model,
+          installation: { phase: "downloading", downloadedBytes: 1048576, error: null },
+        };
+    } else expect(route.request().method()).toBe("GET");
+    await route.fulfill({ json: status });
+  });
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Library search" });
+  const toggle = section.getByRole("switch", { name: "Search by meaning", exact: true });
+  await expect(section.getByText("Experimental", { exact: true })).toBeVisible();
+  await expect(section).toContainText(
+    "Finds the same idea in other words or languages · 208.6 MiB",
+  );
+  await expect(section).toContainText(
+    "Download EmbeddingGemma once to search transcripts by meaning on this computer.",
+  );
+  await expect(section.getByText("Not installed", { exact: true })).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+
+  await section.getByRole("button", { name: "Download model EmbeddingGemma" }).click();
+  expect(choices).toEqual([true]);
+  await expect(section.getByText("Downloading model…", { exact: true })).toBeVisible();
+  await expect(section).toContainText("Search by meaning starts when the download is verified.");
+  await expect(toggle).toHaveCount(0);
+
+  model = {
+    ...model,
+    state: "ready",
+    installation: { phase: "complete", downloadedBytes: model.bytes, error: null },
+  };
+  status = { ...status, indexed: 1 };
+  await expect(toggle).toBeChecked();
+  await expect(section.getByText("Installed", { exact: true })).toHaveCount(0);
+  await expect(section).toContainText("Preparing 1 of 2 transcripts.");
+  await expect(
+    section.getByRole("progressbar", { name: "Preparing transcripts for search by meaning" }),
+  ).toBeVisible();
+  status = { ...status, indexed: 2 };
+  await expect(section).toContainText("All 2 transcripts can be searched by meaning.");
+
+  status = { ...status, indexed: 1, error: "The model process stopped." };
+  await page.reload();
+  await expect(section.getByRole("alert")).toHaveText("The model process stopped.");
+  await section.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  expect(choices).toEqual([true, true]);
+
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  expect(choices).toEqual([true, true, false]);
+  await expect(section.getByText(/can be searched by meaning/u)).toHaveCount(0);
+  await expect(section.getByRole("button", { name: /download/iu })).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await toggle.scrollIntoViewIfNeeded();
+  await expect(toggle).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test("lists the media tools and opens yt-dlp setup from the settings page", async ({ page }) => {

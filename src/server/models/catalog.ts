@@ -10,7 +10,15 @@ export interface ModelFile extends DownloadSource {
   ggufArchitecture?: string;
 }
 
-type ModelFileRole = "transcription" | "diarization" | "segmentation" | "embedding";
+type ModelFileRole =
+  | "transcription"
+  | "diarization"
+  | "segmentation"
+  | "embedding"
+  | "search"
+  | "searchData"
+  | "tokenizer"
+  | "tokenizerConfig";
 export type ModelPaths = Partial<Record<ModelFileRole, string>>;
 
 export interface ModelDefinition {
@@ -134,5 +142,49 @@ export const pyannoteModel = {
   maxSpeakers,
 } satisfies SpeakerModelDefinition;
 
+const gemmaFile = (file: Pick<ModelFile, "title" | "filename" | "bytes" | "sha256">) =>
+  huggingFaceFile({
+    ...file,
+    repository: "onnx-community/embeddinggemma-300m-ONNX",
+    revision: "5090578d9565bb06545b4552f76e6bc2c93e4a66",
+  });
+
+export const searchModel = {
+  id: "embeddinggemma-300m-q4",
+  role: "search",
+  name: "EmbeddingGemma",
+  description: "Finds the same idea in other words or languages",
+  sourceUrl:
+    "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/tree/5090578d9565bb06545b4552f76e6bc2c93e4a66",
+  files: {
+    search: gemmaFile({
+      title: "EmbeddingGemma 300M Q4",
+      filename: "onnx/model_q4.onnx",
+      bytes: 519322,
+      sha256: "ad1dfee81a70f7944b9b9d1cc6e48075b832881cf33fab2f2b248be78f3f0043",
+    }),
+    searchData: gemmaFile({
+      title: "EmbeddingGemma 300M Q4 weights",
+      filename: "onnx/model_q4.onnx_data",
+      bytes: 196725760,
+      sha256: "599962c3143b040de2dd05e5975be3e9091dd067cacc6a8f7186e3203bab9e02",
+    }),
+    tokenizer: gemmaFile({
+      title: "Tokenizer",
+      filename: "tokenizer.json",
+      bytes: 20323312,
+      sha256: "4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47",
+    }),
+    tokenizerConfig: gemmaFile({
+      title: "Tokenizer settings",
+      filename: "tokenizer_config.json",
+      bytes: 1156830,
+      sha256: "3ca953eea6c3c9fcda9cf3df22949ff18b216f7c74bd6459230f3f1013953f3a",
+    }),
+  },
+  license: "Gemma Terms of Use",
+  languages: [],
+} satisfies ModelDefinition;
+
 export const speakerModels = [sortformerModel, pyannoteModel];
-export const modelCatalog = [transcriptionModel, ...speakerModels];
+export const modelCatalog = [transcriptionModel, ...speakerModels, searchModel];

@@ -9,6 +9,7 @@ import { ListSkeleton } from "../components/list-skeleton.tsx";
 import { MediaToolsSetup } from "../components/media-tools-setup.tsx";
 import { ModelRow } from "../components/model-row.tsx";
 import { PageHeader } from "../components/page-header.tsx";
+import { SearchByMeaningRow } from "../components/search-by-meaning-row.tsx";
 import { SpeakerLabels } from "../components/speaker-labels.tsx";
 import { ToolRow } from "../components/tool-row.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -25,7 +26,7 @@ function SettingsSection({
 }: {
   id?: string;
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
 }) {
   const headingId = useId();
@@ -34,7 +35,9 @@ function SettingsSection({
       <h2 id={headingId} className="text-[17px]/6 font-semibold tracking-[-0.01em]">
         {title}
       </h2>
-      <p className="mt-0.5 text-[13px]/5 text-pretty text-muted-foreground">{description}</p>
+      {description ? (
+        <p className="mt-0.5 text-[13px]/5 text-pretty text-muted-foreground">{description}</p>
+      ) : null}
       {children}
     </section>
   );
@@ -42,11 +45,12 @@ function SettingsSection({
 
 function Settings() {
   const models = useQuery(modelsOptions);
+  const searchModel = models.data?.models.find((model) => model.role === "search");
   return (
     <main className="mx-auto max-w-[800px] px-5 pt-9 pb-16">
       <PageHeader
         title="Settings"
-        description="What Movo uses to add recordings and transcribe them on this computer, and the models Ask answers with."
+        description="What Movo uses to add, transcribe and search recordings on this computer, and the models Ask answers with."
       />
       <SettingsSection
         title="Adding recordings"
@@ -100,6 +104,13 @@ function Settings() {
           <DictionaryRow />
           {models.data ? <CorrectionRow catalog={models.data} /> : null}
         </ul>
+      </SettingsSection>
+      <SettingsSection title="Library search">
+        {searchModel ? (
+          <ul className="mt-2">
+            <SearchByMeaningRow model={searchModel} />
+          </ul>
+        ) : null}
       </SettingsSection>
       <SettingsSection
         id="ask"

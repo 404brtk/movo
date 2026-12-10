@@ -250,21 +250,58 @@ export function findPassageMatches(
   return matches;
 }
 
+const fusionConstant = 60;
+
+export function fuseRanks(
+  wordRanks: ReadonlyMap<string, number>,
+  meaningOrder: readonly string[],
+  included: ReadonlySet<string>,
+) {
+  const fused = new Map<string, number>();
+  const add = (order: readonly string[]) =>
+    order
+      .filter((id) => included.has(id))
+      .forEach((id, index) =>
+        fused.set(id, (fused.get(id) ?? 0) - 1 / (fusionConstant + index + 1)),
+      );
+  add(
+    [...wordRanks.entries()].toSorted(([, first], [, second]) => first - second).map(([id]) => id),
+  );
+  add(meaningOrder);
+  return fused;
+}
+
 export function describeMatch(
   title: string,
   found: FoundPassages | undefined,
   terms: readonly string[],
+  meaning?: { startMs: number; text: string; language: TranslationLanguage | null },
 ): LibraryMatch {
+  const meaningPassages =
+    meaning && !found?.passages.length
+      ? [
+          {
+            startMs: meaning.startMs,
+            text: meaning.text,
+            ranges: [],
+            byMeaning: true as const,
+            ...(meaning.language === null ? {} : { language: meaning.language }),
+          },
+        ]
+      : [];
   return {
     title: matchedRanges(title, terms),
-    passages: (found?.passages ?? []).map(({ speaker, language, ...passage }) => ({
-      ...passage,
-      ranges: matchedRanges(passage.text, terms),
-      ...(language === null ? {} : { language }),
-      ...(speaker === null
-        ? {}
-        : { speaker: { name: speaker, ranges: matchedRanges(speaker, terms) } }),
-    })),
+    passages: [
+      ...(found?.passages ?? []).map(({ speaker, language, ...passage }) => ({
+        ...passage,
+        ranges: matchedRanges(passage.text, terms),
+        ...(language === null ? {} : { language }),
+        ...(speaker === null
+          ? {}
+          : { speaker: { name: speaker, ranges: matchedRanges(speaker, terms) } }),
+      })),
+      ...meaningPassages,
+    ],
     passageCount: found?.total ?? 0,
     everyWordPassageCount: found?.everyWordTotal ?? 0,
   };

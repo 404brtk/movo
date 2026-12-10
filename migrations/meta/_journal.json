@@ -253,6 +253,13 @@
       "when": 1796327925393,
       "tag": "0035_summary_basis",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796930678150,
+      "tag": "0036_semantic_search",
+      "breakpoints": true
     }
   ]
 }
