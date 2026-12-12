@@ -1,7 +1,15 @@
 import { jobError } from "../lib/errors.ts";
 import i18n from "../i18n.ts";
 import { useTranslation } from "react-i18next";
-import { useCallback, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -652,6 +660,11 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
   const stop = useOverviewChange(mediaId, () => stopOverview(mediaId));
   const remove = useOverviewChange(mediaId, () => deleteSummary(mediaId));
   const [editing, setEditing] = useState(false);
+  const wasEditing = useRef(false);
+  useLayoutEffect(() => {
+    if (wasEditing.current && !editing) menuTrigger.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const [dialog, setDialog] = useState<"write" | "delete" | null>(null);
   const data = overview.data;
   if (!data) return null;
@@ -685,10 +698,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
       {content}
     </section>
   );
-  const closeEditor = () => {
-    setEditing(false);
-    requestAnimationFrame(() => menuTrigger.current?.focus());
-  };
+  const closeEditor = () => setEditing(false);
   if (editing)
     return section(
       translated.language && translated.view?.summary ? (
