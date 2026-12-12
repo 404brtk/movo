@@ -6,6 +6,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -665,6 +666,32 @@ describe("managed media library", () => {
         "Could not access",
       );
       expect(readFileSync(blockingFile, "utf8")).toBe("keep this file");
+    });
+  });
+
+  it("rejects a managed copy replaced by a link without modifying the target", async () => {
+    await withLibrary(async (library, _database, directory) => {
+      const item = await Effect.runPromise(library.import(body(), "recording.wav"));
+      const { path } = await Effect.runPromise(library.file(item.id));
+      const folder = join(directory, "originals");
+      mkdirSync(folder);
+      const target = join(folder, "original.wav");
+      renameSync(path, target);
+      try {
+        symlinkSync(target, path, "file");
+      } catch (error) {
+        if (
+          process.platform !== "win32" ||
+          !(error instanceof Error && "code" in error && error.code === "EPERM")
+        )
+          throw error;
+        symlinkSync(folder, path, "junction");
+      }
+      await expect(Effect.runPromise(library.file(item.id))).rejects.toMatchObject({
+        code: "copyChanged",
+      });
+      expect(await Effect.runPromise(library.get(item.id))).toEqual(item);
+      expect(readFileSync(target)).toEqual(wave);
     });
   });
 

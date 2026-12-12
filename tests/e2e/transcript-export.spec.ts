@@ -12,6 +12,7 @@ import { createModels } from "../../src/server/models/models.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
+import { desktop } from "../helpers/desktop.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 const plainText = "Zażółć gęślą jaźń.\nA & <b>B</b> Second line --> end.";
@@ -98,6 +99,29 @@ test.beforeEach(async ({ page, recording }) => {
     });
   });
   await page.goto(recording.url);
+});
+
+test("passes the exact transcript and suggested name to native save and respects cancellation", async ({
+  page,
+  recording,
+}) => {
+  let save = false;
+  const bridge = await desktop(page, { save_transcript: () => save });
+  await page.reload();
+  const exportText = async () => {
+    await page.getByRole("button", { name: "Export transcript", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Download TXT/u }).click();
+  };
+  await exportText();
+  await expect
+    .poll(() => bridge.callsFor("save_transcript"))
+    .toEqual([{ name: recording.title + ".txt", format: "txt", text: plainText }]);
+  const saved = page.getByText("Transcript saved", { exact: true });
+  await expect(saved).toHaveCount(0);
+  save = true;
+  await exportText();
+  await expect(saved).toBeVisible();
+  expect(bridge.callsFor("save_transcript")).toHaveLength(2);
 });
 
 test("labels transcript icons on hover and keyboard focus without blocking the export menu", async ({
