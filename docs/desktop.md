@@ -8,6 +8,12 @@ The server uses the same library, model cache, port and MCP endpoint as browser 
 
 Choose **Import files** on the Library page or drop files onto that page. The desktop window gives each selection a temporary identifier. Only the native shell can resolve that identifier to a path. It sends the path and import options to its own Node process through a private pipe. The server reads the original directly, checks the file and saves a managed copy. The browser continues to upload files through the local HTTP API. Both paths support multiple files, cancellation, tags and transcription after import.
 
+## Notifications
+
+System notifications are on by default in the desktop app. Turn them off under **Settings → Desktop**. The choice is saved locally for this window's origin. When movo is hidden, minimized or unfocused, it reports transcription and download results once the respective queue is idle. A single completed job shows its recording title. A batch shows counts. Downloads followed by transcription only report the transcription result. Model downloads report success or failure separately. Cancelling a job does not send a notification.
+
+Clicking a live banner restores the running app and opens the recording, queue or settings when the operating system reports the click. On Windows, test the installed build for the correct app name and icon. The [Tauri notification plugin](https://v2.tauri.app/plugin/notification/) uses PowerShell in development. On Windows a click from notification history does not report the same event as a live banner.
+
 ## Local development
 
 Install the Node distribution pinned in `.node-version`, Bun, stable Rust with Cargo, and the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the target system. Use the official Node archive layout with its LICENSE file. Build on a host matching the target CPU and operating system.

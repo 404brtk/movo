@@ -5,6 +5,7 @@ import { serve } from "@hono/node-server";
 import { Effect, Fiber } from "effect";
 import { readServerConfig } from "./config.ts";
 import { desktopSession } from "./desktop.ts";
+import { createNotifications } from "./notifications.ts";
 import { openDatabase } from "./db/database.ts";
 import { createApp } from "./http/app.ts";
 import { createMediaTools } from "./media-tools/tools.ts";
@@ -42,8 +43,13 @@ const program = Effect.gen(function* () {
     Effect.sync(() => createMediaTools(config)),
     (managedTools) => managedTools.close(),
   );
+  const notifications = desktop
+    ? createNotifications((notice) => {
+        process.stdout.write(`MOVO_NOTIFICATION ${JSON.stringify(notice)}\n`);
+      })
+    : undefined;
   const models = yield* Effect.acquireRelease(
-    Effect.sync(() => createModels({ database })),
+    Effect.sync(() => createModels({ database, onFinished: notifications?.model })),
     (manager) => manager.close(),
   );
   const searchByMeaning = yield* Effect.acquireRelease(
@@ -66,7 +72,7 @@ const program = Effect.gen(function* () {
     Effect.sync(() => createMediaDownloader(() => ytdlp.resolve("ytdlp"), tools)),
     (service) => service.closeCollections(),
   );
-  const downloads = createDownloads(database, config, tools, downloader);
+  const downloads = createDownloads(database, config, tools, downloader, notifications?.downloads);
   const transcriptions = createTranscriptions(
     database,
     config,
@@ -75,6 +81,7 @@ const program = Effect.gen(function* () {
     {
       wakeCorrections: () => corrections.wake(),
       abortCorrection: (attempt) => corrections.abort(attempt),
+      events: notifications?.transcriptions,
     },
   );
   const corrections = createCorrections(database, transcriptions);

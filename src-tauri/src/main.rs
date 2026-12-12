@@ -2,6 +2,7 @@
 
 mod backend;
 mod imports;
+mod notifications;
 
 use backend::Backend;
 use tauri::{
@@ -49,12 +50,22 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         .dev_url
         .clone()
         .filter(|_| cfg!(debug_assertions));
-    let (backend, port) = Backend::start(&root, dev_url.is_some(), move || {
-        if let Some(window) = handle.get_webview_window("main") {
-            let _ = window.hide();
-        }
-        service_error(&handle, "The local service stopped unexpectedly.".into());
-    })?;
+    let notifier = app.clone();
+    let (backend, port) = Backend::start(
+        &root,
+        dev_url.is_some(),
+        move |message| {
+            if let Err(error) = notifications::show(&notifier, message) {
+                eprintln!("Could not send notification: {error}");
+            }
+        },
+        move || {
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.hide();
+            }
+            service_error(&handle, "The local service stopped unexpectedly.".into());
+        },
+    )?;
     let url = match dev_url {
         Some(url) => url,
         None => tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?,
@@ -65,10 +76,12 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             .window("main")
             .remote(format!("{}/*", origin.ascii_serialization()))
             .permission("allow-media-import")
+            .permission("allow-notification-preference")
             .permission("core:event:allow-listen")
             .permission("core:event:allow-unlisten"),
     )?;
     app.manage(backend.imports.clone());
+    notifications::setup(app)?;
     let handle = app.clone();
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("movo")
@@ -157,10 +170,13 @@ fn main() {
             imports::take_drop,
             imports::release_media,
             imports::import_media,
-            imports::cancel_import
+            imports::cancel_import,
+            notifications::enable_notifications
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| restore(app)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .manage(notifications::Notifications::default())
         .build(tauri::generate_context!())
         .expect("Could not initialize movo")
         .run(move |app, event| match event {

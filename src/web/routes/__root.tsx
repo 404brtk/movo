@@ -3,15 +3,21 @@ import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
 import { AppHeader } from "../components/app-header.tsx";
 import { NotFound } from "../components/not-found.tsx";
 import { ToastProvider } from "../components/toaster.tsx";
+import { useDesktopNotifications } from "../lib/desktop-notifications.ts";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  component: () => (
+  component: Root,
+  notFoundComponent: () => <NotFound />,
+});
+
+function Root() {
+  useDesktopNotifications();
+  return (
     <ToastProvider>
       <div className="min-h-svh">
         <AppHeader />
         <Outlet />
       </div>
     </ToastProvider>
-  ),
-  notFoundComponent: () => <NotFound />,
-});
+  );
+}

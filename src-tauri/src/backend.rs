@@ -43,6 +43,7 @@ impl Backend {
     pub fn start(
         root: &Path,
         development: bool,
+        on_notification: impl Fn(&str) + Send + 'static,
         on_exit: impl FnOnce() + Send + 'static,
     ) -> io::Result<(Self, u16)> {
         let mut command = if development {
@@ -94,8 +95,11 @@ impl Backend {
             let started = result.is_ok();
             if sender.send(result).is_ok() && started {
                 if let Err(error) = reader.lines().try_for_each(|line| -> io::Result<()> {
-                    if let Some(message) = line?.strip_prefix("MOVO_IMPORT ") {
+                    let line = line?;
+                    if let Some(message) = line.strip_prefix("MOVO_IMPORT ") {
                         imports.receive(message)?;
+                    } else if let Some(message) = line.strip_prefix("MOVO_NOTIFICATION ") {
+                        on_notification(message);
                     }
                     Ok(())
                 }) {

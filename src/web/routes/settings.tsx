@@ -1,6 +1,7 @@
 import { type ReactNode, useId } from "react";
 import { Link01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { isTauri } from "@tauri-apps/api/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { AskSettings } from "../components/ask-settings.tsx";
 import { CorrectionRow } from "../components/correction-row.tsx";
@@ -13,6 +14,8 @@ import { SearchByMeaningRow } from "../components/search-by-meaning-row.tsx";
 import { SpeakerLabels } from "../components/speaker-labels.tsx";
 import { ToolRow } from "../components/tool-row.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Switch } from "../components/ui/switch.tsx";
+import { notificationsEnabled, setNotifications } from "../lib/desktop-notifications.ts";
 import { YtdlpSetup } from "../components/ytdlp-setup.tsx";
 import { mediaToolsOptions, modelsOptions, ytdlpOptions } from "../lib/api.ts";
 
@@ -40,6 +43,41 @@ function SettingsSection({
       ) : null}
       {children}
     </section>
+  );
+}
+
+function NotificationSettings() {
+  const id = useId();
+  const choice = useMutation({ mutationFn: setNotifications });
+  return (
+    <SettingsSection title="Desktop">
+      <div className="mt-2 flex items-center gap-3.5 py-3">
+        <div className="min-w-0 flex-1">
+          <label htmlFor={id} className="block text-[13.5px] font-medium">
+            System notifications
+          </label>
+          <p
+            id={`${id}-description`}
+            className="mt-px text-xs/[18px] text-pretty text-muted-foreground"
+          >
+            Show transcription and download results when movo is in the background. Notifications
+            can include recording titles.
+          </p>
+          {choice.error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {choice.error.message}
+            </p>
+          ) : null}
+        </div>
+        <Switch
+          id={id}
+          checked={choice.isPending ? choice.variables : notificationsEnabled()}
+          disabled={choice.isPending}
+          aria-describedby={`${id}-description`}
+          onCheckedChange={(enabled) => choice.mutate(enabled)}
+        />
+      </div>
+    </SettingsSection>
   );
 }
 
@@ -119,6 +157,7 @@ function Settings() {
       >
         <AskSettings />
       </SettingsSection>
+      {isTauri() ? <NotificationSettings /> : null}
     </main>
   );
 }
