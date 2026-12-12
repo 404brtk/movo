@@ -56,11 +56,11 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
         (cancel ? JSON.stringify({ type: "cancel", token }) + "\n" : ""),
     );
     const reply = await replies.next();
-    if (reply.done || !reply.value.startsWith("MOVO_IMPORT "))
+    if (reply.done || !reply.value.startsWith("MOVO_REPLY "))
       throw new Error("Missing desktop reply");
     const response = Schema.decodeUnknownSync(
       Schema.Struct({ token: Schema.String, result: Schema.Unknown }),
-    )(JSON.parse(reply.value.slice("MOVO_IMPORT ".length)));
+    )(JSON.parse(reply.value.slice("MOVO_REPLY ".length)));
     expect(response.token).toBe(token);
     return response.result;
   };
@@ -75,6 +75,18 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
   expect(await readFile(path)).toEqual(await readFile(fixture));
   const stored = await fetch(`${api}/media/${item.id}/file`);
   expect(Buffer.from(await stored.arrayBuffer())).toEqual(await readFile(path));
+  const lookup = { type: "file", mediaId: item.id };
+  await expect(send(lookup)).resolves.toEqual({
+    path: join(directory, "media", `${item.id}.wav`),
+    name: item.originalName,
+    size: item.byteSize,
+  });
+  await expect(send({ ...lookup, mediaId: path })).resolves.toMatchObject({
+    error: "Invalid desktop request.",
+  });
+  await expect(send({ ...lookup, mediaId: randomUUID() })).resolves.toMatchObject({
+    error: expect.any(String),
+  });
   instance.child.stdin.write(
     JSON.stringify({ type: "import", token: randomUUID(), path, tagIds: [], transcribe: false }) +
       "\n",

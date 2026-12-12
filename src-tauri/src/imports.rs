@@ -1,15 +1,9 @@
-use serde::{Deserialize, Serialize};
+use crate::service::Service;
+use serde::Serialize;
 use serde_json::{Value, json};
-use std::{
-    collections::HashMap,
-    io::{self, Write},
-    path::PathBuf,
-    process::ChildStdin,
-    sync::{Arc, Mutex},
-};
+use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
-use tokio::sync::oneshot;
 use uuid::Uuid;
 
 #[derive(Serialize)]
@@ -17,12 +11,6 @@ pub struct Selection {
     token: String,
     name: String,
     size: u64,
-}
-
-#[derive(Deserialize)]
-struct Reply {
-    token: String,
-    result: Value,
 }
 
 #[derive(Default)]
@@ -59,49 +47,12 @@ impl Files {
     }
 }
 
-struct Connection {
-    input: Option<ChildStdin>,
-    pending: HashMap<String, oneshot::Sender<Value>>,
-}
-
-impl Connection {
-    fn send(&mut self, message: Value) -> Result<(), String> {
-        let input = self.input.as_mut().ok_or("The local service stopped.")?;
-        writeln!(input, "{message}").map_err(|error| error.to_string())
-    }
-}
-
-#[derive(Clone)]
+#[derive(Default)]
 pub struct Imports {
-    files: Arc<Mutex<Files>>,
-    connection: Arc<Mutex<Connection>>,
+    files: Mutex<Files>,
 }
 
 impl Imports {
-    pub fn new(input: ChildStdin) -> Self {
-        Self {
-            files: Default::default(),
-            connection: Arc::new(Mutex::new(Connection {
-                input: Some(input),
-                pending: HashMap::new(),
-            })),
-        }
-    }
-
-    pub fn disconnect(&self) {
-        let mut connection = self.connection.lock().unwrap();
-        connection.input.take();
-        connection.pending.clear();
-    }
-
-    pub fn receive(&self, message: &str) -> io::Result<()> {
-        let reply: Reply = serde_json::from_str(message)?;
-        if let Some(sender) = self.connection.lock().unwrap().pending.remove(&reply.token) {
-            let _ = sender.send(reply.result);
-        }
-        Ok(())
-    }
-
     pub fn clear(&self) {
         *self.files.lock().unwrap() = Files::default();
     }
@@ -161,6 +112,7 @@ pub fn release_media(imports: State<'_, Imports>, tokens: Vec<String>) {
 
 #[tauri::command]
 pub async fn import_media(
+    service: State<'_, Service>,
     imports: State<'_, Imports>,
     token: String,
     transcribe: bool,
@@ -174,33 +126,22 @@ pub async fn import_media(
         .get(&token)
         .cloned()
         .ok_or("Choose this file again.")?;
-    let (sender, receiver) = oneshot::channel();
-    {
-        let mut connection = imports.connection.lock().unwrap();
-        if connection.pending.contains_key(&token) {
-            return Err("The file is already being imported.".into());
-        }
-        connection.send(json!({
-            "type": "import",
-            "token": token,
-            "path": path,
-            "transcribe": transcribe,
-            "tagIds": tag_ids
-        }))?;
-        connection.pending.insert(token, sender);
-    }
-    receiver
+    service
+        .request(
+            token,
+            json!({
+                "type": "import",
+                "path": path,
+                "transcribe": transcribe,
+                "tagIds": tag_ids
+            }),
+        )
         .await
-        .map_err(|_| "The local service stopped.".into())
 }
 
 #[tauri::command]
-pub fn cancel_import(imports: State<'_, Imports>, token: String) -> Result<(), String> {
-    imports
-        .connection
-        .lock()
-        .unwrap()
-        .send(json!({"type": "cancel", "token": token}))
+pub fn cancel_import(service: State<'_, Service>, token: String) -> Result<(), String> {
+    service.cancel(token)
 }
 
 #[cfg(test)]

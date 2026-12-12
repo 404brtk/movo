@@ -12,6 +12,12 @@ The server uses the same library, model cache, port and MCP endpoint as browser 
 
 Choose **Import files** on the Library page or drop files onto that page. The desktop window gives each selection a temporary identifier. Only the native shell can resolve that identifier to a path. It sends the path and import options to its own Node process through a private pipe. The server reads the original directly, checks the file and saves a managed copy. The browser continues to upload files through the local HTTP API. Both paths support multiple files, cancellation, tags and transcription after import.
 
+## Saving and locating files
+
+Use **Show in folder** in a recording's menu to locate its managed copy. Moving or deleting that file outside movo can break playback. **Save a copy** creates a separate file. Both actions use the recording ID to look up the saved media through the private pipe. They disappear after removing the saved copy.
+
+The desktop app opens a system save dialog for recording copies and TXT, SRT and VTT exports. Transcript exports use the same language, speaker and timestamp options as browser downloads. A cancelled dialog leaves the destination unchanged. Saving writes a temporary file in the chosen directory and replaces the destination only after the write succeeds.
+
 ## Notifications
 
 System notifications are on by default in the desktop app. Turn them off under **Settings → Desktop**. The choice is saved locally for this window's origin. When movo is hidden, minimized or unfocused, it reports transcription and download results once the respective queue is idle. A single completed job shows its recording title. A batch shows counts. Downloads followed by transcription only report the transcription result. Model downloads report success or failure separately. Cancelling a job does not send a notification.

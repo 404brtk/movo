@@ -705,7 +705,7 @@ export function createMediaLibrary(
         const path = filePath(item);
         yield* Effect.tryPromise({
           try: async () => {
-            const stored = await stat(path);
+            const stored = await lstat(path);
             if (!stored.isFile() || stored.size !== item.byteSize)
               throw new MediaError(
                 "storage",

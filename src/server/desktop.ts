@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { Cause, Effect, Exit, Schema } from "effect";
+import { MediaId } from "../shared/contracts/media.ts";
 import { TagIds } from "../shared/contracts/tags.ts";
 import { MediaError } from "./media/error.ts";
 import type { createMediaLibrary } from "./media/library.ts";
@@ -15,14 +16,15 @@ const DesktopCommand = Schema.Union([
     transcribe: Schema.Boolean,
   }),
   Schema.Struct({ type: Schema.Literal("cancel"), token: Token }),
+  Schema.Struct({ type: Schema.Literal("file"), token: Token, mediaId: MediaId }),
 ]);
 
 function reply(token: string, result: unknown) {
-  process.stdout.write(`MOVO_IMPORT ${JSON.stringify({ token, result })}\n`);
+  process.stdout.write(`MOVO_REPLY ${JSON.stringify({ token, result })}\n`);
 }
 
 export function desktopSession(
-  library: Pick<ReturnType<typeof createMediaLibrary>, "importPath">,
+  library: Pick<ReturnType<typeof createMediaLibrary>, "importPath" | "file">,
   transcriptions: Pick<Transcriptions, "check">,
 ) {
   return Effect.suspend(() => {
@@ -38,7 +40,7 @@ export function desktopSession(
         } catch {
           if (Schema.is(Schema.Struct({ token: Token }))(payload))
             return reply(payload.token, {
-              error: "Invalid desktop import options.",
+              error: "Invalid desktop request.",
               rejected: false,
             });
           resume(Effect.die(new Error("Invalid desktop command.")));
@@ -50,24 +52,29 @@ export function desktopSession(
           return;
         }
         if (active.has(token)) {
-          resume(Effect.die(new Error("Duplicate desktop import.")));
+          resume(Effect.die(new Error("Duplicate desktop request.")));
           return;
         }
         const controller = new AbortController();
         const { signal } = controller;
-        const { path, tagIds, transcribe } = command;
         const operation = Effect.gen(function* () {
+          if (command.type === "file") {
+            const { path, item } = yield* library.file(command.mediaId);
+            return { path, name: item.originalName, size: item.byteSize };
+          }
+          const { path, tagIds, transcribe } = command;
           if (transcribe) yield* transcriptions.check();
-          return yield* library.importPath(path, tagIds, transcribe, signal);
+          const item = yield* library.importPath(path, tagIds, transcribe, signal);
+          return { item };
         });
         const finished = Effect.runPromiseExit(operation, { signal }).then((exit) => {
           active.delete(token);
-          if (Exit.isSuccess(exit)) return reply(token, { item: exit.value });
+          if (Exit.isSuccess(exit)) return reply(token, exit.value);
           if (signal.aborted) return reply(token, { error: "Import cancelled.", rejected: false });
           const error = Cause.squash(exit.cause);
           if (!(error instanceof MediaError) || error.reason === "storage") console.error(error);
           return reply(token, {
-            error: error instanceof MediaError ? error.message : "The local import failed.",
+            error: error instanceof MediaError ? error.message : "The local file operation failed.",
             rejected:
               error instanceof MediaError &&
               ["invalid", "tooLarge", "unsupported", "notFound"].includes(error.reason),

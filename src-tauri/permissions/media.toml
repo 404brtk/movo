@@ -2,3 +2,8 @@
 identifier = "allow-media-import"
 description = "Import files chosen in the native dialog or dropped on the main window."
 commands.allow = ["choose_media", "take_drop", "release_media", "import_media", "cancel_import"]
+
+[[permission]]
+identifier = "allow-file-actions"
+description = "Save through a native dialog or reveal a recording from the library."
+commands.allow = ["save_transcript", "save_recording", "reveal_recording"]

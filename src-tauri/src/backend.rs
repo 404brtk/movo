@@ -1,4 +1,4 @@
-use crate::imports::Imports;
+use crate::service::Service;
 use std::{
     io::{self, BufRead, BufReader},
     path::Path,
@@ -14,7 +14,7 @@ use std::{
 
 pub struct Backend {
     child: Child,
-    pub imports: Imports,
+    pub service: Service,
     stopping: Arc<AtomicBool>,
 }
 
@@ -71,14 +71,14 @@ impl Backend {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
-        let imports = Imports::new(
+        let service = Service::new(
             child
                 .stdin
                 .take()
                 .ok_or_else(|| io::Error::other("Missing service input"))?,
         );
         let mut backend = Self {
-            imports: imports.clone(),
+            service: service.clone(),
             child,
             stopping: Arc::new(AtomicBool::new(false)),
         };
@@ -96,8 +96,8 @@ impl Backend {
             if sender.send(result).is_ok() && started {
                 if let Err(error) = reader.lines().try_for_each(|line| -> io::Result<()> {
                     let line = line?;
-                    if let Some(message) = line.strip_prefix("MOVO_IMPORT ") {
-                        imports.receive(message)?;
+                    if let Some(message) = line.strip_prefix("MOVO_REPLY ") {
+                        service.receive(message)?;
                     } else if let Some(message) = line.strip_prefix("MOVO_NOTIFICATION ") {
                         on_notification(message);
                     }
@@ -105,7 +105,7 @@ impl Backend {
                 }) {
                     eprintln!("Failed to read service output: {error}");
                 }
-                imports.disconnect();
+                service.disconnect();
                 if !stopping.load(Ordering::Acquire) {
                     on_exit();
                 }
@@ -121,7 +121,7 @@ impl Backend {
 
     fn shutdown(&mut self) -> io::Result<()> {
         self.stopping.store(true, Ordering::Release);
-        self.imports.disconnect();
+        self.service.disconnect();
         let deadline = Instant::now() + Duration::from_secs(10);
         while self.child.try_wait()?.is_none() {
             if Instant::now() >= deadline {

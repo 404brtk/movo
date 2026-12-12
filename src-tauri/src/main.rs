@@ -5,6 +5,7 @@ mod files;
 mod imports;
 mod notifications;
 mod preferences;
+mod service;
 
 use backend::Backend;
 use preferences::CloseAction;
@@ -95,10 +96,12 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             .permission("allow-media-import")
             .permission("allow-notification-preference")
             .permission("allow-window-preferences")
+            .permission("allow-file-actions")
             .permission("core:event:allow-listen")
             .permission("core:event:allow-unlisten"),
     )?;
-    app.manage(backend.imports.clone());
+    app.manage(backend.service.clone());
+    app.manage(imports::Imports::default());
     notifications::setup(app)?;
     let handle = app.clone();
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
@@ -189,6 +192,9 @@ fn main() {
             imports::release_media,
             imports::import_media,
             imports::cancel_import,
+            files::save_transcript,
+            files::save_recording,
+            files::reveal_recording,
             notifications::enable_notifications,
             preferences::window_preferences,
             preferences::set_window_preferences
