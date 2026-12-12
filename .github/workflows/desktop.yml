@@ -1,0 +1,132 @@
+name: Desktop packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft GitHub Release from main after all packages pass
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: "0"
+
+jobs:
+  package:
+    name: Package (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win32-x64
+            bundle: nsis
+            extension: exe
+          - os: ubuntu-24.04
+            target: linux-x64
+            bundle: appimage
+            extension: AppImage
+          - os: macos-15
+            target: darwin-arm64
+            bundle: dmg
+            extension: dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Require main for release drafts
+        if: inputs.draft && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Select main to create a release draft, or disable the draft option to test packages."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          desktop: "true"
+      - run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+      - run: bun run desktop:build --bundles ${{ matrix.bundle }}
+      - name: Verify install, upgrade and removal on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MOVO_RUNNER: ${{ runner.environment }}
+        run: ./tests/real/windows-installer.ps1
+      - name: Verify the runtime inside the AppImage
+        if: runner.os == 'Linux'
+        run: |
+          image=$(realpath src-tauri/target/release/bundle/appimage/*.AppImage)
+          (cd "$RUNNER_TEMP" && "$image" --appimage-extract >/dev/null)
+          node_bin=$(find "$RUNNER_TEMP/squashfs-root" -type f -path '*/runtime/node' -print -quit)
+          test -x "$node_bin"
+          MOVO_TEST_RUNTIME="$(dirname "$node_bin")" bun run test:desktop
+      - name: Verify the runtime inside the disk image
+        if: runner.os == 'macOS'
+        run: |
+          volume="$RUNNER_TEMP/movo-volume"
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" src-tauri/target/release/bundle/dmg/*.dmg
+          trap 'hdiutil detach "$volume"' EXIT
+          MOVO_TEST_RUNTIME="$volume/movo.app/Contents/Resources/runtime" bun run test:desktop
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --release
+      - name: Checksum package
+        working-directory: src-tauri/target/release/bundle/${{ matrix.bundle }}
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            shasum -a 256 *.${{ matrix.extension }} > SHA256SUMS
+          else
+            sha256sum *.${{ matrix.extension }} > SHA256SUMS
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: movo-${{ matrix.target }}
+          path: |
+            src-tauri/target/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+            src-tauri/target/release/bundle/${{ matrix.bundle }}/SHA256SUMS
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 3
+
+  draft:
+    name: Prepare draft release
+    needs: package
+    if: inputs.draft && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: desktop-draft
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify packages and attach them to a new draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(gh api "repos/$GH_REPO/contents/package.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -er .version)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs" || grep -Fxq "$tag" <<< "$releases"; then
+            echo "::error::A tag or release already exists for $tag. Choose a new version."
+            exit 1
+          fi
+          gh run download "$GITHUB_RUN_ID" --name movo-win32-x64 --name movo-linux-x64 --name movo-darwin-arm64
+          shopt -s failglob
+          packages=(movo-win32-x64/*.exe movo-linux-x64/*.AppImage movo-darwin-arm64/*.dmg)
+          [[ ${#packages[@]} == 3 ]]
+          for file in "${packages[@]}"; do
+            (cd "$(dirname "$file")" && sha256sum --check SHA256SUMS)
+            mv "$file" .
+          done
+          sha256sum *.exe *.AppImage *.dmg > SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --generate-notes \
+            --title "movo $version" *.exe *.AppImage *.dmg SHA256SUMS

@@ -10,17 +10,21 @@ export function MediaDropZone({
   ref,
   disabled,
   onFiles,
+  onChoose,
+  nativeDragging,
 }: {
   ref: Ref<HTMLButtonElement>;
   disabled: boolean;
   onFiles: (files: readonly File[]) => void;
+  onChoose: (() => void) | undefined;
+  nativeDragging: boolean;
 }) {
   const { t } = useTranslation("library");
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   return (
     <div
-      data-dragging={dragging || undefined}
+      data-dragging={dragging || nativeDragging || undefined}
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = disabled ? "none" : "copy";
@@ -34,7 +38,7 @@ export function MediaDropZone({
       onDrop={(event) => {
         event.preventDefault();
         setDragging(false);
-        if (!disabled) onFiles([...event.dataTransfer.files]);
+        if (!disabled && !onChoose) onFiles([...event.dataTransfer.files]);
       }}
       className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border-strong bg-subtle px-4 py-6 text-center transition-colors data-dragging:border-primary data-dragging:bg-tint"
     >
@@ -62,7 +66,7 @@ export function MediaDropZone({
         variant="outline"
         size="sm"
         disabled={disabled}
-        onClick={() => input.current?.click()}
+        onClick={onChoose ?? (() => input.current?.click())}
       >
         {t("chooseFiles")}
       </Button>

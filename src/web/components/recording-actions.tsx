@@ -9,6 +9,7 @@ import {
   Edit02Icon,
   FileExportIcon,
   FileRemoveIcon,
+  FolderOpenIcon,
   PinIcon,
   PinOffIcon,
   RefreshIcon,
@@ -17,6 +18,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Toast } from "@base-ui/react/toast";
+import { isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Schema } from "effect";
@@ -33,6 +35,7 @@ import {
   transcriptionOptions,
 } from "../lib/api.ts";
 import { useStartCorrection } from "../lib/correction.ts";
+import { useDesktopFileActions } from "../lib/desktop-files.ts";
 import { speakerLabelsTitle } from "../lib/speaker-labels.ts";
 import {
   useDeleteRecording,
@@ -114,6 +117,7 @@ export function useRecordingActions({
   const edited = job ? hasEdits(job) : false;
   const hasWords = (transcript?.words.length ?? 0) > 0;
   const copy = useCopyTranscript(transcript);
+  const files = useDesktopFileActions();
   const remove = useDeleteRecording(item, (deletion) => {
     setDialog(null);
     onDeleted(deletion);
@@ -233,7 +237,18 @@ export function useRecordingActions({
           </DropdownMenuSub>
         </>
       ) : null}
-      {fileAvailable ? (
+      {fileAvailable && isTauri() ? (
+        <>
+          <DropdownMenuItem onClick={() => files.reveal(item.id)}>
+            <MenuIcon icon={FolderOpenIcon} />
+            {t("showInFolder")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => files.save(item.id)}>
+            <MenuIcon icon={Download04Icon} />
+            {t("saveCopy")}
+          </DropdownMenuItem>
+        </>
+      ) : fileAvailable ? (
         <DropdownMenuItem
           render={({ children, ...props }) => (
             <a {...props} href={mediaFileUrl(item.id)} download={item.originalName}>

@@ -1,0 +1,9 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "build": {
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeDevCommand": "bun run dev:web",
+    "additionalWatchFolders": ["../src/server", "../src/shared"]
+  },
+  "bundle": { "resources": [] }
+}

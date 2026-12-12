@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-window-preferences"
+description = "Sync the interface language and manage window preferences."
+commands.allow = ["window_preferences", "set_window_preferences", "set_desktop_language"]

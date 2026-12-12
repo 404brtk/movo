@@ -1120,6 +1120,26 @@ export function createApp(
   app.all("/api/*", (context) => context.json({ error: "Not found" }, 404));
 
   if (staticDirectory) {
+    app.use("*", async (context, next) => {
+      context.header(
+        "Content-Security-Policy",
+        [
+          "default-src 'self'",
+          "connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob:",
+          "media-src 'self' blob:",
+          "object-src 'none'",
+          "frame-src 'none'",
+          "frame-ancestors 'none'",
+          "base-uri 'none'",
+          "form-action 'self'",
+        ].join("; "),
+      );
+      context.header("Referrer-Policy", "no-referrer");
+      context.header("X-Content-Type-Options", "nosniff");
+      await next();
+    });
     app.use("*", serveStatic({ root: staticDirectory }));
     app.get("*", serveStatic({ path: `${staticDirectory}/index.html` }));
   }
@@ -1127,10 +1147,7 @@ export function createApp(
     if (error === context.req.raw.signal.reason) return new Response(null, { status: 499 });
     if (error instanceof MediaError) {
       if (error.reason === "storage") console.error(error);
-      return context.json(
-        { error: error.message, code: error.code, parameters: error.parameters },
-        errorStatuses[error.reason],
-      );
+      return context.json(error.response, errorStatuses[error.reason]);
     }
     console.error(error);
     return context.json({ error: "Local service error" }, 500);

@@ -9,6 +9,7 @@ import {
   skipToken,
 } from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
+import { importNative, type ImportFile } from "./desktop-media.ts";
 import { correctionActive, CorrectionView } from "../../shared/contracts/corrections.ts";
 import {
   AiConnection,
@@ -238,7 +239,7 @@ export function installYtdlp() {
 }
 
 export async function importMedia(
-  file: File,
+  file: ImportFile,
   {
     transcribe,
     tagIds,
@@ -248,6 +249,11 @@ export async function importMedia(
   const tags = tagIdList(tagIds);
   if (file.size === 0) throw new ApiError(400, "empty");
   if (file.size > maxImportBytes) throw new ApiError(413, "fileLarge");
+  if ("token" in file) {
+    const result = await importNative(file.token, transcribe, tagIds, signal);
+    if ("error" in result) throw new ApiError(result.rejected ? 400 : 500, result);
+    return result.item;
+  }
   return readResponse(
     client.api.media.$post(
       {

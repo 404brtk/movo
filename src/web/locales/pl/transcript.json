@@ -66,7 +66,7 @@
   "turn": "Przy zmianie mówcy",
   "line": "W każdym wierszu",
   "off": "Wyłączone",
-  "download": "Pobierz",
+  "downloadFormat": "Pobierz {{format}}",
   "speakerNames": "Nazwy mówców",
   "timestamps": "Znaczniki czasu w TXT",
   "copyTranscript": "Kopiuj transkrypcję",

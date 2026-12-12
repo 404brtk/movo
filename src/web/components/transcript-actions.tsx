@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Copy01Icon, FileExportIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { isTauri } from "@tauri-apps/api/core";
 import { cn } from "cn";
 import { Schema } from "effect";
 import {
@@ -12,6 +13,7 @@ import {
 import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { transcriptionExportUrl } from "../lib/api.ts";
+import { useDesktopFileActions } from "../lib/desktop-files.ts";
 import {
   copyFailureMessage,
   setExportOptions,
@@ -51,27 +53,31 @@ export function TranscriptExportItems({
 }) {
   const { t } = useTranslation("transcript");
   const options = useTranscriptExportOptions();
+  const files = useDesktopFileActions();
   return (
     <>
-      {transcriptExportFormats.map((format) => (
-        <DropdownMenuItem
-          key={format}
-          render={({ children, ...props }) => (
-            <a
-              {...props}
-              href={transcriptionExportUrl(mediaId, format, options, language)}
-              download
-            >
-              {children}
-            </a>
-          )}
-        >
-          {t("download")} {format.toUpperCase()}
-          <span className="ml-auto text-[11.5px] text-muted-foreground">
-            {t(formatLabels[format])}
-          </span>
-        </DropdownMenuItem>
-      ))}
+      {transcriptExportFormats.map((format) => {
+        const url = transcriptionExportUrl(mediaId, format, options, language);
+        return (
+          <DropdownMenuItem
+            key={format}
+            {...(isTauri()
+              ? { onClick: () => files.exportTranscript(url, format) }
+              : {
+                  render: ({ children, ...props }) => (
+                    <a {...props} href={url} download>
+                      {children}
+                    </a>
+                  ),
+                })}
+          >
+            {t("downloadFormat", { format: format.toUpperCase() })}
+            <span className="ml-auto text-[11.5px] text-muted-foreground">
+              {t(formatLabels[format])}
+            </span>
+          </DropdownMenuItem>
+        );
+      })}
       <DropdownMenuSeparator />
       {transcriptSpeakers(transcript).labeled ? (
         <>

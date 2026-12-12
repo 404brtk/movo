@@ -13,12 +13,14 @@ test("detects Polish, remembers an override and restores browser language", asyn
   await page.getByRole("button", { name: "English", exact: true }).click();
   await expect(html).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { name: "Interface language" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Desktop" })).toHaveCount(0);
   await page.reload();
   await expect(html).toHaveAttribute("lang", "en");
   await page.getByRole("button", { name: "Automatic", exact: true }).click();
   await expect(html).toHaveAttribute("lang", "pl");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Język interfejsu" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Aplikacja komputerowa" })).toHaveCount(0);
   await page.goto("/missing");
   await page.getByRole("link", { name: "Wróć do biblioteki" }).click();
   await expect(page.getByRole("heading", { name: "Biblioteka", exact: true })).toBeVisible();

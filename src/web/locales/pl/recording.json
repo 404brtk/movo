@@ -1,4 +1,12 @@
 {
+  "showInFolder": "Pokaż w folderze",
+  "recordingSaved": "Zapisano nagranie",
+  "transcriptSaved": "Zapisano transkrypcję",
+  "fileOperationFailed": "Nie udało się wykonać operacji na pliku",
+  "saveFailed": "Sprawdź folder docelowy, wolne miejsce na dysku i uprawnienia do zapisu.",
+  "revealFailed": "Nie udało się pokazać nagrania w folderze.",
+  "fileExtension": "Wybierz plik z rozszerzeniem .{{extension}}.",
+  "prepareTranscript": "Nie udało się przygotować transkrypcji.",
   "chapterStart": "Początek rozdziału",
   "chapterTitle": "Tytuł rozdziału",
   "chapterTimeError": "Podaj czas w obrębie nagrania, np. 1:05.",

@@ -1,4 +1,8 @@
 {
+  "selectFailed": "Nie udało się wybrać plików. Wybierz dostępne pliki lokalne.",
+  "dropFailed": "Nie udało się włączyć przeciągania plików.",
+  "localFile": "Zamiast „{{name}}” wybierz plik lokalny.",
+  "readFailed": "Nie udało się odczytać pliku „{{name}}”.",
   "title": "Biblioteka",
   "tryAgain": "Spróbuj ponownie",
   "settings": "Ustawienia",

@@ -4,6 +4,8 @@ import { NodeRuntime } from "@effect/platform-node";
 import { serve } from "@hono/node-server";
 import { Effect, Fiber } from "effect";
 import { readServerConfig } from "./config.ts";
+import { desktopSession } from "./desktop.ts";
+import { createNotifications } from "./notifications.ts";
 import { openDatabase } from "./db/database.ts";
 import { createApp } from "./http/app.ts";
 import { createMediaTools } from "./media-tools/tools.ts";
@@ -11,7 +13,7 @@ import { createDownloads } from "./downloads/jobs.ts";
 import { createMediaDownloader } from "./downloads/ytdlp.ts";
 import { createYtdlp } from "./media-tools/ytdlp.ts";
 import { createModels } from "./models/models.ts";
-import { acquireDataDirectory } from "./instance.ts";
+import { acquireDataDirectory, LibraryInUse } from "./instance.ts";
 import { createTranscriptions } from "./transcriptions/jobs.ts";
 import { createTranscriptionEngine } from "./transcriptions/engine.ts";
 import { createMediaLibrary } from "./media/library.ts";
@@ -24,10 +26,22 @@ import { createCorrections } from "./corrections/corrections.ts";
 import { createSemanticSearch } from "./semantic/semantic-search.ts";
 import { windowsSystemDirectory } from "./process/platform.ts";
 
+const desktop = process.argv.includes("--desktop");
+
+function startupError(code: "configuration" | "libraryBusy" | "portBusy") {
+  if (desktop) process.stdout.write(`MOVO_STARTUP_ERROR ${code}\n`);
+}
+
 const program = Effect.gen(function* () {
-  const config = yield* Effect.try(() => readServerConfig(process.env));
+  const config = yield* Effect.try(() => readServerConfig(process.env)).pipe(
+    Effect.tapError(() => Effect.sync(() => startupError("configuration"))),
+  );
   if (process.platform === "win32") yield* Effect.try(() => windowsSystemDirectory());
-  yield* acquireDataDirectory(config.dataDirectory);
+  yield* acquireDataDirectory(config.dataDirectory).pipe(
+    Effect.tapError((error) =>
+      error instanceof LibraryInUse ? Effect.sync(() => startupError("libraryBusy")) : Effect.void,
+    ),
+  );
   const database = yield* openDatabase(config.databasePath);
   const staticDirectory = process.env.NODE_ENV === "production" ? resolve("dist/web") : undefined;
   if (staticDirectory && !existsSync(resolve(staticDirectory, "index.html"))) {
@@ -39,8 +53,13 @@ const program = Effect.gen(function* () {
     Effect.sync(() => createMediaTools(config)),
     (managedTools) => managedTools.close(),
   );
+  const notifications = desktop
+    ? createNotifications((notice) => {
+        process.stdout.write(`MOVO_NOTIFICATION ${JSON.stringify(notice)}\n`);
+      })
+    : undefined;
   const models = yield* Effect.acquireRelease(
-    Effect.sync(() => createModels({ database })),
+    Effect.sync(() => createModels({ database, onFinished: notifications?.model })),
     (manager) => manager.close(),
   );
   const searchByMeaning = yield* Effect.acquireRelease(
@@ -63,7 +82,7 @@ const program = Effect.gen(function* () {
     Effect.sync(() => createMediaDownloader(() => ytdlp.resolve("ytdlp"), tools)),
     (service) => service.closeCollections(),
   );
-  const downloads = createDownloads(database, config, tools, downloader);
+  const downloads = createDownloads(database, config, tools, downloader, notifications?.downloads);
   const transcriptions = createTranscriptions(
     database,
     config,
@@ -72,6 +91,7 @@ const program = Effect.gen(function* () {
     {
       wakeCorrections: () => corrections.wake(),
       abortCorrection: (attempt) => corrections.abort(attempt),
+      events: notifications?.transcriptions,
     },
   );
   const corrections = createCorrections(database, transcriptions);
@@ -136,9 +156,13 @@ const program = Effect.gen(function* () {
       () =>
         new Promise<ReturnType<typeof serve>>((resolveServer, rejectServer) => {
           const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: config.port });
-          server.once("error", rejectServer);
+          const failed = (error: NodeJS.ErrnoException) => {
+            if (error.code === "EADDRINUSE") startupError("portBusy");
+            rejectServer(error);
+          };
+          server.once("error", failed);
           server.once("listening", () => {
-            server.off("error", rejectServer);
+            server.off("error", failed);
             resolveServer(server);
           });
         }),
@@ -154,8 +178,9 @@ const program = Effect.gen(function* () {
           }),
       ),
   );
-  yield* Effect.log(`Local service listening on http://127.0.0.1:${config.port}`);
-  return yield* Effect.all(
+  if (desktop) process.stdout.write(`MOVO_READY ${config.port}\n`);
+  else yield* Effect.log(`Local service listening on http://127.0.0.1:${config.port}`);
+  const workers = Effect.all(
     [
       Fiber.join(downloadWorker),
       Fiber.join(transcriptionWorker),
@@ -167,6 +192,9 @@ const program = Effect.gen(function* () {
       concurrency: "unbounded",
     },
   );
+  return yield* desktop
+    ? Effect.raceFirst(workers, desktopSession(library, transcriptions))
+    : workers;
 });
 
 NodeRuntime.runMain(Effect.scoped(program));

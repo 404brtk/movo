@@ -1,0 +1,231 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod backend;
+mod files;
+mod imports;
+mod language;
+mod notifications;
+mod preferences;
+mod service;
+
+use backend::Backend;
+use preferences::CloseAction;
+use tauri::{
+    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, tray::TrayIconBuilder,
+    webview::NewWindowResponse,
+};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+fn restore(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main")
+        && let Err(error) = window
+            .show()
+            .and_then(|_| window.unminimize())
+            .and_then(|_| window.set_focus())
+    {
+        eprintln!("Could not restore movo: {error}");
+    }
+}
+
+fn keep_running(app: &AppHandle, can_hide: bool) {
+    if let Some(window) = app.get_webview_window("main") {
+        let result = if can_hide {
+            window.hide()
+        } else {
+            window.minimize()
+        };
+        if let Err(error) = result {
+            eprintln!("Could not minimize movo: {error}");
+        }
+    }
+}
+
+fn service_error(app: &AppHandle, message: String) {
+    let handle = app.clone();
+    let labels = language::messages(app);
+    app.dialog()
+        .message(message)
+        .title("movo")
+        .kind(MessageDialogKind::Error)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            labels.restart.clone(),
+            labels.quit.clone(),
+        ))
+        .show(move |restart| {
+            if restart {
+                handle.request_restart();
+            } else {
+                handle.exit(1);
+            }
+        });
+}
+
+fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
+    preferences::setup(app)?;
+    let root = app.path().resource_dir()?.join("runtime");
+    let handle = app.clone();
+    let dev_url = app
+        .config()
+        .build
+        .dev_url
+        .clone()
+        .filter(|_| cfg!(debug_assertions));
+    let notifier = app.clone();
+    let (backend, port) = Backend::start(
+        &root,
+        dev_url.is_some(),
+        move |message| {
+            if let Err(error) = notifications::show(&notifier, message) {
+                eprintln!("Could not send notification: {error}");
+            }
+        },
+        move || {
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.hide();
+            }
+            service_error(&handle, language::messages(&handle).service_stopped.clone());
+        },
+    )?;
+    let url = match dev_url {
+        Some(url) => url,
+        None => tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?,
+    };
+    let origin = url.origin();
+    app.add_capability(
+        tauri::ipc::CapabilityBuilder::new("desktop-media")
+            .window("main")
+            .remote(format!("{}/*", origin.ascii_serialization()))
+            .permission("allow-media-import")
+            .permission("allow-notification-preference")
+            .permission("allow-window-preferences")
+            .permission("allow-file-actions")
+            .permission("core:event:allow-listen")
+            .permission("core:event:allow-unlisten"),
+    )?;
+    app.manage(backend.service.clone());
+    app.manage(imports::Imports::default());
+    notifications::setup(app)?;
+    let menu = language::menu(app)?;
+    let handle = app.clone();
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+        .title("movo")
+        .inner_size(1180.0, 800.0)
+        .visible(false)
+        .min_inner_size(420.0, 400.0)
+        .on_page_load(|window, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                window.state::<imports::Imports>().clear();
+            }
+        })
+        .on_navigation(move |url| url.origin() == origin)
+        .on_new_window(move |url, _| {
+            if matches!(url.scheme(), "https" | "http")
+                && let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
+            {
+                eprintln!("Could not open link: {error}");
+                handle
+                    .dialog()
+                    .message(&language::messages(&handle).link_failed)
+                    .show(|_| {});
+            }
+            NewWindowResponse::Deny
+        })
+        .build()?;
+    window.show()?;
+    let tray = TrayIconBuilder::new()
+        .icon(
+            app.default_window_icon()
+                .ok_or("Missing application icon")?
+                .clone(),
+        )
+        .tooltip("movo")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => restore(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app);
+    let can_hide = tray.is_ok() && !cfg!(target_os = "linux");
+    if let Err(error) = tray {
+        eprintln!("Could not create tray icon: {error}");
+    }
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::DragDrop(event) = event {
+            imports::drag(&handle, event);
+        }
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            match preferences::window_preferences(handle.state()).close_action {
+                CloseAction::Quit => return handle.exit(0),
+                CloseAction::Minimize => return keep_running(&handle, can_hide),
+                CloseAction::Ask => {}
+            }
+            let app = handle.clone();
+            let labels = language::messages(&app);
+            handle
+                .dialog()
+                .message(&labels.confirm_quit)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    labels.quit.clone(),
+                    labels.keep_running.clone(),
+                ))
+                .show(move |quit| {
+                    if quit {
+                        app.exit(0);
+                    } else {
+                        keep_running(&app, can_hide);
+                    }
+                });
+        }
+    });
+    Ok(backend)
+}
+
+fn main() {
+    let mut backend = None;
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            imports::choose_media,
+            imports::take_drop,
+            imports::release_media,
+            imports::import_media,
+            imports::cancel_import,
+            files::save_transcript,
+            files::save_recording,
+            files::reveal_recording,
+            notifications::enable_notifications,
+            language::set_desktop_language,
+            preferences::window_preferences,
+            preferences::set_window_preferences
+        ])
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| restore(app)))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .manage(notifications::Notifications::default())
+        .build(tauri::generate_context!())
+        .expect("Could not initialize movo")
+        .run(move |app, event| match event {
+            RunEvent::Ready => match launch(app) {
+                Ok(service) => backend = Some(service),
+                Err(error) => {
+                    eprintln!("Could not start movo: {error}");
+                    let labels = language::messages(app);
+                    let message = error
+                        .downcast_ref::<backend::StartupFailure>()
+                        .map_or(labels.startup_failed.as_str(), |failure| {
+                            failure.message(labels)
+                        });
+                    service_error(app, message.into());
+                }
+            },
+            RunEvent::Exit => {
+                preferences::finish(app);
+                drop(backend.take());
+            }
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => restore(app),
+            _ => {}
+        });
+}

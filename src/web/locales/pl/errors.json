@@ -1,4 +1,8 @@
 {
+  "desktopRequest": "Nieprawidłowe żądanie aplikacji komputerowej.",
+  "importCancelled": "Anulowano import.",
+  "localFileOperation": "Nie udało się wykonać operacji na pliku lokalnym.",
+  "selectAgain": "Wybierz ten plik ponownie.",
   "translationOutdated": "Oryginalna transkrypcja się zmieniła. Przetłumacz jej aktualną wersję.",
   "translationStopped": "Tłumaczenie zatrzymano.",
   "translationStorage": "Nie można uzyskać dostępu do tłumaczeń. Sprawdź bazę danych i wolne miejsce na dysku.",

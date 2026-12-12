@@ -252,7 +252,7 @@ test("copies and exports a transcript from the row menu", async ({ page }) => {
   );
 
   await page.getByRole("button", { name: `More actions for ${done.title}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Export transcript" }).hover();
+  await page.getByRole("menuitem", { name: "Export transcript" }).press("ArrowRight");
   await expect(page.getByRole("menuitem", { name: /^Download SRT/u })).toHaveAttribute(
     "href",
     `/api/media/${done.id}/transcription/export/srt?speakers=turn&timestamps=false`,
@@ -261,10 +261,12 @@ test("copies and exports a transcript from the row menu", async ({ page }) => {
   await page.keyboard.press("Escape");
 
   await row(page, silent.title).hover();
-  await page.getByRole("button", { name: `More actions for ${silent.title}`, exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Transcribe again" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Copy transcript" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Remove saved copy…" })).toHaveCount(0);
+  const actions = { name: `More actions for ${silent.title}`, exact: true };
+  await page.getByRole("button", actions).click();
+  const menu = page.getByRole("menu", actions);
+  await expect(menu.getByRole("menuitem", { name: "Transcribe again" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Copy transcript" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Remove saved copy…" })).toHaveCount(0);
 });
 
 test("selects a range, transcribes the eligible recordings and reports a partial deletion", async ({

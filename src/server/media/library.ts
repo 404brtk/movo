@@ -405,6 +405,7 @@ export function createMediaLibrary(
     declaredSize?: number,
     transcribe = false,
     tagIds: readonly string[] = [],
+    signal?: AbortSignal,
   ) =>
     Effect.gen(function* () {
       if (
@@ -444,7 +445,9 @@ export function createMediaLibrary(
             output.once("open", () => {
               temporaryCreated = true;
             });
-            await pipeline(body instanceof Readable ? body : uploadChunks(body), counter, output);
+            await pipeline(body instanceof Readable ? body : uploadChunks(body), counter, output, {
+              signal,
+            });
             if (bytes === 0 || (declaredSize !== undefined && bytes !== declaredSize))
               throw MediaError.fromCode("invalid", "uploadIncomplete");
             return bytes;
@@ -658,7 +661,7 @@ export function createMediaLibrary(
         const path = filePath(item);
         yield* Effect.tryPromise({
           try: async () => {
-            const stored = await stat(path);
+            const stored = await lstat(path);
             if (!stored.isFile() || stored.size !== item.byteSize)
               throw MediaError.fromCode("storage", "copyChanged");
           },
@@ -670,7 +673,12 @@ export function createMediaLibrary(
         return { item, path };
       }),
     import: importMedia,
-    importPath: (path: string, tagIds: readonly string[] = []) =>
+    importPath: (
+      path: string,
+      tagIds: readonly string[] = [],
+      transcribe = false,
+      signal?: AbortSignal,
+    ) =>
       Effect.gen(function* () {
         if (!isAbsolute(path))
           return yield* Effect.fail(MediaError.fromCode("invalid", "absolutePath"));
@@ -689,8 +697,9 @@ export function createMediaLibrary(
               handle.createReadStream({ autoClose: false }),
               basename(path),
               file.size,
-              false,
+              transcribe,
               tagIds,
+              signal,
             ),
           (handle) => Effect.promise(() => handle.close()),
         );

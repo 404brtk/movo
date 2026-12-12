@@ -1,0 +1,139 @@
+use crate::{files::write_atomic, language::Language};
+use serde::{Deserialize, Serialize};
+use std::{fs, io, path::PathBuf, sync::Mutex};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_window_state::{Builder, StateFlags};
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum CloseAction {
+    #[default]
+    Ask,
+    Minimize,
+    Quit,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Preferences {
+    pub close_action: CloseAction,
+    remember_window: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            close_action: CloseAction::Ask,
+            remember_window: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
+struct StoredPreferences {
+    #[serde(flatten)]
+    window: Preferences,
+    #[serde(default)]
+    language: Language,
+}
+
+pub struct Settings {
+    directory: PathBuf,
+    preferences: Mutex<StoredPreferences>,
+}
+
+impl Settings {
+    fn load(directory: PathBuf) -> io::Result<Self> {
+        fs::create_dir_all(&directory)?;
+        let preferences = match fs::read(directory.join("desktop.json")) {
+            Ok(data) => serde_json::from_slice(&data).map_err(io::Error::other)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => StoredPreferences::default(),
+            Err(error) => return Err(error),
+        };
+        Ok(Self {
+            directory,
+            preferences: Mutex::new(preferences),
+        })
+    }
+
+    fn update(&self, change: impl FnOnce(&mut StoredPreferences)) -> io::Result<()> {
+        let mut current = self.preferences.lock().unwrap();
+        let mut next = *current;
+        change(&mut next);
+        if next == *current {
+            return Ok(());
+        }
+        write_atomic(&self.directory.join("desktop.json"), |file| {
+            serde_json::to_writer(file, &next).map_err(io::Error::other)
+        })?;
+        *current = next;
+        Ok(())
+    }
+
+    fn save(&self, next: Preferences) -> io::Result<()> {
+        self.update(|stored| stored.window = next)
+    }
+
+    pub fn language(&self) -> Language {
+        self.preferences.lock().unwrap().language
+    }
+
+    pub fn remember_language(&self, language: Language) -> io::Result<()> {
+        self.update(|stored| stored.language = language)
+    }
+
+    fn window_file(&self) -> PathBuf {
+        self.directory.join("window.json")
+    }
+}
+
+pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let directory = match std::env::var_os("MOVO_DATA_DIR") {
+        Some(path) => PathBuf::from(path),
+        None => app.path().app_config_dir()?,
+    };
+    let settings = Settings::load(directory)?;
+    let mut plugin = Builder::new()
+        .with_filename(
+            settings
+                .window_file()
+                .to_str()
+                .ok_or("Invalid settings path")?,
+        )
+        .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
+    if !settings.preferences.lock().unwrap().window.remember_window {
+        plugin = plugin.skip_initial_state("main");
+    }
+    app.plugin(plugin.build())?;
+    app.manage(settings);
+    Ok(())
+}
+
+pub fn finish(app: &AppHandle) {
+    if let Some(settings) = app.try_state::<Settings>()
+        && !settings.preferences.lock().unwrap().window.remember_window
+        && let Err(error) = fs::remove_file(settings.window_file())
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        eprintln!("Could not clear window state: {error}");
+    }
+}
+
+#[tauri::command]
+pub fn window_preferences(settings: State<'_, Settings>) -> Preferences {
+    settings.preferences.lock().unwrap().window
+}
+
+#[tauri::command]
+pub async fn set_window_preferences(
+    settings: State<'_, Settings>,
+    preferences: Preferences,
+) -> Result<(), String> {
+    settings
+        .save(preferences)
+        .map_err(|error| format!("Could not save window preferences. {error}"))
+}
+
+#[cfg(test)]
+#[path = "../../tests/integration/desktop/preferences.rs"]
+mod tests;

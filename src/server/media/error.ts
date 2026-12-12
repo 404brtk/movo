@@ -28,6 +28,10 @@ export class MediaError extends Error {
 
   readonly code: keyof typeof errorMessages | undefined;
 
+  get response() {
+    return { error: this.message, code: this.code, parameters: this.parameters };
+  }
+
   static fromCode(reason: MediaErrorReason, code: keyof typeof errorMessages, cause?: unknown) {
     return new MediaError(reason, errorMessages[code], cause, code);
   }

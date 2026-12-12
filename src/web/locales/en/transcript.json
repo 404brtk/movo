@@ -66,7 +66,7 @@
   "turn": "At each turn",
   "line": "On every line",
   "off": "Off",
-  "download": "Download",
+  "downloadFormat": "Download {{format}}",
   "speakerNames": "Speaker names",
   "timestamps": "Timestamps in TXT",
   "copyTranscript": "Copy transcript",

@@ -1,0 +1,36 @@
+import type { Page } from "@playwright/test";
+import { build } from "esbuild";
+
+type Handler = (args: Record<string, unknown>) => unknown;
+
+export async function desktop(page: Page, handlers: Record<string, Handler> = {}) {
+  const calls: { command: string; args: Record<string, unknown> }[] = [];
+  await page.exposeFunction(
+    "desktopInvoke",
+    (command: string, args: Record<string, unknown> = {}) => {
+      calls.push({ command, args });
+      const handle = handlers[command];
+      if (handle) return handle(args);
+      if (command === "set_desktop_language" || command === "enable_notifications")
+        return undefined;
+      throw new Error(`Unexpected desktop command: ${command}`);
+    },
+  );
+  const result = await build({
+    entryPoints: ["tests/helpers/desktop-bridge.ts"],
+    bundle: true,
+    write: false,
+  });
+  const script = result.outputFiles[0];
+  if (!script) throw new Error("Missing desktop test bridge");
+  await page.addInitScript({ content: script.text });
+  return {
+    callsFor: (command: string) =>
+      calls.filter((call) => call.command === command).map((call) => call.args),
+    emit: (event: string, payload: unknown) =>
+      page.evaluate((message) => window.desktopEmit(message.event, message.payload), {
+        event,
+        payload,
+      }),
+  };
+}

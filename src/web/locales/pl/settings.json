@@ -1,4 +1,22 @@
 {
+  "desktop": "Aplikacja komputerowa",
+  "notifications": "Powiadomienia systemowe",
+  "notificationsPurpose": "Gdy movo działa w tle, informuj o wynikach transkrypcji i pobierania. Powiadomienia mogą zawierać tytuły nagrań.",
+  "notificationsError": "Nie udało się zmienić ustawień powiadomień.",
+  "whenClosing": "Przy zamykaniu okna",
+  "closeAction": {
+    "ask": "Zawsze pytaj",
+    "minimize": "Minimalizuj do zasobnika",
+    "quit": "Zakończ aplikację"
+  },
+  "closeDescription": {
+    "ask": "Wybierz, czy zakończyć aplikację, czy kontynuować zadania w tle.",
+    "minimize": "Zadania będą kontynuowane w tle. Jeśli zasobnik systemowy jest niedostępny, okno movo pozostanie zminimalizowane.",
+    "quit": "Zamknięcie okna przerwie trwające importy, pobieranie i transkrypcje."
+  },
+  "rememberWindow": "Zapamiętaj rozmiar i położenie okna",
+  "windowLoadError": "Nie udało się wczytać ustawień okna.",
+  "windowSaveError": "Nie udało się zapisać ustawień okna.",
   "title": "Ustawienia",
   "introduction": "Narzędzia Movo do dodawania, transkrybowania i wyszukiwania nagrań na tym komputerze oraz modele używane w sekcji Zapytaj.",
   "addingRecordings": "Dodawanie nagrań",

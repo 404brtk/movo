@@ -8,8 +8,9 @@ import {
   mediaToolsOptions,
   tagsOptions,
 } from "./api.ts";
+import { releaseFiles, type ImportFile } from "./desktop-media.ts";
 
-export type ImportEntry = { id: number; file: File; error: ApiError | null };
+export type ImportEntry = { id: number; file: ImportFile; error: ApiError | null };
 export type ImportOutcome = "toolsMissing" | "cancelled" | "rejected" | "imported";
 
 const fileRejectionStatuses = new Set([400, 413, 415]);
@@ -46,6 +47,7 @@ export function useMediaImport() {
       if (requiredTools.some((tool) => tool.state !== "ready")) return "toolsMissing";
       let rejected = false;
       for (const entry of queue) {
+        if (abort.signal.aborted) return "cancelled";
         setCurrentId(entry.id);
         try {
           const item = await importMedia(entry.file, {
@@ -53,6 +55,7 @@ export function useMediaImport() {
             tagIds,
             signal: abort.signal,
           });
+          releaseFiles([entry.file]);
           setEntries((current) => current.filter(({ id }) => id !== entry.id));
           queryClient.setQueryData(mediaItemOptions(item.id).queryKey, item);
           void queryClient.invalidateQueries({ queryKey: mediaListKey });
@@ -76,7 +79,17 @@ export function useMediaImport() {
   });
   const pending = importing.isPending;
 
-  useEffect(() => () => controller.current?.abort(), []);
+  const selected = useRef(entries);
+  useEffect(() => {
+    selected.current = entries;
+  }, [entries]);
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      releaseFiles(selected.current.map(({ file }) => file));
+    },
+    [],
+  );
   useEffect(() => {
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
     if (pending) window.addEventListener("beforeunload", warnBeforeLeaving);
@@ -91,11 +104,14 @@ export function useMediaImport() {
     total: queue.length,
     pending,
     error: importing.error,
-    add: (files: Iterable<File>) => {
+    add: (files: Iterable<ImportFile>) => {
       const added = Array.from(files, (file) => ({ id: nextId.current++, file, error: null }));
       setEntries((current) => [...current, ...added]);
     },
-    remove: (id: number) => setEntries((current) => current.filter((entry) => entry.id !== id)),
+    remove: (entry: ImportEntry) => {
+      releaseFiles([entry.file]);
+      setEntries((current) => current.filter(({ id }) => id !== entry.id));
+    },
     start: (
       { transcribe, tagIds }: { transcribe: boolean; tagIds: readonly string[] },
       onOutcome: (outcome: ImportOutcome) => void,

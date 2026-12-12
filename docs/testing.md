@@ -2,15 +2,17 @@
 
 ## Layout and test levels
 
-All test files live under `tests/`. Within `unit/` and `integration/`, mirror the module path after `src/`; tooling tests mirror `tooling/`. For example, `src/server/downloads/url.ts` has its test at `tests/unit/server/downloads/url.test.ts`.
+All test files live under `tests/`. Within `unit/` and `integration/`, TypeScript tests mirror the module path after `src/`, tooling tests mirror `tooling/` and Rust tests under `desktop/` mirror `src-tauri/src/`. For example, `src/server/downloads/url.ts` has its test at `tests/unit/server/downloads/url.test.ts` and `src-tauri/src/files.rs` at `tests/integration/desktop/files.rs`.
 
 ```text
 tests/
   unit/
+    desktop/
     server/
     web/
     tooling/
   integration/
+    desktop/
     server/
     tooling/
   e2e/
@@ -19,19 +21,19 @@ tests/
   helpers/
 ```
 
-- `unit/`: Vitest tests of isolated logic on Node, without filesystem writes, child processes or network requests.
-- `integration/`: Vitest tests of local boundaries on Node. Filesystem tests use isolated temporary directories; database tests use real temporary SQLite files with Drizzle. HTTP, process and CLI tests belong here, including files that also contain isolated logic checks.
+- `unit/`: isolated logic without filesystem writes, child processes or network requests. Run TypeScript tests with Vitest on Node and Rust tests with `cargo test --locked` from `src-tauri/`.
+- `integration/`: local boundaries exercised by Vitest on Node or by Rust tests. Filesystem tests use isolated temporary directories; database tests use real temporary SQLite files with Drizzle. HTTP, process and CLI tests belong here, including files that also contain isolated logic checks.
 - `fixtures/`: shared static media and its generation instructions. `helpers/`: shared test-only utilities; helpers used by one suite stay in that test file.
 - Media import tests use local FFprobe and committed, generated audio/video fixtures from `tests/fixtures`. Install FFmpeg before running them, or set `FFPROBE_PATH` to its executable. They do not access media websites or model weights.
-- `e2e/`: Playwright runs a small Chromium suite against the built application. Verify user-visible behavior and HTTP failures using roles, labels and explicit assertions. Add browser tests when navigation or interaction changes.
-- `real/`: actual media-site downloads, platform-package downloads and large-model inference run only through the separate opt-in configuration. Normal tests and CI must not require model weights, credentials or third-party media availability.
+- `e2e/`: Playwright runs a small Chromium suite against the built application. Verify user-visible behavior and HTTP failures using roles, labels and explicit assertions. Add browser tests when navigation or interaction changes. Desktop scenarios use the real web interface and simulate the Tauri IPC boundary. Verify native dialogs, drag and drop and system notification delivery separately on each target platform.
+- `real/`: actual media-site downloads, platform-package downloads and large-model inference run only through the separate opt-in configuration. Normal tests and CI must not require model weights, credentials or third-party media availability. The desktop CI job explicitly runs `bun run test:desktop` against the prepared runtime without downloading models.
 - Media-tools installer tests use small generated TAR archives, real filesystem directories and a loopback HTTP server, including a package split across several downloads as on macOS. `tar` is required. Substitute only executable launches for those fixtures; retain real system-tool checks. Unit tests check package selection for every platform with an injected host and that each real catalog entry installs the expected files, so macOS packages are checked without a Mac. `bun run test:tools:real` separately downloads the pinned platform package and verifies real managed tools, import, conversion and rediscovery. It uses `vitest.real.config.ts` and is excluded from normal checks and CI.
 
 Test behavior at its actual interface. A bug fix should add a regression test that fails without the fix. Cover invalid input, cleanup, cancellation and storage failures when relevant. Avoid tests that merely repeat a constant or inspect a private implementation.
 
 Keep mocks at genuinely external interfaces. Prefer real SQLite/filesystem behavior over mocking the database driver or filesystem. Tiny controlled local fixtures are appropriate; fake product data and simulated success paths do not replace real integration checks.
 
-CI installs FFmpeg/FFprobe once in its setup step with `tooling/install-media-tools.ts`, which runs Movo's own installer for the pinned, SHA-256-verified platform package and prints the directory added to `PATH`. The installation is cached per operating system and keyed by `src/server/media-tools/packages.ts`, so it is downloaded again only when the pinned package changes. Individual tests reuse those executables. Ordinary media tests use two-second audio/video fixtures of about 44 kB in total. A separate synthetic speech fixture of about 175 KiB is used only by the opt-in transcription test. Installer tests generate small archives and serve them over loopback HTTP, without contacting build providers. Real YouTube/X downloads and platform-package downloads remain opt-in. Dependency and Chromium installation are separate CI setup downloads. CI installs only Chromium's headless shell and relies on the runner image for system libraries instead of installing operating-system packages.
+CI installs FFmpeg/FFprobe once in its setup step with `tooling/install-media-tools.ts`, which runs Movo's own installer for the pinned, SHA-256-verified platform package and prints the directory added to `PATH`. The installation is cached per operating system and keyed by `src/server/media-tools/packages.ts`, so it is downloaded again only when the pinned package changes. Individual tests reuse those executables. Ordinary media tests use two-second audio/video fixtures of about 44 kB in total. A separate synthetic speech fixture of about 175 KiB is used only by the opt-in transcription test. Installer tests generate small archives and serve them over loopback HTTP, without contacting build providers. Real YouTube/X downloads and platform-package downloads remain opt-in. Dependency and Chromium installation are separate CI setup downloads. Browser jobs install Chromium's headless shell and use the runner's system libraries. Linux desktop builds also install WebKitGTK, app indicator, packaging and GStreamer dependencies through `apt-get`.
 
 Temporary databases and managed media use a fresh directory per test or browser run, outside the application's normal data directory. Close workers, processes and database connections before removing that directory, including on failure. Queue fixtures pass the test's abort signal to Effect and use awaited test-finished cleanup so a timed-out test cannot race directory deletion against a running worker. A forced process termination can bypass in-process cleanup; do not rely on it to remove local temporary files. Browser reports/traces are diagnostic artifacts, not library data; CI uploads them on failure with a seven-day retention period.
 
@@ -44,6 +46,8 @@ The default Vitest configuration includes only `unit/` and `integration/`. Run e
 The fast suite has a 30-second test and cleanup-hook budget. Polling and command timeouts must leave room for resource cleanup within that budget; do not extend an inner wait beyond the enclosing test. Existing queue and installer polls allow 10 and 15 seconds respectively. Match each assertion to the failure it claims to cover: write partial files before simulating a failed download, exceed a combined limit with individually valid streams, and verify HTTP methods and payloads in controlled browser routes.
 
 Pre-commit formats/lints staged files and runs type checks and fast tests. CI runs a frozen dependency install, formatting, linting, type checks, tests, production build and browser flows on Ubuntu and Windows, so platform-specific paths are checked on both. Media tools and browser installation are explicit setup steps with their own time limits.
+
+On pull requests and pushes to `main`, the Ubuntu and Windows checks run in parallel with a Linux desktop job. Ubuntu audits production dependencies. The desktop job prepares the runtime, exercises it outside the checkout without model weights, checks Rust formatting, runs Clippy with warnings treated as errors and runs the Rust tests. The separate [desktop packaging workflow](desktop.md#packages-and-releases) runs on demand.
 
 There is no blanket coverage percentage. Add assertions where behavior and risk justify them. Do not add skipped tests, empty test suites or permissive assertions to satisfy a gate. Prefer adding a focused test over expanding a broad mock harness.
 

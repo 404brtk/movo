@@ -18,6 +18,7 @@ import { isAudioOnlySite } from "../../shared/download-sources.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { MediaError } from "../media/error.ts";
 import { createMediaLibrary } from "../media/library.ts";
+import type { QueueEvents } from "../notifications.ts";
 import { mediaItems } from "../media/media.schema.ts";
 import type { MediaTools, MediaToolsConfig } from "../media-tools/tools.ts";
 import type { YtdlpConfig } from "../media-tools/ytdlp.ts";
@@ -147,11 +148,14 @@ const nextQueuePosition = (transaction: Pick<AppDatabase, "select">) => {
   return Math.max(Date.now(), (last ?? 0) + 1);
 };
 
+type SavedDownload = Pick<MediaItem, "id" | "title" | "durationSeconds" | "byteSize">;
+
 export function createDownloads(
   database: AppDatabase,
   config: DownloadsConfig,
   tools: MediaTools,
   downloader: Pick<MediaDownloader, "preview" | "download">,
+  events?: QueueEvents,
 ) {
   const retryLock = Semaphore.makeUnsafe(1);
   const library = createMediaLibrary(database, config.dataDirectory, () =>
@@ -167,19 +171,16 @@ export function createDownloads(
   };
   const get = (id: string) => databaseOperation(() => decodeJob(database, getRow(id)));
   const update = (id: string, changes: Partial<typeof downloadJobs.$inferInsert>) => {
-    database
+    return database
       .update(downloadJobs)
       .set({ ...changes, updatedAt: Date.now() })
       .where(and(eq(downloadJobs.id, id), eq(downloadJobs.status, "running")))
       .run();
   };
-  const markCompleted = (
-    id: string,
-    media: Pick<MediaItem, "id" | "title" | "durationSeconds" | "byteSize">,
-  ) =>
+  const markCompleted = (id: string, media: SavedDownload) =>
     database.transaction((transaction) => {
       const job = transaction.select().from(downloadJobs).where(eq(downloadJobs.id, id)).get();
-      if (!job || job.status !== "running") return;
+      if (!job || job.status !== "running") return false;
       transaction
         .update(downloadJobs)
         .set({
@@ -197,7 +198,11 @@ export function createDownloads(
         .run();
       if (job.transcribe) queueTranscription(transaction, media.id);
       addTagsToRecording(transaction, media.id, readJobTagIds(transaction, [id]).get(id) ?? []);
+      return !job.transcribe;
     });
+  const complete = (id: string, media: SavedDownload) => {
+    if (markCompleted(id, media)) events?.completed(media.id, media.title);
+  };
   const markInterrupted = (id: string) =>
     update(id, {
       status: "interrupted",
@@ -248,7 +253,7 @@ export function createDownloads(
             database.select().from(mediaItems).where(eq(mediaItems.id, job.id)).get(),
           );
           if (existing) {
-            yield* databaseOperation(() => markCompleted(job.id, existing));
+            yield* databaseOperation(() => complete(job.id, existing));
             return;
           }
           const result = yield* downloader.download(
@@ -275,13 +280,13 @@ export function createDownloads(
                 job.id,
                 result.chapters,
               );
-              yield* databaseOperation(() => markCompleted(job.id, item));
+              yield* databaseOperation(() => complete(job.id, item));
             }),
           );
         }),
       );
-      if (Result.isFailure(outcome))
-        yield* databaseOperation(() =>
+      if (Result.isFailure(outcome)) {
+        const updated = yield* databaseOperation(() =>
           update(job.id, {
             status: "failed",
             phase: "finished",
@@ -289,6 +294,8 @@ export function createDownloads(
             ownerPid: null,
           }),
         );
+        if (updated.changes > 0) events?.failed();
+      }
     }).pipe(
       Effect.ensuring(
         Effect.gen(function* () {
@@ -331,6 +338,7 @@ export function createDownloads(
         }),
       );
       if (!claimed) {
+        events?.idle();
         yield* Effect.sleep("300 millis");
         return;
       }

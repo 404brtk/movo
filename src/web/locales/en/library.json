@@ -1,4 +1,8 @@
 {
+  "selectFailed": "Could not select these files. Choose readable local files.",
+  "dropFailed": "Could not enable file drops.",
+  "localFile": "Choose a local file instead of {{name}}.",
+  "readFailed": "Could not read {{name}}.",
   "title": "Library",
   "tryAgain": "Try again",
   "settings": "Settings",

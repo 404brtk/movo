@@ -23,6 +23,7 @@ import {
   transcriptionJobs,
 } from "../../../../src/server/transcriptions/transcriptions.schema.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
+import { createNotifications } from "../../../../src/server/notifications.ts";
 
 const audio = readFileSync(new URL("../../../fixtures/tone.wav", import.meta.url));
 const transcript = {
@@ -75,6 +76,38 @@ const waitFor = (jobs: Transcriptions, id: string, status: string) =>
       .poll(async () => (await Effect.runPromise(jobs.get(id)))?.status, { timeout: 10000 })
       .toBe(status);
   });
+
+it("reports committed transcriptions once when the worker becomes idle", async ({ signal }) => {
+  await withRecording(signal, (database, directory, tools, _library, media) =>
+    Effect.gen(function* () {
+      const notices: unknown[] = [];
+      const events = createNotifications((notice) => notices.push(notice)).transcriptions;
+      const jobs = createTranscriptions(
+        database,
+        { dataDirectory: directory },
+        tools,
+        {
+          check: () => Effect.void,
+          transcribe: () => Effect.succeed(transcript),
+        },
+        { events },
+      );
+      yield* jobs.enqueue(media.id);
+      const worker = yield* jobs.start();
+      yield* Effect.promise(() => expect.poll(() => notices.length, { timeout: 10000 }).toBe(1));
+      expect(notices).toEqual([
+        {
+          status: "completed",
+          name: media.title,
+          target: "library",
+          mediaId: media.id,
+        },
+      ]);
+      expect((yield* jobs.get(media.id))?.status).toBe("completed");
+      yield* Fiber.interrupt(worker);
+    }),
+  );
+});
 
 it("waits for concurrent cancellation to stop inference before deleting a recording", async ({
   signal,

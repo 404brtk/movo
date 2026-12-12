@@ -1,4 +1,12 @@
 {
+  "showInFolder": "Show in folder",
+  "recordingSaved": "Recording saved",
+  "transcriptSaved": "Transcript saved",
+  "fileOperationFailed": "Could not complete the file operation",
+  "saveFailed": "Check the destination folder, disk space and write permissions.",
+  "revealFailed": "Could not show the recording in its folder.",
+  "fileExtension": "Choose a file ending in .{{extension}}.",
+  "prepareTranscript": "Could not prepare the transcript.",
   "chapterStart": "Chapter start",
   "chapterTitle": "Chapter title",
   "chapterTimeError": "Enter a time like 1:05, inside the recording.",

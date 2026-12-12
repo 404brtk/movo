@@ -1,4 +1,22 @@
 {
+  "desktop": "Desktop",
+  "notifications": "System notifications",
+  "notificationsPurpose": "Show transcription and download results when movo is in the background. Notifications can include recording titles.",
+  "notificationsError": "Could not change notification settings.",
+  "whenClosing": "When closing the window",
+  "closeAction": {
+    "ask": "Ask every time",
+    "minimize": "Minimize to tray",
+    "quit": "Quit application"
+  },
+  "closeDescription": {
+    "ask": "Choose whether to quit or keep jobs running in the background.",
+    "minimize": "Keep jobs running. If the tray is unavailable, movo stays minimized.",
+    "quit": "Closing the window stops active imports, downloads and transcriptions."
+  },
+  "rememberWindow": "Remember window size and position",
+  "windowLoadError": "Could not load window preferences.",
+  "windowSaveError": "Could not save window preferences.",
   "title": "Settings",
   "introduction": "What Movo uses to add, transcribe and search recordings on this computer, and the models Ask answers with.",
   "addingRecordings": "Adding recordings",

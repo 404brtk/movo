@@ -63,6 +63,7 @@ import {
 } from "./history.ts";
 import { addFixes, applyDictionary } from "./dictionary-store.ts";
 import { queueTranscription } from "./queue.ts";
+import type { QueueEvents } from "../notifications.ts";
 import { restartCorrection, stopCorrection } from "../corrections/queue.ts";
 import { transcriptionJobs, type transcriptChanges } from "./transcriptions.schema.ts";
 
@@ -138,7 +139,12 @@ export function createTranscriptions(
   {
     wakeCorrections,
     abortCorrection,
-  }: { wakeCorrections?: () => void; abortCorrection?: (attempt: string) => void } = {},
+    events,
+  }: {
+    wakeCorrections?: () => void;
+    abortCorrection?: (attempt: string) => void;
+    events?: QueueEvents | undefined;
+  } = {},
 ) {
   const library = createMediaLibrary(database, config.dataDirectory, () =>
     tools.resolve("ffprobe"),
@@ -247,7 +253,7 @@ export function createTranscriptions(
                 },
                 transaction,
               );
-              if (completed.changes === 0) return false;
+              if (completed.changes === 0) return undefined;
               restartHistory(transaction, job.mediaId);
               setSearchTranscript(
                 transaction,
@@ -257,17 +263,20 @@ export function createTranscriptions(
               return restartCorrection(transaction, job.mediaId);
             });
             if (correcting) wakeCorrections?.();
+            if (correcting !== undefined) events?.completed(job.mediaId, item.title);
           });
         }),
       );
-      if (Result.isFailure(outcome))
-        yield* storage(() =>
+      if (Result.isFailure(outcome)) {
+        const updated = yield* storage(() =>
           updateRunning(job.mediaId, {
             status: "failed",
             phase: "finished",
             error: outcome.failure.message,
           }),
         );
+        if (updated.changes > 0) events?.failed(job.mediaId);
+      }
     }).pipe(
       Effect.ensuring(
         Effect.gen(function* () {
@@ -302,6 +311,7 @@ export function createTranscriptions(
         }),
       );
       if (!claimed) {
+        events?.idle();
         yield* Effect.sleep("300 millis");
         return;
       }

@@ -1,0 +1,26 @@
+name: Set up movo
+description: Install the pinned toolchain and dependencies for the current runner
+inputs:
+  desktop:
+    description: Include Linux desktop build and playback libraries
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: "1.4.4"
+    - shell: bash
+      run: bun install --frozen-lockfile
+    - name: Install Linux build and playback dependencies
+      if: inputs.desktop == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+          libxdo-dev librsvg2-dev patchelf libfuse2t64 gstreamer1.0-plugins-base \
+          gstreamer1.0-plugins-good gstreamer1.0-libav

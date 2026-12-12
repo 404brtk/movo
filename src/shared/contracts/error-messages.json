@@ -1,4 +1,8 @@
 {
+  "desktopRequest": "Invalid desktop request.",
+  "importCancelled": "Import cancelled.",
+  "localFileOperation": "The local file operation failed.",
+  "selectAgain": "Choose this file again.",
   "translationOutdated": "The original transcript changed. Translate the current transcript.",
   "translationStopped": "The translation was stopped.",
   "translationStorage": "Could not access translations. Check the database and disk space.",

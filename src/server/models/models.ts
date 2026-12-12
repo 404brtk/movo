@@ -34,7 +34,12 @@ const missingMessages = {
   search: "missingSearch",
 } as const;
 
-function createModel(cacheDirectory: string, definition: ModelDefinition, onInstalled: () => void) {
+function createModel(
+  cacheDirectory: string,
+  definition: ModelDefinition,
+  onInstalled: () => void,
+  onFinished?: (name: string, success: boolean) => void,
+) {
   const files = Object.entries(definition.files).map(([role, file]) => ({
     role,
     file,
@@ -135,6 +140,7 @@ function createModel(cacheDirectory: string, definition: ModelDefinition, onInst
             .then(() => {
               onInstalled();
               installation = { ...installation, phase: "complete" };
+              onFinished?.(definition.name, true);
               return undefined;
             })
             .catch((cause: unknown) => {
@@ -155,6 +161,7 @@ function createModel(cacheDirectory: string, definition: ModelDefinition, onInst
                     ? "Movo stopped before the model download finished. Retry to download it again."
                     : modelError(cause).message,
               };
+              if (installation.phase === "failed") onFinished?.(definition.name, false);
             })
             .finally(() => {
               running = undefined;
@@ -187,19 +194,27 @@ export function createModels({
   database,
   cacheDirectory = huggingFaceCacheDirectory(),
   definitions = modelCatalog,
+  onFinished,
 }: {
   database: AppDatabase;
   cacheDirectory?: string;
   definitions?: readonly ModelDefinition[];
+  onFinished?: ((name: string, success: boolean) => void) | undefined;
 }) {
   const models = new Map(
     definitions.map((definition) => [
       definition.id,
       {
         definition,
-        ...createModel(cacheDirectory, definition, () => {
-          if (Schema.is(SpeakerModelId)(definition.id)) saveSpeakerModelId(database, definition.id);
-        }),
+        ...createModel(
+          cacheDirectory,
+          definition,
+          () => {
+            if (Schema.is(SpeakerModelId)(definition.id))
+              saveSpeakerModelId(database, definition.id);
+          },
+          onFinished,
+        ),
       },
     ]),
   );

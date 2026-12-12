@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-notification-preference"
+description = "Enable or disable notifications for work completed in the background."
+commands.allow = ["enable_notifications"]
