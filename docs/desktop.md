@@ -4,6 +4,10 @@ movo uses a Tauri window and a private copy of Node to run the same server and w
 
 The server uses the same library, model cache, port and MCP endpoint as browser mode. Stop a separately running backend before opening the same library in the desktop app. Environment overrides such as `MOVO_DATA_DIR` and `PORT` must be set in the launching environment. The installed app does not load a development `.env` file. Preferences stored in the browser's local storage stay in that browser.
 
+## File import
+
+Choose **Import files** on the Library page or drop files onto that page. The desktop window gives each selection a temporary identifier. Only the native shell can resolve that identifier to a path. It sends the path and import options to its own Node process through a private pipe. The server reads the original directly, checks the file and saves a managed copy. The browser continues to upload files through the local HTTP API. Both paths support multiple files, cancellation, tags and transcription after import.
+
 ## Local development
 
 Install the Node distribution pinned in `.node-version`, Bun, stable Rust with Cargo, and the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the target system. Use the official Node archive layout with its LICENSE file. Build on a host matching the target CPU and operating system.

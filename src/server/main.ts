@@ -4,6 +4,7 @@ import { NodeRuntime } from "@effect/platform-node";
 import { serve } from "@hono/node-server";
 import { Effect, Fiber } from "effect";
 import { readServerConfig } from "./config.ts";
+import { desktopSession } from "./desktop.ts";
 import { openDatabase } from "./db/database.ts";
 import { createApp } from "./http/app.ts";
 import { createMediaTools } from "./media-tools/tools.ts";
@@ -158,7 +159,7 @@ const program = Effect.gen(function* () {
   );
   if (desktop) process.stdout.write(`MOVO_READY ${config.port}\n`);
   else yield* Effect.log(`Local service listening on http://127.0.0.1:${config.port}`);
-  return yield* Effect.all(
+  const workers = Effect.all(
     [
       Fiber.join(downloadWorker),
       Fiber.join(transcriptionWorker),
@@ -170,20 +171,9 @@ const program = Effect.gen(function* () {
       concurrency: "unbounded",
     },
   );
+  return yield* desktop
+    ? Effect.raceFirst(workers, desktopSession(library, transcriptions))
+    : workers;
 });
 
-const ownerDisconnected = Effect.callback<void>((resume) => {
-  const stop = () => resume(Effect.void);
-  process.stdin.once("close", stop);
-  process.stdin.once("error", stop);
-  process.stdin.resume();
-  return Effect.sync(() => {
-    process.stdin.off("close", stop);
-    process.stdin.off("error", stop);
-    process.stdin.destroy();
-  });
-});
-
-NodeRuntime.runMain(
-  Effect.scoped(desktop ? Effect.raceFirst(program, ownerDisconnected) : program),
-);
+NodeRuntime.runMain(Effect.scoped(program));

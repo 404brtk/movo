@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-media-import"
+description = "Import files chosen in the native dialog or dropped on the main window."
+commands.allow = ["choose_media", "take_drop", "release_media", "import_media", "cancel_import"]

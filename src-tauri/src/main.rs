@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod imports;
 
 use backend::Backend;
 use tauri::{
@@ -59,12 +60,25 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         None => tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?,
     };
     let origin = url.origin();
+    app.add_capability(
+        tauri::ipc::CapabilityBuilder::new("desktop-media")
+            .window("main")
+            .remote(format!("{}/*", origin.ascii_serialization()))
+            .permission("allow-media-import")
+            .permission("core:event:allow-listen")
+            .permission("core:event:allow-unlisten"),
+    )?;
+    app.manage(backend.imports.clone());
     let handle = app.clone();
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("movo")
         .inner_size(1180.0, 800.0)
         .min_inner_size(420.0, 400.0)
-        .disable_drag_drop_handler()
+        .on_page_load(|window, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                window.state::<imports::Imports>().clear();
+            }
+        })
         .on_navigation(move |url| url.origin() == origin)
         .on_new_window(move |url, _| {
             if matches!(url.scheme(), "https" | "http")
@@ -103,6 +117,9 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     }
     let handle = app.clone();
     window.on_window_event(move |event| {
+        if let tauri::WindowEvent::DragDrop(event) = event {
+            imports::drag(&handle, event);
+        }
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
             let app = handle.clone();
@@ -135,6 +152,13 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
 fn main() {
     let mut backend = None;
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            imports::choose_media,
+            imports::take_drop,
+            imports::release_media,
+            imports::import_media,
+            imports::cancel_import
+        ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| restore(app)))
         .plugin(tauri_plugin_dialog::init())
         .build(tauri::generate_context!())

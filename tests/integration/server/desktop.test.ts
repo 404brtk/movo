@@ -1,0 +1,85 @@
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { Schema } from "effect";
+import { expect, it, onTestFinished } from "vitest";
+import { MediaItem } from "../../../src/shared/contracts/media.ts";
+import { Tag } from "../../../src/shared/contracts/tags.ts";
+import { backend, freePort } from "../../helpers/backend.ts";
+
+it("imports selected paths over the desktop pipe and keeps cancelled or invalid media out of the library", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "movo-desktop-import-"));
+  const port = await freePort();
+  const instance = backend(directory, port, { desktop: true });
+  const lines = createInterface({ input: instance.child.stdout });
+  onTestFinished(async () => {
+    lines.close();
+    if (instance.child.exitCode === null) instance.child.kill();
+    await instance.finished;
+    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  });
+  await Promise.race([
+    instance.ready,
+    instance.finished.then(({ output }) => {
+      throw new Error(output);
+    }),
+  ]);
+  const api = `http://127.0.0.1:${port}/api`;
+  const fixture = new URL("../../fixtures/tone.wav", import.meta.url);
+  const path = join(directory, "Próba 1.wav");
+  await copyFile(fixture, path);
+  const tag = Schema.decodeUnknownSync(Tag)(
+    await (
+      await fetch(api + "/tags", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Desktop" }),
+      })
+    ).json(),
+  );
+  const replies = lines[Symbol.asyncIterator]();
+  const send = async (options: Record<string, unknown>, cancel = false) => {
+    const token = randomUUID();
+    const request = {
+      type: "import",
+      token,
+      path,
+      tagIds: [tag.id],
+      transcribe: false,
+      ...options,
+    };
+    instance.child.stdin.write(
+      JSON.stringify(request) +
+        "\n" +
+        (cancel ? JSON.stringify({ type: "cancel", token }) + "\n" : ""),
+    );
+    const reply = await replies.next();
+    if (reply.done || !reply.value.startsWith("MOVO_IMPORT "))
+      throw new Error("Missing desktop reply");
+    const response = Schema.decodeUnknownSync(
+      Schema.Struct({ token: Schema.String, result: Schema.Unknown }),
+    )(JSON.parse(reply.value.slice("MOVO_IMPORT ".length)));
+    expect(response.token).toBe(token);
+    return response.result;
+  };
+  await expect(send({ path: "relative.wav" })).resolves.toMatchObject({ rejected: true });
+  await expect(send({ tagIds: ["invalid"] })).resolves.toMatchObject({ rejected: false });
+  await expect(send({ transcribe: true })).resolves.toMatchObject({ error: expect.any(String) });
+  await expect(send({}, true)).resolves.toMatchObject({ error: "Import cancelled." });
+  expect(await (await fetch(api + "/media")).json()).toMatchObject({ items: [] });
+  const { item } = Schema.decodeUnknownSync(Schema.Struct({ item: MediaItem }))(await send({}));
+  expect(item).toMatchObject({ originalName: "Próba 1.wav", tags: [{ id: tag.id }] });
+  expect(await readdir(join(directory, "media"))).toHaveLength(1);
+  expect(await readFile(path)).toEqual(await readFile(fixture));
+  const stored = await fetch(`${api}/media/${item.id}/file`);
+  expect(Buffer.from(await stored.arrayBuffer())).toEqual(await readFile(path));
+  instance.child.stdin.write(
+    JSON.stringify({ type: "import", token: randomUUID(), path, tagIds: [], transcribe: false }) +
+      "\n",
+  );
+  instance.child.stdin.end();
+  expect(await instance.finished).toMatchObject({ code: 0 });
+  expect(await readdir(join(directory, "media"))).toHaveLength(1);
+});

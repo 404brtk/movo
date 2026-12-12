@@ -7,6 +7,7 @@ import {
   skipToken,
 } from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
+import { importNative, type ImportFile } from "./desktop-media.ts";
 import { correctionActive, CorrectionView } from "../../shared/contracts/corrections.ts";
 import {
   AiConnection,
@@ -236,7 +237,7 @@ export function installYtdlp() {
 }
 
 export async function importMedia(
-  file: File,
+  file: ImportFile,
   {
     transcribe,
     tagIds,
@@ -247,6 +248,11 @@ export async function importMedia(
   if (file.size === 0)
     throw new ApiError(400, "This file is empty. Choose an audio or video file.");
   if (file.size > maxImportBytes) throw new ApiError(413, "Files must be 10 GiB or smaller.");
+  if ("token" in file) {
+    const result = await importNative(file.token, transcribe, tagIds, signal);
+    if ("error" in result) throw new ApiError(result.rejected ? 400 : 500, result.error);
+    return result.item;
+  }
   return readResponse(
     client.api.media.$post(
       {

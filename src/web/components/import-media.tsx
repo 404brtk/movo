@@ -4,6 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { mediaToolsOptions } from "../lib/api.ts";
 import { formatBytes } from "../lib/format.ts";
+import { useDesktopFiles } from "../lib/desktop-media.ts";
 import { type ImportEntry, type ImportOutcome, useMediaImport } from "../lib/media-import.ts";
 import { MediaDropZone } from "./media-drop-zone.tsx";
 import { MediaToolsSetup } from "./media-tools-setup.tsx";
@@ -67,6 +68,12 @@ export function ImportMedia() {
   const chooseFiles = useRef<HTMLButtonElement>(null);
   const tools = useQuery(mediaToolsOptions);
   const queue = useMediaImport();
+  const changeOpen = (next: boolean) => {
+    if (queue.pending) return;
+    setOpen(next);
+    if (next) setShowTools(tools.data?.ffprobe.state !== "ready");
+  };
+  const desktop = useDesktopFiles(queue.pending, queue.add, () => changeOpen(true));
   const count = queue.entries.length;
   const progress =
     queue.position > 0 ? `Importing ${queue.position} of ${queue.total}…` : "Importing…";
@@ -76,14 +83,7 @@ export function ImportMedia() {
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (queue.pending) return;
-        setOpen(next);
-        if (next) setShowTools(tools.data?.ffprobe.state !== "ready");
-      }}
-    >
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger render={<Button />} disabled={tools.isPending} data-import-trigger="">
         <HugeiconsIcon icon={Upload04Icon} data-icon="inline-start" aria-hidden="true" />
         Import files
@@ -93,7 +93,18 @@ export function ImportMedia() {
           <DialogTitle>Import files</DialogTitle>
         </DialogHeader>
         <div className="px-5 pt-3.5">
-          <MediaDropZone ref={chooseFiles} disabled={queue.pending} onFiles={queue.add} />
+          <MediaDropZone
+            ref={chooseFiles}
+            disabled={queue.pending}
+            onFiles={queue.add}
+            onChoose={desktop.choose}
+            nativeDragging={desktop.dragging}
+          />
+          {desktop.error ? (
+            <p role="alert" className="mt-3 text-[13px]/5 text-destructive">
+              {desktop.error}
+            </p>
+          ) : null}
           {count > 0 ? (
             <>
               <ul
@@ -106,7 +117,7 @@ export function ImportMedia() {
                     entry={entry}
                     importing={entry.id === queue.currentId}
                     removable={!queue.pending}
-                    onRemove={() => queue.remove(entry.id)}
+                    onRemove={() => queue.remove(entry)}
                   />
                 ))}
               </ul>

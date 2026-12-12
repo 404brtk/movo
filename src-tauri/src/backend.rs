@@ -1,3 +1,4 @@
+use crate::imports::Imports;
 use std::{
     io::{self, BufRead, BufReader},
     path::Path,
@@ -13,6 +14,7 @@ use std::{
 
 pub struct Backend {
     child: Child,
+    pub imports: Imports,
     stopping: Arc<AtomicBool>,
 }
 
@@ -61,14 +63,21 @@ impl Backend {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
-        let child = command
+        let mut child = command
             .arg("--desktop")
             .env_remove("NODE_OPTIONS")
             .env_remove("NODE_PATH")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
+        let imports = Imports::new(
+            child
+                .stdin
+                .take()
+                .ok_or_else(|| io::Error::other("Missing service input"))?,
+        );
         let mut backend = Self {
+            imports: imports.clone(),
             child,
             stopping: Arc::new(AtomicBool::new(false)),
         };
@@ -84,9 +93,15 @@ impl Backend {
             let result = read_port(&mut reader);
             let started = result.is_ok();
             if sender.send(result).is_ok() && started {
-                if let Err(error) = io::copy(&mut reader, &mut io::sink()) {
+                if let Err(error) = reader.lines().try_for_each(|line| -> io::Result<()> {
+                    if let Some(message) = line?.strip_prefix("MOVO_IMPORT ") {
+                        imports.receive(message)?;
+                    }
+                    Ok(())
+                }) {
                     eprintln!("Failed to read service output: {error}");
                 }
+                imports.disconnect();
                 if !stopping.load(Ordering::Acquire) {
                     on_exit();
                 }
@@ -102,7 +117,7 @@ impl Backend {
 
     fn shutdown(&mut self) -> io::Result<()> {
         self.stopping.store(true, Ordering::Release);
-        drop(self.child.stdin.take());
+        self.imports.disconnect();
         let deadline = Instant::now() + Duration::from_secs(10);
         while self.child.try_wait()?.is_none() {
             if Instant::now() >= deadline {

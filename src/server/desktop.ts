@@ -1,0 +1,93 @@
+import { createInterface } from "node:readline";
+import { Cause, Effect, Exit, Schema } from "effect";
+import { TagIds } from "../shared/contracts/tags.ts";
+import { MediaError } from "./media/error.ts";
+import type { createMediaLibrary } from "./media/library.ts";
+import type { Transcriptions } from "./transcriptions/jobs.ts";
+
+const Token = Schema.String.check(Schema.isUUID(4));
+const DesktopCommand = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("import"),
+    token: Token,
+    path: Schema.String,
+    tagIds: TagIds,
+    transcribe: Schema.Boolean,
+  }),
+  Schema.Struct({ type: Schema.Literal("cancel"), token: Token }),
+]);
+
+function reply(token: string, result: unknown) {
+  process.stdout.write(`MOVO_IMPORT ${JSON.stringify({ token, result })}\n`);
+}
+
+export function desktopSession(
+  library: Pick<ReturnType<typeof createMediaLibrary>, "importPath">,
+  transcriptions: Pick<Transcriptions, "check">,
+) {
+  return Effect.suspend(() => {
+    const active = new Map<string, { controller: AbortController; finished: Promise<void> }>();
+    const input = createInterface({ input: process.stdin });
+    const session = Effect.callback<void>((resume) => {
+      const receive = (line: string) => {
+        let command: typeof DesktopCommand.Type;
+        let payload: unknown;
+        try {
+          payload = JSON.parse(line);
+          command = Schema.decodeUnknownSync(DesktopCommand)(payload);
+        } catch {
+          if (Schema.is(Schema.Struct({ token: Token }))(payload))
+            return reply(payload.token, {
+              error: "Invalid desktop import options.",
+              rejected: false,
+            });
+          resume(Effect.die(new Error("Invalid desktop command.")));
+          return;
+        }
+        const { token } = command;
+        if (command.type === "cancel") {
+          active.get(token)?.controller.abort();
+          return;
+        }
+        if (active.has(token)) {
+          resume(Effect.die(new Error("Duplicate desktop import.")));
+          return;
+        }
+        const controller = new AbortController();
+        const { signal } = controller;
+        const { path, tagIds, transcribe } = command;
+        const operation = Effect.gen(function* () {
+          if (transcribe) yield* transcriptions.check();
+          return yield* library.importPath(path, tagIds, transcribe, signal);
+        });
+        const finished = Effect.runPromiseExit(operation, { signal }).then((exit) => {
+          active.delete(token);
+          if (Exit.isSuccess(exit)) return reply(token, { item: exit.value });
+          if (signal.aborted) return reply(token, { error: "Import cancelled.", rejected: false });
+          const error = Cause.squash(exit.cause);
+          if (!(error instanceof MediaError) || error.reason === "storage") console.error(error);
+          return reply(token, {
+            error: error instanceof MediaError ? error.message : "The local import failed.",
+            rejected:
+              error instanceof MediaError &&
+              ["invalid", "tooLarge", "unsupported", "notFound"].includes(error.reason),
+          });
+        });
+        active.set(token, { controller, finished });
+      };
+      input.on("line", receive);
+      input.once("close", () => resume(Effect.void));
+      input.once("error", () => resume(Effect.void));
+    });
+    return session.pipe(
+      Effect.ensuring(
+        Effect.promise(async () => {
+          input.close();
+          process.stdin.destroy();
+          for (const { controller } of active.values()) controller.abort();
+          await Promise.all(Array.from(active.values(), ({ finished }) => finished));
+        }),
+      ),
+    );
+  });
+}
