@@ -703,13 +703,17 @@ describe("shared transcription model cache", () => {
       });
       const models = create();
       await Effect.runPromise(models.install(definition.id));
+      const partialPath = async () => {
+        const name = (await readdir(dirname(path))).find((entry) => entry.endsWith(".partial"));
+        if (!name) throw new Error("Partial download not found.");
+        return join(dirname(path), name);
+      };
       await expect
-        .poll(async () => (await status(models)).installation.downloadedBytes, { timeout: 10000 })
+        .poll(async () => (await stat(await partialPath())).size, { timeout: 10000 })
         .toBe(8);
-      const partial = (await readdir(dirname(path))).find((name) => name.endsWith(".partial"));
-      if (!partial) throw new Error("Partial download not found.");
-      await rm(join(dirname(path), partial));
-      await mkdir(join(dirname(path), partial));
+      const partial = await partialPath();
+      await rm(partial);
+      await mkdir(partial);
       const result = await Effect.runPromise(models.cancel(definition.id));
       expect(result.installation.phase).toBe("failed");
       expect(result.installation.error).toContain("clean up");
