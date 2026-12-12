@@ -9,6 +9,39 @@ import { MediaItem } from "../../../src/shared/contracts/media.ts";
 import { Tag } from "../../../src/shared/contracts/tags.ts";
 import { backend, freePort } from "../../helpers/backend.ts";
 
+it("preserves Unicode line separators in native filenames across split UTF-8 writes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "movo-desktop-unicode-"));
+  const port = await freePort();
+  const instance = backend(directory, port, { desktop: true });
+  onTestFinished(async () => {
+    if (instance.child.exitCode === null) instance.child.kill();
+    await instance.finished;
+    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  });
+  await instance.ready;
+  const name = "Próba\u2028a\u2029b.wav";
+  const path = join(directory, name);
+  await copyFile(new URL("../../fixtures/tone.wav", import.meta.url), path);
+  const token = randomUUID();
+  const command = Buffer.from(
+    JSON.stringify({ type: "import", token, path, tagIds: [], transcribe: false }) + "\n",
+  );
+  const split = command.indexOf("\u2028") + 1;
+  let reply = "";
+  instance.child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    reply += chunk;
+    if (reply.includes("\n")) instance.child.stdin.end();
+  });
+  instance.child.stdin.write(command.subarray(0, split));
+  instance.child.stdin.write(command.subarray(split));
+  expect(await instance.finished).toMatchObject({ code: 0 });
+  expect(reply).toMatch(/^MOVO_REPLY /u);
+  expect(JSON.parse(reply.slice("MOVO_REPLY ".length))).toMatchObject({
+    token,
+    result: { item: { originalName: name } },
+  });
+});
+
 it("imports selected paths over the desktop pipe and keeps cancelled or invalid media out of the library", async () => {
   const directory = await mkdtemp(join(tmpdir(), "movo-desktop-import-"));
   const port = await freePort();

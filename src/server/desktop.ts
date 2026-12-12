@@ -1,4 +1,3 @@
-import { createInterface } from "node:readline";
 import { Cause, Effect, Exit, Schema } from "effect";
 import { MediaId } from "../shared/contracts/media.ts";
 import { TagIds } from "../shared/contracts/tags.ts";
@@ -29,7 +28,7 @@ export function desktopSession(
 ) {
   return Effect.suspend(() => {
     const active = new Map<string, { controller: AbortController; finished: Promise<void> }>();
-    const input = createInterface({ input: process.stdin });
+    const input = process.stdin.setEncoding("utf8");
     const session = Effect.callback<void>((resume) => {
       const receive = (line: string) => {
         let command: typeof DesktopCommand.Type;
@@ -89,15 +88,19 @@ export function desktopSession(
         });
         active.set(token, { controller, finished });
       };
-      input.on("line", receive);
-      input.once("close", () => resume(Effect.void));
-      input.once("error", () => resume(Effect.void));
+      let pending = "";
+      input.on("data", (chunk: string) => {
+        const commands = (pending + chunk).split("\n");
+        pending = commands.pop() ?? "";
+        for (const command of commands) receive(command);
+      });
+      input.once("end", () => resume(Effect.void));
+      input.once("error", (error) => resume(Effect.die(error)));
     });
     return session.pipe(
       Effect.ensuring(
         Effect.promise(async () => {
-          input.close();
-          process.stdin.destroy();
+          input.destroy();
           for (const { controller } of active.values()) controller.abort();
           await Promise.all(Array.from(active.values(), ({ finished }) => finished));
         }),
