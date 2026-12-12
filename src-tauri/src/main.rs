@@ -1,10 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod files;
 mod imports;
 mod notifications;
+mod preferences;
 
 use backend::Backend;
+use preferences::CloseAction;
 use tauri::{
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, menu::MenuBuilder,
     tray::TrayIconBuilder, webview::NewWindowResponse,
@@ -19,6 +22,19 @@ fn restore(app: &AppHandle) {
             .and_then(|_| window.set_focus())
     {
         eprintln!("Could not restore movo: {error}");
+    }
+}
+
+fn keep_running(app: &AppHandle, can_hide: bool) {
+    if let Some(window) = app.get_webview_window("main") {
+        let result = if can_hide {
+            window.hide()
+        } else {
+            window.minimize()
+        };
+        if let Err(error) = result {
+            eprintln!("Could not minimize movo: {error}");
+        }
     }
 }
 
@@ -70,6 +86,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         Some(url) => url,
         None => tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?,
     };
+    preferences::setup(app)?;
     let origin = url.origin();
     app.add_capability(
         tauri::ipc::CapabilityBuilder::new("desktop-media")
@@ -77,6 +94,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             .remote(format!("{}/*", origin.ascii_serialization()))
             .permission("allow-media-import")
             .permission("allow-notification-preference")
+            .permission("allow-window-preferences")
             .permission("core:event:allow-listen")
             .permission("core:event:allow-unlisten"),
     )?;
@@ -86,6 +104,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("movo")
         .inner_size(1180.0, 800.0)
+        .visible(false)
         .min_inner_size(420.0, 400.0)
         .on_page_load(|window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
@@ -105,6 +124,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             NewWindowResponse::Deny
         })
         .build()?;
+    window.show()?;
     let menu = MenuBuilder::new(app)
         .text("show", "Open movo")
         .separator()
@@ -135,6 +155,11 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         }
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
+            match preferences::window_preferences(handle.state()).close_action {
+                CloseAction::Quit => return handle.exit(0),
+                CloseAction::Minimize => return keep_running(&handle, can_hide),
+                CloseAction::Ask => {}
+            }
             let app = handle.clone();
             handle
                 .dialog()
@@ -146,15 +171,8 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
                 .show(move |quit| {
                     if quit {
                         app.exit(0);
-                    } else if let Some(window) = app.get_webview_window("main") {
-                        let result = if can_hide {
-                            window.hide()
-                        } else {
-                            window.minimize()
-                        };
-                        if let Err(error) = result {
-                            eprintln!("Could not minimize movo: {error}");
-                        }
+                    } else {
+                        keep_running(&app, can_hide);
                     }
                 });
         }
@@ -171,7 +189,9 @@ fn main() {
             imports::release_media,
             imports::import_media,
             imports::cancel_import,
-            notifications::enable_notifications
+            notifications::enable_notifications,
+            preferences::window_preferences,
+            preferences::set_window_preferences
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| restore(app)))
         .plugin(tauri_plugin_dialog::init())
@@ -184,7 +204,10 @@ fn main() {
                 Ok(service) => backend = Some(service),
                 Err(error) => service_error(app, format!("Could not start movo.\n{error}")),
             },
-            RunEvent::Exit => drop(backend.take()),
+            RunEvent::Exit => {
+                preferences::finish(app);
+                drop(backend.take());
+            }
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => restore(app),
             _ => {}

@@ -15,6 +15,7 @@ import { SpeakerLabels } from "../components/speaker-labels.tsx";
 import { ToolRow } from "../components/tool-row.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Switch } from "../components/ui/switch.tsx";
+import { WindowSettings } from "../components/window-settings.tsx";
 import { notificationsEnabled, setNotifications } from "../lib/desktop-notifications.ts";
 import { YtdlpSetup } from "../components/ytdlp-setup.tsx";
 import { mediaToolsOptions, modelsOptions, ytdlpOptions } from "../lib/api.ts";
@@ -46,7 +47,7 @@ function SettingsSection({
   );
 }
 
-function NotificationSettings() {
+function DesktopSettings() {
   const id = useId();
   const choice = useMutation({ mutationFn: setNotifications });
   return (
@@ -77,6 +78,7 @@ function NotificationSettings() {
           onCheckedChange={(enabled) => choice.mutate(enabled)}
         />
       </div>
+      <WindowSettings />
     </SettingsSection>
   );
 }
@@ -157,7 +159,7 @@ function Settings() {
       >
         <AskSettings />
       </SettingsSection>
-      {isTauri() ? <NotificationSettings /> : null}
+      {isTauri() ? <DesktopSettings /> : null}
     </main>
   );
 }

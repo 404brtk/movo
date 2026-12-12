@@ -1,6 +1,10 @@
 # Desktop builds
 
-movo uses a Tauri window and a private copy of Node to run the same server and web build as the browser application. The window opens the loopback address reported by its own server. Closing the window offers **Quit** or **Keep running**. The second choice hides the window when a tray is available on Windows or macOS and minimizes it otherwise. Use **Open movo** in the tray or launch movo again to restore it.
+movo uses a Tauri window and a private copy of Node to run the same server and web build as the browser application. The window opens the loopback address reported by its own server.
+
+Under **Settings → Desktop**, **When closing the window** defaults to **Ask every time**. **Minimize to tray** keeps jobs running and hides the window on Windows and macOS with a working tray. On Linux or without a tray it minimizes the window. Use **Open movo** in the tray or launch movo again to restore it. **Quit application** stops active jobs without another prompt. The tray's **Quit movo** always exits.
+
+By default movo restores window size, position and maximization on startup. Turn off **Remember window size and position** to start with the default layout. Window preferences live in the app configuration directory, or under an explicit `MOVO_DATA_DIR` passed to the desktop process.
 
 The server uses the same library, model cache, port and MCP endpoint as browser mode. Stop a separately running backend before opening the same library in the desktop app. Environment overrides such as `MOVO_DATA_DIR` and `PORT` must be set in the launching environment. The installed app does not load a development `.env` file. Preferences stored in the browser's local storage stay in that browser.
 

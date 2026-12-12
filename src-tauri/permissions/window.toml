@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-window-preferences"
+description = "Read and change the close action and window restoration preference."
+commands.allow = ["window_preferences", "set_window_preferences"]

@@ -1,0 +1,28 @@
+use super::*;
+
+#[test]
+fn preferences_survive_restarts_and_failed_writes_do_not_change_the_active_choice() {
+    let temp = tempfile::tempdir().unwrap();
+    let load = || Settings::load(temp.path().to_owned()).unwrap();
+    let settings = load();
+    let initial = *settings.preferences.lock().unwrap();
+    assert_eq!(initial.close_action, CloseAction::Ask);
+    assert!(initial.remember_window);
+    for action in [CloseAction::Minimize, CloseAction::Quit] {
+        settings
+            .save(Preferences {
+                close_action: action,
+                remember_window: false,
+            })
+            .unwrap();
+        let saved = *load().preferences.lock().unwrap();
+        assert_eq!(saved.close_action, action);
+        assert!(!saved.remember_window);
+    }
+    temp.close().unwrap();
+    assert!(settings.save(initial).is_err());
+    assert_eq!(
+        settings.preferences.lock().unwrap().close_action,
+        CloseAction::Quit
+    );
+}
