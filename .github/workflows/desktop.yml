@@ -3,8 +3,14 @@ name: Desktop packages
 on:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Platform
+        type: choice
+        required: true
+        default: All
+        options: [All, Windows, Linux, macOS]
       draft:
-        description: Create a draft GitHub Release from main after all packages pass
+        description: Create a draft GitHub Release (requires main and All platforms)
         type: boolean
         default: false
 
@@ -15,35 +21,44 @@ env:
   HUSKY: "0"
 
 jobs:
+  select:
+    name: Select platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - name: Require all platforms on main for release drafts
+        if: inputs.draft && (github.ref != 'refs/heads/main' || inputs.platform != 'All')
+        run: |
+          echo "::error::Select main and All platforms to create a release draft."
+          exit 1
+      - id: targets
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          matrix=$(jq -cen --arg platform "$PLATFORM" '
+            [
+              {platform: "Windows", os: "windows-latest", target: "win32-x64", bundle: "nsis", extension: "exe"},
+              {platform: "Linux", os: "ubuntu-24.04", target: "linux-x64", bundle: "appimage", extension: "AppImage"},
+              {platform: "macOS", os: "macos-15", target: "darwin-arm64", bundle: "dmg", extension: "dmg"}
+            ] | map(select($platform == "All" or .platform == $platform))
+              | if length == 0 then error("Unknown platform") else {include: .} end
+          ')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   package:
     name: Package (${{ matrix.target }})
+    needs: select
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: win32-x64
-            bundle: nsis
-            extension: exe
-          - os: ubuntu-24.04
-            target: linux-x64
-            bundle: appimage
-            extension: AppImage
-          - os: macos-15
-            target: darwin-arm64
-            bundle: dmg
-            extension: dmg
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
       run:
         shell: bash
     steps:
-      - name: Require main for release drafts
-        if: inputs.draft && github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::Select main to create a release draft, or disable the draft option to test packages."
-          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -51,7 +66,7 @@ jobs:
         with:
           desktop: "true"
       - run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
-      - run: bun run desktop:build --bundles ${{ matrix.bundle }}
+      - run: bun run desktop:build ${{ runner.os == 'Linux' && '--verbose' || '' }} --bundles ${{ matrix.bundle }}
       - name: Verify install, upgrade and removal on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -96,7 +111,7 @@ jobs:
   draft:
     name: Prepare draft release
     needs: package
-    if: inputs.draft && github.ref == 'refs/heads/main'
+    if: inputs.draft && inputs.platform == 'All' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency: desktop-draft

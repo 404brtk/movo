@@ -71,6 +71,7 @@ for (const name of runtimePackages) {
         join("node_modules/better-sqlite3/binding.gyp"),
         join("node_modules/better-sqlite3/prebuilds"),
         join("node_modules/onnxruntime-node/bin"),
+        join("node_modules/@koromix/koffi-linux-x64/musl_x64"),
       ].includes(file),
   });
 }

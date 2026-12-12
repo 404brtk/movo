@@ -1,15 +1,25 @@
 import { execFile } from "node:child_process";
-import { cp } from "node:fs/promises";
+import { cp, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { executableName } from "../../src/server/process/platform.ts";
 import { backend, backendDirectory, freePort } from "../helpers/backend.ts";
 
+const runtime = process.env.MOVO_TEST_RUNTIME ?? "dist/desktop";
+
+it.runIf(process.platform === "linux")(
+  "keeps the musl binding out of the glibc AppImage",
+  async () => {
+    const bindings = await readdir(join(runtime, "node_modules/@koromix/koffi-linux-x64"));
+    expect(bindings).not.toContain("musl_x64");
+  },
+);
+
 it("runs the packaged server and native engines outside the checkout without model weights", async () => {
   const root = await backendDirectory("movo zażółć ");
   const bundle = join(root, "app");
-  await cp(process.env.MOVO_TEST_RUNTIME ?? "dist/desktop", bundle, { recursive: true });
+  await cp(runtime, bundle, { recursive: true });
   const run = (args: string[]) =>
     promisify(execFile)(join(bundle, executableName("node")), args, {
       cwd: bundle,
