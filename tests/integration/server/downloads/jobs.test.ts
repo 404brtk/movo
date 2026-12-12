@@ -32,6 +32,13 @@ const fixtureDownload: MediaDownloader["download"] = (url, directory, update) =>
     return { path, preview: yield* preview(url) };
   });
 
+function holdDownload(started: Deferred.Deferred<void>, finishing: Deferred.Deferred<void>) {
+  return Deferred.succeed(started, undefined).pipe(
+    Effect.andThen(Effect.never),
+    Effect.ensuring(Deferred.await(finishing)),
+  );
+}
+
 async function withJobs(
   signal: AbortSignal,
   test: (database: AppDatabase, directory: string) => Effect.Effect<void, unknown, Scope.Scope>,
@@ -458,7 +465,7 @@ describe("persistent download jobs", () => {
   }) => {
     await withJobs(signal, (database, directory) =>
       Effect.gen(function* () {
-        const gate = yield* Deferred.make<void>();
+        const started = yield* Deferred.make<void>();
         let active = 0;
         let maximum = 0;
         let cleaned = false;
@@ -467,7 +474,10 @@ describe("persistent download jobs", () => {
           Effect.gen(function* () {
             active++;
             maximum = Math.max(maximum, active);
-            if (url === firstUrl) yield* Deferred.await(gate);
+            if (url === firstUrl) {
+              yield* Deferred.succeed(started, undefined);
+              return yield* Effect.never;
+            }
             return yield* fixtureDownload(url, path, update);
           }).pipe(
             Effect.ensuring(
@@ -484,7 +494,8 @@ describe("persistent download jobs", () => {
         const first = yield* jobs.enqueue(firstUrl);
         const second = yield* jobs.enqueue(secondUrl);
         const worker = yield* jobs.start();
-        yield* waitFor(jobs, first.id, "running");
+        yield* Deferred.await(started);
+        expect((yield* jobs.get(first.id)).status).toBe("running");
         expect((yield* jobs.get(second.id)).status).toBe("queued");
         yield* jobs.cancel(first.id);
         expect(cleaned).toBe(true);
@@ -503,13 +514,14 @@ describe("persistent download jobs", () => {
     await withJobs(signal, (database, directory) => {
       const finishing = Deferred.makeUnsafe<void>();
       return Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
         const received: string[] = [];
         let attempts = 0;
         const tools = createMediaTools({ dataDirectory: directory });
         const download: MediaDownloader["download"] = (url, path, update, preset) => {
           received.push(url);
           return url === firstUrl && ++attempts === 1
-            ? Effect.never.pipe(Effect.ensuring(Deferred.await(finishing)))
+            ? holdDownload(started, finishing)
             : fixtureDownload(url, path, update, preset);
         };
         const jobs = createDownloads(database, { dataDirectory: directory }, tools, {
@@ -518,7 +530,7 @@ describe("persistent download jobs", () => {
         });
         const first = yield* jobs.enqueue(firstUrl);
         const worker = yield* jobs.start();
-        yield* waitFor(jobs, first.id, "running");
+        yield* Deferred.await(started);
         const cancelling = yield* Effect.forkChild(jobs.cancel(first.id));
         yield* waitFor(jobs, first.id, "cancelled");
         const batch = yield* jobs.enqueueAll([{ url: firstUrl }, { url: secondUrl }]);
@@ -538,12 +550,13 @@ describe("persistent download jobs", () => {
     await withJobs(signal, (database, directory) => {
       const finishing = Deferred.makeUnsafe<void>();
       return Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
         const received: string[] = [];
         const tools = createMediaTools({ dataDirectory: directory });
         const download: MediaDownloader["download"] = (url, path, update, preset) => {
           received.push(url);
           return received.length === 1
-            ? Effect.never.pipe(Effect.ensuring(Deferred.await(finishing)))
+            ? holdDownload(started, finishing)
             : fixtureDownload(url, path, update, preset);
         };
         const jobs = createDownloads(database, { dataDirectory: directory }, tools, {
@@ -552,7 +565,7 @@ describe("persistent download jobs", () => {
         });
         const job = yield* jobs.enqueue(firstUrl);
         const worker = yield* jobs.start();
-        yield* waitFor(jobs, job.id, "running");
+        yield* Deferred.await(started);
         const cancelling = yield* Effect.forkChild(jobs.cancel(job.id));
         yield* waitFor(jobs, job.id, "cancelled");
         const retrying = yield* Effect.forkChild(jobs.retry(job.id));
