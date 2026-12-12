@@ -33,7 +33,16 @@ it("runs the packaged server and native engines outside the checkout without mod
       }),
     ]);
     const url = `http://127.0.0.1:${port}`;
-    expect(await (await fetch(url)).text()).toContain("<title>movo</title>");
+    const page = await fetch(url);
+    expect(await page.text()).toContain("<title>movo</title>");
+    const policy = page.headers.get("content-security-policy");
+    expect(policy).toContain("default-src 'self'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).not.toContain("unsafe-eval");
+    expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(
+      (await fetch(url + "/api/media", { headers: { origin: "https://foreign.example" } })).status,
+    ).toBe(403);
     expect(await (await fetch(url + "/api/health")).json()).toEqual({ status: "ok" });
     instance.child.stdin.end();
     expect(await instance.finished).toMatchObject({ code: 0 });

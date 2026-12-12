@@ -16,6 +16,7 @@
     "desktop:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "desktop:build": "tauri build",
     "test:desktop": "vitest run --config vitest.real.config.ts tests/real/desktop.test.ts",
+    "test:desktop:transcription": "vitest run --config vitest.real.config.ts tests/real/desktop-transcription.test.ts",
     "lint": "node tooling/lint/run.ts",
     "lint:fix": "node tooling/lint/run.ts --fix",
     "format": "oxfmt --write .",

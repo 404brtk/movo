@@ -65,6 +65,9 @@ for (const name of runtimePackages) {
     filter: (file) =>
       ![
         join(path, "node_modules"),
+        join("node_modules/better-sqlite3/deps"),
+        join("node_modules/better-sqlite3/src"),
+        join("node_modules/better-sqlite3/binding.gyp"),
         join("node_modules/better-sqlite3/prebuilds"),
         join("node_modules/onnxruntime-node/bin"),
       ].includes(file),

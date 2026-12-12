@@ -61,4 +61,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 
 The desktop test runs a copy outside the checkout with a temporary library and probes native dependencies without model weights. Cargo builds need the prepared resources. After changing a native package, check its shipped file layout against `tooling/desktop/prepare.ts`.
 
+With Parakeet Ultra already cached and FFmpeg and FFprobe available, run `bun run test:desktop:transcription`. This opt-in test copies the cached model to a temporary directory, closes the desktop pipe during transcription of the speech fixture, restarts the server and retries the interrupted job. It checks the original audio and the completion event. It does not download weights or invoke the operating system's notification UI.
+
+The production server sets a [Content Security Policy](https://v2.tauri.app/security/csp/) on the web build. Scripts come from the app origin. Connections are limited to that origin and the Tauri IPC endpoints. The desktop [capability](https://v2.tauri.app/security/capabilities/) is scoped to the main window and its exact origin. The local HTTP API remains accessible to other local processes. Run movo under a trusted OS account.
+
 On each OS, install the resulting package on a clean system. Check launch without a system Node installation, duplicate launch, port conflicts, import, playback and seeking, transcript export, application shutdown during a job, restart and preservation of the library after reinstall. Verify transcription, speaker labels and semantic search separately with the optional models installed. Record the OS, CPU architecture and actual inference device alongside the test results.
