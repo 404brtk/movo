@@ -1,0 +1,44 @@
+# Desktop builds
+
+movo uses a Tauri window and a private copy of Node to run the same server and web build as the browser application. The window opens the loopback address reported by its own server. Closing the window offers **Quit** or **Keep running**. The second choice hides the window when a tray is available on Windows or macOS and minimizes it otherwise. Use **Open movo** in the tray or launch movo again to restore it.
+
+The server uses the same library, model cache, port and MCP endpoint as browser mode. Stop a separately running backend before opening the same library in the desktop app. Environment overrides such as `MOVO_DATA_DIR` and `PORT` must be set in the launching environment. The installed app does not load a development `.env` file. Preferences stored in the browser's local storage stay in that browser.
+
+## Local development
+
+Install the Node distribution pinned in `.node-version`, Bun, stable Rust with Cargo, and the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the target system. Use the official Node archive layout with its LICENSE file. Build on a host matching the target CPU and operating system.
+
+```sh
+bun install --frozen-lockfile
+bun run desktop:dev
+```
+
+The desktop command prepares the production web and server assets before starting the shell. Restart it after editing TypeScript. For live web changes, use `bun run dev` separately. To exercise a disposable library, set `MOVO_DATA_DIR` and `HF_HUB_CACHE` to separate absolute temporary paths before launching.
+
+## Packages
+
+| Host                 | Command                                    | Output under `src-tauri/target/release/bundle/` |
+| -------------------- | ------------------------------------------ | ----------------------------------------------- |
+| Windows x64          | `bun run desktop:build --bundles nsis`     | `nsis/*.exe`                                    |
+| Linux x64 with glibc | `bun run desktop:build --bundles appimage` | `appimage/*.AppImage`                           |
+| macOS Apple Silicon  | `bun run desktop:build --bundles dmg`      | `dmg/*.dmg`                                     |
+
+The packaging step rebuilds `dist/desktop`. It includes the current Node executable, native packages for the host, JavaScript entry points, web assets and SQLite migrations. Model weights, FFmpeg, FFprobe and yt-dlp remain optional downloads. The Windows build has no publisher certificate. The macOS build uses [ad hoc signing](https://v2.tauri.app/distribute/sign/macos/). Test downloaded packages under normal OS security settings before distribution.
+
+The **Desktop packages** workflow runs only on manual dispatch. Check [Actions usage and limits](https://docs.github.com/en/actions/concepts/billing-and-usage) before running it. It produces three separate test artifacts with SHA-256 checksums, retained for three days. It does not publish releases or sign with paid credentials. Review the licenses of the actual shipped files, including [Linux media plugins](https://v2.tauri.app/distribute/appimage/), before public distribution.
+
+## Verification
+
+Run the [standard checks](testing.md) and then run the following from the repository root.
+
+```sh
+bun run desktop:prepare
+bun run test:desktop
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+```
+
+The desktop test runs a copy outside the checkout with a temporary library and probes native dependencies without model weights. Cargo builds need the prepared resources. After changing a native package, check its shipped file layout against `tooling/desktop/prepare.ts`.
+
+On each OS, install the resulting package on a clean system. Check launch without a system Node installation, duplicate launch, port conflicts, import, playback and seeking, transcript export, application shutdown during a job, restart and preservation of the library after reinstall. Verify transcription, speaker labels and semantic search separately with the optional models installed. Record the OS, CPU architecture and actual inference device alongside the test results.

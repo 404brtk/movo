@@ -13,6 +13,10 @@ A local media workspace. Import audio and video or download public videos and po
 
 Bun manages dependencies and invokes scripts. Node runs the backend and JavaScript tooling. Use the pinned Node version when installing dependencies because SQLite uses a native addon.
 
+## Desktop builds
+
+The [desktop guide](docs/desktop.md) covers running the same workspace in Tauri, testing its packaged Node backend and building local installers.
+
 ## Start developing
 
 ```sh
