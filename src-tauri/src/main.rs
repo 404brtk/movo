@@ -122,12 +122,10 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             if matches!(url.scheme(), "https" | "http")
                 && let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
             {
+                eprintln!("Could not open link: {error}");
                 handle
                     .dialog()
-                    .message(format!(
-                        "{}\n{error}",
-                        language::messages(&handle).link_failed
-                    ))
+                    .message(&language::messages(&handle).link_failed)
                     .show(|_| {});
             }
             NewWindowResponse::Deny
@@ -211,10 +209,16 @@ fn main() {
         .run(move |app, event| match event {
             RunEvent::Ready => match launch(app) {
                 Ok(service) => backend = Some(service),
-                Err(error) => service_error(
-                    app,
-                    format!("{}\n{error}", language::messages(app).startup_failed),
-                ),
+                Err(error) => {
+                    eprintln!("Could not start movo: {error}");
+                    let labels = language::messages(app);
+                    let message = error
+                        .downcast_ref::<backend::StartupFailure>()
+                        .map_or(labels.startup_failed.as_str(), |failure| {
+                            failure.message(labels)
+                        });
+                    service_error(app, message.into());
+                }
             },
             RunEvent::Exit => {
                 preferences::finish(app);

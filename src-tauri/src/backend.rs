@@ -1,4 +1,4 @@
-use crate::service::Service;
+use crate::{language::Messages, service::Service};
 use std::{
     io::{self, BufRead, BufReader},
     path::Path,
@@ -18,8 +18,43 @@ pub struct Backend {
     stopping: Arc<AtomicBool>,
 }
 
-fn read_port(reader: &mut impl BufRead) -> io::Result<u16> {
-    let mut diagnostic = String::new();
+#[derive(Debug, Default)]
+pub struct StartupFailure {
+    code: Option<String>,
+    diagnostic: String,
+}
+
+impl StartupFailure {
+    pub fn message<'a>(&self, labels: &'a Messages) -> &'a str {
+        match self.code.as_deref() {
+            Some("libraryBusy") => &labels.library_busy,
+            Some("portBusy") => &labels.port_busy,
+            Some("configuration") => &labels.invalid_configuration,
+            Some("timeout") => &labels.startup_timeout,
+            _ => &labels.startup_failed,
+        }
+    }
+}
+
+impl std::fmt::Display for StartupFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Local service failed to start: {}", self.diagnostic)
+    }
+}
+
+impl std::error::Error for StartupFailure {}
+
+impl From<io::Error> for StartupFailure {
+    fn from(error: io::Error) -> Self {
+        Self {
+            code: None,
+            diagnostic: error.to_string(),
+        }
+    }
+}
+
+fn read_port(reader: &mut impl BufRead) -> Result<u16, StartupFailure> {
+    let mut failure = StartupFailure::default();
     for line in reader.lines() {
         let line = line?;
         if let Some(value) = line.strip_prefix("MOVO_READY ") {
@@ -27,16 +62,17 @@ fn read_port(reader: &mut impl BufRead) -> io::Result<u16> {
                 .parse::<u16>()
                 .ok()
                 .filter(|port| *port >= 1024)
-                .ok_or_else(|| io::Error::other("Invalid local service port"));
+                .ok_or_else(|| io::Error::other("Invalid local service port").into());
         }
-        if diagnostic.len() < 2048 {
-            diagnostic.push_str(&line);
-            diagnostic.push('\n');
+        if let Some(code) = line.strip_prefix("MOVO_STARTUP_ERROR ") {
+            failure.code = Some(code.into());
+        }
+        if failure.diagnostic.len() < 2048 {
+            failure.diagnostic.push_str(&line);
+            failure.diagnostic.push('\n');
         }
     }
-    Err(io::Error::other(format!(
-        "The local service stopped before startup.\n{diagnostic}"
-    )))
+    Err(failure)
 }
 
 impl Backend {
@@ -45,7 +81,7 @@ impl Backend {
         development: bool,
         on_notification: impl Fn(&str) + Send + 'static,
         on_exit: impl FnOnce() + Send + 'static,
-    ) -> io::Result<(Self, u16)> {
+    ) -> Result<(Self, u16), StartupFailure> {
         let mut command = if development {
             let mut node = Command::new("node");
             node.current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
@@ -113,8 +149,9 @@ impl Backend {
         });
         let port = receiver
             .recv_timeout(Duration::from_secs(60))
-            .map_err(|error| {
-                io::Error::other(format!("Could not start the local service: {error}"))
+            .map_err(|error| StartupFailure {
+                code: (error == mpsc::RecvTimeoutError::Timeout).then(|| "timeout".into()),
+                diagnostic: error.to_string(),
             })??;
         Ok((backend, port))
     }

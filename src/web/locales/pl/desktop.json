@@ -5,7 +5,11 @@
   "quit": "Zakończ",
   "keepRunning": "Pozostaw w tle",
   "confirmQuit": "Zakończyć movo? Trwające importy, pobieranie i transkrypcje zostaną przerwane.",
-  "startupFailed": "Nie udało się uruchomić movo.",
+  "startupFailed": "Nie udało się uruchomić movo. Uruchom aplikację ponownie. Jeśli problem się powtórzy, sprawdź instalację i dostęp do biblioteki.",
+  "libraryBusy": "Inna instancja movo korzysta z tej biblioteki. Zatrzymaj działający serwer lub ustaw inną ścieżkę w MOVO_DATA_DIR, a następnie uruchom movo ponownie.",
+  "portBusy": "Port lokalny jest zajęty. Zatrzymaj drugą usługę lub ustaw zmienną PORT na numer wolnego portu, a następnie uruchom movo ponownie.",
+  "invalidConfiguration": "Sprawdź ustawienia usługi lokalnej. PORT musi być liczbą całkowitą od 1024 do 65535, a MOVO_DATA_DIR musi wskazywać ścieżkę bezwzględną.",
+  "startupTimeout": "Uruchamianie usługi lokalnej trwało zbyt długo. Uruchom movo ponownie.",
   "serviceStopped": "Usługa lokalna nieoczekiwanie zakończyła działanie.",
   "linkFailed": "Nie udało się otworzyć linku.",
   "transcription": {

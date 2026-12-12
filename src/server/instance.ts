@@ -3,6 +3,8 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { Effect } from "effect";
 
+export class LibraryInUse extends Error {}
+
 export function acquireDataDirectory(directory: string) {
   return Effect.acquireRelease(
     Effect.tryPromise({
@@ -16,7 +18,7 @@ export function acquireDataDirectory(directory: string) {
         } catch (cause) {
           database.close();
           if (cause instanceof Database.SqliteError && cause.code === "SQLITE_BUSY")
-            throw new Error(
+            throw new LibraryInUse(
               "Another Movo backend is already using this data directory. Stop it or choose a different MOVO_DATA_DIR.",
               { cause },
             );

@@ -3,8 +3,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import { readPort } from "./src/server/config.ts";
 
-const port = Number(loadEnv("development", import.meta.dirname, "PORT").PORT ?? "4310");
+const port = readPort(loadEnv("development", import.meta.dirname, "PORT").PORT);
 
 export default defineConfig({
   plugins: [

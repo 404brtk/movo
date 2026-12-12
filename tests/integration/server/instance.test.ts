@@ -148,7 +148,8 @@ it("rejects a second backend for the same data directory and releases ownership 
     }
     await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
-  const first = backend(directory, await freePort());
+  const firstPort = await freePort();
+  const first = backend(directory, firstPort);
   children.push(first);
   await Promise.race([
     first.ready,
@@ -156,7 +157,7 @@ it("rejects a second backend for the same data directory and releases ownership 
       throw new Error(result.output);
     }),
   ]);
-  const second = backend(directory, await freePort());
+  const second = backend(directory, await freePort(), { desktop: true });
   children.push(second);
   const result = await Promise.race([
     second.finished.then((exit) => ({ started: false, ...exit })),
@@ -164,7 +165,13 @@ it("rejects a second backend for the same data directory and releases ownership 
   ]);
   expect(result.started).toBe(false);
   expect(result.code).not.toBe(0);
+  expect(result.output).toContain("MOVO_STARTUP_ERROR libraryBusy\n");
   expect(result.output).toContain("Another Movo backend is already using this data directory");
+  const conflict = backend(join(directory, "independent"), firstPort, { desktop: true });
+  children.push(conflict);
+  const failed = await conflict.finished;
+  expect(failed.code).not.toBe(0);
+  expect(failed.output).toContain("MOVO_STARTUP_ERROR portBusy\n");
   first.child.kill("SIGKILL");
   await first.finished;
   const port = await freePort();

@@ -5,7 +5,11 @@
   "quit": "Quit",
   "keepRunning": "Keep running",
   "confirmQuit": "Quit movo? Running imports, downloads and transcriptions will stop.",
-  "startupFailed": "Could not start movo.",
+  "startupFailed": "Could not start movo. Restart the app. If the problem persists, check the installation and access to your library.",
+  "libraryBusy": "Another instance of movo is using this library. Stop the running server or choose a different MOVO_DATA_DIR, then restart movo.",
+  "portBusy": "The local port is in use. Stop the other service or set PORT to a different free port, then restart movo.",
+  "invalidConfiguration": "Check the local service settings. PORT must be an integer from 1024 to 65535 and MOVO_DATA_DIR must be an absolute path.",
+  "startupTimeout": "The local service took too long to start. Restart movo to try again.",
   "serviceStopped": "The local service stopped unexpectedly.",
   "linkFailed": "Could not open the link.",
   "transcription": {

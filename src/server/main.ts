@@ -13,7 +13,7 @@ import { createDownloads } from "./downloads/jobs.ts";
 import { createMediaDownloader } from "./downloads/ytdlp.ts";
 import { createYtdlp } from "./media-tools/ytdlp.ts";
 import { createModels } from "./models/models.ts";
-import { acquireDataDirectory } from "./instance.ts";
+import { acquireDataDirectory, LibraryInUse } from "./instance.ts";
 import { createTranscriptions } from "./transcriptions/jobs.ts";
 import { createTranscriptionEngine } from "./transcriptions/engine.ts";
 import { createMediaLibrary } from "./media/library.ts";
@@ -28,10 +28,20 @@ import { windowsSystemDirectory } from "./process/platform.ts";
 
 const desktop = process.argv.includes("--desktop");
 
+function startupError(code: "configuration" | "libraryBusy" | "portBusy") {
+  if (desktop) process.stdout.write(`MOVO_STARTUP_ERROR ${code}\n`);
+}
+
 const program = Effect.gen(function* () {
-  const config = yield* Effect.try(() => readServerConfig(process.env));
+  const config = yield* Effect.try(() => readServerConfig(process.env)).pipe(
+    Effect.tapError(() => Effect.sync(() => startupError("configuration"))),
+  );
   if (process.platform === "win32") yield* Effect.try(() => windowsSystemDirectory());
-  yield* acquireDataDirectory(config.dataDirectory);
+  yield* acquireDataDirectory(config.dataDirectory).pipe(
+    Effect.tapError((error) =>
+      error instanceof LibraryInUse ? Effect.sync(() => startupError("libraryBusy")) : Effect.void,
+    ),
+  );
   const database = yield* openDatabase(config.databasePath);
   const staticDirectory = process.env.NODE_ENV === "production" ? resolve("dist/web") : undefined;
   if (staticDirectory && !existsSync(resolve(staticDirectory, "index.html"))) {
@@ -146,9 +156,13 @@ const program = Effect.gen(function* () {
       () =>
         new Promise<ReturnType<typeof serve>>((resolveServer, rejectServer) => {
           const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: config.port });
-          server.once("error", rejectServer);
+          const failed = (error: NodeJS.ErrnoException) => {
+            if (error.code === "EADDRINUSE") startupError("portBusy");
+            rejectServer(error);
+          };
+          server.once("error", failed);
           server.once("listening", () => {
-            server.off("error", rejectServer);
+            server.off("error", failed);
             resolveServer(server);
           });
         }),
