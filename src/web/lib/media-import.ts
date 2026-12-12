@@ -9,7 +9,7 @@ import {
   tagsOptions,
 } from "./api.ts";
 
-export type ImportEntry = { id: number; file: File; error: string | null };
+export type ImportEntry = { id: number; file: File; error: ApiError | null };
 export type ImportOutcome = "toolsMissing" | "cancelled" | "rejected" | "imported";
 
 const fileRejectionStatuses = new Set([400, 413, 415]);
@@ -62,9 +62,8 @@ export function useMediaImport() {
           if (abort.signal.aborted) return "cancelled";
           if (!(error instanceof ApiError && fileRejectionStatuses.has(error.status))) throw error;
           rejected = true;
-          const { message } = error;
           setEntries((current) =>
-            current.map((item) => (item.id === entry.id ? { ...item, error: message } : item)),
+            current.map((item) => (item.id === entry.id ? { ...item, error } : item)),
           );
         }
       }

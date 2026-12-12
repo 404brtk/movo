@@ -48,3 +48,29 @@ test("imports a recording with the Polish controls on a narrow screen", async ({
     .toBe(true);
   await page.screenshot({ path: testInfo.outputPath("polish-player.png"), fullPage: true });
 });
+
+test("retranslates an existing Settings error without repeating the request", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/models", (route) => {
+    requests++;
+    return route.fulfill({
+      status: 503,
+      json: {
+        error: "Download MovoTest from Settings before transcribing a recording.",
+        code: "missingTranscription",
+        parameters: { name: "MovoTest" },
+      },
+    });
+  });
+  await page.goto("/settings");
+  const alert = page.getByRole("alert").filter({ hasText: "MovoTest" });
+  await expect(alert).toContainText(
+    "Przed transkrypcją nagrania pobierz model MovoTest w ustawieniach.",
+  );
+  const before = requests;
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await expect(alert).toContainText(
+    "Download MovoTest from Settings before transcribing a recording.",
+  );
+  expect(requests).toBe(before);
+});

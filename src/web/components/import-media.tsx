@@ -39,7 +39,9 @@ function ImportRow({
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px] font-medium">{entry.file.name}</p>
         {entry.error ? (
-          <p className="mt-0.5 text-xs/[17px] wrap-anywhere text-destructive">{entry.error}</p>
+          <p className="mt-0.5 text-xs/[17px] wrap-anywhere text-destructive">
+            {entry.error.message}
+          </p>
         ) : null}
       </div>
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">

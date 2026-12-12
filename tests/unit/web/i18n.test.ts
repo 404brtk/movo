@@ -1,3 +1,5 @@
+import { ApiError } from "../../../src/web/lib/api.ts";
+import { describeBulkDeletion } from "../../../src/web/lib/library-selection.ts";
 import { afterEach, expect, test } from "vitest";
 import i18n, { resources } from "../../../src/web/i18n.ts";
 import { jobError, requestError } from "../../../src/web/lib/errors.ts";
@@ -50,4 +52,26 @@ test("translates error codes and saved diagnostics without losing unknown detail
   expect(jobError("FFmpeg EIO")).toContain("FFmpeg EIO");
   await i18n.changeLanguage("en");
   expect(jobError("The translation was stopped.")).toBe("The translation was stopped.");
+});
+
+test("formats retained API failures and rejected bulk items in the active language", async () => {
+  const cause = new Error("offline");
+  const network = new ApiError(0, "network", cause);
+  const http = new ApiError(502, "http");
+  const rejected = [
+    {
+      title: "Demo",
+      error: new ApiError(404, {
+        error: "This recording no longer exists.",
+        code: "recordingMissing",
+      }),
+    },
+  ];
+  expect(network.cause).toBe(cause);
+  expect(http.message).toBe("The local app returned HTTP 502.");
+  expect(describeBulkDeletion(1, rejected)).toContain("This recording no longer exists.");
+  await i18n.changeLanguage("pl");
+  expect(network.message).toContain("Nie można połączyć");
+  expect(http.message).toBe("Aplikacja lokalna zwróciła błąd HTTP 502.");
+  expect(describeBulkDeletion(1, rejected)).toContain("To nagranie już nie istnieje.");
 });

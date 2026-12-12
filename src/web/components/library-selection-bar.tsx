@@ -22,7 +22,11 @@ import {
   retryTranscription,
   transcriptionOptions,
 } from "../lib/api.ts";
-import { type BulkFailure, describeBulkDeletion } from "../lib/library-selection.ts";
+import {
+  type BulkFailure,
+  describeBulkDeletion,
+  failureMessage,
+} from "../lib/library-selection.ts";
 import { canStartTranscription } from "../lib/library-view.ts";
 import { forgetDeletedRecording } from "../lib/recording-mutations.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -31,9 +35,6 @@ import { Spinner } from "./spinner.tsx";
 import { BulkTagsPanel, TagPopover } from "./tag-popovers.tsx";
 import { Button } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
-
-const failureMessage = (error: unknown) =>
-  error instanceof Error ? error.message : i18n.t("library:failure");
 
 async function applyInOrder(
   targets: readonly LibraryItem[],
@@ -47,7 +48,7 @@ async function applyInOrder(
     }
     return { done, failure: null };
   } catch (error) {
-    return { done, failure: failureMessage(error) };
+    return { done, failure: { error } };
   }
 }
 
@@ -109,7 +110,7 @@ function useBulkDeletion(onFinished: (failures: readonly BulkFailure[]) => void)
           queryClient.removeQueries({ queryKey: transcriptionOptions(target.id).queryKey });
           if (deletion.cleanupError) cleanupErrors.push(deletion.cleanupError);
         } catch (error) {
-          failures.push({ title: target.title, message: failureMessage(error) });
+          failures.push({ title: target.title, error });
         }
       }
       return { total: targets.length, failures, cleanupErrors };
@@ -281,7 +282,7 @@ export function LibrarySelectionBar() {
       {[transcribe.data?.failure, pin.data?.failure].map((failure, index) =>
         failure ? (
           <p key={index} role="alert" className="mt-2 text-xs text-destructive">
-            {failure}
+            {failureMessage(failure.error)}
           </p>
         ) : null,
       )}

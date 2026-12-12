@@ -110,13 +110,31 @@ const jsonBody = (body: unknown) => ({
   init: { body: JSON.stringify(body), headers: { "content-type": "application/json" } },
 });
 
+type ApiProblem =
+  | typeof ApiErrorResponse.Type
+  | "network"
+  | "response"
+  | "http"
+  | "invalid"
+  | "empty"
+  | "fileLarge";
+
 export class ApiError extends Error {
+  readonly problem: ApiProblem;
   readonly status: number;
 
-  constructor(status: number, message: string, cause?: unknown) {
-    super(message, { cause });
+  constructor(status: number, problem: ApiProblem, cause?: unknown) {
+    super(undefined, { cause });
+    this.problem = problem;
     this.name = "ApiError";
     this.status = status;
+  }
+
+  override get message() {
+    const problem = this.problem;
+    return typeof problem === "string"
+      ? i18n.t(problem, { ns: "errors", status: this.status })
+      : requestError(problem.error, problem.code, problem.parameters);
   }
 }
 
@@ -128,26 +146,20 @@ async function readResponse<S extends Schema.ConstraintDecoder<unknown>>(
   try {
     response = await request;
   } catch (cause) {
-    throw new ApiError(0, i18n.t("errors:network"), cause);
+    throw new ApiError(0, "network", cause);
   }
   let payload: unknown;
   try {
     payload = await response.json();
   } catch (cause) {
-    throw new ApiError(response.status, i18n.t("errors:response"), cause);
+    throw new ApiError(response.status, "response", cause);
   }
   if (!response.ok) {
     const error = Schema.decodeUnknownResult(ApiErrorResponse)(payload);
-    throw new ApiError(
-      response.status,
-      Result.isSuccess(error)
-        ? requestError(error.success.error, error.success.code, error.success.parameters)
-        : i18n.t("errors:http", { status: response.status }),
-    );
+    throw new ApiError(response.status, Result.isSuccess(error) ? error.success : "http");
   }
   const result = Schema.decodeUnknownResult(schema)(payload);
-  if (Result.isFailure(result))
-    throw new ApiError(response.status, i18n.t("errors:invalid"), result.failure);
+  if (Result.isFailure(result)) throw new ApiError(response.status, "invalid", result.failure);
   return result.success;
 }
 
@@ -234,8 +246,8 @@ export async function importMedia(
   }: { transcribe: boolean; tagIds: readonly string[]; signal: AbortSignal },
 ) {
   const tags = tagIdList(tagIds);
-  if (file.size === 0) throw new ApiError(400, i18n.t("errors:empty"));
-  if (file.size > maxImportBytes) throw new ApiError(413, i18n.t("errors:fileLarge"));
+  if (file.size === 0) throw new ApiError(400, "empty");
+  if (file.size > maxImportBytes) throw new ApiError(413, "fileLarge");
   return readResponse(
     client.api.media.$post(
       {
@@ -834,7 +846,7 @@ export async function deleteChat(id: string) {
   try {
     response = await client.api.ask.chats[":id"].$delete({ param: { id } });
   } catch (cause) {
-    throw new ApiError(0, i18n.t("errors:network"), cause);
+    throw new ApiError(0, "network", cause);
   }
   if (!response.ok) await readResponse(Promise.resolve(response), ChatDetail);
 }
