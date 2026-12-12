@@ -1,15 +1,13 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:net";
 import { access, chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { acquireDataDirectory } from "../../../src/server/instance.ts";
 import { openDatabase } from "../../../src/server/db/database.ts";
 import { mediaItems } from "../../../src/server/media/media.schema.ts";
+import { backend, freePort } from "../../helpers/backend.ts";
 
 it("holds ownership until scope exit and allows independent data directories", async () => {
   const directory = await mkdtemp(join(tmpdir(), "movo-instance-scope-"));
@@ -61,58 +59,10 @@ it("preserves storage errors and releases a failed lock connection for repair", 
   ).resolves.toBeDefined();
 });
 
-async function freePort() {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  await new Promise<void>((resolve, reject) =>
-    server.close((error) => (error ? reject(error) : resolve())),
-  );
-  if (!address || typeof address === "string") throw new Error("Missing test port.");
-  return address.port;
-}
-
-function backend(directory: string, port: number, desktop = false) {
-  const child = spawn(
-    process.execPath,
-    [
-      fileURLToPath(new URL("../../../src/server/main.ts", import.meta.url)),
-      ...(desktop ? ["--desktop"] : []),
-    ],
-    {
-      windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe"],
-      env: {
-        ...process.env,
-        NODE_ENV: "development",
-        MOVO_DATA_DIR: directory,
-        PORT: String(port),
-        HF_HUB_CACHE: join(directory, "hf-cache"),
-      },
-    },
-  );
-  let stdout = "";
-  let stderr = "";
-  const ready = new Promise<void>((resolve) => {
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout = (stdout + chunk.toString()).slice(-8192);
-      if (stdout.includes(desktop ? `MOVO_READY ${port}\n` : "Local service listening")) resolve();
-    });
-  });
-  child.stderr.on("data", (chunk: Buffer) => {
-    stderr = (stderr + chunk.toString()).slice(-8192);
-  });
-  const finished = new Promise<{ code: number | null; output: string }>((resolve, reject) => {
-    child.once("error", reject);
-    child.once("close", (code) => resolve({ code, output: stdout + stderr }));
-  });
-  return { child, ready, finished };
-}
-
 it("announces the desktop listener and releases the library when its owner disconnects", async () => {
   const directory = await mkdtemp(join(tmpdir(), "movo-desktop-"));
   const port = await freePort();
-  const instance = backend(directory, port, true);
+  const instance = backend(directory, port, { desktop: true });
   onTestFinished(async () => {
     if (instance.child.exitCode === null) instance.child.kill();
     await instance.finished;
