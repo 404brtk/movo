@@ -1,4 +1,15 @@
-import { useCallback, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { jobError } from "../lib/errors.ts";
+import i18n from "../i18n.ts";
+import { useTranslation } from "react-i18next";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -70,26 +81,27 @@ export interface SummaryContext {
   onSeek: ((milliseconds: number) => void) | undefined;
 }
 
-const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
-
 function staleNotice(stale: NonNullable<RecordingOverview["stale"]>) {
-  if (stale.reason === "transcribed-again") return "The recording was transcribed again";
-  if (stale.reason === "unverified") return "The transcript may have changed since this summary";
+  if (stale.reason === "transcribed-again") return i18n.t("recording:transcribedAgain");
+  if (stale.reason === "unverified") return i18n.t("recording:possiblyChanged");
   return stale.places === null
-    ? "The transcript changed since this summary"
-    : `The transcript changed in ${countLabel(stale.places, "place")} since this summary`;
+    ? i18n.t("recording:changed")
+    : i18n.t("recording:changedPlaces", { count: stale.places });
 }
 
 const summaryText = (summary: Pick<Summary, "text" | "keyPoints">) =>
   [
     summary.text,
-    ...(summary.keyPoints.length > 0 ? ["", "Key points", timedLines(summary.keyPoints)] : []),
+    ...(summary.keyPoints.length > 0
+      ? ["", i18n.t("recording:keyPoints"), timedLines(summary.keyPoints)]
+      : []),
   ].join("\n");
 
 function SummaryLabel({ labelId, children }: { labelId: string; children?: ReactNode }) {
+  const { t } = useTranslation("recording");
   return (
     <div className="mb-1.5 flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
-      <h2 id={labelId}>Summary</h2>
+      <h2 id={labelId}>{t("summary")}</h2>
       <span className="flex-1" />
       {children}
     </div>
@@ -165,10 +177,11 @@ function KeyPoints({
   summary: Pick<Summary, "keyPoints">;
   onSeek: ((milliseconds: number) => void) | undefined;
 }) {
+  const { t } = useTranslation("recording");
   if (summary.keyPoints.length === 0) return null;
   return (
     <div className="pt-5 pb-1">
-      <h3 className="mb-1 text-xs font-medium text-muted-foreground">Key points</h3>
+      <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("keyPoints")}</h3>
       <ul>
         {summary.keyPoints.map((point) => {
           const time = formatMoment(point.startMs);
@@ -185,7 +198,7 @@ function KeyPoints({
               {onSeek ? (
                 <button
                   type="button"
-                  aria-label={`Jump to ${time}, ${point.text}`}
+                  aria-label={t("jumpToPoint", { time, text: point.text })}
                   className={cn(
                     rowClassName,
                     "cursor-pointer transition-colors duration-150 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -216,6 +229,7 @@ function SummaryBody({
   onSeek: ((milliseconds: number) => void) | undefined;
   footer?: ReactNode;
 }) {
+  const { t } = useTranslation("recording");
   const [expanded, setExpanded] = useSummaryExpanded();
   const [animate, setAnimate] = useState(false);
   const [heights, measure] = useSummaryHeights();
@@ -274,9 +288,11 @@ function SummaryBody({
                   );
               }}
             >
-              {expanded ? "Show less" : "Read more"}
+              {expanded ? t("showLess") : t("readMore")}
               {!expanded && points > 0 ? (
-                <span className="font-normal opacity-85">· {countLabel(points, "key point")}</span>
+                <span className="font-normal opacity-85">
+                  · {t("keyPointCount", { count: points })}
+                </span>
               ) : null}
               <HugeiconsIcon
                 icon={expanded ? ArrowUp01Icon : ArrowDown01Icon}
@@ -298,13 +314,14 @@ function writingMessage(
 ) {
   const parts =
     writing.part !== null && writing.parts !== null
-      ? `part ${writing.part} of ${writing.parts}`
+      ? i18n.t("recording:part", { part: writing.part, total: writing.parts })
       : null;
-  if (!translation) return parts ? `Reading the whole transcript, ${parts}` : "Writing the summary";
+  if (!translation)
+    return parts ? i18n.t("recording:reading", { parts }) : i18n.t("recording:writing");
   const reading = parts
-    ? `Reading the ${translation.original} original, ${parts}`
-    : `Writing the summary from the ${translation.original} original`;
-  return `${reading} · ${translation.follows} follows right after`;
+    ? i18n.t("recording:readingOriginal", { original: translation.original, parts })
+    : i18n.t("recording:writingOriginal", { original: translation.original });
+  return i18n.t("recording:translationFollows", { reading, language: translation.follows });
 }
 
 function WritingState({ message }: { message: string }) {
@@ -333,13 +350,14 @@ function TranslatedSummaryEditor({
   summary: TranslatedSummary;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("recording");
   const { mediaId, language, nameOf } = useRecordingLanguage();
   const client = useQueryClient();
   const [text, setText] = useState(summary.text);
   const [points, setPoints] = useState(() => summary.keyPoints.map((point) => point.text));
   const save = useMutation({
     mutationFn: () => {
-      if (!language) throw new Error("Choose a translation first.");
+      if (!language) throw new Error(t("chooseTranslation"));
       return editTranslatedSummary(mediaId, language, {
         text: text.trim(),
         keyPoints: points.map((point) => point.trim().replace(/\s+/gu, " ")),
@@ -368,7 +386,7 @@ function TranslatedSummaryEditor({
   const name = nameOf(language);
   return (
     <form
-      aria-label={`Edit the ${name} summary`}
+      aria-label={t("editTranslatedSummary", { language: name })}
       className="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
@@ -376,7 +394,7 @@ function TranslatedSummaryEditor({
       }}
     >
       <textarea
-        aria-label="Summary"
+        aria-label={t("summary")}
         aria-describedby={hintId}
         ref={focusOnMount}
         value={text}
@@ -385,11 +403,13 @@ function TranslatedSummaryEditor({
         onChange={(event) => setText(event.target.value)}
       />
       <p id={hintId} className="text-xs text-pretty text-muted-foreground">
-        Only {name} changes. Key point times and their number follow the {nameOf(null)} summary.
+        {t("translatedSummaryHint", { language: name, original: nameOf(null) })}
       </p>
       {points.length > 0 ? (
         <fieldset className="mt-3 grid gap-1.5">
-          <legend className="mb-1.5 text-xs font-medium text-muted-foreground">Key points</legend>
+          <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+            {t("keyPoints")}
+          </legend>
           {summary.keyPoints.map((point, index) => (
             <div key={point.startMs} className="flex items-center gap-1.5">
               <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -397,7 +417,7 @@ function TranslatedSummaryEditor({
               </span>
               <Input
                 onKeyDown={handleKey}
-                aria-label={`Key point ${index + 1}`}
+                aria-label={t("keyPoint", { index: index + 1 })}
                 value={points[index] ?? ""}
                 maxLength={600}
                 onChange={(event) =>
@@ -421,13 +441,13 @@ function TranslatedSummaryEditor({
           aria-busy={save.isPending}
         >
           {save.isPending ? <Spinner /> : null}
-          Save
+          {t("save")}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          Cancel
+          {t("cancel")}
         </Button>
         <span className="ml-auto text-xs text-muted-foreground pointer-coarse:hidden">
-          Ctrl+Enter saves · Esc cancels
+          {t("shortcut")}
         </span>
       </div>
     </form>
@@ -435,6 +455,7 @@ function TranslatedSummaryEditor({
 }
 
 function useTranslatedSummary() {
+  const { t } = useTranslation("recording");
   const { mediaId, language, view, statusOf } = useRecordingLanguage();
   const client = useQueryClient();
   const status = language ? statusOf(language) : undefined;
@@ -443,14 +464,14 @@ function useTranslatedSummary() {
   };
   const retry = useMutation({
     mutationFn: () => {
-      if (!language) throw new Error("Choose a translation first.");
+      if (!language) throw new Error(t("chooseTranslation"));
       return retryTranslatedSummary(mediaId, language);
     },
     onSuccess: settle,
   });
   const update = useMutation({
     mutationFn: () => {
-      if (!language) throw new Error("Choose a translation first.");
+      if (!language) throw new Error(t("chooseTranslation"));
       return resumeTranslation(mediaId, language);
     },
     onSuccess: settle,
@@ -471,6 +492,7 @@ function SummaryEditor({
   summary: Summary | null;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("recording");
   const save = useOverviewChange(context.mediaId, (edit: Parameters<typeof editSummary>[1]) =>
     editSummary(context.mediaId, edit),
   );
@@ -524,13 +546,13 @@ function SummaryEditor({
     setPoints(points.map((point) => (point.key === key ? { ...point, ...change } : point)));
   const error =
     invalid.size > 0
-      ? "Enter each key point time like 1:05, inside the recording."
+      ? t("invalidPointTime")
       : !text.trim()
-        ? "Write a summary, or delete it from the menu."
+        ? t("missingSummary")
         : (save.error?.message ?? null);
   return (
     <form
-      aria-label="Edit summary"
+      aria-label={t("editSummary")}
       className="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
@@ -538,7 +560,7 @@ function SummaryEditor({
       }}
     >
       <textarea
-        aria-label="Summary"
+        aria-label={t("summary")}
         aria-describedby={hintId}
         ref={focusOnMount}
         value={text}
@@ -547,15 +569,17 @@ function SummaryEditor({
         onChange={(event) => setText(event.target.value)}
       />
       <p id={hintId} className="text-xs text-muted-foreground">
-        The first sentence is shown in bold as the gist.
+        {t("gistHint")}
       </p>
       <fieldset className="mt-3 grid gap-1.5">
-        <legend className="mb-1.5 text-xs font-medium text-muted-foreground">Key points</legend>
+        <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+          {t("keyPoints")}
+        </legend>
         {points.map((point, index) => (
           <div key={point.key} className="flex items-center gap-1.5">
             <Input
               onKeyDown={handleKey}
-              aria-label={`Key point ${index + 1} time`}
+              aria-label={t("pointTime", { index: index + 1 })}
               aria-invalid={invalid.has(point.key) || undefined}
               aria-describedby={invalid.has(point.key) ? errorId : undefined}
               inputMode="numeric"
@@ -565,7 +589,7 @@ function SummaryEditor({
             />
             <Input
               onKeyDown={handleKey}
-              aria-label={`Key point ${index + 1}`}
+              aria-label={t("keyPoint", { index: index + 1 })}
               value={point.text}
               maxLength={300}
               onChange={(event) => update(point.key, { text: event.target.value })}
@@ -574,7 +598,7 @@ function SummaryEditor({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Remove key point ${index + 1}`}
+              aria-label={t("removePoint", { index: index + 1 })}
               onClick={() => setPoints(points.filter((entry) => entry.key !== point.key))}
             >
               <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
@@ -596,7 +620,7 @@ function SummaryEditor({
             }}
           >
             <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
-            Add key point at {formatMoment(context.positionMs ?? 0)}
+            {t("addPointAt")} {formatMoment(context.positionMs ?? 0)}
           </Button>
         ) : null}
       </fieldset>
@@ -608,13 +632,13 @@ function SummaryEditor({
       <div className="mt-2 flex items-center gap-1.5">
         <Button type="submit" size="sm" disabled={save.isPending} aria-busy={save.isPending}>
           {save.isPending ? <Spinner /> : null}
-          Save
+          {t("save")}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          Cancel
+          {t("cancel")}
         </Button>
         <span className="ml-auto text-xs text-muted-foreground pointer-coarse:hidden">
-          Ctrl+Enter saves · Esc cancels
+          {t("shortcut")}
         </span>
       </div>
     </form>
@@ -622,6 +646,7 @@ function SummaryEditor({
 }
 
 export function RecordingSummary({ context }: { context: SummaryContext }) {
+  const { t } = useTranslation("recording");
   const { mediaId } = context;
   const { nameOf } = useRecordingLanguage();
   const translated = useTranslatedSummary();
@@ -635,6 +660,11 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
   const stop = useOverviewChange(mediaId, () => stopOverview(mediaId));
   const remove = useOverviewChange(mediaId, () => deleteSummary(mediaId));
   const [editing, setEditing] = useState(false);
+  const wasEditing = useRef(false);
+  useLayoutEffect(() => {
+    if (wasEditing.current && !editing) menuTrigger.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const [dialog, setDialog] = useState<"write" | "delete" | null>(null);
   const data = overview.data;
   if (!data) return null;
@@ -649,11 +679,11 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
     const copied = translated.language ? translated.view?.summary : summary;
     if (!copied) return;
     navigator.clipboard.writeText(summaryText(copied)).then(
-      () => addToast({ title: "Summary copied" }),
+      () => addToast({ title: t("summaryCopied") }),
       () =>
         addToast({
-          title: "Could not copy the summary",
-          description: copyFailureMessage,
+          title: t("copySummaryError"),
+          description: copyFailureMessage(),
           priority: "high",
         }),
     );
@@ -668,10 +698,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
       {content}
     </section>
   );
-  const closeEditor = () => {
-    setEditing(false);
-    requestAnimationFrame(() => menuTrigger.current?.focus());
-  };
+  const closeEditor = () => setEditing(false);
   if (editing)
     return section(
       translated.language && translated.view?.summary ? (
@@ -695,7 +722,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
         disabled={stop.isPending}
         onClick={() => stop.mutate(undefined)}
       >
-        Stop
+        {t("stop")}
       </Button>,
     );
   const failureLine = failure ? (
@@ -706,8 +733,8 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
         className="mt-0.5 size-4 text-destructive"
       />
       <p className="text-[15px]/6 text-pretty text-muted-foreground">
-        <strong className="font-semibold text-foreground">Unable to write the summary.</strong>{" "}
-        {failure.message}
+        <strong className="font-semibold text-foreground">{t("writingError")}</strong>{" "}
+        {jobError(failure.message, failure.kind)}
       </p>
       <Button
         variant="outline"
@@ -719,7 +746,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
         }
       >
         <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" aria-hidden="true" />
-        Try again
+        {t("retry")}
       </Button>
     </div>
   ) : null;
@@ -729,36 +756,32 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
     </p>
   ) : null;
   if (summary && translationName && translated.translating)
-    return section(<WritingState message={`Translating the summary to ${translationName}…`} />);
+    return section(
+      <WritingState message={t("translatingSummary", { language: translationName })} />,
+    );
   if (!summary) {
-    const jump = context.onSeek ? " you can jump to" : "";
+    const jump = context.onSeek ? t("canJump") : "";
     const saved = translationName
-      ? ` Written from the ${nameOf(null)} original and saved in ${nameOf(null)} and ${translationName}.`
+      ? t("savedSummary", { original: nameOf(null), language: translationName })
       : "";
-    const kept =
-      chapters.length > 0
-        ? ` The ${countLabel(chapters.length, "chapter")} here stay as they are.`
-        : "";
+    const kept = chapters.length > 0 ? t("keepChapters", { count: chapters.length }) : "";
     const actionClassName = "mt-3";
     const content = noModel ? (
       <>
-        <Prompt title="No summary yet.">
-          Connect a model in Settings to write the main points, key moments and chapters of this
-          recording.
-        </Prompt>
+        <Prompt title={t("noSummary")}>{t("connectHint")}</Prompt>
         <Link
           to="/settings"
           hash="ask"
           className={buttonVariants({ variant: "outline", size: "sm", className: actionClassName })}
         >
           <HugeiconsIcon icon={Plug01Icon} data-icon="inline-start" aria-hidden="true" />
-          Connect a model
+          {t("connectModel")}
         </Link>
       </>
     ) : failure ? (
       <>
-        <Prompt title="Unable to write the summary." alert>
-          {failure.message}
+        <Prompt title={t("writingError")} alert>
+          {jobError(failure.message, failure.kind)}
         </Prompt>
         <Button
           variant="outline"
@@ -773,15 +796,15 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
           ) : (
             <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" aria-hidden="true" />
           )}
-          Try again
+          {t("retry")}
         </Button>
       </>
     ) : (
       <>
-        <Prompt title="No summary yet.">
+        <Prompt title={t("noSummary")}>
           {chapters.length > 0
-            ? `A few sentences on what this recording is about, with key points${jump}.${kept}${saved}`
-            : `A few sentences on what this recording is about, with key points and chapters${jump}.${saved}`}
+            ? t("summaryHint", { jump, kept, saved })
+            : t("summaryChaptersHint", { jump, saved })}
         </Prompt>
         <Button
           variant="outline"
@@ -796,7 +819,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
           ) : (
             <HugeiconsIcon icon={TextAlignLeftIcon} data-icon="inline-start" aria-hidden="true" />
           )}
-          {chapters.length > 0 ? "Write summary" : "Write summary and chapters"}
+          {chapters.length > 0 ? t("writeSummary") : t("writeSummaryChapters")}
         </Button>
       </>
     );
@@ -809,7 +832,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
         <Link
           to="/settings"
           hash="ask"
-          aria-label={`${modelName}, change the model in Settings`}
+          aria-label={t("changeModel", { model: modelName })}
           className={buttonVariants({
             variant: "ghost",
             size: "sm",
@@ -827,16 +850,16 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
       ? translatedBy(translated.status)
       : ""
     : summary.source === "edited"
-      ? `Edited by you · ${formatDay(summary.updatedAt)}`
-      : `${summary.modelName ?? "Model"} · ${formatDay(summary.updatedAt)}`;
+      ? t("editedByYou", { date: formatDay(summary.updatedAt) })
+      : `${summary.modelName ?? t("model")} · ${formatDay(summary.updatedAt)}`;
   const summaryError = translationName ? (translated.status?.summaryError ?? null) : null;
   if (translationName && (summaryError || !shownSummary))
     return section(
       <div className="pb-1">
         {summaryError ? (
           <>
-            <Prompt title={`The summary couldn’t be translated to ${translationName}.`} alert>
-              The {nameOf(null)} summary is saved. {summaryError}
+            <Prompt title={t("summaryTranslationError", { language: translationName })} alert>
+              {t("originalSaved", { original: nameOf(null) })} {jobError(summaryError)}
             </Prompt>
             <Button
               variant="outline"
@@ -851,17 +874,14 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
               ) : (
                 <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" aria-hidden="true" />
               )}
-              Try again
+              {t("retry")}
             </Button>
-            <p className="mt-2 text-xs text-pretty text-muted-foreground">
-              Try again translates only the summary, key points and chapter titles. Nothing is
-              written again.
-            </p>
+            <p className="mt-2 text-xs text-pretty text-muted-foreground">{t("retryHint")}</p>
           </>
         ) : (
           <>
-            <Prompt title={`The summary isn’t in ${translationName} yet.`}>
-              The {nameOf(null)} summary is saved. Update {translationName} to translate it.
+            <Prompt title={t("noTranslation", { language: translationName })}>
+              {t("updateSummary", { original: nameOf(null), language: translationName })}
             </Prompt>
             <Button
               variant="outline"
@@ -876,7 +896,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
               ) : (
                 <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" aria-hidden="true" />
               )}
-              Update {translationName}
+              {t("updateLanguage", { language: translationName })}
             </Button>
           </>
         )}
@@ -902,7 +922,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
                 <div className="ml-auto flex items-center gap-3">
                   <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
-                    The {nameOf(null)} summary was edited after this translation
+                    {t("originalEdited", { original: nameOf(null) })}
                   </span>
                   <Button
                     variant="outline"
@@ -912,7 +932,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
                     onClick={() => translated.update.mutate()}
                   >
                     <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" aria-hidden="true" />
-                    Update {translationName}
+                    {t("updateLanguage", { language: translationName })}
                   </Button>
                 </div>
               ) : stale && !translationName ? (
@@ -928,7 +948,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
                     onClick={writeAgain}
                   >
                     <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" aria-hidden="true" />
-                    Update
+                    {t("update")}
                   </Button>
                 </div>
               ) : null
@@ -943,22 +963,22 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
             <DropdownMenuTrigger
               ref={menuTrigger}
               render={<Button variant="ghost" size="icon-sm" className="-mr-1.5" />}
-              aria-label="Summary actions"
+              aria-label={t("summaryActions")}
             >
               <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[208px]">
               <DropdownMenuItem disabled={translated.busy} onClick={() => setEditing(true)}>
                 <MenuIcon icon={Edit02Icon} />
-                Edit summary
+                {t("editSummary")}
               </DropdownMenuItem>
               <DropdownMenuItem disabled={noModel} onClick={writeAgain}>
                 <MenuIcon icon={RefreshIcon} />
-                Write again…
+                {t("rewrite")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={copy}>
                 <MenuIcon icon={Copy01Icon} />
-                Copy summary
+                {t("copySummary")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
@@ -966,7 +986,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
                 onClick={() => setDialog("delete")}
               >
                 <MenuIcon icon={Delete02Icon} />
-                Delete summary…
+                {t("deleteSummaryMenu")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -975,9 +995,9 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
       <ReplaceWithModelDialog
         open={dialog === "write"}
         onOpenChange={(open) => setDialog(open ? "write" : null)}
-        title="Replace your edited summary?"
-        description={`${modelName ?? "The model"} writes a new summary and key points from the current transcript. Your edits to the summary are replaced. Chapters stay as they are.`}
-        confirm="Write new summary"
+        title={t("replaceSummary")}
+        description={t("replaceSummaryHint", { model: modelName ?? t("theModel") })}
+        confirm={t("newSummary")}
         busy={write.isPending}
         onConfirm={() => write.mutate("summary", { onSuccess: () => setDialog(null) })}
       />
@@ -986,11 +1006,14 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
         onOpenChange={(open) => setDialog(open ? "delete" : null)}
         returnFocus={menuTrigger}
         icon={Delete02Icon}
-        title="Delete the summary?"
-        description={`The summary${summary.keyPoints.length > 0 ? ` and its ${countLabel(summary.keyPoints.length, "key point")}` : ""} ${summary.keyPoints.length > 0 ? "are" : "is"} removed from this recording${translated.language ? ", in every language" : ""}. Chapters and the transcript stay. You can write a new summary later.`}
-        keep="Cancel"
-        confirm="Delete summary"
-        pending="Deleting…"
+        title={t("deleteSummaryTitle")}
+        description={t("deleteSummaryHint", {
+          count: summary.keyPoints.length,
+          languages: translated.language ? t("allLanguages") : "",
+        })}
+        keep={t("cancel")}
+        confirm={t("deleteSummary")}
+        pending={t("deleting")}
         busy={remove.isPending}
         error={remove.error?.message ?? null}
         severity="permanent"

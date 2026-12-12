@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import i18n from "../../../../src/web/i18n.ts";
 import {
   describeBulkDeletion,
   recordingCount,
@@ -44,7 +45,10 @@ describe("describeBulkDeletion", () => {
   it("names the single recording that was not deleted", () => {
     expect(
       describeBulkDeletion(3, [
-        { title: "Interview", message: "Cancel the transcription before deleting this recording." },
+        {
+          title: "Interview",
+          error: new Error("Cancel the transcription before deleting this recording."),
+        },
       ]),
     ).toBe(
       "Deleted 2 of 3. “Interview” was not deleted: Cancel the transcription before deleting this recording.",
@@ -54,8 +58,8 @@ describe("describeBulkDeletion", () => {
   it("lists every failure and omits the summary when nothing was deleted", () => {
     expect(
       describeBulkDeletion(2, [
-        { title: "One", message: "Busy." },
-        { title: "Two", message: "Locked." },
+        { title: "One", error: new Error("Busy.") },
+        { title: "Two", error: new Error("Locked.") },
       ]),
     ).toBe("2 recordings were not deleted. “One”: Busy. “Two”: Locked.");
   });
@@ -66,4 +70,20 @@ describe("recordingCount", () => {
     expect(recordingCount(1)).toBe("1 recording");
     expect(recordingCount(4)).toBe("4 recordings");
   });
+});
+
+it("inflects recording counts using Polish plural forms", async () => {
+  try {
+    await i18n.changeLanguage("pl");
+    expect([0, 1, 2, 5, 12, 22].map(recordingCount)).toEqual([
+      "0 nagrań",
+      "1 nagranie",
+      "2 nagrania",
+      "5 nagrań",
+      "12 nagrań",
+      "22 nagrania",
+    ]);
+  } finally {
+    await i18n.changeLanguage("en");
+  }
 });

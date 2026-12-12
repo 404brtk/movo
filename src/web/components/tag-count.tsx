@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useNavigate } from "@tanstack/react-router";
@@ -42,6 +43,7 @@ function FittingTags({ tags }: { tags: readonly TagRef[] }) {
 }
 
 function TagCount({ tags }: { tags: readonly TagRef[] }) {
+  const { t } = useTranslation("library");
   const navigate = useNavigate({ from: "/" });
   const [open, setOpen] = useState(false);
   const label = tagCountLabel(tags.length);
@@ -80,7 +82,7 @@ function TagCount({ tags }: { tags: readonly TagRef[] }) {
               <button
                 key={tag.id}
                 type="button"
-                aria-label={`Show recordings tagged ${tag.name}`}
+                aria-label={t("filterTag", { name: tag.name })}
                 className="flex max-w-full cursor-default rounded-[6px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 onClick={() => {
                   setOpen(false);

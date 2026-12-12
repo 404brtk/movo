@@ -1,10 +1,11 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { downloadsOptions, mediaListKey } from "../lib/api.ts";
-import { countLabel } from "../lib/download-links.ts";
+
 import { downloadProgress, isActiveDownload, unseenRetries } from "../lib/download-view.ts";
 import { formatBytes } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
@@ -45,6 +46,7 @@ function useDownloadsSeenAt(onDownloads: boolean) {
 }
 
 export function DownloadActivity() {
+  const { t } = useTranslation("downloads");
   const jobs = useQuery(downloadsOptions);
   const queryClient = useQueryClient();
   const matchRoute = useMatchRoute();
@@ -76,7 +78,7 @@ export function DownloadActivity() {
           )}
           style={{ "--progress": `${progress ?? 25}%` }}
         />
-        Downloading
+        {t("downloading")}
         {progress === null
           ? receivedBytes > 0
             ? ` · ${formatBytes(receivedBytes)}`
@@ -88,11 +90,11 @@ export function DownloadActivity() {
     return (
       <Link
         to="/downloads"
-        aria-label={`Downloads, ${countLabel(toRetry, "download")} to retry`}
+        aria-label={t("toRetry", { count: toRetry })}
         className={cn(slotClassName, "text-destructive hover:underline")}
       >
         <HugeiconsIcon icon={Download04Icon} size={16} aria-hidden="true" />
-        {toRetry} to retry
+        {t("retryCount", { count: toRetry })}
       </Link>
     );
   return (
@@ -108,11 +110,11 @@ export function DownloadActivity() {
               )}
             />
           }
-          aria-label="Downloads"
+          aria-label={t("title")}
         >
           <HugeiconsIcon icon={Download04Icon} aria-hidden="true" />
         </TooltipTrigger>
-        <TooltipContent side="bottom">Downloads</TooltipContent>
+        <TooltipContent side="bottom">{t("title")}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

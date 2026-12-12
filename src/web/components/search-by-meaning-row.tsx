@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { jobError } from "../lib/errors.ts";
 import { useId, type ReactNode } from "react";
 import { AiSearchIcon } from "@hugeicons/core-free-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,8 +19,6 @@ import { Collapsible } from "./ui/collapsible.tsx";
 import { Progress } from "./ui/progress.tsx";
 import { Switch } from "./ui/switch.tsx";
 
-const transcripts = (count: number) => `${count} ${count === 1 ? "transcript" : "transcripts"}`;
-
 function IndexProgress({
   status,
   onRetry,
@@ -28,39 +28,40 @@ function IndexProgress({
   onRetry: () => void;
   retrying: boolean;
 }): ReactNode {
+  const { t } = useTranslation("settings");
+
   if (status.error)
     return (
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span role="alert" className="wrap-anywhere text-destructive">
-          {status.error}
+          {jobError(status.error)}
         </span>
         <Button variant="outline" size="sm" disabled={retrying} onClick={onRetry}>
-          Try again
+          {t("tryAgain")}
         </Button>
       </span>
     );
-  if (status.total === 0) return "Transcripts become searchable by meaning as you add them.";
+  if (status.total === 0) return t("indexingNew");
   if (status.indexed === status.total)
-    return status.total === 1
-      ? "The transcript can be searched by meaning."
-      : `All ${transcripts(status.total)} can be searched by meaning.`;
+    return status.total === 1 ? t("indexedOne") : t("indexedAll", { total: status.total });
   return (
     <>
       <Progress
-        aria-label="Preparing transcripts for search by meaning"
+        aria-label={t("indexing")}
         value={status.indexed}
         max={status.total}
         className="mt-1 mb-1.5 block"
       />
       <p className="tabular-nums">
-        Preparing {status.indexed} of {transcripts(status.total)}. Search already finds the ready
-        ones.
+        {t("preparing", { indexed: status.indexed, count: status.total })}
       </p>
     </>
   );
 }
 
 export function SearchByMeaningRow({ model }: { model: ModelStatus }) {
+  const { t } = useTranslation("settings");
+
   const headingId = useId();
   const descriptionId = useId();
   const queryClient = useQueryClient();
@@ -77,9 +78,9 @@ export function SearchByMeaningRow({ model }: { model: ModelStatus }) {
   const enabled = choice.isPending ? choice.variables.enabled : status.data?.enabled;
   const ready = model.state === "ready" && !installation.busy;
   const note = installation.busy ? (
-    "You can keep using Movo. Search by meaning starts when the download is verified."
+    t("indexingNote")
   ) : model.state === "missing" ? (
-    `Download ${model.name} once to search transcripts by meaning on this computer.`
+    t("downloadSearch", { name: model.name })
   ) : ready && enabled && status.data ? (
     <IndexProgress
       status={status.data}
@@ -97,24 +98,24 @@ export function SearchByMeaningRow({ model }: { model: ModelStatus }) {
           <div className="min-w-[200px] flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h3 id={headingId} className="text-[13.5px]/[normal] font-medium">
-                Search by meaning
+                {t("searchByMeaning")}
               </h3>
               <span className="inline-flex h-4 items-center rounded-[4px] bg-primary/10 px-[5px] text-[11px]/4 font-medium text-primary-strong">
-                Experimental
+                {t("experimental")}
               </span>
             </div>
             <p
               id={descriptionId}
               className="mt-px text-xs/[18px] text-pretty text-muted-foreground tabular-nums"
             >
-              {model.description} · {formatBytes(model.bytes)}
+              {t(model.id)} · {formatBytes(model.bytes)}
             </p>
           </div>
           <ModelActions
             model={model}
-            title="Search by meaning"
+            title={t("searchByMeaning")}
             installation={installation}
-            downloadLabel="Download model"
+            downloadLabel={t("downloadModel")}
             subject={model.name}
             download={{ start: () => choice.mutate({ enabled: true }), pending: choice.isPending }}
             readyControl={
@@ -130,7 +131,7 @@ export function SearchByMeaningRow({ model }: { model: ModelStatus }) {
         </div>
         <ModelDetails
           model={model}
-          title="Search by meaning"
+          title={t("searchByMeaning")}
           installation={installation}
           note={note}
           className="pl-11"

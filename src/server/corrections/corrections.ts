@@ -42,14 +42,9 @@ type CorrectionJob = typeof transcriptCorrections.$inferSelect;
 
 const correctionPromptVersion = 2;
 const maxRounds = 3;
-const keptChanging = () =>
-  new MediaError(
-    "conflict",
-    "The transcript kept changing during the correction. Correct it again.",
-  );
-const transcribing = () =>
-  new MediaError("conflict", "Transcribing again stopped the correction. Correct it again.");
-const notRunning = () => new MediaError("conflict", "The correction was stopped.");
+const keptChanging = () => MediaError.fromCode("conflict", "correctionConflict");
+const transcribing = () => MediaError.fromCode("conflict", "correctionRestart");
+const notRunning = () => MediaError.fromCode("conflict", "correctionStopped");
 const unexpectedFailure = "The correction stopped because of an unexpected error. Try again.";
 
 const storage = <A>(operation: () => A) =>
@@ -58,11 +53,7 @@ const storage = <A>(operation: () => A) =>
     catch: (cause) =>
       cause instanceof MediaError
         ? cause
-        : new MediaError(
-            "storage",
-            "Could not access transcript corrections. Check the database and disk space.",
-            cause,
-          ),
+        : MediaError.fromCode("storage", "correctionStorage", cause),
   });
 
 const forMedia = (mediaId: string) => eq(transcriptCorrections.mediaId, mediaId);
@@ -138,7 +129,7 @@ export function createCorrections(
       .from(mediaItems)
       .where(eq(mediaItems.id, mediaId))
       .get();
-    if (!media) throw new MediaError("notFound", "This recording no longer exists.");
+    if (!media) throw MediaError.fromCode("notFound", "recordingMissing");
     return media;
   };
   const currentSource = (job: CorrectionJob) => {
@@ -205,12 +196,9 @@ export function createCorrections(
       const startedNow = database.transaction((transaction) => {
         const source = transcription(transaction, mediaId);
         if (source?.status === "queued" || source?.status === "running")
-          throw new MediaError(
-            "conflict",
-            "Wait for the transcription to finish before correcting it.",
-          );
+          throw MediaError.fromCode("conflict", "correctionBusy");
         if (!source?.transcript?.words.length)
-          throw new MediaError("invalid", "Transcribe this recording before correcting it.");
+          throw MediaError.fromCode("invalid", "correctionNeedsTranscript");
         const existing = transaction
           .select({ attempt: transcriptCorrections.attempt })
           .from(transcriptCorrections)
@@ -411,8 +399,7 @@ export function createCorrections(
         if (!next) return yield* Queue.take(queue);
         const { report, unexpected } = yield* Effect.tryPromise({
           try: (signal) => perform(next, signal),
-          catch: (cause) =>
-            new MediaError("storage", "Could not save the correction progress.", cause),
+          catch: (cause) => MediaError.fromCode("storage", "correctionProgress", cause),
         });
         if (unexpected !== undefined)
           yield* Effect.logError("Correction job failed unexpectedly", unexpected);
@@ -450,12 +437,9 @@ export function createCorrections(
           .from(transcriptCorrections)
           .where(and(forMedia(mediaId), eq(transcriptCorrections.attempt, attempt)))
           .get();
-        if (!previous) throw new MediaError("notFound", "This correction no longer exists.");
+        if (!previous) throw MediaError.fromCode("notFound", "correctionMissing");
         if (!previous.connectionId || !previous.modelId || !previous.modelName)
-          throw new MediaError(
-            "unavailable",
-            "The model connection was removed. Correct the transcript again with another model.",
-          );
+          throw MediaError.fromCode("unavailable", "correctionDisconnected");
         return {
           model: {
             connectionId: previous.connectionId,
@@ -478,8 +462,7 @@ export function createCorrections(
     start: () =>
       Effect.gen(function* () {
         yield* storage(() => {
-          if (started)
-            throw new MediaError("conflict", "The correction worker is already running.");
+          if (started) throw MediaError.fromCode("conflict", "correctionRunning");
           database
             .update(transcriptCorrections)
             .set({

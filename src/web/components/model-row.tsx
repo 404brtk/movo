@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
+import { jobError } from "../lib/errors.ts";
 import { useId, type ReactNode } from "react";
 import {
   ArrowDown01Icon,
@@ -18,29 +21,23 @@ import { Button } from "./ui/button.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible.tsx";
 import { Progress } from "./ui/progress.tsx";
 
-const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
 const missingLabels = {
-  idle: "Not installed",
-  checking: "Not installed",
-  downloading: "Not installed",
-  verifying: "Not installed",
-  complete: "Not installed",
-  failed: "Download failed",
-  cancelled: "Download cancelled.",
-  interrupted: "Download interrupted",
-} satisfies Record<ModelStatus["installation"]["phase"], string>;
-const activeLabels: Record<string, string> = {
-  checking: "Checking the model cache…",
-  downloading: "Downloading model…",
-  verifying: "Verifying download…",
-};
+  idle: "missing",
+  checking: "missing",
+  downloading: "missing",
+  verifying: "missing",
+  complete: "missing",
+  failed: "downloadFailed",
+  cancelled: "cancelled",
+  interrupted: "interrupted",
+} as const satisfies Record<ModelStatus["installation"]["phase"], string>;
 
 const weightsLabels = {
-  busy: "Downloading to your Hugging Face cache",
-  ready: "Verified in your Hugging Face cache",
-  missing: "Not in your Hugging Face cache",
-  broken: "Failed verification in your Hugging Face cache",
-} satisfies Record<ModelStatus["state"] | "busy", string>;
+  busy: "cacheBusy",
+  ready: "cacheReady",
+  missing: "cacheMissing",
+  broken: "cacheBroken",
+} as const satisfies Record<ModelStatus["state"] | "busy", string>;
 
 export function useModelInstallation(model: ModelStatus) {
   const models = useQuery(modelsOptions);
@@ -62,7 +59,9 @@ export function useModelInstallation(model: ModelStatus) {
   return {
     action,
     busy: activeModelPhases.includes(phase),
-    failure: model.message ?? action.error?.message ?? error,
+    failure: model.message
+      ? jobError(model.message)
+      : (action.error?.message ?? (error ? jobError(error) : null)),
     checking: models.isRefetching && !activeModelPhases.includes(phase),
     checkAgain: () => {
       action.reset();
@@ -80,6 +79,8 @@ function CheckAgainButton({
   model: ModelStatus;
   installation: ModelInstallation;
 }) {
+  const { t } = useTranslation("settings");
+
   const { checking, action, checkAgain } = installation;
   return (
     <Button
@@ -90,7 +91,7 @@ function CheckAgainButton({
       onClick={checkAgain}
     >
       {checking ? <Spinner /> : null}
-      {checking ? "Checking…" : "Check again"}
+      {checking ? t("checking") : t("checkAgain")}
     </Button>
   );
 }
@@ -112,6 +113,8 @@ export function ModelActions({
   download?: { start: () => void; pending: boolean };
   readyControl?: ReactNode;
 }) {
+  const { t } = useTranslation("settings");
+
   const named = (label: string) => (subject ? `${label} ${subject}` : undefined);
   const { action, busy } = installation;
   const { phase } = model.installation;
@@ -124,13 +127,21 @@ export function ModelActions({
       ) : (
         <output className="flex">
           {busy ? (
-            <span className="font-medium">{activeLabels[phase]}</span>
+            <span className="font-medium">
+              {t(
+                phase === "checking"
+                  ? "checkingCache"
+                  : phase === "downloading"
+                    ? "downloadingModel"
+                    : "verifying",
+              )}
+            </span>
           ) : model.state === "ready" ? (
-            <StatusIndicator tone="success">Installed</StatusIndicator>
+            <StatusIndicator tone="success">{t("installed")}</StatusIndicator>
           ) : model.state === "broken" ? (
-            <StatusIndicator tone="warning">Needs repair</StatusIndicator>
+            <StatusIndicator tone="warning">{t("needsRepair")}</StatusIndicator>
           ) : (
-            <span className="font-medium">{missingLabels[phase]}</span>
+            <span className="font-medium">{t(missingLabels[phase])}</span>
           )}
         </output>
       )}
@@ -139,18 +150,18 @@ export function ModelActions({
           variant="ghost"
           size="sm"
           aria-busy={action.isPending}
-          aria-label={named("Cancel")}
+          aria-label={named(t("cancel"))}
           disabled={action.isPending}
           onClick={() => action.mutate(true)}
         >
           {action.isPending ? <Spinner /> : null}
-          {action.isPending ? "Cancelling…" : "Cancel"}
+          {action.isPending ? t("cancelling") : t("cancel")}
         </Button>
       ) : model.state === "missing" ? (
         <Button
           size="sm"
           aria-busy={starting}
-          aria-label={named(retry ? "Retry download" : downloadLabel)}
+          aria-label={named(retry ? t("retryDownload") : downloadLabel)}
           disabled={starting}
           onClick={download?.start ?? (() => action.mutate(false))}
         >
@@ -159,7 +170,7 @@ export function ModelActions({
           ) : (
             <HugeiconsIcon icon={Download04Icon} data-icon="inline-start" aria-hidden="true" />
           )}
-          {starting ? "Starting…" : retry ? "Retry download" : downloadLabel}
+          {starting ? t("starting") : retry ? t("retryDownload") : downloadLabel}
         </Button>
       ) : model.state === "broken" ? (
         <CheckAgainButton model={model} installation={installation} />
@@ -172,7 +183,7 @@ export function ModelActions({
             className="group -mr-1.5 aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
           />
         }
-        aria-label={`${title} details`}
+        aria-label={t("details", { title })}
       >
         <HugeiconsIcon
           icon={ArrowDown01Icon}
@@ -197,6 +208,9 @@ export function ModelDetails({
   note: ReactNode;
   className?: string;
 }) {
+  const { t } = useTranslation("settings");
+
+  const languageNames = new Intl.DisplayNames(i18n.language, { type: "language" });
   const { busy, failure } = installation;
   const { phase, downloadedBytes } = model.installation;
   return (
@@ -204,7 +218,7 @@ export function ModelDetails({
       {busy && phase !== "checking" ? (
         <>
           <Progress
-            aria-label={`${title} download`}
+            aria-label={t("downloadLabel", { title })}
             value={downloadedBytes}
             max={model.bytes}
             className="mt-2.5 block"
@@ -222,16 +236,20 @@ export function ModelDetails({
       {note ? <div className="mt-1.5 text-pretty text-muted-foreground">{note}</div> : null}
       <CollapsibleContent>
         <dl className="mt-2.5 grid grid-cols-[76px_1fr] gap-x-3 gap-y-1">
-          <dt className="text-muted-foreground">Size</dt>
+          <dt className="text-muted-foreground">{t("size")}</dt>
           <dd className="tabular-nums">{formatBytes(model.bytes)}</dd>
           {model.parts.length > 1 ? (
             <>
-              <dt className="text-muted-foreground">Includes</dt>
+              <dt className="text-muted-foreground">{t("includes")}</dt>
               <dd>
                 <ul>
                   {model.parts.map((part) => (
                     <li key={part.name}>
-                      {part.name}{" "}
+                      {part.role === "tokenizer" ||
+                      part.role === "tokenizerConfig" ||
+                      part.role === "searchData"
+                        ? t(part.role)
+                        : part.name}{" "}
                       <span className="whitespace-nowrap text-muted-foreground tabular-nums">
                         · {formatBytes(part.bytes)}
                       </span>
@@ -241,11 +259,11 @@ export function ModelDetails({
               </dd>
             </>
           ) : null}
-          <dt className="text-muted-foreground">License</dt>
+          <dt className="text-muted-foreground">{t("license")}</dt>
           <dd>{model.license}</dd>
           {model.languages.length > 0 ? (
             <>
-              <dt className="text-muted-foreground">Languages</dt>
+              <dt className="text-muted-foreground">{t("languages")}</dt>
               <dd className="text-pretty">
                 {model.languages
                   .map((language) => languageNames.of(language) ?? language)
@@ -253,7 +271,7 @@ export function ModelDetails({
               </dd>
             </>
           ) : null}
-          <dt className="text-muted-foreground">Source</dt>
+          <dt className="text-muted-foreground">{t("source")}</dt>
           <dd>
             <a
               href={model.sourceUrl}
@@ -261,13 +279,13 @@ export function ModelDetails({
               rel="noreferrer"
               className="inline-flex items-center gap-1 rounded-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              Model source
+              {t("modelSource")}
               <HugeiconsIcon icon={ArrowUpRight01Icon} size={12} aria-hidden="true" />
             </a>
           </dd>
-          <dt className="text-muted-foreground">Weights</dt>
+          <dt className="text-muted-foreground">{t("weights")}</dt>
           <dd className="flex flex-wrap items-center gap-x-1">
-            <span>{weightsLabels[busy ? "busy" : model.state]}</span>
+            <span>{t(weightsLabels[busy ? "busy" : model.state])}</span>
             {busy || model.state === "broken" ? null : (
               <span className="-my-1.5">
                 <CheckAgainButton model={model} installation={installation} />
@@ -281,12 +299,14 @@ export function ModelDetails({
 }
 
 export function ModelRow({ model }: { model: ModelStatus }) {
+  const { t } = useTranslation("settings");
+
   const headingId = useId();
   const installation = useModelInstallation(model);
   const note = installation.busy
-    ? "You can keep using Movo. Transcription unlocks when the download is verified."
+    ? t("downloadingNote")
     : model.state === "missing"
-      ? "Download it once to transcribe on this computer."
+      ? t("installNote")
       : null;
   return (
     <li aria-labelledby={headingId} className="py-3">
@@ -300,14 +320,14 @@ export function ModelRow({ model }: { model: ModelStatus }) {
               {model.name}
             </h3>
             <p className="mt-px text-xs/[18px] text-pretty text-muted-foreground tabular-nums">
-              {model.description} · {formatBytes(model.bytes)}
+              {t(model.id)} · {formatBytes(model.bytes)}
             </p>
           </div>
           <ModelActions
             model={model}
             title={model.name}
             installation={installation}
-            downloadLabel="Download model"
+            downloadLabel={t("downloadModel")}
           />
         </div>
         <ModelDetails

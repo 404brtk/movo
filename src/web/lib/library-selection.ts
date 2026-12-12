@@ -1,3 +1,4 @@
+import i18n from "../i18n.ts";
 export function toggleSelection(
   selected: ReadonlySet<string>,
   order: readonly string[],
@@ -20,17 +21,22 @@ export function toggleSelection(
   return next;
 }
 
-export type BulkFailure = { title: string; message: string };
+export type BulkFailure = { title: string; error: unknown };
+
+export const failureMessage = (error: unknown) =>
+  error instanceof Error ? error.message : i18n.t("library:failure");
 
 export function describeBulkDeletion(total: number, failures: readonly BulkFailure[]) {
   const deleted = total - failures.length;
-  const summary = deleted > 0 ? `Deleted ${deleted} of ${total}. ` : "";
-  const [only] = failures;
+  const summary = deleted > 0 ? i18n.t("library:partialDelete", { deleted, total }) : "";
+  const messages = failures.map(({ title, error }) => ({ title, message: failureMessage(error) }));
+  const [only] = messages;
   if (failures.length === 1 && only)
-    return `${summary}“${only.title}” was not deleted: ${only.message}`;
-  const reasons = failures.map((failure) => `“${failure.title}”: ${failure.message}`).join(" ");
-  return `${summary}${failures.length} recordings were not deleted. ${reasons}`;
+    return [summary, i18n.t("library:failedDelete", only)].filter(Boolean).join(" ");
+  const reasons = messages.map((failure) => i18n.t("library:deleteReasons", failure));
+  return [summary, i18n.t("library:failedDeletions", { count: failures.length }), ...reasons]
+    .filter(Boolean)
+    .join(" ");
 }
 
-export const recordingCount = (count: number) =>
-  `${count} ${count === 1 ? "recording" : "recordings"}`;
+export const recordingCount = (count: number) => i18n.t("library:recordingCount", { count });

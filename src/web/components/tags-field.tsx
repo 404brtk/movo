@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect } from "react";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -18,6 +19,7 @@ export function TagsField({
   onChange: (tagIds: readonly string[]) => void;
   disabled: boolean;
 }) {
+  const { t } = useTranslation("library");
   const tags = useQuery(tagsOptions);
   const chosen = (tags.data ?? []).filter((tag) => value.includes(tag.id));
   const stale = tags.data !== undefined && chosen.length !== value.length;
@@ -28,7 +30,7 @@ export function TagsField({
   return (
     <fieldset
       id={id}
-      aria-label="Tags"
+      aria-label={t("tags")}
       className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 border-0 p-0"
     >
       {chosen.map((tag) => (
@@ -40,7 +42,7 @@ export function TagsField({
         />
       ))}
       <TagPopover
-        label="Tags"
+        label={t("tags")}
         trigger={
           <Button
             variant="ghost"
@@ -49,7 +51,7 @@ export function TagsField({
             className="h-6 gap-1 rounded-[7px] bg-muted px-2 hover:bg-input/60 aria-expanded:bg-input/60"
           >
             <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="size-3" aria-hidden="true" />
-            Add tags
+            {t("addTags")}
           </Button>
         }
       >

@@ -103,13 +103,7 @@ const storage = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
     catch: (cause) =>
-      cause instanceof MediaError
-        ? cause
-        : new MediaError(
-            "storage",
-            "Could not access Ask chats. Check the database and disk space.",
-            cause,
-          ),
+      cause instanceof MediaError ? cause : MediaError.fromCode("storage", "chatStorage", cause),
   });
 
 const external = <A>(operation: (signal: AbortSignal) => Promise<A>) =>
@@ -118,7 +112,7 @@ const external = <A>(operation: (signal: AbortSignal) => Promise<A>) =>
     catch: (cause) =>
       cause instanceof MediaError
         ? cause
-        : new MediaError("unavailable", "The model service didn't answer. Try again.", cause),
+        : MediaError.fromCode("unavailable", "modelUnavailable", cause),
   });
 
 const keyHint = (apiKey: string | null) => (apiKey ? apiKey.slice(-4) : null);
@@ -221,16 +215,19 @@ export function answerMoments<Row extends MessageRow>(
 const citedRecordings = (answers: readonly { recordings: readonly string[] }[]) =>
   new Set(answers.flatMap((answer) => answer.recordings)).size;
 
-function summary(row: typeof chats.$inferSelect, recordingCount = 0): ChatSummary {
+function summary(
+  row: typeof chats.$inferSelect,
+  answers: Parameters<typeof citedRecordings>[0],
+): ChatSummary {
   return {
     id: row.id,
     mediaId: row.mediaId,
     connectionId: row.connectionId,
     modelId: row.modelId,
     modelName: row.modelName,
-    title: row.title,
+    title: answers.length ? row.title : null,
     scope: row.scope,
-    recordingCount,
+    recordingCount: citedRecordings(answers),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -524,7 +521,7 @@ const secret = (request: ConnectRequest) =>
     catch: (cause) =>
       cause instanceof MediaError
         ? cause
-        : new MediaError("invalid", "Check the connection details.", cause),
+        : MediaError.fromCode("invalid", "connectionDetails", cause),
   });
 
 export function createAsk(
@@ -538,18 +535,14 @@ export function createAsk(
   const requireConnection = (id: string) =>
     storage(() => {
       const row = findConnection(database, id);
-      if (!row)
-        throw new MediaError(
-          "notFound",
-          "This connection was removed. Connect it again in Settings.",
-        );
+      if (!row) throw MediaError.fromCode("notFound", "connectionRemoved");
       return row;
     });
   const chatRow = (id: string) => database.select().from(chats).where(eq(chats.id, id)).get();
   const requireChat = (id: string) =>
     storage(() => {
       const row = chatRow(id);
-      if (!row) throw new MediaError("notFound", "This chat no longer exists.");
+      if (!row) throw MediaError.fromCode("notFound", "chatMissing");
       return row;
     });
   const messageRows = (chatId: string) =>
@@ -600,10 +593,10 @@ export function createAsk(
   const detail = (id: string) =>
     storage(() => {
       const chat = chatRow(id);
-      if (!chat) throw new MediaError("notFound", "This chat no longer exists.");
+      if (!chat) throw MediaError.fromCode("notFound", "chatMissing");
       const answers = answerMoments(messageRows(id), chat.mediaId);
       return Schema.decodeUnknownSync(ChatDetail)({
-        chat: summary(chat, citedRecordings(answers)),
+        chat: summary(chat, answers),
         hiddenBeforeSeq: chat.contextCutSeq,
         messages: answers.map(({ row, moments }) => ({
           seq: row.seq,
@@ -920,9 +913,7 @@ export function createAsk(
       .get()?.seq ?? 0) + 1;
 
   const ensureIdle = (chatId: string) =>
-    live.has(chatId)
-      ? Effect.fail(new MediaError("conflict", "Wait for the answer to finish, or stop it first."))
-      : Effect.void;
+    live.has(chatId) ? Effect.fail(MediaError.fromCode("conflict", "chatBusy")) : Effect.void;
 
   return {
     recover: () =>
@@ -1032,9 +1023,7 @@ export function createAsk(
           .map((chat) =>
             summary(
               chat,
-              citedRecordings(
-                answerMoments(messageRows(chat.id), chat.mediaId, { includeMoments: false }),
-              ),
+              answerMoments(messageRows(chat.id), chat.mediaId, { includeMoments: false }),
             ),
           ),
       ),
@@ -1044,10 +1033,7 @@ export function createAsk(
         if (mediaId) yield* services.library.get(mediaId);
         yield* storage(() => requireTags(database, scope?.tagIds ?? []));
         const choice = yield* storage(() => database.select().from(askSettings).get());
-        if (!choice)
-          return yield* Effect.fail(
-            new MediaError("conflict", "Connect a model and choose it in Settings first."),
-          );
+        if (!choice) return yield* Effect.fail(MediaError.fromCode("conflict", "chatSetup"));
         const now = Date.now();
         const row = {
           id: randomUUID(),
@@ -1057,7 +1043,7 @@ export function createAsk(
           modelName: choice.modelName,
           contextTokens: choice.contextTokens,
           scope: mediaId === null ? scope : null,
-          title: "New chat",
+          title: "",
           createdAt: now,
           updatedAt: now,
         };
@@ -1072,9 +1058,7 @@ export function createAsk(
         const chat = yield* requireChat(id);
         yield* ensureIdle(id);
         if (chat.mediaId !== null)
-          return yield* Effect.fail(
-            new MediaError("invalid", "A recording's chat always uses that recording."),
-          );
+          return yield* Effect.fail(MediaError.fromCode("invalid", "chatScope"));
         yield* storage(() => requireTags(database, scope?.tagIds ?? []));
         yield* storage(() =>
           database
@@ -1118,12 +1102,7 @@ export function createAsk(
         const chat = yield* requireChat(id);
         yield* ensureIdle(id);
         if (!chat.connectionId)
-          return yield* Effect.fail(
-            new MediaError(
-              "conflict",
-              "This chat's model is no longer connected. Choose another model.",
-            ),
-          );
+          return yield* Effect.fail(MediaError.fromCode("conflict", "chatDisconnected"));
         const answerSeq = yield* storage(() =>
           database.transaction((transaction) => {
             const seq = nextSeq(id);
@@ -1156,7 +1135,7 @@ export function createAsk(
               .update(chats)
               .set({
                 updatedAt: now,
-                ...(chat.title === "New chat"
+                ...(seq === 1
                   ? { title: text.trim().replace(/\s+/gu, " ").slice(0, maxTitleCharacters) }
                   : {}),
               })

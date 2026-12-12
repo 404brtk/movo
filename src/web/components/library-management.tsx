@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import type { LibraryItem } from "../../shared/contracts/library.ts";
 import { toggleSelection } from "../lib/library-selection.ts";
@@ -39,6 +40,7 @@ export function LibraryManagement({
   scope: string;
   children: ReactNode;
 }) {
+  const { t } = useTranslation("library");
   const [state, setState] = useState({ scope, ids: noSelection, anchor: null as string | null });
   const [cleanupError, setCleanupError] = useState<string | null>(null);
   if (state.scope !== scope) setState({ scope, ids: noSelection, anchor: null });
@@ -81,8 +83,8 @@ export function LibraryManagement({
       {children}
       <CleanupNotice
         cleanupError={cleanupError ?? undefined}
-        title="Recording deleted"
-        acknowledge="Close"
+        title={t("deleted")}
+        acknowledge={t("close")}
         onAcknowledge={() => setCleanupError(null)}
       />
     </LibraryManagementContext>

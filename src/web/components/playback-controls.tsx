@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   GoBackward10SecIcon,
@@ -98,9 +100,9 @@ const spokenTime = (seconds: number) => {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor(total / 60) % 60;
   const parts = [
-    hours > 0 ? `${hours} ${hours === 1 ? "hour" : "hours"}` : "",
-    minutes > 0 ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : "",
-    `${total % 60} ${total % 60 === 1 ? "second" : "seconds"}`,
+    hours ? i18n.t("hour", { count: hours }) : "",
+    minutes ? i18n.t("minute", { count: minutes }) : "",
+    i18n.t("second", { count: total % 60 }),
   ];
   return parts.filter(Boolean).join(" ");
 };
@@ -117,12 +119,13 @@ export function PlayButton({
   className?: string;
   overlay?: boolean;
 }) {
+  const { t } = useTranslation("common");
   const { playing } = playback.state;
   return (
     <Button
       variant={overlay ? "ghost" : "default"}
       size={overlay ? "icon-sm" : "default"}
-      aria-label={playing ? "Pause" : "Play"}
+      aria-label={playing ? t("pause") : t("play")}
       className={cn(overlay && overlayButtonClassName, className)}
       onClick={playback.controls.toggle}
     >
@@ -132,11 +135,12 @@ export function PlayButton({
 }
 
 export function SkipButton({ playback, seconds }: { playback: MediaPlayback; seconds: -10 | 10 }) {
+  const { t } = useTranslation("common");
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label={seconds < 0 ? "Back 10 seconds" : "Forward 10 seconds"}
+      aria-label={seconds < 0 ? t("backward") : t("forward")}
       onClick={() => playback.controls.skip(seconds)}
     >
       <HugeiconsIcon
@@ -156,11 +160,12 @@ export function SeekSlider({
   tone?: "default" | "overlay";
   className?: string;
 }) {
+  const { t } = useTranslation("common");
   const { currentTime, duration } = playback.state;
   const { chapters } = playback;
   return (
     <Slider
-      aria-label="Position"
+      aria-label={t("position")}
       tone={tone}
       segments={chapters.map(({ chapter, startMs, endMs }, index) => ({
         from: index === 0 ? 0 : startMs / 1000,
@@ -178,7 +183,10 @@ export function SeekSlider({
       value={Math.min(currentTime, duration)}
       getAriaValueText={(_, value) => {
         const chapter = chapters[currentChapterIndex(chapters, value * 1000)]?.chapter;
-        return `${spokenTime(value)} of ${spokenTime(duration)}${chapter ? `, chapter ${chapter.title}` : ""}`;
+        return (
+          t("elapsed", { time: spokenTime(value), duration: spokenTime(duration) }) +
+          (chapter ? t("chapter", { title: chapter.title }) : "")
+        );
       }}
       onValueChange={playback.controls.seek}
       className={cn("min-w-0 flex-1", className)}
@@ -193,20 +201,21 @@ export function SpeedMenu({
   playback: MediaPlayback;
   className?: string;
 }) {
+  const { t } = useTranslation("common");
   const { rate } = playback.state;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="sm" className={className} />}
-        aria-label={`Playback speed ${rate}×`}
+        aria-label={t("speed", { rate: rate.toLocaleString(i18n.language) })}
       >
-        {rate}×
+        {rate.toLocaleString(i18n.language)}×
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-28">
         <DropdownMenuRadioGroup value={rate} onValueChange={playback.controls.setRate}>
           {playbackRates.map((option) => (
             <DropdownMenuRadioItem key={option} value={option} closeOnClick>
-              {option}×
+              {option.toLocaleString(i18n.language)}×
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

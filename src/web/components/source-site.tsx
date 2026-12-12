@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { ArrowUpRight01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Toast } from "@base-ui/react/toast";
@@ -36,14 +37,15 @@ export function SourceLink({ url }: { url: string }) {
 }
 
 export function SourceMenuItems({ url }: { url: string }) {
+  const { t } = useTranslation("library");
   const { add: addToast } = Toast.useToastManager();
   const copyLink = () =>
     navigator.clipboard.writeText(url).then(
-      () => addToast({ title: "Link copied" }),
+      () => addToast({ title: t("linkCopied") }),
       () =>
         addToast({
-          title: "Could not copy the link",
-          description: "Allow clipboard access for this page, then try again.",
+          title: t("linkCopyFailed"),
+          description: t("allowClipboard"),
         }),
     );
   return (
@@ -56,11 +58,11 @@ export function SourceMenuItems({ url }: { url: string }) {
         )}
       >
         <MenuIcon icon={ArrowUpRight01Icon} />
-        View original source
+        {t("viewSource")}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => void copyLink()}>
         <MenuIcon icon={Copy01Icon} />
-        Copy link
+        {t("copyLink")}
       </DropdownMenuItem>
     </>
   );

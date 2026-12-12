@@ -447,6 +447,20 @@ test("places chapter headings beside their passages inside a folded speaker", as
   ]);
 });
 
+test("returns focus to summary actions when the editor is dismissed", async ({ page, request }) => {
+  const state = await openRecording(page, request, { ...empty, summary });
+  const section = page.getByRole("region", { name: "Summary" });
+  const actions = section.getByRole("button", { name: "Summary actions" });
+  await section.getByRole("heading", { name: "Summary" }).hover();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Edit summary" }).click();
+  const text = section.getByRole("textbox", { name: "Summary" });
+  await expect(text).toBeFocused();
+  await text.press("Escape");
+  await expect(actions).toBeFocused();
+  expect(state.requests.filter(({ method }) => method === "PUT")).toEqual([]);
+});
+
 test("edits the summary and its key points by hand", async ({ page, request }) => {
   const state = await openRecording(page, request, { ...empty, summary });
   const section = page.getByRole("region", { name: "Summary" });

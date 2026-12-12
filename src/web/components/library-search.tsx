@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Cancel01Icon, Search01Icon, Tag01Icon } from "@hugeicons/core-free-icons";
@@ -27,13 +28,14 @@ function TagFilterMenu({
   chosenIds: readonly string[];
   onChange: (ids: readonly string[]) => void;
 }) {
+  const { t } = useTranslation("library");
   const [open, setOpen] = useState(false);
   return (
     <TagPopover
       open={open}
       onOpenChange={setOpen}
       align="end"
-      label="Filter by tags"
+      label={t("filterByTags")}
       trigger={
         <InputGroupButton
           size="sm"
@@ -43,15 +45,15 @@ function TagFilterMenu({
           )}
         >
           <HugeiconsIcon icon={Tag01Icon} className="size-4" aria-hidden="true" />
-          Tags
+          {t("tags")}
         </InputGroupButton>
       }
     >
       <TagPanel
-        placeholder="Find a tag"
-        label="Recordings with all of"
+        placeholder={t("findTag")}
+        label={t("allTags")}
         full={chosenIds.length >= maxTagsPerRecording}
-        emptyMessage="No tags yet"
+        emptyMessage={t("noTags")}
         stateOf={(tag) => (chosenIds.includes(tag.id) ? "all" : "none")}
         onToggle={(tag, state) =>
           onChange(
@@ -68,7 +70,7 @@ function TagFilterMenu({
                 setOpen(false);
               }}
             >
-              Clear tags
+              {t("clearTags")}
             </button>
           ) : null
         }
@@ -78,6 +80,7 @@ function TagFilterMenu({
 }
 
 export function LibrarySearch({ search }: { search: LibraryQuery }) {
+  const { t } = useTranslation("library");
   const navigate = useNavigate({ from: "/" });
   const input = useRef<HTMLInputElement>(null);
   const tags = useQuery(tagsOptions);
@@ -153,7 +156,7 @@ export function LibrarySearch({ search }: { search: LibraryQuery }) {
           <HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden="true" />
         </span>
         <Combobox.Chips
-          aria-label="Tag filters"
+          aria-label={t("tagFilters")}
           className="flex min-w-0 flex-1 flex-wrap items-center gap-1"
         >
           {chosen.map((tag) => (
@@ -164,7 +167,7 @@ export function LibrarySearch({ search }: { search: LibraryQuery }) {
               render={<TagChip tag={tag} />}
             >
               <Combobox.ChipRemove
-                aria-label={`Remove ${tag.name}`}
+                aria-label={t("remove", { name: tag.name })}
                 className="relative grid size-[18px] shrink-0 cursor-default place-items-center rounded-[5px] opacity-60 transition-opacity outline-none after:absolute after:-inset-1 hover:opacity-100"
               >
                 <HugeiconsIcon
@@ -179,12 +182,10 @@ export function LibrarySearch({ search }: { search: LibraryQuery }) {
           <Combobox.Input
             ref={input}
             type="search"
-            aria-label="Search"
+            aria-label={t("search")}
             maxLength={maxSearchLength}
             autoComplete="off"
-            placeholder={
-              chosen.length > 0 ? "Search" : "Search titles and transcripts, or type # for tags"
-            }
+            placeholder={chosen.length > 0 ? t("search") : t("searchHint")}
             className={cn(
               "h-8 min-w-[120px] flex-1 bg-transparent pl-2.5 text-base outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:appearance-none",
               chosen.length > 0 && "min-w-14 pl-1",
@@ -195,7 +196,7 @@ export function LibrarySearch({ search }: { search: LibraryQuery }) {
           {draft ? (
             <InputGroupButton
               size="icon-sm"
-              aria-label="Clear search"
+              aria-label={t("clearSearch")}
               onClick={() => {
                 setDraft("");
                 setSuggestionDraft(null);
@@ -218,11 +219,11 @@ export function LibrarySearch({ search }: { search: LibraryQuery }) {
           className="isolate z-50"
         >
           <Combobox.Popup className="w-[248px] origin-(--transform-origin) rounded-[14px] bg-popover p-1 text-[13px] text-popover-foreground shadow-menu outline-hidden duration-100 motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
-            <p className="px-2 pt-1 pb-1 text-xs text-muted-foreground">Tags</p>
+            <p className="px-2 pt-1 pb-1 text-xs text-muted-foreground">{t("tags")}</p>
             <Combobox.Empty>
-              <p className="px-2 py-1.5 text-muted-foreground">No tag named “{hashQuery}”</p>
+              <p className="px-2 py-1.5 text-muted-foreground">{t("noTag", { name: hashQuery })}</p>
             </Combobox.Empty>
-            <Combobox.List aria-label="Tags" className="empty:hidden">
+            <Combobox.List aria-label={t("tags")} className="empty:hidden">
               {(tag: Tag) => (
                 <Combobox.Item key={tag.id} value={tag} className={cn(tagRowClassName, "pr-1.5")}>
                   <TagOrb tag={tag} />

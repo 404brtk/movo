@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown01Icon,
@@ -10,7 +12,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import type { AiConnection, AiModel, ModelChoice } from "../../shared/contracts/ask.ts";
 import { modelChoice, useModelGroups } from "../lib/ask-models.ts";
-import { reachLabels } from "../lib/ask-view.ts";
+import { connectionLabel } from "../lib/ask-view.ts";
 import { isMac, pressesModifier } from "../lib/platform.ts";
 import { cn } from "../lib/utils.ts";
 import { Spinner } from "./spinner.tsx";
@@ -25,10 +27,10 @@ const choiceKey = (connectionId: string, modelId: string) => `${connectionId}\n$
 
 function groupLabel(connection: AiConnection, label: string) {
   if (connection.kind !== "server" || !connection.reach) return label;
-  const name = label.replace(/ on .*$/u, "");
+  const name = connectionLabel(connection, true);
   return connection.reach === "this-computer"
-    ? `${name} · on this computer`
-    : `${name} · ${reachLabels.network.toLowerCase()}`;
+    ? i18n.t("ask:localGroup", { name })
+    : i18n.t("ask:networkGroup", { name });
 }
 
 export function ModelPicker({
@@ -50,6 +52,8 @@ export function ModelPicker({
   field?: { label: string; wide?: boolean };
   requiresTools?: boolean;
 }) {
+  const { t } = useTranslation("ask");
+
   const [search, setSearch] = useState("");
   const [active, setActive] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -114,7 +118,7 @@ export function ModelPicker({
       {field ? (
         <PopoverTrigger
           disabled={disabled}
-          aria-label={`${field.label}: ${value?.modelName ?? "Choose a model"}`}
+          aria-label={`${field.label}: ${value?.modelName ?? t("chooseModel")}`}
           className={cn(
             buttonVariants({ variant: "outline" }),
             field.wide
@@ -123,7 +127,7 @@ export function ModelPicker({
           )}
         >
           <span className="min-w-0 truncate font-medium">
-            {value?.modelName ?? "Choose a model"}
+            {value?.modelName ?? t("chooseModel")}
           </span>
           {chosenGroup ? (
             <span className="min-w-0 shrink-[4] truncate text-muted-foreground">
@@ -140,18 +144,18 @@ export function ModelPicker({
       ) : (
         <PopoverTrigger
           disabled={disabled}
-          title={`Choose a model (${modelShortcutLabel})`}
+          title={t("chooseShortcut", { modelShortcutLabel })}
           className="inline-flex h-7 max-w-[220px] min-w-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45 aria-expanded:bg-muted aria-expanded:text-foreground"
         >
           {local ? (
             <HugeiconsIcon
               icon={LaptopIcon}
               size={14}
-              aria-label="On this computer"
+              aria-label={t("onComputer")}
               className="shrink-0"
             />
           ) : null}
-          <span className="truncate">{value?.modelName ?? "Choose a model"}</span>
+          <span className="truncate">{value?.modelName ?? t("chooseModel")}</span>
           <HugeiconsIcon icon={ArrowDown01Icon} size={14} aria-hidden="true" className="shrink-0" />
         </PopoverTrigger>
       )}
@@ -170,8 +174,8 @@ export function ModelPicker({
           />
           <input
             ref={searchInput}
-            aria-label="Find a model"
-            placeholder="Find a model"
+            aria-label={t("findModel")}
+            placeholder={t("findModel")}
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
@@ -195,7 +199,7 @@ export function ModelPicker({
         </div>
         <div className="max-h-[320px] overflow-y-auto overscroll-contain p-1.5">
           {groups.length === 0 ? (
-            <p className="px-2 py-3 text-xs text-muted-foreground">No model is connected yet.</p>
+            <p className="px-2 py-3 text-xs text-muted-foreground">{t("disconnected")}</p>
           ) : null}
           {shown.map(({ connection, label, models, matching, folded, total }) => {
             if (terms && matching.length === 0) return null;
@@ -209,7 +213,7 @@ export function ModelPicker({
                 </p>
                 {models?.isPending ? (
                   <p className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-                    <Spinner /> Loading models…
+                    <Spinner /> {t("loadingModels")}
                   </p>
                 ) : null}
                 {models?.isError ? (
@@ -234,7 +238,7 @@ export function ModelPicker({
                     >
                       <span className="min-w-0 flex-1 truncate">{model.name}</span>
                       {requiresTools && model.tools === "no" ? (
-                        <span className="shrink-0 text-[11.5px]">Can't use tools</span>
+                        <span className="shrink-0 text-[11.5px]">{t("noTools")}</span>
                       ) : null}
                       {key === chosenKey ? (
                         <HugeiconsIcon icon={Tick02Icon} size={14} aria-hidden="true" />
@@ -245,8 +249,8 @@ export function ModelPicker({
                 {folded ? (
                   <p className="px-2 py-1.5 text-[13px] text-muted-foreground">
                     {matching.length > 0
-                      ? `${total - matching.length} more — type to find one`
-                      : `${total} models — type to find one`}
+                      ? t("moreModels", { remaining: total - matching.length })
+                      : t("totalModels", { total })}
                   </p>
                 ) : null}
               </div>
@@ -259,7 +263,7 @@ export function ModelPicker({
             className="flex items-center gap-2 border-t px-3.5 py-2.5 text-[13px] text-muted-foreground hover:text-foreground"
           >
             <HugeiconsIcon icon={Settings01Icon} size={15} aria-hidden="true" />
-            Manage models
+            {t("manageModels")}
           </Link>
         )}
       </PopoverContent>

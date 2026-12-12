@@ -359,12 +359,14 @@ it("stops a correction, continues it with its model and notes from the saved ans
     });
     expect(harness.instructions).toEqual([expect.stringContaining("A talk about Kubernetes.")]);
     expect(await (await resume(randomUUID())).json()).toEqual({
+      code: "correctionMissing",
       error: "This correction no longer exists.",
     });
 
     harness.database.delete(askSettings).run();
     harness.database.delete(aiConnections).run();
     expect(await (await resume(attempt)).json()).toEqual({
+      code: "correctionDisconnected",
       error: "The model connection was removed. Correct the transcript again with another model.",
     });
     const missing = await correction.start();

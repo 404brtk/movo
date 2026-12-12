@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { jobError } from "../lib/errors.ts";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { correctionActive } from "../../shared/contracts/corrections.ts";
@@ -16,6 +18,8 @@ export function CorrectionStatusLine({
   revision: number;
   onShowChanges: (revision: number) => void;
 }) {
+  const { t } = useTranslation("settings");
+
   const { status, justFinished, startError, resume, stop } = useCorrection(mediaId, revision);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const key = status ? `${status.attempt}:${status.status}` : null;
@@ -23,7 +27,7 @@ export function CorrectionStatusLine({
   const undo = useUndoChange(mediaId, dismiss);
   if (!status) return startError ? <Failure message={startError.message} /> : null;
   if (dismissed === key) return null;
-  const model = status.modelName ?? "the model";
+  const model = status.modelName ?? t("model");
   const stopButton = (
     <Button
       variant="ghost"
@@ -33,7 +37,7 @@ export function CorrectionStatusLine({
       onClick={() => stop.mutate(status.attempt)}
     >
       {stop.isPending ? <Spinner /> : null}
-      Stop
+      {t("stop")}
     </Button>
   );
   const restartButton = (label: string) => (
@@ -54,8 +58,8 @@ export function CorrectionStatusLine({
         return (
           <StatusRow
             marker="working"
-            title="Waiting to correct the transcript"
-            detail="It starts as soon as the model is free."
+            title={t("waiting")}
+            detail={t("startsWhenAvailable")}
             action={stopButton}
           />
         );
@@ -63,16 +67,16 @@ export function CorrectionStatusLine({
         return (
           <StatusRow
             marker="working"
-            title="Correcting the transcript…"
-            detail="Saving the corrections."
+            title={t("correcting")}
+            detail={t("savingCorrections")}
             action={stopButton}
           />
         );
       return (
         <StatusRow
           marker="working"
-          title="Correcting the transcript…"
-          detail={`${passageProgress(status.done, status.total)}. You can keep reading.`}
+          title={t("correcting")}
+          detail={t("keepReading", { progress: passageProgress(status.done, status.total) })}
           progress={status.done > 0 ? Math.round((status.done / status.total) * 100) : undefined}
           action={stopButton}
         />
@@ -82,15 +86,15 @@ export function CorrectionStatusLine({
       return (
         <StatusRow
           marker="failed"
-          title="Couldn't correct the transcript"
-          detail={status.error ?? "The model stopped answering."}
+          title={t("correctionFailed")}
+          detail={status.error ? jobError(status.error) : t("noResponse")}
           action={
             status.noModel ? (
               <Button variant="outline" size="sm" render={<Link to="/settings" hash="ask" />}>
-                Open Settings
+                {t("openSettings")}
               </Button>
             ) : (
-              restartButton("Try again")
+              restartButton(t("tryAgain"))
             )
           }
           onDismiss={dismiss}
@@ -100,13 +104,13 @@ export function CorrectionStatusLine({
       return (
         <StatusRow
           marker="paused"
-          title="Correction stopped"
+          title={t("correctionStopped")}
           detail={
             status.done > 0
-              ? `${passageProgress(status.done, status.total)}. Continue picks up from there.`
-              : "Nothing is corrected yet."
+              ? t("resumeFrom", { progress: passageProgress(status.done, status.total) })
+              : t("noCorrections")
           }
-          action={restartButton("Continue")}
+          action={restartButton(t("continue"))}
           onDismiss={dismiss}
         />
       );
@@ -116,8 +120,8 @@ export function CorrectionStatusLine({
     return corrected > 0 && changed !== null ? (
       <StatusRow
         marker="ready"
-        title={`Corrected ${corrected} ${corrected === 1 ? "place" : "places"}`}
-        detail={`By ${model}.`}
+        title={t("corrected", { count: corrected })}
+        detail={t("byModel", { model })}
         action={
           <>
             {revision === changed ? (
@@ -129,11 +133,11 @@ export function CorrectionStatusLine({
                 onClick={() => undo.mutate(changed)}
               >
                 {undo.isPending ? <Spinner /> : null}
-                Undo
+                {t("undo")}
               </Button>
             ) : null}
             <Button size="sm" variant="outline" onClick={() => onShowChanges(changed)}>
-              Show changes
+              {t("showChanges")}
             </Button>
           </>
         }
@@ -142,8 +146,8 @@ export function CorrectionStatusLine({
     ) : (
       <StatusRow
         marker="ready"
-        title="No corrections needed"
-        detail={`${model} found nothing to fix.`}
+        title={t("noCorrectionNeeded")}
+        detail={t("nothingToFix", { model })}
         onDismiss={dismiss}
       />
     );

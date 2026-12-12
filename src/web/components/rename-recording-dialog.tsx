@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type RefObject, useRef, useState } from "react";
 import type { MediaItem } from "../../shared/contracts/media.ts";
 import { useRenameRecording } from "../lib/recording-mutations.ts";
@@ -24,6 +25,7 @@ export function RenameRecordingDialog({
   onOpenChange: (open: boolean) => void;
   returnFocus: RefObject<HTMLElement | null>;
 }) {
+  const { t } = useTranslation("library");
   const [draft, setDraft] = useState<string | null>(null);
   const title = draft ?? item.title;
   const input = useRef<HTMLInputElement>(null);
@@ -49,10 +51,10 @@ export function RenameRecordingDialog({
     >
       <DialogContent initialFocus={input} finalFocus={returnFocus} className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>Rename recording</DialogTitle>
+          <DialogTitle>{t("renameRecording")}</DialogTitle>
         </DialogHeader>
         <form
-          aria-label="Rename recording"
+          aria-label={t("renameRecording")}
           onSubmit={(event) => {
             event.preventDefault();
             if (!rename.isPending) save();
@@ -60,7 +62,7 @@ export function RenameRecordingDialog({
         >
           <div className="px-5 pt-3.5">
             <label htmlFor="recording-title" className="mb-1.5 block text-xs font-medium">
-              Title
+              {t("recordingTitle")}
             </label>
             <Input
               id="recording-title"
@@ -86,7 +88,7 @@ export function RenameRecordingDialog({
           </div>
           <DialogFooter>
             <DialogClose render={<Button variant="ghost" />} disabled={rename.isPending}>
-              Cancel
+              {t("cancel")}
             </DialogClose>
             <Button
               type="submit"
@@ -94,7 +96,7 @@ export function RenameRecordingDialog({
               disabled={rename.isPending || !title.trim()}
             >
               {rename.isPending ? <Spinner /> : null}
-              {rename.isPending ? "Saving…" : "Save title"}
+              {rename.isPending ? t("saving") : t("saveTitle")}
             </Button>
           </DialogFooter>
         </form>

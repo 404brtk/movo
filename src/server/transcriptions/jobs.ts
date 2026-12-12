@@ -127,11 +127,7 @@ const storage = <A>(operation: () => A) =>
     catch: (cause) =>
       cause instanceof MediaError
         ? cause
-        : new MediaError(
-            "storage",
-            "Could not access transcriptions. Check the database and disk space.",
-            cause,
-          ),
+        : MediaError.fromCode("storage", "transcriptStorage", cause),
   });
 
 export function createTranscriptions(
@@ -186,12 +182,7 @@ export function createTranscriptions(
               retryDelay: 100,
             });
           },
-          catch: (cause) =>
-            new MediaError(
-              "storage",
-              "Could not remove temporary transcription files. Close apps using them or check folder permissions, then retry or restart Movo.",
-              cause,
-            ),
+          catch: (cause) => MediaError.fromCode("storage", "transcriptCleanup", cause),
         }),
       );
       yield* storage(() =>
@@ -217,12 +208,11 @@ export function createTranscriptions(
           const directory = join(config.dataDirectory, "transcriptions", job.mediaId);
           yield* Effect.tryPromise({
             try: () => mkdir(directory, { recursive: true }),
-            catch: (cause) =>
-              new MediaError("storage", "Could not prepare transcription files.", cause),
+            catch: (cause) => MediaError.fromCode("storage", "transcriptFiles", cause),
           });
           const report = (changes: Partial<typeof transcriptionJobs.$inferInsert>) => {
             if (row(job.mediaId)?.status !== "running")
-              throw new MediaError("invalid", "Transcription was cancelled.");
+              throw MediaError.fromCode("invalid", "transcriptCancelled");
             updateRunning(job.mediaId, changes);
           };
           const result = yield* engine.transcribe(
@@ -241,10 +231,7 @@ export function createTranscriptions(
                 (word) => word.endMs > Math.ceil(item.durationSeconds * 1000) + 1000,
               )
             )
-              throw new MediaError(
-                "unsupported",
-                "The engine returned words outside this recording.",
-              );
+              throw MediaError.fromCode("unsupported", "wordTiming");
             const labeled = transcript.words.some((word) => word.speaker !== undefined);
             const correcting = database.transaction((transaction) => {
               const completed = updateRunning(
@@ -324,13 +311,7 @@ export function createTranscriptions(
       const exit = yield* Fiber.await(fiber);
       active = undefined;
       if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-        yield* Effect.fail(
-          new MediaError(
-            "storage",
-            "The transcription worker could not update its state.",
-            exit.cause,
-          ),
-        );
+        yield* Effect.fail(MediaError.fromCode("storage", "transcriptState", exit.cause));
     }),
   );
   const get = (id: string) =>
@@ -342,16 +323,9 @@ export function createTranscriptions(
     Effect.gen(function* () {
       const job = yield* get(id);
       if (!job?.transcript)
-        return yield* Effect.fail(
-          new MediaError("invalid", "Complete the transcription before editing it."),
-        );
+        return yield* Effect.fail(MediaError.fromCode("invalid", "editIncomplete"));
       if (["queued", "running"].includes(job.status))
-        return yield* Effect.fail(
-          new MediaError(
-            "conflict",
-            "Cancel the new transcription before editing. Its result would replace your changes.",
-          ),
-        );
+        return yield* Effect.fail(MediaError.fromCode("conflict", "editBusy"));
       return { ...job, transcript: job.transcript };
     });
   const originalStore = (id: string): TranscriptStore<TranscriptionJob | null> => ({
@@ -392,12 +366,7 @@ export function createTranscriptions(
     Effect.gen(function* () {
       const job = yield* store.load;
       if (job.revision !== revision)
-        return yield* Effect.fail(
-          new MediaError(
-            "conflict",
-            "The transcript changed since it was loaded. Reload it and make the change again.",
-          ),
-        );
+        return yield* Effect.fail(MediaError.fromCode("conflict", "editConflict"));
       const { patch, replacing, ...description } = yield* plan(job.transcript, job.resultRevision);
       if (patch.length === 0 && !replacing) return yield* store.result;
       const previous = job.transcript;
@@ -466,14 +435,14 @@ export function createTranscriptions(
         Effect.flatMap((places) =>
           places
             ? Effect.succeed(places)
-            : Effect.fail(new MediaError("notFound", "This change is no longer in the history.")),
+            : Effect.fail(MediaError.fromCode("notFound", "changeMissing")),
         ),
       );
     },
     edit: (id: string, request: PassageEdit, source: TranscriptChangeSource) =>
       change(storeOf(id), request.revision, source, ({ words }) =>
         request.firstWord + request.wordCount > words.length
-          ? Effect.fail(new MediaError("invalid", "Choose words inside the transcript."))
+          ? Effect.fail(MediaError.fromCode("invalid", "invalidWords"))
           : Effect.succeed({
               kind: "edit",
               restoredRevision: null,
@@ -483,7 +452,7 @@ export function createTranscriptions(
     replace: (id: string, request: TranscriptReplace, source: TranscriptChangeSource) =>
       change(storeOf(id), request.revision, source, (transcript) =>
         request.speakers?.some((speaker) => !transcriptSpeakers(transcript).ids.includes(speaker))
-          ? Effect.fail(new MediaError("invalid", "Choose speakers who speak in the transcript."))
+          ? Effect.fail(MediaError.fromCode("invalid", "invalidSpeakers"))
           : Effect.succeed({
               kind: "replace",
               restoredRevision: null,
@@ -502,7 +471,7 @@ export function createTranscriptions(
           ![resultRevision, request.revision].includes(request.target) &&
           !hasVersion(database, store.scope, request.target)
         )
-          throw new MediaError("invalid", "Choose a version from the transcript history.");
+          throw MediaError.fromCode("invalid", "invalidVersion");
         return request.target;
       });
     },
@@ -510,7 +479,7 @@ export function createTranscriptions(
       const store = storeOf(id);
       return restoreVersion(store, request.revision, source, (resultRevision) => {
         if (!hasVersion(database, store.scope, request.change))
-          throw new MediaError("notFound", "This change is no longer in the history.");
+          throw MediaError.fromCode("notFound", "changeMissing");
         return versionBefore(database, store.scope, request.change) ?? resultRevision;
       });
     },
@@ -582,13 +551,7 @@ export function createTranscriptions(
                 correction.firstWord + correction.wordCount > words.length ||
                 correction.firstWord < passageEnd(ordered[index - 1]),
             );
-            if (misplaced)
-              return Effect.fail(
-                new MediaError(
-                  "invalid",
-                  "Choose words inside the transcript, with corrections that don't overlap.",
-                ),
-              );
+            if (misplaced) return Effect.fail(MediaError.fromCode("invalid", "overlappingEdits"));
             const accepted = ordered.filter((correction) => {
               const original = words
                 .slice(correction.firstWord, passageEnd(correction))
@@ -612,7 +575,7 @@ export function createTranscriptions(
       change(originalStore(id), request.revision, source, (transcript) => {
         const speakers = transcriptSpeakers(transcript);
         if (request.firstWord + request.wordCount > transcript.words.length)
-          return Effect.fail(new MediaError("invalid", "Choose words inside the transcript."));
+          return Effect.fail(MediaError.fromCode("invalid", "invalidWords"));
         if (!speakers.known(request.speaker) && request.speaker !== speakers.nextId)
           return Effect.fail(
             new MediaError(
@@ -635,17 +598,11 @@ export function createTranscriptions(
       change(originalStore(id), request.revision, source, (transcript) => {
         const speakers = transcriptSpeakers(transcript);
         if (!speakers.ids.includes(request.speaker))
-          return Effect.fail(
-            new MediaError("invalid", "Choose a speaker who speaks in the transcript."),
-          );
+          return Effect.fail(MediaError.fromCode("invalid", "invalidSpeaker"));
         if (request.speaker === request.into)
-          return Effect.fail(
-            new MediaError("invalid", "Choose a different speaker to merge into."),
-          );
+          return Effect.fail(MediaError.fromCode("invalid", "sameSpeaker"));
         if (!speakers.known(request.into))
-          return Effect.fail(
-            new MediaError("invalid", "Choose a speaker from the transcript to merge into."),
-          );
+          return Effect.fail(MediaError.fromCode("invalid", "mergeSpeaker"));
         return Effect.succeed({
           kind: "speaker",
           restoredRevision: null,
@@ -659,16 +616,9 @@ export function createTranscriptions(
           request.expectedResultRevision !== undefined &&
           request.expectedResultRevision !== resultRevision
         )
-          return yield* Effect.fail(
-            new MediaError(
-              "conflict",
-              "The recording was transcribed again since, so its speakers may be different people.",
-            ),
-          );
+          return yield* Effect.fail(MediaError.fromCode("conflict", "speakersChanged"));
         if (!transcriptSpeakers(transcript).known(request.speaker))
-          return yield* Effect.fail(
-            new MediaError("invalid", "Choose a speaker from the transcript."),
-          );
+          return yield* Effect.fail(MediaError.fromCode("invalid", "speakerRequired"));
         const name = request.name.trim();
         const previousName =
           transcript.speakers?.find((speaker) => speaker.id === request.speaker)?.name ?? null;
@@ -676,12 +626,7 @@ export function createTranscriptions(
           request.expectedName !== undefined &&
           request.expectedName.trim() !== (previousName ?? "")
         )
-          return yield* Effect.fail(
-            new MediaError(
-              "conflict",
-              "The speaker's name changed since. Reload the transcript and try again.",
-            ),
-          );
+          return yield* Effect.fail(MediaError.fromCode("conflict", "speakerRenamed"));
         const named = [
           ...(transcript.speakers ?? []).filter((speaker) => speaker.id !== request.speaker),
           ...(name ? [{ id: request.speaker, name }] : []),
@@ -740,9 +685,7 @@ export function createTranscriptions(
       Effect.gen(function* () {
         const job = yield* get(id);
         if (!job || ["queued", "running"].includes(job.status))
-          return yield* Effect.fail(
-            new MediaError("invalid", "Only finished transcriptions can be started again."),
-          );
+          return yield* Effect.fail(MediaError.fromCode("invalid", "restartIncomplete"));
         if (active?.mediaId === id) yield* Fiber.interrupt(active.fiber);
         yield* library.file(id);
         const speakers =
@@ -776,10 +719,7 @@ export function createTranscriptions(
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
     start: () =>
       Effect.gen(function* () {
-        if (started)
-          return yield* Effect.fail(
-            new MediaError("invalid", "The transcription worker is already running."),
-          );
+        if (started) return yield* Effect.fail(MediaError.fromCode("invalid", "transcriptRunning"));
         started = true;
         const terminal = yield* storage(() => {
           database

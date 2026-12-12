@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
 import { useId, useState } from "react";
 import { ArrowDown01Icon, LibraryIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -32,23 +34,19 @@ import {
 } from "./ui/dropdown-menu.tsx";
 import { Input } from "./ui/input.tsx";
 
-const kindLabels = { audio: "Audio", video: "Video" } as const;
-const tagNameList = new Intl.ListFormat("en", { type: "conjunction" });
-
 const scopeTags = (scope: ChatScope | null, tags: readonly Tag[]) =>
   tags.filter((tag) => scope?.tagIds?.includes(tag.id));
 
 export function scopeLabel(scope: ChatScope | null, tags: readonly Tag[] = []) {
-  if (scope?.mediaIds)
-    return `${scope.mediaIds.length} ${scope.mediaIds.length === 1 ? "recording" : "recordings"}`;
-  const kind = scope?.kind ? kindLabels[scope.kind] : null;
+  if (scope?.mediaIds) return i18n.t("ask:recordings", { count: scope.mediaIds.length });
+  const kind = scope?.kind ? i18n.t(`ask:${scope.kind}`) : null;
   if (scope?.tagIds) {
     const [only] = scopeTags(scope, tags);
     const tagged =
       scope.tagIds.length === 1 && only ? only.name : tagCountLabel(scope.tagIds.length);
     return kind ? `${kind}, ${tagged}` : tagged;
   }
-  return kind ?? "All recordings";
+  return kind ?? i18n.t("ask:allRecordings");
 }
 
 const withTags = (kind: ChatScope["kind"], tagIds: readonly string[]): ChatScope | null =>
@@ -57,11 +55,13 @@ const withTags = (kind: ChatScope["kind"], tagIds: readonly string[]): ChatScope
     : null;
 
 export function scopePlaceholder(scope: ChatScope | null, tags: readonly Tag[]) {
-  if (!scope?.tagIds) return "Ask across your library…";
+  if (!scope?.tagIds) return i18n.t("ask:askLibrary");
   const named = scopeTags(scope, tags);
   return scope.tagIds.length <= 2 && named.length === scope.tagIds.length
-    ? `Ask about recordings tagged ${tagNameList.format(named.map((tag) => tag.name))}…`
-    : `Ask about recordings with ${tagCountLabel(scope.tagIds.length)}…`;
+    ? i18n.t("ask:askTagged", {
+        tags: new Intl.ListFormat(i18n.language).format(named.map((tag) => tag.name)),
+      })
+    : i18n.t("ask:askTags", { tags: tagCountLabel(scope.tagIds.length) });
 }
 
 function ChooseRecordings({
@@ -75,6 +75,8 @@ function ChooseRecordings({
   initial: readonly string[];
   onChoose: (mediaIds: string[]) => void;
 }) {
+  const { t } = useTranslation("ask");
+
   const searchId = useId();
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<string[]>([...initial]);
@@ -90,21 +92,21 @@ function ChooseRecordings({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>Choose recordings</DialogTitle>
-          <DialogDescription>Ask answers only from the recordings you tick.</DialogDescription>
+          <DialogTitle>{t("chooseRecordings")}</DialogTitle>
+          <DialogDescription>{t("chosenOnly")}</DialogDescription>
         </DialogHeader>
         <div className="min-w-0 px-5 pt-3.5">
           <label htmlFor={searchId} className="sr-only">
-            Find a recording
+            {t("findRecording")}
           </label>
           <Input
             id={searchId}
-            placeholder="Find a recording"
+            placeholder={t("findRecording")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
           <ul
-            aria-label="Transcribed recordings"
+            aria-label={t("transcribedRecordings")}
             className="-mx-1.5 mt-2 max-h-[300px] overflow-y-auto"
           >
             {recordings.isError ? (
@@ -133,15 +135,13 @@ function ChooseRecordings({
               </li>
             ))}
             {recordings.isSuccess && items.length === 0 ? (
-              <li className="px-1.5 py-2 text-xs text-muted-foreground">
-                No transcribed recording matches.
-              </li>
+              <li className="px-1.5 py-2 text-xs text-muted-foreground">{t("noMatching")}</li>
             ) : null}
           </ul>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("cancel")}
           </Button>
           <Button
             disabled={chosen.length === 0}
@@ -150,7 +150,9 @@ function ChooseRecordings({
               onOpenChange(false);
             }}
           >
-            {chosen.length === 0 ? "Choose recordings" : `Use ${scopeLabel({ mediaIds: chosen })}`}
+            {chosen.length === 0
+              ? t("chooseRecordings")
+              : t("useScope", { scope: scopeLabel({ mediaIds: chosen }) })}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -167,6 +169,8 @@ export function ScopePicker({
   onChange: (scope: ChatScope | null) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation("ask");
+
   const [choosing, setChoosing] = useState(false);
   const tags = useQuery(tagsOptions);
   const allTags = tags.data ?? [];
@@ -178,7 +182,7 @@ export function ScopePicker({
       <DropdownMenu>
         <DropdownMenuTrigger
           disabled={disabled}
-          aria-label={`Scope: ${label}`}
+          aria-label={t("scope", { label })}
           className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45 aria-expanded:bg-muted aria-expanded:text-foreground"
         >
           {scope?.tagIds ? (
@@ -197,20 +201,20 @@ export function ScopePicker({
               if (next === "audio" || next === "video") onChange(withTags(next, chosenTags));
             }}
           >
-            <DropdownMenuRadioItem value="all">All recordings</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="audio">Audio</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="video">Video</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="all">{t("allRecordings")}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="audio">{t("audio")}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="video">{t("video")}</DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>With tags</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>{t("withTags")}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="max-h-[320px] w-[236px]">
               <DropdownMenuGroup>
-                <DropdownMenuLabel>Recordings with all of</DropdownMenuLabel>
+                <DropdownMenuLabel>{t("withAllTags")}</DropdownMenuLabel>
                 {tags.isError ? (
                   <DropdownMenuItem disabled>{tags.error.message}</DropdownMenuItem>
                 ) : allTags.length === 0 && tags.isSuccess ? (
-                  <DropdownMenuItem disabled>No tags yet</DropdownMenuItem>
+                  <DropdownMenuItem disabled>{t("noTags")}</DropdownMenuItem>
                 ) : null}
                 {allTags.map((tag) => {
                   const checked = chosenTags.includes(tag.id);
@@ -241,7 +245,9 @@ export function ScopePicker({
               </DropdownMenuGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          <DropdownMenuItem onClick={() => setChoosing(true)}>Choose recordings…</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setChoosing(true)}>
+            {t("chooseRecordingsMenu")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {choosing ? (

@@ -59,7 +59,10 @@ describe("development API proxy", () => {
                   expect({ origin, status: response.status, payload }).toEqual({
                     origin,
                     status: 400,
-                    payload: { error: "Choose an audio or video file with a valid filename." },
+                    payload: {
+                      code: "fileName",
+                      error: "Choose an audio or video file with a valid filename.",
+                    },
                   });
                 }
                 const forbidden = await fetch(`http://127.0.0.1:${proxyAddress.port}/api/media`, {

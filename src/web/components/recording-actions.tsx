@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type RefObject, useState } from "react";
 import {
   AiEditingIcon,
@@ -98,6 +99,7 @@ export function useRecordingActions({
   deletionNotice?: { acknowledge: string; onAcknowledge: () => void };
   library?: LibraryActions;
 }) {
+  const { t } = useTranslation("recording");
   const [dialog, setDialog] = useState<RecordingDialog | null>(null);
   const [retranscribeWith, setRetranscribeWith] = useState<SpeakerModelId | null>(null);
   const models = useQuery({ ...modelsOptions, enabled: loadTranscription });
@@ -144,17 +146,17 @@ export function useRecordingActions({
         ? {
             onSuccess: () =>
               addToast({
-                title: `Correcting “${item.title}” with AI`,
-                description: "Open the recording to follow it.",
+                title: t("correctingTitle", { title: item.title }),
+                description: t("followCorrection"),
                 actionProps: {
-                  children: "Open",
+                  children: t("open"),
                   onClick: () =>
                     void navigate({ to: "/media/$mediaId", params: { mediaId: item.id } }),
                 },
               }),
             onError: (error) =>
               addToast({
-                title: "Could not start Correct with AI",
+                title: t("correctionStartError"),
                 description: error.message,
                 priority: "high",
               }),
@@ -179,17 +181,17 @@ export function useRecordingActions({
       {library?.onTranscribe ? (
         <DropdownMenuItem disabled={transcribe.isPending} onClick={library.onTranscribe}>
           <MenuIcon icon={SpeechToTextIcon} />
-          Transcribe
+          {t("transcribe")}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem aria-keyshortcuts="F2" onClick={onRename}>
         <MenuIcon icon={Edit02Icon} />
-        Rename recording
+        {t("renameRecording")}
         <KeyHint>F2</KeyHint>
       </DropdownMenuItem>
       <DropdownMenuItem aria-keyshortcuts={library ? "T" : undefined} onClick={onTags}>
         <MenuIcon icon={Tag01Icon} />
-        Tags…
+        {t("tags")}
         {library ? <KeyHint>T</KeyHint> : null}
       </DropdownMenuItem>
       <DropdownMenuItem
@@ -198,13 +200,13 @@ export function useRecordingActions({
         onClick={togglePin}
       >
         <MenuIcon icon={pinned ? PinOffIcon : PinIcon} />
-        {pinned ? "Unpin recording" : "Pin recording"}
+        {pinned ? t("unpin") : t("pin")}
         {library ? <KeyHint>P</KeyHint> : null}
       </DropdownMenuItem>
       {transcription.isPending && loadTranscription ? (
         <DropdownMenuItem disabled>
           <Spinner />
-          Checking the transcript…
+          {t("checkingTranscript")}
         </DropdownMenuItem>
       ) : null}
       {transcript && hasWords ? (
@@ -214,12 +216,12 @@ export function useRecordingActions({
             onClick={() => void copy.copyText()}
           >
             <MenuIcon icon={Copy01Icon} />
-            Copy transcript
+            {t("copyTranscript")}
           </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <MenuIcon icon={FileExportIcon} />
-              Export transcript
+              {t("exportTranscript")}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-56">
               <TranscriptExportItems
@@ -240,7 +242,7 @@ export function useRecordingActions({
           )}
         >
           <MenuIcon icon={Download04Icon} />
-          Save a copy
+          {t("saveCopy")}
         </DropdownMenuItem>
       ) : null}
       {item.sourceUrl ? <SourceMenuItems url={item.sourceUrl} /> : null}
@@ -248,27 +250,27 @@ export function useRecordingActions({
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={transcribe.isPending}>
             <MenuIcon icon={RefreshIcon} />
-            Transcribe again
+            {t("transcribeAgain")}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-60">
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Speaker labels</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("speakerLabels")}</DropdownMenuLabel>
               {models.isPending ? (
                 <DropdownMenuItem disabled>
                   <Spinner />
-                  Checking speaker models…
+                  {t("checkingModels")}
                 </DropdownMenuItem>
               ) : models.isError ? (
-                <DropdownMenuItem disabled>Could not check speaker models</DropdownMenuItem>
+                <DropdownMenuItem disabled>{t("checkingModelsError")}</DropdownMenuItem>
               ) : null}
               {[
                 ...speakerModels.map((model) => ({
                   speakerModelId: model.id,
                   title: speakerLabelsTitle(model),
-                  hint: model.state === "ready" ? model.name : "Not installed",
+                  hint: model.state === "ready" ? model.name : t("notInstalled"),
                   disabled: model.state !== "ready",
                 })),
-                { speakerModelId: null, title: "No speaker labels", hint: null, disabled: false },
+                { speakerModelId: null, title: t("noLabels"), hint: null, disabled: false },
               ].map(({ speakerModelId, title, hint, disabled }) => (
                 <DropdownMenuItem
                   key={title}
@@ -294,21 +296,21 @@ export function useRecordingActions({
           onClick={correct}
         >
           <MenuIcon icon={AiEditingIcon} />
-          {correcting ? "Correcting with AI…" : "Correct with AI"}
-          {noModel ? <DropdownMenuShortcut>Connect a model</DropdownMenuShortcut> : null}
+          {correcting ? t("correcting") : t("correct")}
+          {noModel ? <DropdownMenuShortcut>{t("connectModel")}</DropdownMenuShortcut> : null}
         </DropdownMenuItem>
       ) : null}
       {library ? (
         <DropdownMenuItem onClick={library.onSelect}>
           <MenuIcon icon={CheckmarkSquare02Icon} />
-          Select
+          {t("select")}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />
       {canReplaceTranscript && (hasWords || edited) ? (
         <DropdownMenuItem onClick={openDialog("remove-file")}>
           <MenuIcon icon={FileRemoveIcon} />
-          Remove saved copy…
+          {t("removeCopy")}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem
@@ -317,7 +319,7 @@ export function useRecordingActions({
         onClick={openDialog("delete")}
       >
         <HugeiconsIcon icon={Delete02Icon} aria-hidden="true" />
-        Delete recording…
+        {t("deleteRecording")}
         {library ? <KeyHint>Del</KeyHint> : null}
       </DropdownMenuItem>
     </>
@@ -337,11 +339,11 @@ export function useRecordingActions({
         onOpenChange={closeDialog}
         returnFocus={focusAfterDialog(removeFile.data?.cleanupError)}
         icon={FileRemoveIcon}
-        title={`Remove the saved copy of “${item.title}”?`}
-        description="This permanently deletes Movo’s saved copy to free up space. The transcript and its exports stay available, but playback and transcribing again will not. Your original imported file stays where it is."
-        keep="Keep saved copy"
-        confirm="Remove saved copy"
-        pending="Removing…"
+        title={t("removeCopyTitle", { title: item.title })}
+        description={t("removeCopyHint")}
+        keep={t("keepCopy")}
+        confirm={t("confirmRemoveCopy")}
+        pending={t("removing")}
         busy={removeFile.isPending}
         error={removeFile.error?.message ?? null}
         onConfirm={() => removeFile.mutate(undefined, { onSuccess: () => setDialog(null) })}
@@ -351,11 +353,11 @@ export function useRecordingActions({
         onOpenChange={closeDialog}
         returnFocus={focusAfterDialog(remove.data?.cleanupError)}
         icon={Delete02Icon}
-        title={`Delete “${item.title}”?`}
-        description="This permanently deletes Movo’s saved copy, its transcript and linked download history. Your original imported file stays where it is."
-        keep="Keep recording"
-        confirm="Delete permanently"
-        pending="Deleting…"
+        title={t("confirmDelete", { title: item.title })}
+        description={t("deleteHint")}
+        keep={t("keepRecording")}
+        confirm={t("deletePermanently")}
+        pending={t("deleting")}
         severity="permanent"
         busy={remove.isPending}
         error={remove.error?.message ?? null}
@@ -363,14 +365,14 @@ export function useRecordingActions({
       />
       <CleanupNotice
         cleanupError={removeFile.data?.cleanupError}
-        title="Saved copy removed"
-        acknowledge="Close"
+        title={t("copyRemoved")}
+        acknowledge={t("close")}
         onAcknowledge={() => removeFile.reset()}
       />
       {deletionNotice ? (
         <CleanupNotice
           cleanupError={remove.data?.cleanupError}
-          title="Recording deleted"
+          title={t("deleted")}
           acknowledge={deletionNotice.acknowledge}
           onAcknowledge={deletionNotice.onAcknowledge}
         />

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import i18n from "../../../../src/web/i18n.ts";
 import type { DownloadJob } from "../../../../src/shared/contracts/downloads.ts";
 import {
   describeDownload,
@@ -78,4 +79,17 @@ describe("download view", () => {
     expect(unseenRetries(jobs, 30)).toBe(0);
     expect(unseenRetries(jobs, 0)).toBe(3);
   });
+});
+
+it("localizes an existing download and its progress after a language change", async () => {
+  try {
+    await i18n.changeLanguage("pl");
+    expect(describePreset(job)).toBe("Wideo · Do 720p");
+    expect(describeDownload({ ...job, downloadedBytes: 1.5 * MiB })).toEqual({
+      tone: "active",
+      label: "Pobieranie · 1,5 z 64 MiB",
+    });
+  } finally {
+    await i18n.changeLanguage("en");
+  }
 });

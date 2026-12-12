@@ -21,8 +21,7 @@ const EnginePhase = Schema.Literals(["loading", "transcribing", "speakers"]);
 const readDevice = (line: string, prefix: string) =>
   Schema.decodeUnknownSync(TranscriptionDevice)(JSON.parse(line.slice(prefix.length)));
 
-const missingFile = () =>
-  new MediaError("unavailable", "The model catalog is missing a required file.");
+const missingFile = () => MediaError.fromCode("unavailable", "modelFile");
 
 export function createTranscriptionEngine(
   tools: Pick<MediaTools, "resolve">,
@@ -96,14 +95,7 @@ export function createTranscriptionEngine(
           ],
           { timeoutMs: 30 * 60 * 1000 },
         ).pipe(
-          Effect.mapError(
-            (cause) =>
-              new MediaError(
-                "unsupported",
-                "Could not prepare audio for transcription. The recording must contain a readable audio track. Check disk space and FFmpeg, then try again.",
-                cause,
-              ),
-          ),
+          Effect.mapError((cause) => MediaError.fromCode("unsupported", "audioPreparation", cause)),
         );
         const worker = new URL(
           import.meta.url.endsWith(".ts") ? "./worker.ts" : "./worker.js",
@@ -143,10 +135,7 @@ export function createTranscriptionEngine(
               if (!line.startsWith("MOVO_PHASE:")) return;
               const phase = line.slice("MOVO_PHASE:".length);
               if (!Schema.is(EnginePhase)(phase))
-                throw new MediaError(
-                  "unsupported",
-                  "The transcription engine returned an invalid phase.",
-                );
+                throw MediaError.fromCode("unsupported", "enginePhase");
               report.phase(phase);
             },
           },
@@ -170,12 +159,7 @@ export function createTranscriptionEngine(
               JSON.parse(await readFile(resultPath, "utf8")),
             );
           },
-          catch: (cause) =>
-            new MediaError(
-              "unsupported",
-              "The transcription engine returned an invalid result.",
-              cause,
-            ),
+          catch: (cause) => MediaError.fromCode("unsupported", "engineResult", cause),
         });
       }),
   };

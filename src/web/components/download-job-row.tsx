@@ -1,3 +1,5 @@
+import { jobError } from "../lib/errors.ts";
+import { useTranslation } from "react-i18next";
 import { type RefObject, useId, useRef } from "react";
 import { Delete02Icon, MoreHorizontalIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -44,6 +46,7 @@ function focusAfterRemoving(row: HTMLElement | null) {
 }
 
 function useDownloadMenu(job: DownloadJob, row: RefObject<HTMLLIElement | null>) {
+  const { t } = useTranslation("downloads");
   const queryClient = useQueryClient();
   const { add: addToast } = Toast.useToastManager();
   const remove = useMutation({
@@ -54,8 +57,7 @@ function useDownloadMenu(job: DownloadJob, row: RefObject<HTMLLIElement | null>)
       void queryClient.invalidateQueries({ queryKey: downloadPreviewKey });
       restoreFocus();
     },
-    onError: (error) =>
-      addToast({ title: "Could not remove the download", description: error.message }),
+    onError: (error) => addToast({ title: t("removeFailed"), description: error.message }),
   });
   return (
     <>
@@ -69,7 +71,7 @@ function useDownloadMenu(job: DownloadJob, row: RefObject<HTMLLIElement | null>)
             onClick={() => remove.mutate()}
           >
             <HugeiconsIcon icon={Delete02Icon} aria-hidden="true" />
-            Remove from list
+            {t("removeFromList")}
           </DropdownMenuItem>
         </>
       )}
@@ -78,6 +80,7 @@ function useDownloadMenu(job: DownloadJob, row: RefObject<HTMLLIElement | null>)
 }
 
 function DownloadJobAction({ job, describedBy }: { job: DownloadJob; describedBy: string }) {
+  const { t } = useTranslation("downloads");
   const queryClient = useQueryClient();
   const cancelling = isActiveDownload(job);
   const action = useMutation({
@@ -101,11 +104,11 @@ function DownloadJobAction({ job, describedBy }: { job: DownloadJob; describedBy
         )}
         {cancelling
           ? action.isPending
-            ? "Cancelling…"
-            : "Cancel"
+            ? t("cancelling")
+            : t("cancel")
           : action.isPending
-            ? "Retrying…"
-            : "Retry"}
+            ? t("retrying")
+            : t("retry")}
       </Button>
       {action.isError ? (
         <p role="alert" className="max-w-48 text-right text-xs text-destructive">
@@ -117,6 +120,7 @@ function DownloadJobAction({ job, describedBy }: { job: DownloadJob; describedBy
 }
 
 export function DownloadJobRow({ job }: { job: DownloadJob }) {
+  const { t } = useTranslation("downloads");
   const titleId = useId();
   const title = downloadTitle(job);
   const state = describeDownload(job);
@@ -150,7 +154,7 @@ export function DownloadJobRow({ job }: { job: DownloadJob }) {
               id={titleId}
               to="/media/$mediaId"
               params={{ mediaId: recording }}
-              aria-label={`Open ${title}`}
+              aria-label={t("openTitle", { title })}
               data-row-link=""
               className="block text-sm/5 font-medium outline-none after:absolute after:inset-0 after:rounded-[10px] max-sm:line-clamp-2 sm:truncate"
             >
@@ -173,16 +177,18 @@ export function DownloadJobRow({ job }: { job: DownloadJob }) {
           )}
           {job.transcribe && (active || job.status === "completed") ? (
             <p className="mt-1 text-xs text-muted-foreground">
-              {active
-                ? "Transcription starts after the download."
-                : "Transcription was queued after the download."}
+              {active ? t("transcribeNext") : t("transcriptionQueued")}
             </p>
           ) : null}
           {error ? (
-            <p className="mt-1 text-[12.5px]/[19px] wrap-anywhere text-destructive">{error}</p>
+            <p className="mt-1 text-[12.5px]/[19px] wrap-anywhere text-destructive">
+              {jobError(error)}
+            </p>
           ) : null}
           {cleanupError ? (
-            <p className="mt-1 text-[12.5px]/[19px] wrap-anywhere text-warning">{cleanupError}</p>
+            <p className="mt-1 text-[12.5px]/[19px] wrap-anywhere text-warning">
+              {jobError(cleanupError)}
+            </p>
           ) : null}
         </div>
         <div className="relative mt-[5px] flex shrink-0 items-start gap-1.5">
@@ -192,7 +198,7 @@ export function DownloadJobRow({ job }: { job: DownloadJob }) {
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button variant="ghost" size="icon-sm" className="-mr-1.5" />}
-              aria-label={`More actions for ${title}`}
+              aria-label={t("moreActions", { title })}
             >
               <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden="true" />
             </DropdownMenuTrigger>

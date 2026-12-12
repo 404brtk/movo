@@ -1,3 +1,5 @@
+import { jobError } from "../lib/errors.ts";
+import { useTranslation } from "react-i18next";
 import { useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import {
   Add01Icon,
@@ -99,6 +101,7 @@ function ChapterEditor({
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("recording");
   const errorId = useId();
   const handleKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Enter") {
@@ -123,7 +126,7 @@ function ChapterEditor({
         )}
       >
         <Input
-          aria-label="Chapter start"
+          aria-label={t("chapterStart")}
           aria-invalid={error !== null || undefined}
           aria-describedby={error ? errorId : undefined}
           inputMode="numeric"
@@ -134,8 +137,8 @@ function ChapterEditor({
           onChange={(event) => onChange({ ...draft, time: event.target.value })}
         />
         <Input
-          aria-label="Chapter title"
-          placeholder="Chapter title"
+          aria-label={t("chapterTitle")}
+          placeholder={t("chapterTitle")}
           ref={focusOnMount}
           maxLength={120}
           value={draft.title}
@@ -164,6 +167,7 @@ export function ChapterList({
   onPicked?: () => void;
   className?: string;
 }) {
+  const { t } = useTranslation("recording");
   const { mediaId, durationMs, positionMs, onSeek } = context;
   const { add: addToast, close: closeToast } = Toast.useToastManager();
   const headingId = useId();
@@ -175,7 +179,9 @@ export function ChapterList({
   const chapters = useMemo(() => localize(sourceChapters ?? []), [sourceChapters, localize]);
   const defaultModel = useQuery(defaultModelOptions);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftError, setDraftError] = useState<
+    Error | "chapterTimeError" | "chapterTitleError" | null
+  >(null);
   const savingDraft = useRef(false);
   const [dialog, setDialog] = useState<"write" | "delete" | null>(null);
   const create = useOverviewChange(mediaId, (chapter: Parameters<typeof createChapter>[1]) =>
@@ -242,7 +248,7 @@ export function ChapterList({
   const settleDraft = (save: () => Promise<unknown>) => {
     savingDraft.current = true;
     void save()
-      .then(closeDraft, (failure: Error) => setDraftError(failure.message))
+      .then(closeDraft, (failure: Error) => setDraftError(failure))
       .finally(() => {
         savingDraft.current = false;
       });
@@ -253,9 +259,8 @@ export function ChapterList({
     const title = draft.title.trim();
     const existing = chapters.find((chapter) => chapter.id === draft.id);
     if (!title && !existing) return closeDraft();
-    if (startMs === null || startMs >= durationMs)
-      return setDraftError("Enter a time like 1:05, inside the recording.");
-    if (!title) return setDraftError("Give the chapter a title.");
+    if (startMs === null || startMs >= durationMs) return setDraftError("chapterTimeError");
+    if (!title) return setDraftError("chapterTitleError");
     if (!existing) return settleDraft(() => create.mutateAsync({ startMs, title }));
     const change = {
       ...(startMs === existing.startMs ? {} : { startMs }),
@@ -267,7 +272,7 @@ export function ChapterList({
   const restoreChapter = (removed: ChapterCreate) =>
     restore.mutateAsync(removed).catch((failure: Error) =>
       addToast({
-        title: "Could not restore the chapter",
+        title: t("restoreChapterError"),
         description: failure.message,
         priority: "high",
       }),
@@ -275,9 +280,9 @@ export function ChapterList({
   const offerUndo = (chapter: Chapter, removed: ChapterCreate) => {
     let restoring = false;
     const toastId = addToast({
-      title: `Deleted “${chapter.title}”`,
+      title: t("chapterDeleted", { title: chapter.title }),
       actionProps: {
-        children: "Undo",
+        children: t("undo"),
         onClick: () => {
           if (restoring) return;
           restoring = true;
@@ -295,11 +300,11 @@ export function ChapterList({
   };
   const copyChapters = () =>
     navigator.clipboard.writeText(videoDescriptionChapters(chapters)).then(
-      () => addToast({ title: "Chapters copied" }),
+      () => addToast({ title: t("chaptersCopied") }),
       () =>
         addToast({
-          title: "Could not copy the chapters",
-          description: copyFailureMessage,
+          title: t("copyChaptersError"),
+          description: copyFailureMessage(),
           priority: "high",
         }),
     );
@@ -330,7 +335,7 @@ export function ChapterList({
         draft={draft}
         hours={hours}
         variant={variant}
-        error={draftError}
+        error={typeof draftError === "string" ? t(draftError) : (draftError?.message ?? null)}
         onChange={setDraft}
         onSave={saveDraft}
         onCancel={closeDraft}
@@ -388,18 +393,18 @@ export function ChapterList({
                   className={cn("absolute top-0.5 right-0", rowMenuTriggerClassName)}
                 />
               }
-              aria-label={`Actions for ${chapter.title}`}
+              aria-label={t("chapterActionsFor", { title: chapter.title })}
             >
               <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[200px]">
               <DropdownMenuItem onClick={() => seek(chapter.startMs)}>
                 <MenuIcon icon={ArrowRight01Icon} />
-                Jump to {time}
+                {t("jumpTo")} {time}
               </DropdownMenuItem>
               <DropdownMenuItem aria-keyshortcuts="F2" onClick={() => startEdit(chapter)}>
                 <MenuIcon icon={Edit02Icon} />
-                Edit chapter
+                {t("editChapter")}
                 <KeyHint>F2</KeyHint>
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -409,7 +414,7 @@ export function ChapterList({
                 onClick={() => removeChapter(chapter)}
               >
                 <MenuIcon icon={Delete02Icon} />
-                Delete chapter
+                {t("deleteChapter")}
                 <KeyHint>Del</KeyHint>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -432,7 +437,7 @@ export function ChapterList({
           id={headingId}
           className={cn("font-semibold", variant === "sheet" ? "text-base/6" : "text-[13px]/5")}
         >
-          Chapters
+          {t("chapters")}
         </h2>
         {chapters.length > 0 && !writing ? (
           <span className="text-[13px] text-muted-foreground tabular-nums">{chapters.length}</span>
@@ -440,7 +445,7 @@ export function ChapterList({
         {site && !writing ? (
           <span className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
             {site.icon ? <HugeiconsIcon icon={site.icon} size={13} aria-hidden="true" /> : null}
-            From {site.name}
+            {t("from")} {site.name}
           </span>
         ) : null}
         <span className="flex-1" />
@@ -451,7 +456,7 @@ export function ChapterList({
             disabled={stop.isPending}
             onClick={() => stop.mutate(undefined)}
           >
-            Stop
+            {t("stop")}
           </Button>
         ) : null}
         {writing ? null : (
@@ -459,28 +464,28 @@ export function ChapterList({
             <DropdownMenuTrigger
               ref={menuTrigger}
               render={<Button variant="ghost" size="icon-sm" />}
-              aria-label="Chapter actions"
+              aria-label={t("chapterActions")}
             >
               <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[236px]">
               <DropdownMenuItem onClick={startNew}>
                 <MenuIcon icon={Add01Icon} />
-                Add chapter at {formatMoment(positionMs ?? 0)}
+                {t("addChapterAt")} {formatMoment(positionMs ?? 0)}
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={chapters.length === 0}
                 onClick={() => void copyChapters()}
               >
                 <MenuIcon icon={Copy01Icon} />
-                Copy for a video description
+                {t("copyForDescription")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={defaultModel.data === null}
                 onClick={() => setDialog("write")}
               >
                 <MenuIcon icon={RefreshIcon} />
-                Write chapters again…
+                {t("rewriteChapters")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
@@ -489,7 +494,7 @@ export function ChapterList({
                 onClick={() => setDialog("delete")}
               >
                 <MenuIcon icon={Delete02Icon} />
-                Delete all chapters…
+                {t("deleteAllChapters")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -497,7 +502,7 @@ export function ChapterList({
       </div>
       {chapterFailure ? (
         <div role="alert" className="mb-2 text-xs/4 text-muted-foreground">
-          <p>{chapterFailure.message}</p>
+          <p>{jobError(chapterFailure.message, chapterFailure.kind)}</p>
           <Button
             variant="outline"
             size="sm"
@@ -505,7 +510,7 @@ export function ChapterList({
             disabled={!modelName || write.isPending}
             onClick={() => setDialog("write")}
           >
-            Try again
+            {t("retry")}
           </Button>
         </div>
       ) : null}
@@ -515,7 +520,7 @@ export function ChapterList({
         </p>
       ) : null}
       {writing ? (
-        <output aria-label="Writing chapters" className="grid">
+        <output aria-label={t("writingChapters")} className="grid">
           {["w-[62%]", "w-[78%]", "w-[52%]", "w-[70%]", "w-[60%]", "w-[46%]"].map((width) => (
             <span key={width} className="flex h-8 items-center gap-6">
               <Skeleton className="h-2.5 w-[30px] rounded-full motion-reduce:animate-none" />
@@ -540,9 +545,12 @@ export function ChapterList({
       <ReplaceWithModelDialog
         open={dialog === "write"}
         onOpenChange={(open) => setDialog(open ? "write" : null)}
-        title="Replace these chapters?"
-        description={`${modelName ?? "The model"} writes new chapters from the current transcript. The ${chapters.length} chapters here are replaced. The summary stays as it is.`}
-        confirm="Write new chapters"
+        title={t("replaceChapters")}
+        description={t("replaceChaptersHint", {
+          model: modelName ?? t("theModel"),
+          total: chapters.length,
+        })}
+        confirm={t("writeNewChapters")}
         busy={write.isPending}
         onConfirm={() => write.mutate(undefined, { onSettled: () => setDialog(null) })}
       />
@@ -551,11 +559,11 @@ export function ChapterList({
         onOpenChange={(open) => setDialog(open ? "delete" : null)}
         returnFocus={menuTrigger}
         icon={Delete02Icon}
-        title="Delete all chapters?"
-        description={`The ${chapters.length} chapters are removed from this recording. The summary and the transcript stay.`}
-        keep="Cancel"
-        confirm="Delete chapters"
-        pending="Deleting…"
+        title={t("deleteChaptersTitle")}
+        description={t("deleteChaptersHint", { total: chapters.length })}
+        keep={t("cancel")}
+        confirm={t("deleteChapters")}
+        pending={t("deleting")}
         busy={removeAll.isPending}
         error={removeAll.error?.message ?? null}
         severity="permanent"

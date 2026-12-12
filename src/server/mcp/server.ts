@@ -145,9 +145,7 @@ export const toolHandlers = (
           }
           const job = yield* transcriptions.get(mediaId);
           if (!job?.transcript)
-            return yield* Effect.fail(
-              new MediaError("invalid", "Complete the transcription before reading it."),
-            );
+            return yield* Effect.fail(MediaError.fromCode("invalid", "readIncomplete"));
           return { transcript: job.transcript, revision: job.revision };
         }).pipe(
           Effect.map(({ transcript, revision }) => ({
@@ -234,7 +232,7 @@ export const toolHandlers = (
       reported(
         Effect.gen(function* () {
           if (change.name === undefined && change.color === undefined)
-            return yield* Effect.fail(new MediaError("invalid", "Give a new name or colour."));
+            return yield* Effect.fail(MediaError.fromCode("invalid", "tagEdit"));
           return yield* tags.update(yield* tags.idForName(tag), change);
         }),
       ),
@@ -247,14 +245,7 @@ export const toolHandlers = (
             add: yield* tags.idsForNames(add),
             remove: yield* tags.idsForNames(remove),
           }).pipe(
-            Effect.mapError(
-              (cause) =>
-                new MediaError(
-                  "invalid",
-                  "List each recording once, and name at least one tag to add or remove, never the same tag in both.",
-                  cause,
-                ),
-            ),
+            Effect.mapError((cause) => MediaError.fromCode("invalid", "tagSelection", cause)),
           );
           return { recordings: yield* tags.change(request) };
         }),

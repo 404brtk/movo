@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -108,6 +109,8 @@ export function AskSources({
   recordings: ReadonlyMap<string, LibraryItem>;
   moments: MomentIndex;
 }) {
+  const { t } = useTranslation("ask");
+
   const text = parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
   const groups = citedMoments(text, moments).flatMap(({ mediaId, moments: cited }) => {
     const item = recordings.get(mediaId);
@@ -116,7 +119,7 @@ export function AskSources({
   if (groups.length === 0) return null;
   const terms = searchedWords(parts);
   return (
-    <ul aria-label="Sources" className="-mx-2.5 mt-1 grid gap-4">
+    <ul aria-label={t("sources")} className="-mx-2.5 mt-1 grid gap-4">
       {groups.map(({ item, moments: cited }) => (
         <SourceGroup key={item.id} item={item} moments={cited} terms={terms} />
       ))}

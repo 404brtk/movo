@@ -265,7 +265,10 @@ describe("media HTTP interface", () => {
         for (const url of [`${base}/${id}`, `${base}/${id}/file`]) {
           const response = await app.request(url);
           expect(response.status).toBe(404);
-          expect(await response.json()).toEqual({ error: "Media not found." });
+          expect(await response.json()).toEqual({
+            code: "mediaMissing",
+            error: "Media not found.",
+          });
         }
       });
     },

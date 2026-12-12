@@ -1,3 +1,4 @@
+import i18n from "../i18n.ts";
 import { useEffect, useState } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { correctionActive, type CorrectionStatus } from "../../shared/contracts/corrections.ts";
@@ -11,12 +12,14 @@ import {
   transcriptionOptions,
 } from "./api.ts";
 
-const passageWord = (total: number) => (total === 1 ? "passage" : "passages");
-
-export const passageProgress = (done: number, total: number) =>
-  done === 0
-    ? `Checking ${total.toLocaleString("en-US")} ${passageWord(total)}`
-    : `${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${passageWord(total)} checked`;
+export function passageProgress(done: number, total: number) {
+  const format = new Intl.NumberFormat(i18n.language);
+  return i18n.t(done === 0 ? "settings:checkingPassages" : "settings:checkedPassages", {
+    count: total,
+    total: format.format(total),
+    done: format.format(done),
+  });
+}
 
 const correctionKey = (mediaId: string) => ["correction", mediaId];
 export const startingCorrection = (mediaId: string) => ["start-correction", mediaId];

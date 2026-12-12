@@ -1,3 +1,5 @@
+import { requestError } from "./errors.ts";
+import i18n from "../i18n.ts";
 import { Result, Schema } from "effect";
 import { hc } from "hono/client";
 import {
@@ -108,13 +110,31 @@ const jsonBody = (body: unknown) => ({
   init: { body: JSON.stringify(body), headers: { "content-type": "application/json" } },
 });
 
+type ApiProblem =
+  | typeof ApiErrorResponse.Type
+  | "network"
+  | "response"
+  | "http"
+  | "invalid"
+  | "empty"
+  | "fileLarge";
+
 export class ApiError extends Error {
+  readonly problem: ApiProblem;
   readonly status: number;
 
-  constructor(status: number, message: string, cause?: unknown) {
-    super(message, { cause });
+  constructor(status: number, problem: ApiProblem, cause?: unknown) {
+    super(undefined, { cause });
+    this.problem = problem;
     this.name = "ApiError";
     this.status = status;
+  }
+
+  override get message() {
+    const problem = this.problem;
+    return typeof problem === "string"
+      ? i18n.t(problem, { ns: "errors", status: this.status })
+      : requestError(problem.error, problem.code, problem.parameters);
   }
 }
 
@@ -126,38 +146,20 @@ async function readResponse<S extends Schema.ConstraintDecoder<unknown>>(
   try {
     response = await request;
   } catch (cause) {
-    throw new ApiError(
-      0,
-      "Could not reach the local app. Check that it is running and try again.",
-      cause,
-    );
+    throw new ApiError(0, "network", cause);
   }
   let payload: unknown;
   try {
     payload = await response.json();
   } catch (cause) {
-    throw new ApiError(
-      response.status,
-      "The local app returned an unreadable response. Try again.",
-      cause,
-    );
+    throw new ApiError(response.status, "response", cause);
   }
   if (!response.ok) {
     const error = Schema.decodeUnknownResult(ApiErrorResponse)(payload);
-    throw new ApiError(
-      response.status,
-      Result.isSuccess(error)
-        ? error.success.error
-        : `The local app returned HTTP ${response.status}.`,
-    );
+    throw new ApiError(response.status, Result.isSuccess(error) ? error.success : "http");
   }
   const result = Schema.decodeUnknownResult(schema)(payload);
-  if (Result.isFailure(result))
-    throw new ApiError(
-      response.status,
-      "The local app returned invalid information.",
-      result.failure,
-    );
+  if (Result.isFailure(result)) throw new ApiError(response.status, "invalid", result.failure);
   return result.success;
 }
 
@@ -244,9 +246,8 @@ export async function importMedia(
   }: { transcribe: boolean; tagIds: readonly string[]; signal: AbortSignal },
 ) {
   const tags = tagIdList(tagIds);
-  if (file.size === 0)
-    throw new ApiError(400, "This file is empty. Choose an audio or video file.");
-  if (file.size > maxImportBytes) throw new ApiError(413, "Files must be 10 GiB or smaller.");
+  if (file.size === 0) throw new ApiError(400, "empty");
+  if (file.size > maxImportBytes) throw new ApiError(413, "fileLarge");
   return readResponse(
     client.api.media.$post(
       {
@@ -845,11 +846,7 @@ export async function deleteChat(id: string) {
   try {
     response = await client.api.ask.chats[":id"].$delete({ param: { id } });
   } catch (cause) {
-    throw new ApiError(
-      0,
-      "Could not reach the local app. Check that it is running and try again.",
-      cause,
-    );
+    throw new ApiError(0, "network", cause);
   }
   if (!response.ok) await readResponse(Promise.resolve(response), ChatDetail);
 }

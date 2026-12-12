@@ -44,11 +44,7 @@ function readBatch(text: string, batch: readonly PlannedPassage[]) {
       return { key, text: translated };
     });
   } catch (cause) {
-    throw new MediaError(
-      "unsupported",
-      "The model returned an incomplete translation. Try again or choose another model.",
-      cause,
-    );
+    throw MediaError.fromCode("unsupported", "translationIncomplete", cause);
   }
 }
 
@@ -235,11 +231,7 @@ export async function translateOverview({
       };
     } catch (cause) {
       if (!retry) return request(part, true);
-      throw new MediaError(
-        "unsupported",
-        "The model returned an incomplete translation of the summary. Try again or choose another model.",
-        cause,
-      );
+      throw MediaError.fromCode("unsupported", "summaryIncomplete", cause);
     }
   }
 
@@ -247,11 +239,7 @@ export async function translateOverview({
     const translated = await request(part, false);
     if (translated) return translated;
     const halves = splitOverview(part);
-    if (!halves)
-      throw new MediaError(
-        "unsupported",
-        "The summary is too long for this model's context. Choose a model with a larger context.",
-      );
+    if (!halves) throw MediaError.fromCode("unsupported", "summaryTooLong");
     const first = await translatePart(halves[0]);
     const second = await translatePart(halves[1]);
     return {

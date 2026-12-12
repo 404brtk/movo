@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircleIcon,
@@ -9,7 +10,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { YouTubeCollection } from "../../shared/download-sources.ts";
 import { ApiError, collectionOptions, ytdlpOptions } from "../lib/api.ts";
-import { countLabel, type LinkRow } from "../lib/download-links.ts";
+import type { LinkRow } from "../lib/download-links.ts";
 import { formatDuration } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
 import { MediaThumbnail } from "./media-thumbnail.tsx";
@@ -26,7 +27,8 @@ export function CollectionSource({
   kind: YouTubeCollection["kind"];
   title: string | null | undefined;
 }) {
-  const type = kind === "playlist" ? "YouTube playlist" : "YouTube channel";
+  const { t } = useTranslation("downloads");
+  const type = kind === "playlist" ? t("playlist") : t("channel");
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <span className="grid size-8 shrink-0 place-items-center text-muted-foreground">
@@ -56,6 +58,7 @@ export function DownloadCollection({
   onBack: (title?: string | null) => void;
   onAdd: (urls: readonly string[], title?: string | null) => void;
 }) {
+  const { t } = useTranslation("downloads");
   const id = useId();
   const back = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -104,12 +107,12 @@ export function DownloadCollection({
           ref={back}
           variant="ghost"
           size="icon-sm"
-          aria-label="Back to links"
+          aria-label={t("back")}
           onClick={() => onBack(title)}
         >
           <HugeiconsIcon icon={ArrowLeft01Icon} aria-hidden="true" />
         </Button>
-        <DialogTitle>Choose videos</DialogTitle>
+        <DialogTitle>{t("chooseVideos")}</DialogTitle>
       </DialogHeader>
       <div className="flex min-h-0 flex-col gap-3 px-5 pt-2.5 pb-4 max-sm:px-4">
         <DialogDescription className="shrink-0">
@@ -133,12 +136,12 @@ export function DownloadCollection({
                 size="sm"
                 onClick={() => void (ytdlp.error ? ytdlp.refetch() : collection.refetch())}
               >
-                Try again
+                {t("tryAgain")}
               </Button>
             </div>
           ) : (
             <output className="flex items-center gap-2 text-xs/[17px] text-muted-foreground">
-              <Spinner /> Loading videos…
+              <Spinner /> {t("loading")}
             </output>
           )
         ) : (
@@ -157,7 +160,7 @@ export function DownloadCollection({
               >
                 {selectable.length > 0 ? (
                   <fieldset
-                    aria-label="Loaded videos"
+                    aria-label={t("loaded")}
                     className="m-0 flex min-w-0 shrink-0 items-center gap-2.5 border-0 border-b px-3 py-2 max-sm:px-2.5"
                   >
                     <Checkbox
@@ -172,21 +175,25 @@ export function DownloadCollection({
                       htmlFor={selectAllId}
                       className="text-[13px] font-medium whitespace-nowrap"
                     >
-                      Select all loaded
+                      {t("selectAll")}
                     </label>
                     <output
                       aria-live="polite"
                       className="text-[12.5px] whitespace-nowrap text-muted-foreground tabular-nums"
                     >
-                      {selected.size} of {selectable.length}
-                      <span className="max-sm:sr-only"> selected</span>
+                      <Trans
+                        t={t}
+                        i18nKey="selected"
+                        values={{ count: selected.size, total: selectable.length }}
+                        components={{ label: <span className="max-sm:sr-only" /> }}
+                      />
                     </output>
                   </fieldset>
                 ) : null}
                 <ul
                   ref={list}
                   tabIndex={-1}
-                  aria-label="Collection videos"
+                  aria-label={t("collection")}
                   className="max-h-72 min-h-0 overflow-y-auto overscroll-contain outline-none scroll-shadow-y"
                 >
                   {videos.map((video, index) => {
@@ -234,7 +241,7 @@ export function DownloadCollection({
                             </span>
                             {duplicate ? (
                               <span className="block text-xs/4 text-muted-foreground">
-                                In draft
+                                {t("inDraft")}
                               </span>
                             ) : null}
                           </span>
@@ -250,9 +257,7 @@ export function DownloadCollection({
                 </ul>
               </div>
             ) : (
-              <p className="px-3 py-2.5 text-xs/[17px] text-muted-foreground">
-                No available videos on this page.
-              </p>
+              <p className="px-3 py-2.5 text-xs/[17px] text-muted-foreground">{t("emptyPage")}</p>
             )}
             {collection.hasNextPage ? (
               <div
@@ -273,9 +278,7 @@ export function DownloadCollection({
                       className="min-w-0 text-xs/[17px] wrap-anywhere text-muted-foreground"
                     >
                       {pageError.message}
-                      {restartNeeded && selected.size > 0
-                        ? " Add your selected videos before starting again."
-                        : null}
+                      {restartNeeded && selected.size > 0 ? " " + t("addBeforeRestart") : null}
                     </p>
                   </div>
                 ) : null}
@@ -296,15 +299,15 @@ export function DownloadCollection({
                 >
                   {loadingMore ? (
                     <>
-                      <Spinner /> Loading more…
+                      <Spinner /> {t("loadingMore")}
                     </>
                   ) : restartNeeded ? (
-                    "Start again"
+                    t("restart")
                   ) : collection.isFetchNextPageError ? (
-                    "Retry load more"
+                    t("retryLoad")
                   ) : (
                     <>
-                      Load more
+                      {t("loadMore")}
                       <HugeiconsIcon
                         icon={ArrowDown01Icon}
                         className="size-3.5"
@@ -328,7 +331,7 @@ export function DownloadCollection({
             )
           }
         >
-          {selected.size === 0 ? "Add videos" : `Add ${countLabel(selected.size, "video")}`}
+          {selected.size === 0 ? t("addVideos") : t("addCount", { count: selected.size })}
         </Button>
       </DialogFooter>
     </>

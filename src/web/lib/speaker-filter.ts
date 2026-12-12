@@ -1,3 +1,4 @@
+import i18n from "../i18n.ts";
 import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
 
 export type TranscriptRow =
@@ -66,6 +67,5 @@ export function playOnlyStep(
   return target === positionMs || landed ? { kind: "play" } : { kind: "seek", toMs: target };
 }
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
-
-export const speakerNames = (labels: readonly string[]) => listFormat.format(labels);
+export const speakerNames = (labels: readonly string[]) =>
+  new Intl.ListFormat(i18n.resolvedLanguage, { type: "conjunction" }).format(labels);

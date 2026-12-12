@@ -1,3 +1,6 @@
+import i18n from "../i18n.ts";
+import { jobError } from "../lib/errors.ts";
+import { useTranslation } from "react-i18next";
 import { type ReactNode, useState } from "react";
 import {
   Alert02Icon,
@@ -24,20 +27,18 @@ import { Progress } from "./ui/progress.tsx";
 const active = (status: TranslationStatus) =>
   status.status === "queued" || status.status === "running";
 
-const count = (value: number, one: string, many = `${one}s`) =>
-  `${value.toLocaleString("en-US")} ${value === 1 ? one : many}`;
-
 export function describeStaleness({ passages, summary, chapters }: TranslationStaleness) {
   const parts = [
-    passages > 0 ? count(passages, "passage") : null,
-    summary ? "the summary" : null,
-    chapters > 0 ? count(chapters, "chapter title") : null,
+    passages ? i18n.t("recording:passages", { count: passages }) : null,
+    summary ? i18n.t("recording:theSummary") : null,
+    chapters ? i18n.t("recording:chapterTitles", { count: chapters }) : null,
   ].filter((part) => part !== null);
-  const last = parts.pop();
-  if (last === undefined) return "";
-  const listed = parts.length === 0 ? last : `${parts.join(", ")} and ${last}`;
-  const single = parts.length === 0 && (passages === 1 || summary || chapters === 1);
-  return `${listed.charAt(0).toUpperCase()}${listed.slice(1)} ${single ? "differs" : "differ"}.`;
+  if (!parts.length) return "";
+  const listed = new Intl.ListFormat(i18n.resolvedLanguage, { type: "conjunction" }).format(parts);
+  const single = parts.length === 1 && (passages === 1 || summary || chapters === 1);
+  return i18n.t(single ? "recording:differs" : "recording:differ", {
+    listed: listed.charAt(0).toUpperCase() + listed.slice(1),
+  });
 }
 
 type Marker = "working" | "ready" | "paused" | "changed" | "failed";
@@ -82,6 +83,7 @@ export function StatusRow({
   action?: ReactNode;
   onDismiss?: (() => void) | undefined;
 }) {
+  const { t } = useTranslation("recording");
   return (
     <div className="flex items-center gap-3 rounded-xl px-4 py-3 shadow-card">
       <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -110,7 +112,7 @@ export function StatusRow({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Dismiss"
+              aria-label={t("dismiss")}
               className="-mr-1.5 text-muted-foreground"
               onClick={onDismiss}
             >
@@ -155,11 +157,12 @@ function TranslationRow({
   justFinished: boolean;
   onDismiss: () => void;
 }) {
+  const { t } = useTranslation("recording");
   const { nameOf, choose } = useRecordingLanguage();
   const { stop, resume } = useTranslationActions(status.language);
   const name = nameOf(status.language);
   const failure = stop.error ?? resume.error;
-  const passages = `${status.done.toLocaleString("en-US")} of ${count(status.total, "passage")}`;
+  const passages = t("passageProgress", { done: status.done, count: status.total });
   const stopButton = (
     <Button
       variant="ghost"
@@ -169,7 +172,7 @@ function TranslationRow({
       onClick={() => stop.mutate(status.attempt)}
     >
       {stop.isPending ? <Spinner /> : null}
-      Stop
+      {t("stop")}
     </Button>
   );
   const resumeButton = (label: string, icon?: IconSvgElement) => (
@@ -194,8 +197,8 @@ function TranslationRow({
         return (
           <StatusRow
             marker="working"
-            title={`Translating the summary to ${name}…`}
-            detail="Key points and chapter titles too."
+            title={t("translatingSummary", { language: name })}
+            detail={t("pointsToo")}
             action={stopButton}
           />
         );
@@ -204,8 +207,12 @@ function TranslationRow({
         return (
           <StatusRow
             marker="working"
-            title={updating ? `Waiting to update ${name}` : `Waiting to translate to ${name}`}
-            detail="It starts as soon as the model is free."
+            title={
+              updating
+                ? t("waitingUpdate", { language: name })
+                : t("waitingTranslation", { language: name })
+            }
+            detail={t("modelFree")}
             action={stopButton}
           />
         );
@@ -213,20 +220,20 @@ function TranslationRow({
         return (
           <StatusRow
             marker="working"
-            title={updating ? `Updating ${name}…` : `Translating to ${name}…`}
-            detail="Translating the summary and chapter titles."
+            title={
+              updating ? t("updating", { language: name }) : t("translating", { language: name })
+            }
+            detail={t("translatingExtras")}
             action={stopButton}
           />
         );
       return (
         <StatusRow
           marker="working"
-          title={updating ? `Updating ${name}…` : `Translating to ${name}…`}
-          detail={
-            updating
-              ? `${passages}. You can keep reading the current version.`
-              : `${passages}. The summary and chapters come next.`
+          title={
+            updating ? t("updating", { language: name }) : t("translating", { language: name })
           }
+          detail={updating ? t("keepReading", { passages }) : t("extrasNext", { passages })}
           progress={Math.round((status.done / status.total) * 100)}
           action={stopButton}
         />
@@ -236,9 +243,9 @@ function TranslationRow({
       return (
         <StatusRow
           marker="failed"
-          title={`Couldn't translate to ${name}`}
-          detail={status.error ?? "The model stopped answering."}
-          action={resumeButton("Try again")}
+          title={t("failed", { language: name })}
+          detail={status.error ? jobError(status.error) : t("stoppedResponding")}
+          action={resumeButton(t("retry"))}
           onDismiss={onDismiss}
         />
       );
@@ -246,13 +253,9 @@ function TranslationRow({
       return (
         <StatusRow
           marker="paused"
-          title={`Translation to ${name} stopped`}
-          detail={
-            status.total > 0
-              ? `${passages} are saved. Continue picks up from there.`
-              : "Nothing is translated yet."
-          }
-          action={resumeButton("Continue")}
+          title={t("translationStopped", { language: name })}
+          detail={status.total > 0 ? t("saved", { passages }) : t("nothingTranslated")}
+          action={resumeButton(t("continue"))}
           onDismiss={onDismiss}
         />
       );
@@ -260,20 +263,20 @@ function TranslationRow({
       return (
         <StatusRow
           marker="changed"
-          title="The original changed after this translation"
+          title={t("originalChanged")}
           detail={describeStaleness(status.stale)}
-          action={resumeButton(`Update ${name}`, RefreshIcon)}
+          action={resumeButton(t("updateLanguage", { language: name }), RefreshIcon)}
         />
       );
     if (!reading && justFinished && status.revision !== null)
       return (
         <StatusRow
           marker="ready"
-          title={`${name} is ready`}
-          detail="The transcript, summary and chapters."
+          title={t("ready", { language: name })}
+          detail={t("readyHint")}
           action={
             <Button size="sm" onClick={() => choose(status.language)}>
-              Show {name}
+              {t("show")} {name}
             </Button>
           }
           onDismiss={onDismiss}

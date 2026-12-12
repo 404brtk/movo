@@ -26,6 +26,17 @@ export const ModelInstallation = Schema.Struct({
   error: Schema.NullOr(Schema.String),
 });
 export type ModelInstallation = typeof ModelInstallation.Type;
+export const ModelFileRole = Schema.Literals([
+  "transcription",
+  "diarization",
+  "segmentation",
+  "embedding",
+  "search",
+  "searchData",
+  "tokenizer",
+  "tokenizerConfig",
+]);
+export type ModelFileRole = typeof ModelFileRole.Type;
 export const ModelStatus = Schema.Struct({
   id: ModelId,
   role: ModelRole,
@@ -34,6 +45,7 @@ export const ModelStatus = Schema.Struct({
   bytes: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
   parts: Schema.Array(
     Schema.Struct({
+      role: Schema.optionalKey(ModelFileRole),
       name: Schema.String,
       bytes: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
     }),

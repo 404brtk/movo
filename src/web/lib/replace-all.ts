@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { TranscriptReplace } from "../../shared/contracts/transcriptions.ts";
 import { toastManager } from "./toasts.ts";
 import { useTranscriptChange } from "./transcript-change.ts";
@@ -9,13 +10,14 @@ interface Replacement {
 }
 
 export function useReplaceAll(version: TranscriptVersion) {
+  const { t } = useTranslation("transcript");
   const undo = useTranscriptChange(
     version,
     ({ revision }: VersionContent) => version.undo({ revision, change: revision }),
     {
       onError: (error) =>
         toastManager.add({
-          title: "Could not undo the replacement",
+          title: t("undoError"),
           description: error.message,
           priority: "high",
         }),
@@ -27,7 +29,7 @@ export function useReplaceAll(version: TranscriptVersion) {
     {
       onError: (error) =>
         toastManager.add({
-          title: "Could not replace matches",
+          title: t("replaceError"),
           description: error.message,
           priority: "high",
         }),
@@ -36,7 +38,7 @@ export function useReplaceAll(version: TranscriptVersion) {
         const toastId = toastManager.add({
           ...notice,
           actionProps: {
-            children: "Undo",
+            children: t("undo"),
             onClick: () => {
               if (undoStarted) return;
               undoStarted = true;

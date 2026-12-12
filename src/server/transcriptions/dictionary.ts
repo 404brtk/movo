@@ -41,11 +41,7 @@ const storage = <A>(operation: () => A) =>
     catch: (cause) =>
       cause instanceof MediaError
         ? cause
-        : new MediaError(
-            "storage",
-            "Could not access the dictionary. Check the database and disk space.",
-            cause,
-          ),
+        : MediaError.fromCode("storage", "dictionaryStorage", cause),
   });
 
 export function createDictionary(
@@ -58,9 +54,7 @@ export function createDictionary(
       const entries = yield* storage(() => readDictionary(database));
       const index = id === null ? -1 : entries.findIndex((entry) => entry.id === id);
       if (id !== null && index < 0)
-        return yield* Effect.fail(
-          new MediaError("notFound", "This dictionary entry no longer exists."),
-        );
+        return yield* Effect.fail(MediaError.fromCode("notFound", "entryMissing"));
       const others = entries.filter((entry) => entry.id !== id);
       const problem = findDictionaryProblem(draft, others);
       if (problem) return yield* Effect.fail(new MediaError("invalid", problem.message));
@@ -259,9 +253,7 @@ export function createDictionary(
           database.delete(dictionaryEntries).where(eq(dictionaryEntries.id, id)).run(),
         );
         if (removed.changes === 0)
-          return yield* Effect.fail(
-            new MediaError("notFound", "This dictionary entry no longer exists."),
-          );
+          return yield* Effect.fail(MediaError.fromCode("notFound", "entryMissing"));
         return yield* storage(() => readDictionary(database));
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(saving)),
   };
