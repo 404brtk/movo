@@ -24,6 +24,8 @@ import { createCorrections } from "./corrections/corrections.ts";
 import { createSemanticSearch } from "./semantic/semantic-search.ts";
 import { windowsSystemDirectory } from "./process/platform.ts";
 
+const desktop = process.argv.includes("--desktop");
+
 const program = Effect.gen(function* () {
   const config = yield* Effect.try(() => readServerConfig(process.env));
   if (process.platform === "win32") yield* Effect.try(() => windowsSystemDirectory());
@@ -154,7 +156,8 @@ const program = Effect.gen(function* () {
           }),
       ),
   );
-  yield* Effect.log(`Local service listening on http://127.0.0.1:${config.port}`);
+  if (desktop) process.stdout.write(`MOVO_READY ${config.port}\n`);
+  else yield* Effect.log(`Local service listening on http://127.0.0.1:${config.port}`);
   return yield* Effect.all(
     [
       Fiber.join(downloadWorker),
@@ -169,4 +172,18 @@ const program = Effect.gen(function* () {
   );
 });
 
-NodeRuntime.runMain(Effect.scoped(program));
+const ownerDisconnected = Effect.callback<void>((resume) => {
+  const stop = () => resume(Effect.void);
+  process.stdin.once("close", stop);
+  process.stdin.once("error", stop);
+  process.stdin.resume();
+  return Effect.sync(() => {
+    process.stdin.off("close", stop);
+    process.stdin.off("error", stop);
+    process.stdin.destroy();
+  });
+});
+
+NodeRuntime.runMain(
+  Effect.scoped(desktop ? Effect.raceFirst(program, ownerDisconnected) : program),
+);

@@ -72,13 +72,16 @@ async function freePort() {
   return address.port;
 }
 
-function backend(directory: string, port: number) {
+function backend(directory: string, port: number, desktop = false) {
   const child = spawn(
     process.execPath,
-    [fileURLToPath(new URL("../../../src/server/main.ts", import.meta.url))],
+    [
+      fileURLToPath(new URL("../../../src/server/main.ts", import.meta.url)),
+      ...(desktop ? ["--desktop"] : []),
+    ],
     {
       windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
       env: {
         ...process.env,
         NODE_ENV: "development",
@@ -93,7 +96,7 @@ function backend(directory: string, port: number) {
   const ready = new Promise<void>((resolve) => {
     child.stdout.on("data", (chunk: Buffer) => {
       stdout = (stdout + chunk.toString()).slice(-8192);
-      if (stdout.includes("Local service listening")) resolve();
+      if (stdout.includes(desktop ? `MOVO_READY ${port}\n` : "Local service listening")) resolve();
     });
   });
   child.stderr.on("data", (chunk: Buffer) => {
@@ -105,6 +108,28 @@ function backend(directory: string, port: number) {
   });
   return { child, ready, finished };
 }
+
+it("announces the desktop listener and releases the library when its owner disconnects", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "movo-desktop-"));
+  const port = await freePort();
+  const instance = backend(directory, port, true);
+  onTestFinished(async () => {
+    if (instance.child.exitCode === null) instance.child.kill();
+    await instance.finished;
+    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  });
+  await Promise.race([
+    instance.ready,
+    instance.finished.then(({ output }) => {
+      throw new Error(output);
+    }),
+  ]);
+  const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+  expect(await response.json()).toEqual({ status: "ok" });
+  instance.child.stdin.end();
+  expect(await instance.finished).toMatchObject({ code: 0 });
+  await Effect.runPromise(Effect.scoped(acquireDataDirectory(directory)));
+});
 
 it("recovers interrupted deletions before serving media and cleans up committed deletions", async () => {
   const directory = await mkdtemp(join(tmpdir(), "movo-deletion-recovery-"));
