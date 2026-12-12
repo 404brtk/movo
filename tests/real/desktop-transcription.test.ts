@@ -1,6 +1,7 @@
 import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { Schema } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { huggingFaceCacheDirectory, modelCachePath } from "../../src/server/models/cache.ts";
@@ -57,14 +58,19 @@ it("interrupts a live transcription when the desktop pipe closes and can retry a
   expect(exit).toMatchObject({ code: 0 });
   expect(exit.output).not.toContain("MOVO_NOTIFICATION");
   const second = await start();
+  const notices: string[] = [];
+  const lines = createInterface({ input: second.child.stdout });
+  lines.on("line", (line) => {
+    if (line.startsWith("MOVO_NOTIFICATION ")) notices.push(line);
+  });
   expect(await job()).toMatchObject({ status: "interrupted", transcript: null });
   expect(Buffer.from(await (await fetch(`${url}/${item.id}/file`)).arrayBuffer())).toEqual(audio);
   expect((await fetch(jobUrl + "/retry", { method: "POST" })).status).toBe(202);
-  await expect.poll(async () => (await job()).status, { timeout: 120000 }).toBe("completed");
+  await expect.poll(() => notices.length, { timeout: 120000 }).toBe(1);
+  expect(await job()).toMatchObject({ status: "completed" });
   second.child.stdin.end();
   const result = await second.finished;
   expect(result).toMatchObject({ code: 0 });
-  const notices = result.output.split("\n").filter((line) => line.startsWith("MOVO_NOTIFICATION "));
   expect(notices).toHaveLength(1);
   expect(notices[0]).toContain("Transcription complete");
   expect(notices[0]).toContain(item.id);
