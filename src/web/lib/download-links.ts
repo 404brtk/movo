@@ -19,6 +19,22 @@ import {
 import type { StatusTone } from "./status-tone.ts";
 import { formatSourceHost } from "./format.ts";
 
+export type LinkNotice = "mix" | "duplicate" | "fullLink";
+
+export class PartialDownloadError extends Error {
+  readonly added: number;
+  constructor(added: number, cause: unknown) {
+    super(undefined, { cause });
+    this.added = added;
+  }
+
+  override get message() {
+    const message =
+      this.cause instanceof Error ? this.cause.message : i18n.t("downloads:addFailed");
+    return [i18n.t("downloads:added", { count: this.added }), message].join(". ");
+  }
+}
+
 export type SaveKind = "video" | "audio";
 
 export interface LinkRow {
@@ -82,18 +98,16 @@ export function addLinks(rows: readonly LinkRow[], text: string, kind: SaveKind)
     }
   }
   const collection = [...collections.values()][0];
-  const note =
-    notLinks.length > 0
-      ? i18n.t("downloads:fullLink")
-      : duplicates > 0 && added.length === 0
-        ? i18n.t("downloads:duplicate")
-        : null;
+  const notices: LinkNotice[] = [];
+  if (standaloneMix) notices.push("mix");
+  if (notLinks.length > 0) notices.push("fullLink");
+  else if (duplicates > 0 && added.length === 0) notices.push("duplicate");
   return {
     rows: [...rows, ...added],
     collections: [...collections.values()],
     openCollection: inputs.length === 1 && !collection?.fromWatch ? collection?.source : undefined,
     remaining: notLinks.join(" "),
-    note: standaloneMix ? [i18n.t("downloads:mix"), note].filter(Boolean).join(" ") : note,
+    notices,
   };
 }
 

@@ -33,6 +33,8 @@ import {
   type CollectionOffer,
   downloadRequestBatches,
   type LinkRow,
+  type LinkNotice,
+  PartialDownloadError,
   linkPreset,
   type LinkSkip,
   linkSkip,
@@ -202,7 +204,8 @@ export function DownloadLink() {
   const [open, setOpen] = useState(false);
   const dialogOpen = useRef(false);
   const [field, setField] = useState("");
-  const [note, setNote] = useState<string | null>(null);
+  const [notices, setNotices] = useState<LinkNotice[]>([]);
+  const note = notices.map((key) => t(key)).join(" ");
   const [rows, setRows] = useState<LinkRow[]>([]);
   const [collections, setCollections] = useState<DraftCollection[]>([]);
   const [activeCollection, setActiveCollection] = useState<YouTubeCollection | null>(null);
@@ -285,8 +288,7 @@ export function DownloadLink() {
         if (added === 0) throw cause;
         const accepted = new Set(request.links.slice(0, added).map((link) => link.url));
         setRows((current) => current.filter((row) => !accepted.has(row.key)));
-        const message = cause instanceof Error ? cause.message : t("addFailed");
-        throw new Error(`${t("added", { count: added })}. ${message}`, { cause });
+        throw new PartialDownloadError(added, cause);
       }
     },
     onError: async () => {
@@ -296,7 +298,7 @@ export function DownloadLink() {
       const rest = addLinks([], field, lastKind);
       setRows(rest.rows);
       setField(rest.remaining);
-      setNote(rest.note);
+      setNotices(rest.notices);
       if (dialogOpen.current) {
         if (
           rest.rows.length ||
@@ -331,7 +333,7 @@ export function DownloadLink() {
     const result = addLinks(rows, text, lastKind);
     setRows(result.rows);
     setField(result.remaining);
-    setNote(result.note);
+    setNotices(result.notices);
     rememberCollections(result.collections);
     if (result.openCollection) setActiveCollection(result.openCollection);
     download.reset();
@@ -394,7 +396,7 @@ export function DownloadLink() {
             aria-describedby={note || rows.length === 0 ? "download-links-help" : undefined}
             onChange={(event) => {
               setField(event.target.value);
-              setNote(null);
+              setNotices([]);
             }}
             onPaste={(event) => {
               event.preventDefault();
@@ -412,7 +414,7 @@ export function DownloadLink() {
               role={note ? "status" : undefined}
               className="mt-1.5 text-xs/[17px] text-muted-foreground"
             >
-              {note ?? t("sites")}
+              {note || t("sites")}
             </p>
           ) : null}
           {collections.length > 0 ? (

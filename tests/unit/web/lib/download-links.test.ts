@@ -89,9 +89,9 @@ describe("adding pasted links", () => {
     const watch = addLinks([], `${youtube}&list=RDMM`, "video");
     expect(watch.rows.map((row) => row.key)).toEqual([youtube]);
     expect(watch.collections).toEqual([]);
-    expect(watch.note).toBeNull();
+    expect(watch.notices).toEqual([]);
     const mixed = addLinks([], `${episode} https://www.youtube.com/playlist?list=RDMM`, "video");
-    expect(mixed.note).toBe("This is a YouTube Mix. Paste a link to a specific video.");
+    expect(mixed.notices).toEqual(["mix"]);
     expect(mixed.rows.map((row) => row.source?.site)).toEqual(["applePodcasts"]);
     expect(mixed.remaining).toBe("");
     expect(mixed.collections).toEqual([]);
@@ -146,14 +146,14 @@ describe("adding pasted links", () => {
       ["applePodcasts", "audio"],
     ]);
     expect(result.remaining).toBe("hello");
-    expect(result.note).toBe("Paste full links that start with https://.");
+    expect(result.notices).toEqual(["fullLink"]);
   });
 
   it("keeps one row per item after normalizing the link", () => {
     const first = addLinks([], youtube, "video");
     const again = addLinks(first.rows, "https://youtu.be/aaaaaaaaaaa?t=3", "video");
     expect(again.rows).toHaveLength(1);
-    expect(again.note).toBe("Already in the list.");
+    expect(again.notices).toEqual(["duplicate"]);
   });
 
   it("adds large pastes in order and deduplicates across pastes", () => {
@@ -165,7 +165,7 @@ describe("adding pasted links", () => {
     const result = addLinks(first.rows, [...links, ...links].join(" "), "video");
     expect(result.rows.map((row) => row.input)).toEqual(links);
     expect(result.remaining).toBe("");
-    expect(result.note).toBeNull();
+    expect(result.notices).toEqual([]);
   });
 });
 

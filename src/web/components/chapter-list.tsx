@@ -179,7 +179,9 @@ export function ChapterList({
   const chapters = useMemo(() => localize(sourceChapters ?? []), [sourceChapters, localize]);
   const defaultModel = useQuery(defaultModelOptions);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftError, setDraftError] = useState<
+    Error | "chapterTimeError" | "chapterTitleError" | null
+  >(null);
   const savingDraft = useRef(false);
   const [dialog, setDialog] = useState<"write" | "delete" | null>(null);
   const create = useOverviewChange(mediaId, (chapter: Parameters<typeof createChapter>[1]) =>
@@ -246,7 +248,7 @@ export function ChapterList({
   const settleDraft = (save: () => Promise<unknown>) => {
     savingDraft.current = true;
     void save()
-      .then(closeDraft, (failure: Error) => setDraftError(failure.message))
+      .then(closeDraft, (failure: Error) => setDraftError(failure))
       .finally(() => {
         savingDraft.current = false;
       });
@@ -257,8 +259,8 @@ export function ChapterList({
     const title = draft.title.trim();
     const existing = chapters.find((chapter) => chapter.id === draft.id);
     if (!title && !existing) return closeDraft();
-    if (startMs === null || startMs >= durationMs) return setDraftError(t("chapterTimeError"));
-    if (!title) return setDraftError(t("chapterTitleError"));
+    if (startMs === null || startMs >= durationMs) return setDraftError("chapterTimeError");
+    if (!title) return setDraftError("chapterTitleError");
     if (!existing) return settleDraft(() => create.mutateAsync({ startMs, title }));
     const change = {
       ...(startMs === existing.startMs ? {} : { startMs }),
@@ -333,7 +335,7 @@ export function ChapterList({
         draft={draft}
         hours={hours}
         variant={variant}
-        error={draftError}
+        error={typeof draftError === "string" ? t(draftError) : (draftError?.message ?? null)}
         onChange={setDraft}
         onSave={saveDraft}
         onCancel={closeDraft}

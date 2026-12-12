@@ -1,3 +1,4 @@
+import { PartialDownloadError } from "../../../src/web/lib/download-links.ts";
 import { ApiError } from "../../../src/web/lib/api.ts";
 import { describeBulkDeletion } from "../../../src/web/lib/library-selection.ts";
 import { afterEach, expect, test } from "vitest";
@@ -74,4 +75,11 @@ test("formats retained API failures and rejected bulk items in the active langua
   expect(network.message).toContain("Nie można połączyć");
   expect(http.message).toBe("Aplikacja lokalna zwróciła błąd HTTP 502.");
   expect(describeBulkDeletion(1, rejected)).toContain("To nagranie już nie istnieje.");
+});
+
+test("retranslates the queued count and underlying error after a partially successful download", async () => {
+  const failure = new PartialDownloadError(2, new ApiError(502, "http"));
+  expect(failure.message).toBe("2 downloads added. The local app returned HTTP 502.");
+  await i18n.changeLanguage("pl");
+  expect(failure.message).toBe("Dodano 2 pobrania. Aplikacja lokalna zwróciła błąd HTTP 502.");
 });
