@@ -55,5 +55,6 @@
   "second_one": "{{count}} sekunda",
   "second_few": "{{count}} sekundy",
   "second_many": "{{count}} sekund",
-  "second_other": "{{count}} sekundy"
+  "second_other": "{{count}} sekundy",
+  "notifications": "Powiadomienia"
 }

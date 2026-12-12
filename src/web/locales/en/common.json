@@ -49,5 +49,6 @@
   "minute_one": "{{count}} minute",
   "minute_other": "{{count}} minutes",
   "second_one": "{{count}} second",
-  "second_other": "{{count}} seconds"
+  "second_other": "{{count}} seconds",
+  "notifications": "Notifications"
 }

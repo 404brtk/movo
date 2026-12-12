@@ -74,3 +74,30 @@ test("retranslates an existing Settings error without repeating the request", as
   );
   expect(requests).toBe(before);
 });
+
+test("shows the translated tag failure toast after an optimistic edit is rejected", async ({
+  page,
+  request,
+}) => {
+  const title = "Tag " + randomUUID();
+  const name = "Test " + randomUUID().slice(0, 8);
+  const upload = await request.post("/api/media", {
+    data: readFileSync("tests/fixtures/tone.wav"),
+    headers: { "x-file-name": title + ".wav" },
+  });
+  expect(upload.status()).toBe(201);
+  await page.route("**/api/media/tags", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: "This tag no longer exists.", code: "tagMissing" },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("link", { name: "Otwórz „" + title + "”", exact: true }).focus();
+  await page.keyboard.press("t");
+  await page.getByRole("combobox", { name: "Znajdź lub utwórz tag" }).fill(name);
+  await page.getByRole("option", { name: "Utwórz „" + name + "”" }).click();
+  const notices = page.getByRole("region", { name: "Powiadomienia" });
+  await expect(notices.getByText("Nie udało się zmienić tagów", { exact: true })).toBeVisible();
+  await expect(notices.getByText("Ten tag już nie istnieje.", { exact: true })).toBeVisible();
+});
