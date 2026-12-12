@@ -2,6 +2,11 @@ name: Desktop packages
 
 on:
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft GitHub Release from main after all packages pass
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -11,6 +16,7 @@ env:
 
 jobs:
   package:
+    name: Package (${{ matrix.target }})
     strategy:
       fail-fast: false
       matrix:
@@ -33,22 +39,17 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: "1.4.4"
-      - name: Install Linux build and playback dependencies
-        if: runner.os == 'Linux'
+      - name: Require main for release drafts
+        if: inputs.draft && github.ref != 'refs/heads/main'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            libxdo-dev librsvg2-dev patchelf libfuse2t64 gstreamer1.0-plugins-base \
-            gstreamer1.0-plugins-good gstreamer1.0-libav
-      - run: bun install --frozen-lockfile
+          echo "::error::Select main to create a release draft, or disable the draft option to test packages."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          desktop: "true"
       - run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
       - run: bun run desktop:build --bundles ${{ matrix.bundle }}
       - name: Verify install, upgrade and removal on Windows
@@ -88,5 +89,44 @@ jobs:
             src-tauri/target/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
             src-tauri/target/release/bundle/${{ matrix.bundle }}/SHA256SUMS
           if-no-files-found: error
+          overwrite: true
           compression-level: 0
           retention-days: 3
+
+  draft:
+    name: Prepare draft release
+    needs: package
+    if: inputs.draft && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: desktop-draft
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify packages and attach them to a new draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(gh api "repos/$GH_REPO/contents/package.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -er .version)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs" || grep -Fxq "$tag" <<< "$releases"; then
+            echo "::error::A tag or release already exists for $tag. Choose a new version."
+            exit 1
+          fi
+          gh run download "$GITHUB_RUN_ID" --name movo-win32-x64 --name movo-linux-x64 --name movo-darwin-arm64
+          shopt -s failglob
+          packages=(movo-win32-x64/*.exe movo-linux-x64/*.AppImage movo-darwin-arm64/*.dmg)
+          [[ ${#packages[@]} == 3 ]]
+          for file in "${packages[@]}"; do
+            (cd "$(dirname "$file")" && sha256sum --check SHA256SUMS)
+            mv "$file" .
+          done
+          sha256sum *.exe *.AppImage *.dmg > SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --generate-notes \
+            --title "movo $version" *.exe *.AppImage *.dmg SHA256SUMS

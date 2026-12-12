@@ -45,6 +45,8 @@ The fast suite has a 30-second test and cleanup-hook budget. Polling and command
 
 Pre-commit formats/lints staged files and runs type checks and fast tests. CI runs a frozen dependency install, formatting, linting, type checks, tests, production build and browser flows on Ubuntu and Windows, so platform-specific paths are checked on both. Media tools and browser installation are explicit setup steps with their own time limits.
 
+On pull requests and pushes to `main`, the Ubuntu and Windows checks run in parallel with a Linux desktop job. Ubuntu audits production dependencies. The desktop job prepares the runtime, exercises it outside the checkout without model weights, checks Rust formatting, runs Clippy with warnings treated as errors and runs the Rust tests. The separate [desktop packaging workflow](desktop.md#packages-and-releases) runs on demand.
+
 There is no blanket coverage percentage. Add assertions where behavior and risk justify them. Do not add skipped tests, empty test suites or permissive assertions to satisfy a gate. Prefer adding a focused test over expanding a broad mock harness.
 
 ## Custom lint rules

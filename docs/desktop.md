@@ -2,6 +2,8 @@
 
 movo uses a Tauri window and a private copy of Node to run the same server and web build as the browser application. The window opens the loopback address reported by its own server.
 
+The Desktop section appears only in the native window. Changing the interface language updates the tray menu, close dialog and subsequent system notifications. Recording titles and model names stay unchanged. Before the interface loads, native startup messages use the last resolved language or English on first launch. The operating system controls its own file dialog labels.
+
 Under **Settings → Desktop**, **When closing the window** defaults to **Ask every time**. **Minimize to tray** keeps jobs running and hides the window on Windows and macOS with a working tray. On Linux or without a tray it minimizes the window. Use **Open movo** in the tray or launch movo again to restore it. **Quit application** stops active jobs without another prompt. The tray's **Quit movo** always exits.
 
 By default movo restores window size, position and maximization on startup. Turn off **Remember window size and position** to start with the default layout. Window preferences live in the app configuration directory, or under an explicit `MOVO_DATA_DIR` passed to the desktop process.
@@ -45,7 +47,13 @@ The desktop command starts Vite on `127.0.0.1:5173` and runs the TypeScript serv
 
 The packaging step rebuilds `dist/desktop`. It includes the current Node executable, native packages for the host, JavaScript entry points, web assets and SQLite migrations. Model weights, FFmpeg, FFprobe and yt-dlp remain optional downloads. The Windows build has no publisher certificate. The macOS build uses [ad hoc signing](https://v2.tauri.app/distribute/sign/macos/). Test downloaded packages under normal OS security settings before distribution.
 
-The **Desktop packages** workflow runs only on manual dispatch. Check [Actions usage and limits](https://docs.github.com/en/actions/concepts/billing-and-usage) before running it. It produces three separate test artifacts with SHA-256 checksums, retained for three days. It does not publish releases or sign with paid credentials. Review the licenses of the actual shipped files, including [Linux media plugins](https://v2.tauri.app/distribute/appimage/), before public distribution.
+## Packages and releases
+
+Run **Actions → Desktop packages → Run workflow** once to build all three platforms in parallel. The [manual workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) must first exist on the default branch. For a test build, leave **Create a draft GitHub Release** unchecked. Each successful job uploads its package and SHA-256 checksum as an Actions artifact for three days. Check [Actions usage and limits](https://docs.github.com/en/actions/concepts/billing-and-usage) before running it.
+
+For a release, choose an unused numeric version such as `0.1.0` in `package.json`, merge the version change if needed and check CI for that commit. Run the same workflow on `main` with the draft option checked. After all three packages pass, a separate job checks their hashes and [creates a draft](https://cli.github.com/manual/gh_release_create) for the selected commit with the installers, a combined `SHA256SUMS` and generated notes. It refuses to reuse an existing tag or release. Only this job has write access to repository contents.
+
+Review the files and notes under **Releases**, then choose **Publish release** when ready. If an upload failed, inspect the draft for missing assets before publishing. The workflow never publishes automatically. Review the licenses of the actual shipped files, including [Linux media plugins](https://v2.tauri.app/distribute/appimage/), before public distribution.
 
 The workflow tests the runtime from the extracted AppImage, mounted DMG and installed Windows files. The Windows job uses a disposable hosted runner and packages the same binary with an earlier installer version to exercise upgrade and uninstall. It checks a recording in the default library after each operation. This covers installer behavior within a build. Test upgrades from an actual previous release separately when one exists.
 
