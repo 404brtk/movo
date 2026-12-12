@@ -252,7 +252,7 @@ test("copies and exports a transcript from the row menu", async ({ page }) => {
   );
 
   await page.getByRole("button", { name: `More actions for ${done.title}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Export transcript" }).hover();
+  await page.getByRole("menuitem", { name: "Export transcript" }).press("ArrowRight");
   await expect(page.getByRole("menuitem", { name: /^Download SRT/u })).toHaveAttribute(
     "href",
     `/api/media/${done.id}/transcription/export/srt?speakers=turn&timestamps=false`,

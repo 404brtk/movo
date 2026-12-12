@@ -47,6 +47,8 @@ The packaging step rebuilds `dist/desktop`. It includes the current Node executa
 
 The **Desktop packages** workflow runs only on manual dispatch. Check [Actions usage and limits](https://docs.github.com/en/actions/concepts/billing-and-usage) before running it. It produces three separate test artifacts with SHA-256 checksums, retained for three days. It does not publish releases or sign with paid credentials. Review the licenses of the actual shipped files, including [Linux media plugins](https://v2.tauri.app/distribute/appimage/), before public distribution.
 
+The workflow tests the runtime from the extracted AppImage, mounted DMG and installed Windows files. The Windows job uses a disposable hosted runner and packages the same binary with an earlier installer version to exercise upgrade and uninstall. It checks a recording in the default library after each operation. This covers installer behavior within a build. Test upgrades from an actual previous release separately when one exists.
+
 ## Verification
 
 Run the [standard checks](testing.md) and then run the following from the repository root.

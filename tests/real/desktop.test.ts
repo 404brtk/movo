@@ -11,7 +11,7 @@ it("runs the packaged server and native engines outside the checkout without mod
   const root = await mkdtemp(join(tmpdir(), "movo zażółć "));
   onTestFinished(() => rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
   const bundle = join(root, "app");
-  await cp("dist/desktop", bundle, { recursive: true });
+  await cp(process.env.MOVO_TEST_RUNTIME ?? "dist/desktop", bundle, { recursive: true });
   const run = (args: string[]) =>
     promisify(execFile)(join(bundle, executableName("node")), args, {
       cwd: bundle,
