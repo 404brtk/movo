@@ -72,6 +72,9 @@ describe("OpenRouter", () => {
       new MediaError(
         "invalid",
         "OpenRouter didn't accept this key. Copy it again — OpenRouter shows a key only once.",
+        undefined,
+        "providerKey",
+        { name: "OpenRouter" },
       ),
     );
   });
@@ -230,7 +233,7 @@ describe("own servers", () => {
   it("reports a server that rejects the key", async () => {
     const { baseUrl } = await serve(() => ({ status: 401, json: { error: "unauthorized" } }));
     await expect(listModels({ kind: "server", baseUrl, apiKey: "wrong-key" })).rejects.toEqual(
-      new MediaError("invalid", "The server didn't accept this key."),
+      new MediaError("invalid", "The server didn't accept this key.", undefined, "serverKey"),
     );
   });
 });

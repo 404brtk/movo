@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { jobError } from "../lib/errors.ts";
 import { useState } from "react";
 import { Download04Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -23,11 +25,17 @@ import { Button } from "./ui/button.tsx";
 import { Progress, ProgressLabel, ProgressValue } from "./ui/progress.tsx";
 
 function ToolState({ tool }: { tool: ToolAvailability }) {
+  const { t } = useTranslation("settings");
+
   if (tool.state === "ready")
-    return <StatusIndicator tone="success">Ready · {tool.version}</StatusIndicator>;
+    return (
+      <StatusIndicator tone="success">
+        {t("versionReady")} {tool.version}
+      </StatusIndicator>
+    );
   if (tool.state === "broken")
-    return <StatusIndicator tone="warning">Needs repair</StatusIndicator>;
-  return <StatusIndicator tone="idle">Not found</StatusIndicator>;
+    return <StatusIndicator tone="warning">{t("needsRepair")}</StatusIndicator>;
+  return <StatusIndicator tone="idle">{t("notFound")}</StatusIndicator>;
 }
 
 export function ToolSetup<
@@ -62,6 +70,8 @@ export function ToolSetup<
   onClose: () => void;
   className?: string | undefined;
 }) {
+  const { t } = useTranslation("settings");
+
   const [showManualSetup, setShowManualSetup] = useState(false);
   const queryClient = useQueryClient();
   const query = useQuery(options);
@@ -75,23 +85,26 @@ export function ToolSetup<
     install.isPending || activeInstallationPhases.includes(status?.installation.phase ?? "");
   const ready = tools.length > 0 && tools.every(([, tool]) => tool.state === "ready");
   const brokenMessages = tools.flatMap(([, tool]) =>
-    tool.state === "broken" ? [tool.message] : [],
+    tool.state === "broken" ? [jobError(tool.message)] : [],
   );
   const configuredError = tools.some(
     ([, tool]) => tool.state === "broken" && tool.source === "configured",
   );
-  const failure = install.error?.message ?? query.error?.message ?? status?.installation.error;
+  const failure =
+    install.error?.message ??
+    query.error?.message ??
+    (status?.installation.error ? jobError(status.installation.error) : null);
   const download = ready ? null : status?.download;
   const phase = status?.installation.phase;
   const announcement =
     phase === "downloading"
-      ? `Downloading ${name}…`
+      ? t("downloadingTool", { name })
       : phase === "verifying"
-        ? "Verifying download…"
+        ? t("verifying")
         : phase === "extracting"
-          ? `Installing ${name}…`
+          ? t("installingTool", { name })
           : phase === "validating"
-            ? `Checking ${name}…`
+            ? t("checkingTool", { name })
             : ready
               ? readyMessage
               : "";
@@ -136,17 +149,22 @@ export function ToolSetup<
           value={status.installation.downloadedBytes}
           max={status.download.bytes}
         >
-          <ProgressLabel>Downloading {name}</ProgressLabel>
+          <ProgressLabel>
+            {t("downloadingLabel")} {name}
+          </ProgressLabel>
           <ProgressValue>
             {() =>
-              `${formatBytes(status.installation.downloadedBytes)} of ${formatBytes(status.download?.bytes ?? 0)}`
+              t("progress", {
+                done: formatBytes(status.installation.downloadedBytes),
+                total: formatBytes(status.download?.bytes ?? 0),
+              })
             }
           </ProgressValue>
         </Progress>
       ) : null}
       {download ? (
         <p className="mt-2.5 text-xs/[17px] text-muted-foreground">
-          From{" "}
+          {t("from")}{" "}
           <a
             className="text-foreground underline decoration-border-strong underline-offset-3"
             href={download.sourceUrl}
@@ -155,27 +173,25 @@ export function ToolSetup<
           >
             {download.provider}
           </a>
-          , {provider} · {formatBytes(download.bytes)}. Stored only inside Movo.{" "}
+          , {provider} · {formatBytes(download.bytes)}. {t("storedLocally")}{" "}
           <button
             type="button"
             aria-expanded={showManualSetup}
             onClick={() => setShowManualSetup((shown) => !shown)}
             className="cursor-pointer whitespace-nowrap text-foreground underline decoration-border-strong underline-offset-3"
           >
-            Set up manually
+            {t("manualSetup")}
           </button>
         </p>
       ) : null}
       {status && !ready && (!status.download || showManualSetup) ? (
         <p className="mt-2.5 text-xs/[17px] text-muted-foreground">
-          {status.download ? "" : "Automatic downloads are unavailable on this platform. "}
+          {status.download ? "" : t("noAutomaticDownload")}
           {manualSetup}
         </p>
       ) : null}
       {busy ? (
-        <p className="mt-2.5 text-xs/[17px] text-muted-foreground">
-          You can close this panel; the download continues.
-        </p>
+        <p className="mt-2.5 text-xs/[17px] text-muted-foreground">{t("continues")}</p>
       ) : null}
       <output className="sr-only">{announcement}</output>
       {failure ? (
@@ -192,11 +208,11 @@ export function ToolSetup<
               void query.refetch();
             }}
           >
-            Check again
+            {t("checkAgain")}
           </Button>
         ) : null}
         <Button variant="ghost" onClick={onClose}>
-          {ready ? "Close" : "Not now"}
+          {ready ? t("close") : t("notNow")}
         </Button>
         {status?.download && !ready && !configuredError ? (
           <Button aria-busy={busy} disabled={busy} onClick={() => install.mutate()}>
@@ -205,7 +221,7 @@ export function ToolSetup<
             ) : (
               <HugeiconsIcon icon={Download04Icon} data-icon="inline-start" aria-hidden="true" />
             )}
-            {busy ? "Downloading…" : failure ? "Retry download" : `Download ${name}`}
+            {busy ? t("downloading") : failure ? t("retryDownload") : t("downloadTool", { name })}
           </Button>
         ) : null}
       </div>

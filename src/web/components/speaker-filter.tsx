@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useMemo } from "react";
 import { ArrowDown01Icon, UserMultipleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -20,6 +21,7 @@ import {
 const noWords: Transcript["words"] = [];
 
 export function useSpeakerFilter(transcript: Transcript | null | undefined) {
+  const { t } = useTranslation("transcript");
   const requested = useSearch({ from: "/media/$mediaId", select: (search) => search.speakers });
   const requestedOnly = useSearch({ from: "/media/$mediaId", select: (search) => search.only });
   const navigate = useNavigate({ from: "/media/$mediaId" });
@@ -30,8 +32,11 @@ export function useSpeakerFilter(transcript: Transcript | null | undefined) {
     const speakers = transcriptSpeakers(transcript);
     return speakers.ids.length < 2
       ? []
-      : speakersInOrder(passages).map((id) => ({ id, label: speakers.label(id) }));
-  }, [transcript, passages]);
+      : speakersInOrder(passages).map((id) => ({
+          id,
+          label: speakers.nameOf(id) ?? t("speaker", { speaker: id }),
+        }));
+  }, [transcript, passages, t]);
   const chosenChoices = useMemo(
     () => choices.filter(({ id }) => requested?.includes(id)),
     [choices, requested],
@@ -55,12 +60,11 @@ export function useSpeakerFilter(transcript: Transcript | null | undefined) {
     [navigate],
   );
   const [single] = chosenChoices;
-  const owner =
-    single === undefined
-      ? undefined
-      : chosenChoices.length === 1
-        ? `${single.label}'s`
-        : `${chosenChoices.length} speakers'`;
+  const owner = !single
+    ? undefined
+    : chosenChoices.length === 1
+      ? t("owner", { speaker: single.label })
+      : t("owners", { count: chosenChoices.length });
   return {
     choices,
     chosen,
@@ -68,10 +72,10 @@ export function useSpeakerFilter(transcript: Transcript | null | undefined) {
     passages,
     label:
       single === undefined
-        ? "Speakers"
+        ? t("speakers")
         : chosenChoices.length === 1
           ? single.label
-          : `${chosenChoices.length} speakers`,
+          : t("speakerCount", { count: chosenChoices.length }),
     owner,
     names: speakerNames(chosenChoices.map(({ label }) => label)),
     toggle: (speaker: number) =>
@@ -89,6 +93,7 @@ export function useSpeakerFilter(transcript: Transcript | null | undefined) {
 export type SpeakerFilter = ReturnType<typeof useSpeakerFilter>;
 
 export function SpeakerFilterMenu({ filter }: { filter: SpeakerFilter }) {
+  const { t } = useTranslation("transcript");
   const { choices, chosen, only, label, toggle, setOnly, clear } = filter;
   return (
     <DropdownMenu>
@@ -106,7 +111,7 @@ export function SpeakerFilterMenu({ filter }: { filter: SpeakerFilter }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto max-w-72 min-w-56">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Show passages by</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("showBy")}</DropdownMenuLabel>
           {choices.map(({ id, label: speaker }) => (
             <DropdownMenuCheckboxItem
               key={id}
@@ -117,19 +122,19 @@ export function SpeakerFilterMenu({ filter }: { filter: SpeakerFilter }) {
             </DropdownMenuCheckboxItem>
           ))}
           <DropdownMenuItem disabled={chosen === undefined} onClick={clear}>
-            Show everyone
+            {t("everyone")}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuGroup className="mt-1.5">
-          <DropdownMenuLabel>While playing</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("whilePlaying")}</DropdownMenuLabel>
           <DropdownMenuCheckboxItem
             checked={only}
             disabled={chosen === undefined}
             onCheckedChange={setOnly}
           >
             <span className="grid gap-0.5 py-0.5">
-              Play only these speakers
-              <span className="text-[11.5px] text-muted-foreground">Skips everyone else</span>
+              {t("onlySpeakers")}
+              <span className="text-[11.5px] text-muted-foreground">{t("skipOthers")}</span>
             </span>
           </DropdownMenuCheckboxItem>
         </DropdownMenuGroup>

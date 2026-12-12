@@ -173,7 +173,7 @@ export const ChatSummary = Schema.Struct({
   connectionId: Schema.NullOr(ConnectionId),
   modelId: Schema.String,
   modelName: Schema.String,
-  title: Schema.String,
+  title: Schema.NullOr(Schema.String),
   scope: Schema.NullOr(ChatScope),
   recordingCount: Count,
   createdAt: Timestamp,

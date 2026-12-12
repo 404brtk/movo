@@ -273,6 +273,7 @@ it("removes the saved copy over HTTP while keeping the transcript and its export
             const early = await app.request(`${item}/file`, { method: "DELETE" });
             expect(early.status).toBe(409);
             expect(await early.json()).toEqual({
+              code: "removeNeedsTranscript",
               error: "Transcribe this recording before removing its saved copy.",
             });
             expect((await app.request(`${item}/file`)).status).toBe(200);
@@ -291,6 +292,7 @@ it("removes the saved copy over HTTP while keeping the transcript and its export
             const file = await app.request(`${item}/file`);
             expect(file.status).toBe(404);
             expect(await file.json()).toEqual({
+              code: "copyRemoved",
               error:
                 "The saved copy of this recording was removed. Its transcript is still available.",
             });
@@ -375,6 +377,7 @@ it("edits, replaces, restores and undoes a transcript over HTTP and lists its ch
             });
             expect(stale.status).toBe(409);
             expect(await stale.json()).toEqual({
+              code: "editConflict",
               error:
                 "The transcript changed since it was loaded. Reload it and make the change again.",
             });

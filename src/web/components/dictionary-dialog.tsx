@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Add01Icon, ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -23,14 +25,17 @@ import { Kbd } from "./ui/kbd.tsx";
 
 type View = { kind: "list" } | { kind: "entry"; entry: DictionaryEntry | null; spelling: string };
 
-const quoted = (text: string) => `“${text}”`;
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+const quoted = (text: string) => i18n.t("settings:quoted", { text });
 
 function describeEntry(entry: DictionaryEntry) {
   const parts = [
-    entry.similar ? "Similar spellings" : "Exact spelling",
-    ...(entry.alsoReplace.length > 0 ? [`also ${entry.alsoReplace.map(quoted).join(", ")}`] : []),
-    ...(entry.neverChange.length > 0 ? [`never ${entry.neverChange.map(quoted).join(", ")}`] : []),
+    entry.similar ? i18n.t("settings:similar") : i18n.t("settings:exact"),
+    ...(entry.alsoReplace.length > 0
+      ? [i18n.t("settings:also", { terms: entry.alsoReplace.map(quoted).join(", ") })]
+      : []),
+    ...(entry.neverChange.length > 0
+      ? [i18n.t("settings:never", { terms: entry.neverChange.map(quoted).join(", ") })]
+      : []),
   ];
   return parts.join(" · ");
 }
@@ -51,6 +56,8 @@ function DictionaryList({
   onOpen: (entry: DictionaryEntry | null, spelling: string) => void;
   search: RefObject<HTMLInputElement | null>;
 }) {
+  const { t } = useTranslation("settings");
+
   const dictionary = useQuery(dictionaryOptions);
   useEffect(() => search.current?.focus(), [search]);
   const entries = dictionary.data ?? [];
@@ -67,10 +74,8 @@ function DictionaryList({
   const fixes = entries.reduce((total, entry) => total + entry.fixes, 0);
   return (
     <>
-      <DictionaryHeader title="Dictionary" />
-      <DialogDescription className="px-5 pt-1">
-        Names and words Movo spells your way in new transcripts.
-      </DialogDescription>
+      <DictionaryHeader title={t("dictionary")} />
+      <DialogDescription className="px-5 pt-1">{t("dictionaryIntro")}</DialogDescription>
       <div className="min-h-0 overflow-y-auto px-5 pt-4">
         <div className="relative">
           <HugeiconsIcon
@@ -81,8 +86,8 @@ function DictionaryList({
           <Input
             ref={search}
             type="search"
-            aria-label="Find or add a name or word"
-            placeholder="Find or add a name or word"
+            aria-label={t("findWord")}
+            placeholder={t("findWord")}
             maxLength={maxTermCharacters}
             autoComplete="off"
             value={query}
@@ -98,7 +103,7 @@ function DictionaryList({
         {dictionary.isPending ? (
           <p className="mt-3 flex items-center gap-2 text-xs/[17px] text-muted-foreground">
             <Spinner />
-            Loading the dictionary…
+            {t("loadingDictionary")}
           </p>
         ) : dictionary.isError ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -106,16 +111,15 @@ function DictionaryList({
               {dictionary.error.message}
             </p>
             <Button variant="outline" size="sm" onClick={() => void dictionary.refetch()}>
-              Try again
+              {t("tryAgain")}
             </Button>
           </div>
         ) : entries.length === 0 && !typed ? (
           <p className="mt-3 text-xs/[17px] text-pretty text-muted-foreground">
-            No words yet. Type a name the model keeps getting wrong, like a product, a person or a
-            place.
+            {t("emptyDictionary")}
           </p>
         ) : (
-          <ul aria-label="Dictionary entries" className="-mx-2 mt-2">
+          <ul aria-label={t("entriesTitle")} className="-mx-2 mt-2">
             {shown.map((entry) => (
               <li key={entry.id} className={dividerClassName}>
                 <button
@@ -132,7 +136,7 @@ function DictionaryList({
                     </span>
                   </span>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {plural(entry.fixes, "fix", "fixes")}
+                    {t("fixes", { count: entry.fixes })}
                   </span>
                   <HugeiconsIcon
                     icon={ArrowRight01Icon}
@@ -156,10 +160,10 @@ function DictionaryList({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px]/[19px] font-medium">
-                      Add {quoted(typed)}
+                      {t("add")} {quoted(typed)}
                     </span>
                     <span className="block truncate text-xs/[17px] text-muted-foreground">
-                      Opens a new entry with this spelling
+                      {t("newSpelling")}
                     </span>
                   </span>
                   <Kbd>Enter</Kbd>
@@ -172,10 +176,13 @@ function DictionaryList({
       <DialogFooter className="mt-3">
         {entries.length > 0 ? (
           <p className="mr-auto text-xs text-muted-foreground tabular-nums">
-            {plural(entries.length, "entry", "entries")} · {plural(fixes, "fix", "fixes")} so far
+            {t("dictionaryTotals", {
+              entries: t("entries", { count: entries.length }),
+              fixes: t("fixes", { count: fixes }),
+            })}
           </p>
         ) : null}
-        <DialogClose render={<Button variant="outline" />}>Done</DialogClose>
+        <DialogClose render={<Button variant="outline" />}>{t("done")}</DialogClose>
       </DialogFooter>
     </>
   );

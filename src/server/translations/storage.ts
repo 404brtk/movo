@@ -37,7 +37,7 @@ export const sourceTranscript = (database: Pick<AppDatabase, "select">, mediaId:
     .where(eq(transcriptionJobs.mediaId, mediaId))
     .get();
 
-const missing = () => new MediaError("notFound", "This translation is not ready.");
+const missing = () => MediaError.fromCode("notFound", "translationNotReady");
 
 export function translationView(
   database: Pick<AppDatabase, "select">,
@@ -83,10 +83,7 @@ export function editableTranslation(
   const row = translationRow(database, mediaId, language);
   if (!row?.transcript) throw missing();
   if (row.scope === "all" && (row.status === "queued" || row.status === "running"))
-    throw new MediaError(
-      "conflict",
-      "Wait for the translation to finish, or stop it, before editing it.",
-    );
+    throw MediaError.fromCode("conflict", "translationEditBusy");
   return { transcript: row.transcript, revision: row.revision, resultRevision: row.resultRevision };
 }
 
@@ -142,7 +139,7 @@ export function setTranslatedChapter(
   title: string,
 ) {
   if (!translationRow(database, mediaId, language)?.transcript)
-    throw new MediaError("notFound", "This translation no longer exists.");
+    throw MediaError.fromCode("notFound", "translationMissing");
   saveChapterTitle(database, mediaId, chapterId, { language, title, sourceTitle: title });
 }
 

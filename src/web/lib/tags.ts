@@ -1,8 +1,9 @@
+import i18n from "../i18n.ts";
 import { Toast } from "@base-ui/react/toast";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { LibraryList } from "../../shared/contracts/library.ts";
 import type { MediaItem } from "../../shared/contracts/media.ts";
-import type { Tag, TagColor, TagRef, UpdateTag } from "../../shared/contracts/tags.ts";
+import type { Tag, TagRef, UpdateTag } from "../../shared/contracts/tags.ts";
 import { sortTags } from "../../shared/tag-names.ts";
 import { foldSearchText } from "../../shared/search-text.ts";
 import {
@@ -17,17 +18,6 @@ import {
   updateTag,
 } from "./api.ts";
 
-export const tagColorNames: Record<TagColor, string> = {
-  gray: "Gray",
-  amber: "Amber",
-  green: "Green",
-  teal: "Teal",
-  sky: "Sky",
-  indigo: "Indigo",
-  purple: "Purple",
-  pink: "Pink",
-};
-
 export const rowTagNameBudget = 26;
 export const maxRowTagNames = 2;
 
@@ -35,7 +25,7 @@ export const showsTagNames = (tags: readonly Pick<TagRef, "name">[]) =>
   tags.length <= maxRowTagNames &&
   tags.reduce((total, tag) => total + tag.name.length, 0) <= rowTagNameBudget;
 
-export const tagCountLabel = (count: number) => (count === 1 ? "1 tag" : `${count} tags`);
+export const tagCountLabel = (count: number) => i18n.t("library:tagCount", { count });
 
 export function tagMatchRanges(name: string, query: string) {
   const words = foldSearchText(query).split(/\s+/u).filter(Boolean);
@@ -130,7 +120,7 @@ export function useTagEditing() {
 function useFailureToast() {
   const { add } = Toast.useToastManager();
   return (error: Error) =>
-    add({ title: "Could not change tags", description: error.message, priority: "high" });
+    add({ title: i18n.t("library:tagsFailure"), description: error.message, priority: "high" });
 }
 
 export function useRecordingTags(items: readonly MediaItem[]) {

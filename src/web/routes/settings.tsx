@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { LanguageSettings } from "../components/language-settings.tsx";
 import { type ReactNode, useId } from "react";
 import { Link01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -48,25 +50,25 @@ function SettingsSection({
 }
 
 function DesktopSettings() {
+  const { t } = useTranslation("settings");
   const id = useId();
   const choice = useMutation({ mutationFn: setNotifications });
   return (
-    <SettingsSection title="Desktop">
+    <SettingsSection title={t("desktop")}>
       <div className="mt-2 flex items-center gap-3.5 py-3">
         <div className="min-w-0 flex-1">
           <label htmlFor={id} className="block text-[13.5px] font-medium">
-            System notifications
+            {t("notifications")}
           </label>
           <p
             id={`${id}-description`}
             className="mt-px text-xs/[18px] text-pretty text-muted-foreground"
           >
-            Show transcription and download results when movo is in the background. Notifications
-            can include recording titles.
+            {t("notificationsPurpose")}
           </p>
           {choice.error ? (
             <p role="alert" className="text-xs text-destructive">
-              {choice.error.message}
+              {t("notificationsError")}
             </p>
           ) : null}
         </div>
@@ -84,24 +86,21 @@ function DesktopSettings() {
 }
 
 function Settings() {
+  const { t } = useTranslation("settings");
+
   const models = useQuery(modelsOptions);
   const searchModel = models.data?.models.find((model) => model.role === "search");
   return (
     <main className="mx-auto max-w-[800px] px-5 pt-9 pb-16">
-      <PageHeader
-        title="Settings"
-        description="What Movo uses to add, transcribe and search recordings on this computer, and the models Ask answers with."
-      />
-      <SettingsSection
-        title="Adding recordings"
-        description="Needed to import files and to save recordings from links."
-      >
+      <PageHeader title={t("title")} description={t("introduction")} />
+      <LanguageSettings />
+      <SettingsSection title={t("addingRecordings")} description={t("toolsNeeded")}>
         <ul className="mt-2">
           <ToolRow
             icon={Wrench01Icon}
-            name="media tools"
-            title="Media tools"
-            description="Reads files and prepares audio"
+            name={t("mediaToolsName")}
+            title={t("mediaTools")}
+            description={t("mediaToolsPurpose")}
             options={mediaToolsOptions}
             tools={(status) => ({ FFprobe: status.ffprobe, FFmpeg: status.ffmpeg })}
             setup={MediaToolsSetup}
@@ -110,23 +109,20 @@ function Settings() {
             icon={Link01Icon}
             name="yt-dlp"
             title="yt-dlp"
-            description="Downloads video and podcast links"
+            description={t("downloaderPurpose")}
             options={ytdlpOptions}
             tools={(status) => ({ "yt-dlp": status.ytdlp })}
             setup={YtdlpSetup}
           />
         </ul>
       </SettingsSection>
-      <SettingsSection
-        title="Transcription"
-        description="Runs on this computer. Recordings never leave it."
-      >
-        {models.isPending ? <ListSkeleton label="Loading models" /> : null}
+      <SettingsSection title={t("transcription")} description={t("transcriptionLocation")}>
+        {models.isPending ? <ListSkeleton label={t("loadingModels")} /> : null}
         {models.isError ? (
           <div role="alert" className="mt-4 space-y-4 rounded-lg border p-6">
             <p className="text-sm">{models.error.message}</p>
             <Button variant="outline" onClick={() => void models.refetch()}>
-              Try again
+              {t("tryAgain")}
             </Button>
           </div>
         ) : null}
@@ -145,18 +141,14 @@ function Settings() {
           {models.data ? <CorrectionRow catalog={models.data} /> : null}
         </ul>
       </SettingsSection>
-      <SettingsSection title="Library search">
+      <SettingsSection title={t("librarySearch")}>
         {searchModel ? (
           <ul className="mt-2">
             <SearchByMeaningRow model={searchModel} />
           </ul>
         ) : null}
       </SettingsSection>
-      <SettingsSection
-        id="ask"
-        title="Ask"
-        description="Answers questions about your recordings with a model you connect."
-      >
+      <SettingsSection id="ask" title={t("ask")} description={t("askPurpose")}>
         <AskSettings />
       </SettingsSection>
       {isTauri() ? <DesktopSettings /> : null}

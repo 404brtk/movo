@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Search01Icon } from "@hugeicons/core-free-icons";
 import { Link } from "@tanstack/react-router";
 import type { LibraryQuery } from "../../shared/contracts/library.ts";
@@ -14,6 +15,7 @@ import {
 } from "./ui/empty.tsx";
 
 export function LibraryNoMatches({ search }: { search: LibraryQuery }) {
+  const { t } = useTranslation("library");
   const { title, description } = describeNoMatches(search);
   return (
     <Empty className="mt-[88px] gap-0 p-0">
@@ -30,7 +32,7 @@ export function LibraryNoMatches({ search }: { search: LibraryQuery }) {
       </EmptyHeader>
       <EmptyContent className="mt-[18px]">
         <Link to="/" className={buttonVariants({ variant: "outline" })}>
-          Clear search and filters
+          {t("clearAll")}
         </Link>
       </EmptyContent>
     </Empty>

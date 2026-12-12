@@ -1,6 +1,6 @@
 use crate::service::Service;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     fs::File,
     io::{self, Write},
@@ -26,19 +26,13 @@ pub fn write_atomic(
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum Lookup {
-    File {
-        path: PathBuf,
-        name: String,
-        size: u64,
-    },
-    Missing {
-        error: String,
-    },
+struct Recording {
+    path: PathBuf,
+    name: String,
+    size: u64,
 }
 
-async fn recording(service: &Service, media_id: String) -> Result<(PathBuf, String, u64), String> {
+async fn recording(service: &Service, media_id: String) -> Result<(PathBuf, String, u64), Value> {
     let response = service
         .request(
             Uuid::new_v4().to_string(),
@@ -47,17 +41,21 @@ async fn recording(service: &Service, media_id: String) -> Result<(PathBuf, Stri
             }),
         )
         .await?;
-    match serde_json::from_value(response).map_err(|_| "Invalid recording details.")? {
-        Lookup::File { path, name, size } if path.is_absolute() => Ok((path, name, size)),
-        Lookup::File { .. } => Err("Invalid recording path.".into()),
-        Lookup::Missing { error } => Err(error),
+    if response.get("error").is_some() {
+        return Err(response);
     }
+    let Recording { path, name, size } =
+        serde_json::from_value(response).map_err(|_| "Invalid recording details.")?;
+    if !path.is_absolute() {
+        return Err("Invalid recording path.".into());
+    }
+    Ok((path, name, size))
 }
 
 #[tauri::command]
-pub async fn reveal_recording(service: State<'_, Service>, media_id: String) -> Result<(), String> {
+pub async fn reveal_recording(service: State<'_, Service>, media_id: String) -> Result<(), Value> {
     let (path, _, _) = recording(&service, media_id).await?;
-    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| error.to_string())
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| Value::String(error.to_string()))
 }
 
 fn suggestion(name: &str, extension: &str) -> String {
@@ -74,7 +72,7 @@ async fn save(
     name: String,
     extension: &str,
     write: impl FnOnce(&mut File) -> io::Result<()> + Send + 'static,
-) -> Result<bool, String> {
+) -> Result<bool, Value> {
     let Some(file) = window
         .dialog()
         .file()
@@ -90,7 +88,7 @@ async fn save(
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
     {
-        return Err(format!("Choose a file ending in .{extension}."));
+        return Err(json!({"extension":extension}));
     }
     tauri::async_runtime::spawn_blocking(move || write_atomic(&path, write))
         .await
@@ -105,7 +103,7 @@ pub async fn save_transcript(
     name: String,
     format: String,
     text: String,
-) -> Result<bool, String> {
+) -> Result<bool, Value> {
     if !matches!(format.as_str(), "txt" | "srt" | "vtt") {
         return Err("Choose TXT, SRT or VTT.".into());
     }
@@ -120,7 +118,7 @@ pub async fn save_recording(
     window: WebviewWindow,
     service: State<'_, Service>,
     media_id: String,
-) -> Result<bool, String> {
+) -> Result<bool, Value> {
     let (source, name, size) = recording(&service, media_id).await?;
     let extension = source
         .extension()

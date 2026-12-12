@@ -36,6 +36,17 @@ export const dictionaryKeys = (draft: Pick<DictionaryDraft, "spelling" | "alsoRe
 export interface DictionaryProblem<Owner = unknown> {
   field: "spelling" | "similar" | "alsoReplace" | "neverChange";
   message: string;
+  code:
+    | "duplicate"
+    | "replaced"
+    | "short"
+    | "same"
+    | "twice"
+    | "exceptionSame"
+    | "exceptionVariant"
+    | "exceptionTwice";
+  phrase?: string;
+  target?: string;
   owner?: Owner;
 }
 
@@ -48,17 +59,25 @@ export function findDictionaryProblem<
   const clash = (field: "spelling" | "alsoReplace", phrase: string) => {
     const owner = others.find((other) => dictionaryKeys(other).includes(phraseKey(phrase)));
     if (!owner) return undefined;
-    const message =
-      phraseKey(owner.spelling) === phraseKey(phrase)
-        ? `${quoted(owner.spelling)} is already in the dictionary.`
-        : `${quoted(phrase)} already becomes ${owner.spelling}.`;
-    return { field, message, owner };
+    const duplicate = phraseKey(owner.spelling) === phraseKey(phrase);
+    const message = duplicate
+      ? `${quoted(owner.spelling)} is already in the dictionary.`
+      : `${quoted(phrase)} already becomes ${owner.spelling}.`;
+    return {
+      field,
+      message,
+      owner,
+      code: duplicate ? ("duplicate" as const) : ("replaced" as const),
+      phrase: duplicate ? owner.spelling : phrase,
+      target: owner.spelling,
+    };
   };
   const spellingClash = clash("spelling", draft.spelling);
   if (spellingClash) return spellingClash;
   if (draft.similar && !allowsSimilar(draft.spelling))
     return {
       field: "similar",
+      code: "short",
       message: `Similar spellings need a word of at least ${minSimilarLetters} letters. List what the model hears under Also replace.`,
     };
   const replaced = new Set([spelling]);
@@ -67,11 +86,15 @@ export function findDictionaryProblem<
     if (key === spelling)
       return {
         field: "alsoReplace",
+        code: "same",
+        phrase: variant,
         message: `${quoted(variant)} is the spelling itself. Remove it from Also replace.`,
       };
     if (replaced.has(key))
       return {
         field: "alsoReplace",
+        code: "twice",
+        phrase: variant,
         message: `${quoted(variant)} is listed twice under Also replace.`,
       };
     const variantClash = clash("alsoReplace", variant);
@@ -84,16 +107,22 @@ export function findDictionaryProblem<
     if (key === spelling)
       return {
         field: "neverChange",
+        code: "exceptionSame",
+        phrase: exception,
         message: `${quoted(exception)} is the spelling itself, so it can't be an exception.`,
       };
     if (replaced.has(key))
       return {
         field: "neverChange",
+        code: "exceptionVariant",
+        phrase: exception,
         message: `${quoted(exception)} is under Also replace, so it can't be an exception.`,
       };
     if (exceptions.has(key))
       return {
         field: "neverChange",
+        code: "exceptionTwice",
+        phrase: exception,
         message: `${quoted(exception)} is listed twice under Never change.`,
       };
     exceptions.add(key);

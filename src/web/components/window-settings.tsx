@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Schema } from "effect";
@@ -9,19 +10,15 @@ const Preferences = Schema.Struct({
   closeAction: Schema.Literals(["ask", "minimize", "quit"]),
   rememberWindow: Schema.Boolean,
 });
-const actions = {
-  ask: "Ask every time",
-  minimize: "Minimize to tray",
-  quit: "Quit application",
-};
-const descriptions = {
-  ask: "Choose whether to quit or keep jobs running in the background.",
-  minimize: "Keep jobs running. If the tray is unavailable, movo stays minimized.",
-  quit: "Closing the window stops active imports, downloads and transcriptions.",
-};
 const queryKey = ["desktop", "window"];
 
 export function WindowSettings() {
+  const { t } = useTranslation("settings");
+  const actions = {
+    ask: t("closeAction.ask"),
+    minimize: t("closeAction.minimize"),
+    quit: t("closeAction.quit"),
+  };
   const closeId = useId();
   const rememberId = useId();
   const client = useQueryClient();
@@ -35,7 +32,7 @@ export function WindowSettings() {
       invoke<void>("set_window_preferences", { preferences }),
     onSuccess: (_, preferences) => client.setQueryData(queryKey, preferences),
   });
-  if (settings.isError) return <p role="alert">Could not load window preferences.</p>;
+  if (settings.isError) return <p role="alert">{t("windowLoadError")}</p>;
   if (settings.isPending) return null;
   const current = save.isPending ? save.variables : settings.data;
   return (
@@ -43,13 +40,13 @@ export function WindowSettings() {
       <div className="flex flex-wrap items-center gap-3.5 py-3">
         <div className="min-w-52 flex-1">
           <span id={closeId} className="text-[13.5px] font-medium">
-            When closing the window
+            {t("whenClosing")}
           </span>
           <p
             id={`${closeId}-description`}
             className="mt-px text-xs/[18px] text-pretty text-muted-foreground"
           >
-            {descriptions[current.closeAction]}
+            {t(`closeDescription.${current.closeAction}`)}
           </p>
         </div>
         <Select
@@ -61,7 +58,7 @@ export function WindowSettings() {
           }}
         >
           <SelectTrigger
-            className="w-48"
+            className="w-56 max-w-full"
             aria-labelledby={closeId}
             aria-describedby={`${closeId}-description`}
           >
@@ -78,7 +75,7 @@ export function WindowSettings() {
       </div>
       <div className="flex items-center justify-between gap-3.5 py-3">
         <label htmlFor={rememberId} className="text-[13.5px] font-medium">
-          Remember window size and position
+          {t("rememberWindow")}
         </label>
         <Switch
           id={rememberId}
@@ -89,7 +86,7 @@ export function WindowSettings() {
       </div>
       {save.isError ? (
         <p role="alert" className="text-xs text-destructive">
-          Could not save window preferences.
+          {t("windowSaveError")}
         </p>
       ) : null}
     </>

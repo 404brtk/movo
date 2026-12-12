@@ -1,4 +1,9 @@
-import type { ModelId, ModelRole, SpeakerModelId } from "../../shared/contracts/models.ts";
+import type {
+  ModelFileRole,
+  ModelId,
+  ModelRole,
+  SpeakerModelId,
+} from "../../shared/contracts/models.ts";
 import { maxSpeakers } from "../../shared/contracts/transcriptions.ts";
 import type { DownloadSource } from "../files/download.ts";
 
@@ -10,15 +15,6 @@ export interface ModelFile extends DownloadSource {
   ggufArchitecture?: string;
 }
 
-type ModelFileRole =
-  | "transcription"
-  | "diarization"
-  | "segmentation"
-  | "embedding"
-  | "search"
-  | "searchData"
-  | "tokenizer"
-  | "tokenizerConfig";
 export type ModelPaths = Partial<Record<ModelFileRole, string>>;
 
 export interface ModelDefinition {

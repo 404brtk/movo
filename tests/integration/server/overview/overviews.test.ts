@@ -366,6 +366,7 @@ it(
       const refused = await request(`/media/${mediaId}/overview/write`, json({ scope: "all" }));
       expect(refused.status).toBe(409);
       expect(await refused.json()).toEqual({
+        code: "summaryNeedsModel",
         error: "Connect a model to write a summary, key points and chapters for this recording.",
       });
     },

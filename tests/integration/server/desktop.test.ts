@@ -64,7 +64,10 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
     expect(response.token).toBe(token);
     return response.result;
   };
-  await expect(send({ path: "relative.wav" })).resolves.toMatchObject({ rejected: true });
+  await expect(send({ path: "relative.wav" })).resolves.toMatchObject({
+    rejected: true,
+    code: "absolutePath",
+  });
   await expect(send({ tagIds: ["invalid"] })).resolves.toMatchObject({ rejected: false });
   await expect(send({ transcribe: true })).resolves.toMatchObject({ error: expect.any(String) });
   await expect(send({}, true)).resolves.toMatchObject({ error: "Import cancelled." });
@@ -82,6 +85,7 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
     size: item.byteSize,
   });
   await expect(send({ ...lookup, mediaId: path })).resolves.toMatchObject({
+    code: "desktopRequest",
     error: "Invalid desktop request.",
   });
   await expect(send({ ...lookup, mediaId: randomUUID() })).resolves.toMatchObject({

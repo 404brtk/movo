@@ -1,3 +1,5 @@
+import i18n from "../i18n.ts";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Clock01Icon, Undo02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -27,26 +29,37 @@ export interface VersionResult {
 }
 
 const restoredVersion = (isResult: boolean, result: VersionResult) =>
-  isResult ? `Restored the ${result.name}` : "Restored an earlier version";
+  isResult
+    ? i18n.t("transcript:restored", { name: result.name })
+    : i18n.t("transcript:restoredEarlier");
 
 function describeEdit(change: TranscriptEdit) {
   if (change.kind === "replace")
     return change.after
-      ? `Replaced ${quoted(change.before)} with ${quoted(change.after)}`
-      : `Removed ${quoted(change.before)}`;
-  if (change.kind === "correction") return "Corrected with AI";
+      ? i18n.t("transcript:replaced", {
+          before: quoted(change.before),
+          after: quoted(change.after),
+        })
+      : i18n.t("transcript:removed", { text: quoted(change.before) });
+  if (change.kind === "correction") return i18n.t("transcript:corrected");
   if (change.kind === "dictionary")
     return change.replacementCount === 1
-      ? `Dictionary fixed ${quoted(change.after)}`
-      : `Dictionary fixed ${change.replacementCount} words`;
-  const at = change.startMs === null ? "" : ` at ${formatDuration(change.startMs / 1000)}`;
+      ? i18n.t("transcript:dictionaryFixed", { text: quoted(change.after) })
+      : i18n.t("transcript:fixedWords", { total: change.replacementCount });
+  const at =
+    change.startMs === null
+      ? ""
+      : i18n.t("transcript:at", { time: formatDuration(change.startMs / 1000) });
   if (change.kind === "speaker")
     return change.replacementCount > 1
-      ? "Changed the speaker in several places"
-      : `Changed the speaker${at}`;
-  if (change.replacementCount > 1) return `Edited ${change.replacementCount} places`;
-  if (!change.before) return `Added a passage${at}`;
-  return change.after ? `Edited passage${at}` : `Removed passage${at}`;
+      ? i18n.t("transcript:changedSpeakers")
+      : i18n.t("transcript:changedSpeaker", { at });
+  if (change.replacementCount > 1)
+    return i18n.t("transcript:editedPlaces", { total: change.replacementCount });
+  if (!change.before) return i18n.t("transcript:addedPassage", { at });
+  return change.after
+    ? i18n.t("transcript:editedPassage", { at })
+    : i18n.t("transcript:removedPassage", { at });
 }
 
 const describeChange = (change: TranscriptChange, result: VersionResult) =>
@@ -57,17 +70,18 @@ const describeChange = (change: TranscriptChange, result: VersionResult) =>
 function describeDetails(change: TranscriptChange) {
   const target =
     change.kind === "restore" && change.restored
-      ? `Back to: ${describeEdit(change.restored)} · `
+      ? i18n.t("transcript:backTo", { edit: describeEdit(change.restored) })
       : "";
-  const counted = { replace: "replacement", correction: "correction" } as const;
   const count =
     change.kind === "replace" || change.kind === "correction"
-      ? `${change.replacementCount} ${counted[change.kind]}${change.replacementCount === 1 ? "" : "s"} · `
+      ? i18n.t(`transcript:${change.kind}Count`, { count: change.replacementCount }) + " · "
       : "";
   const agent =
     change.kind !== "restore" && change.modelName
-      ? ` · by ${change.modelName}`
-      : { app: "", mcp: " · by an AI agent", chat: " · by Ask" }[change.source];
+      ? i18n.t("transcript:byModel", { model: change.modelName })
+      : { app: "", mcp: i18n.t("transcript:byAgent"), chat: i18n.t("transcript:byAsk") }[
+          change.source
+        ];
   return `${target}${count}${formatDayAndTime(change.createdAt)}${agent}`;
 }
 
@@ -88,6 +102,7 @@ function HistoryVersions({
   speakerLabel: SpeakerLabel;
   expandedRevision: number | null;
 }) {
+  const { t } = useTranslation("transcript");
   const history = useInfiniteQuery(versionHistoryOptions(target, revision));
   const restore = useTranscriptChange(target, (restored: number) =>
     target.restore({ revision, target: restored }),
@@ -135,19 +150,19 @@ function HistoryVersions({
       {history.isPending ? (
         <output className="mx-5 mt-4 flex items-center gap-2 text-xs text-muted-foreground">
           <Spinner />
-          Loading history…
+          {t("loadingHistory")}
         </output>
       ) : null}
       {history.isError ? (
         <div role="alert" className="mx-5 mt-4 space-y-3 text-xs">
           <p>{history.error.message}</p>
           <Button variant="outline" size="sm" onClick={() => void history.refetch()}>
-            Try again
+            {t("retry")}
           </Button>
         </div>
       ) : null}
       {versions.length > 0 ? (
-        <ol aria-label="Transcript versions" aria-busy={reloading} className="px-3 pt-3">
+        <ol aria-label={t("versions")} aria-busy={reloading} className="px-3 pt-3">
           {versions.map((version, index) => {
             const current = !reloading && index === 0;
             const restoring = restore.isPending && restore.variables === version.revision;
@@ -177,7 +192,7 @@ function HistoryVersions({
                       aria-expanded={expanded.has(version.revision)}
                       onClick={() => toggle(version.revision)}
                     >
-                      {expanded.has(version.revision) ? "Hide changes" : "Show changes"}
+                      {expanded.has(version.revision) ? t("hideChanges") : t("showChanges")}
                     </Button>
                   ) : null}
                   {expanded.has(version.revision) ? (
@@ -192,13 +207,16 @@ function HistoryVersions({
                 </div>
                 {current ? (
                   <span className="rounded-md bg-tint px-[7px] py-[3px] text-[11.5px] font-medium text-primary-deep">
-                    Current
+                    {t("current")}
                   </span>
                 ) : (
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={`Restore: ${version.description} (${version.details})`}
+                    aria-label={t("restoreVersion", {
+                      description: version.description,
+                      details: version.details,
+                    })}
                     aria-busy={restoring}
                     disabled={restore.isPending || reloading}
                     onClick={() =>
@@ -216,7 +234,7 @@ function HistoryVersions({
                         aria-hidden="true"
                       />
                     )}
-                    {restoring ? "Restoring…" : "Restore"}
+                    {restoring ? t("restoring") : t("restore")}
                   </Button>
                 )}
               </li>
@@ -234,7 +252,7 @@ function HistoryVersions({
           onClick={() => void history.fetchNextPage()}
         >
           {history.isFetchingNextPage ? <Spinner /> : null}
-          {history.isFetchingNextPage ? "Loading…" : "Show older changes"}
+          {history.isFetchingNextPage ? t("loading") : t("olderChanges")}
         </Button>
       ) : null}
     </>
@@ -259,6 +277,7 @@ export function ChangeHistory({
   onOpenChange: (open: boolean) => void;
   withTrigger: boolean;
 }) {
+  const { t } = useTranslation("transcript");
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {withTrigger ? (
@@ -266,16 +285,14 @@ export function ChangeHistory({
           render={<Button variant="toggle" size="sm" className="max-sm:w-7 max-sm:px-0" />}
         >
           <HugeiconsIcon icon={Clock01Icon} data-icon="inline-start" aria-hidden="true" />
-          <span className="max-sm:sr-only">History</span>
+          <span className="max-sm:sr-only">{t("history")}</span>
         </SheetTrigger>
       ) : null}
       <SheetContent>
-        <SheetHeader closeLabel="Close history">
-          <SheetTitle>History</SheetTitle>
+        <SheetHeader closeLabel={t("closeHistory")}>
+          <SheetTitle>{t("history")}</SheetTitle>
         </SheetHeader>
-        <SheetDescription>
-          Every edit is saved. Restoring a version keeps the others, so you can switch back anytime.
-        </SheetDescription>
+        <SheetDescription>{t("historyHint")}</SheetDescription>
         <HistoryVersions
           {...props}
           onSeek={

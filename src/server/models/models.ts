@@ -17,39 +17,22 @@ import {
 } from "./speaker-labels.ts";
 
 const modelError = (cause: unknown) =>
-  cause instanceof MediaError
-    ? cause
-    : new MediaError(
-        "storage",
-        "Could not prepare the model. Check your connection, free disk space and folder permissions, then try again.",
-        cause,
-      );
+  cause instanceof MediaError ? cause : MediaError.fromCode("storage", "modelPrepare", cause);
 
 const shutdownError = (cause: unknown) =>
-  new MediaError(
-    "unavailable",
-    "Movo is shutting down. Restart it before downloading a model.",
-    cause,
-  );
+  MediaError.fromCode("unavailable", "modelShutdown", cause);
 
 const settingsStorage = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
-    catch: (cause) =>
-      new MediaError(
-        "storage",
-        "Could not access the speaker labels setting. Check the database and disk space.",
-        cause,
-      ),
+    catch: (cause) => MediaError.fromCode("storage", "speakerStorage", cause),
   });
 
-const missingMessages: Record<ModelDefinition["role"], (name: string) => string> = {
-  transcription: (name) => `Download ${name} from Settings before transcribing a recording.`,
-  speakers: (name) =>
-    `Speaker labels use ${name}, which is not installed. Download it in Settings or choose another option under Speaker labels.`,
-  search: (name) =>
-    `Search by meaning uses ${name}, which is not installed. Download it in Settings or turn off search by meaning.`,
-};
+const missingMessages = {
+  transcription: "missingTranscription",
+  speakers: "missingSpeakers",
+  search: "missingSearch",
+} as const;
 
 function createModel(
   cacheDirectory: string,
@@ -79,7 +62,7 @@ function createModel(
     Schema.decodeUnknownSync(ModelStatus)({
       ...definition,
       bytes,
-      parts: files.map(({ file }) => ({ name: file.title, bytes: file.bytes })),
+      parts: files.map(({ file, role }) => ({ role, name: file.title, bytes: file.bytes })),
       ...(await availability()),
       installation,
     });
@@ -129,7 +112,9 @@ function createModel(
               current.message ?? "The cached model needs repair.",
             );
           if (current.state === "missing")
-            throw new MediaError("unavailable", missingMessages[definition.role](definition.name));
+            throw MediaError.withParameters("unavailable", missingMessages[definition.role], {
+              name: definition.name,
+            });
           return Object.fromEntries(
             files.map(({ role, file }) => [role, modelCachePath(cacheDirectory, file)]),
           );
@@ -238,7 +223,7 @@ export function createModels({
     const found = Schema.is(ModelId)(id) ? models.get(id) : undefined;
     return found
       ? Effect.succeed(found)
-      : Effect.fail(new MediaError("notFound", "Model not found."));
+      : Effect.fail(MediaError.fromCode("notFound", "modelMissing"));
   };
   return {
     list: () =>

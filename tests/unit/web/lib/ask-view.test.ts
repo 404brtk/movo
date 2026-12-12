@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AiConnection, ChatMessage, ChatPart } from "../../../../src/shared/contracts/ask.ts";
 import type { CorrectionStatus } from "../../../../src/shared/contracts/corrections.ts";
+import i18n from "../../../../src/web/i18n.ts";
 import {
   connectionLabel,
   changedRevision,
@@ -127,6 +128,32 @@ const scan = (progress: { done: number; total: number } | null) =>
   toolLabel({ toolName: "scan_transcript", input: {}, progress }, "now");
 
 describe("answer receipts", () => {
+  it("uses the current interface language for saved changes and keeps the original query", async () => {
+    const previous = i18n.language;
+    const changes = [1, 2, 12, 22].map((count) => replace(count, 5));
+    try {
+      await i18n.changeLanguage("pl");
+      expect(changes.map((part) => editEffect(part).text)).toEqual([
+        "Zmieniono 1 miejsce",
+        "Zmieniono 2 miejsca",
+        "Zmieniono 12 miejsc",
+        "Zmieniono 22 miejsca",
+      ]);
+      expect(toolLabel(tool("search_library", { q: "Q&A <2026>" }), "done")).toBe(
+        "Wyszukano „Q&A <2026>”",
+      );
+      await i18n.changeLanguage("en");
+      expect(changes.map((part) => editEffect(part).text)).toEqual([
+        "Replaced 1 place",
+        "Replaced 2 places",
+        "Replaced 12 places",
+        "Replaced 22 places",
+      ]);
+    } finally {
+      await i18n.changeLanguage(previous);
+    }
+  });
+
   it("follows the parts of a whole-transcript reading and names how many it took", () => {
     expect(scan(null)).toBe("Reading the whole transcript");
     expect(scan({ done: 0, total: 1 })).toBe("Reading the whole transcript");

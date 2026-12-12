@@ -7,8 +7,7 @@ import { windowsSystemExecutable } from "./platform.ts";
 const execute = promisify(execFile);
 
 function rejectOversizedLine(length: number, maxOutputBytes: number) {
-  if (length > maxOutputBytes)
-    throw new MediaError("unsupported", "The media source returned an oversized output line.");
+  if (length > maxOutputBytes) throw MediaError.fromCode("unsupported", "sourceLine");
 }
 
 type CommandOptions = {
@@ -105,7 +104,7 @@ function startCommand(
     else if (stream === "stdout") {
       stdout += `${line}\n`;
       if (stdout.length > maxOutputBytes)
-        throw new MediaError("unsupported", "The media source returned too much metadata.");
+        throw MediaError.fromCode("unsupported", "sourceMetadata");
     }
   };
   const consume = (stream: "stdout" | "stderr", chunk: string) => {
@@ -151,15 +150,10 @@ function startCommand(
     output: child.stdout,
     finish: (code: number | null) => {
       clearTimeout(timer);
-      if (timedOut)
-        throw new MediaError("unavailable", "The media operation timed out. Try again.");
+      if (timedOut) throw MediaError.fromCode("unavailable", "timeout");
       if (failure instanceof MediaError) throw failure;
       if (failure instanceof Error && "code" in failure && failure.code === "ENOENT")
-        throw new MediaError(
-          "unavailable",
-          "The required executable is unavailable. Check its installation and configuration.",
-          failure,
-        );
+        throw MediaError.fromCode("unavailable", "toolMissing", failure);
       if (failure || code !== 0) {
         const detail = stderr
           .split(/\r?\n/u)
@@ -187,7 +181,7 @@ function startCommand(
 function commandFailure(cause: unknown) {
   return cause instanceof MediaError
     ? cause
-    : new MediaError("unavailable", "Could not run the media command.", cause);
+    : MediaError.fromCode("unavailable", "toolFailed", cause);
 }
 
 type Command = ReturnType<typeof startCommand>;
@@ -223,8 +217,7 @@ export function streamCommand(file: string, args: string[], maxLineLength: numbe
     releaseCommand,
   ).pipe(
     Effect.map(async function* (command) {
-      if (!command.output)
-        throw new MediaError("unavailable", "Could not read the media command output.");
+      if (!command.output) throw MediaError.fromCode("unavailable", "toolOutput");
       let pending = "";
       try {
         for await (const chunk of command.output as AsyncIterable<string>) {

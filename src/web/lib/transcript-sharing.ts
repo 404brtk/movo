@@ -1,3 +1,4 @@
+import i18n from "../i18n.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Schema } from "effect";
 import {
@@ -59,16 +60,9 @@ export function setExportOptions(change: Partial<TranscriptExportOptions>) {
 export const useTranscriptExportOptions = () =>
   useSyncExternalStore(subscribeToExportOptions, () => exportOptions);
 
-export const transcriptFormatNames = {
-  txt: "Plain text",
-  srt: "SubRip subtitles",
-  vtt: "WebVTT subtitles",
-};
-
 type CopyState = "copying" | "copied" | "failed";
 
-export const copyFailureMessage =
-  "Could not copy text. Allow clipboard access in your browser, or download TXT.";
+export const copyFailureMessage = () => i18n.t("transcript:copyError");
 
 export function useCopyTranscript(
   transcript: Transcript | null | undefined,

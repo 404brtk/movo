@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { Toast } from "@base-ui/react/toast";
 import { toastManager } from "../lib/toasts.ts";
@@ -23,11 +24,15 @@ function ToastList() {
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation("common");
   return (
     <Toast.Provider limit={1} toastManager={toastManager}>
       {children}
       <Toast.Portal>
-        <Toast.Viewport className="fixed right-4 bottom-4 z-50 w-[calc(100vw-2rem)] sm:w-90">
+        <Toast.Viewport
+          aria-label={t("notifications")}
+          className="fixed right-4 bottom-4 z-50 w-[calc(100vw-2rem)] sm:w-90"
+        >
           <ToastList />
         </Toast.Viewport>
       </Toast.Portal>

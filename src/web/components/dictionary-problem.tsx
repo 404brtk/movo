@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { dictionaryProblemText } from "../lib/errors.ts";
 import type { DictionaryEntry } from "../../shared/contracts/dictionary.ts";
 import type { DictionaryProblem } from "../../shared/transcript-dictionary.ts";
 
@@ -10,10 +12,12 @@ export function DictionaryProblemMessage({
   problem: DictionaryProblem<DictionaryEntry>;
   onOpenEntry: (entry: DictionaryEntry) => void;
 }) {
+  const { t } = useTranslation("settings");
+
   const { owner } = problem;
   return (
     <p id={id} role="alert" className="mt-1.5 text-xs/[17px] text-destructive">
-      {problem.message}
+      {dictionaryProblemText(problem)}
       {owner ? (
         <>
           {" "}
@@ -22,7 +26,7 @@ export function DictionaryProblemMessage({
             onClick={() => onOpenEntry(owner)}
             className="rounded-sm font-medium underline decoration-destructive/40 underline-offset-3 outline-none hover:decoration-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            Open {owner.spelling}
+            {t("open")} {owner.spelling}
           </button>
         </>
       ) : null}

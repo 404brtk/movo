@@ -1,3 +1,5 @@
+import i18n from "../i18n.ts";
+import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ModelId } from "../../shared/contracts/models.ts";
 import type {
@@ -51,8 +53,10 @@ export const hasEdits = (job: TranscriptionJob) => job.revision > job.resultRevi
 
 export function editNote(changes: readonly TranscriptChange[], complete: boolean) {
   const kinds = new Set(changes.map((change) => change.kind));
-  if (kinds.has("restore") || !kinds.has("correction")) return "edited";
-  return complete && kinds.size === 1 ? "corrected with AI" : "edited and corrected with AI";
+  if (kinds.has("restore") || !kinds.has("correction")) return i18n.t("transcript:editedNote");
+  return complete && kinds.size === 1
+    ? i18n.t("transcript:correctedNote")
+    : i18n.t("transcript:editedCorrectedNote");
 }
 
 export function useEditNote(job: TranscriptionJob) {
@@ -72,14 +76,22 @@ function useModelNames() {
 }
 
 export function useResultDescription() {
+  const { t } = useTranslation("transcript");
   const modelName = useModelNames();
   return (job: TranscriptionJob, { devices = false } = {}) => {
     const onDevice = (device: TranscriptionDevice | null) =>
-      devices && device ? ` on ${formatDevice(device)}` : "";
-    const transcribed = `Transcribed by ${modelName(job.modelId) ?? job.modelId}${onDevice(job.resultDevice)}`;
+      devices && device ? t("device", { device: formatDevice(device) }) : "";
+    const transcribed = t("transcribedBy", {
+      model: modelName(job.modelId) ?? job.modelId,
+      device: onDevice(job.resultDevice),
+    });
     const speakers = job.resultSpeakerModelId;
     return speakers
-      ? `${transcribed} · Speakers by ${modelName(speakers) ?? speakers}${onDevice(job.resultSpeakerDevice)}`
+      ? t("speakersBy", {
+          transcribed,
+          model: modelName(speakers) ?? speakers,
+          device: onDevice(job.resultSpeakerDevice),
+        })
       : transcribed;
   };
 }

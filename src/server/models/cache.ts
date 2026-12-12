@@ -125,11 +125,7 @@ export function createModelCache(directory: string, file: ModelFile) {
         try {
           await rm(partial, { force: true, maxRetries: 3, retryDelay: 100 });
         } catch (cause) {
-          throw new MediaError(
-            "storage",
-            "Could not clean up the temporary model download.",
-            cause,
-          );
+          throw MediaError.fromCode("storage", "modelCleanup", cause);
         }
       };
       try {
@@ -145,10 +141,7 @@ export function createModelCache(directory: string, file: ModelFile) {
             fingerprint(source) !== fingerprint(published) ||
             source.mtimeMs !== downloaded.mtimeMs
           )
-            throw new MediaError(
-              "unavailable",
-              "The model changed during publication. Check again.",
-            );
+            throw MediaError.fromCode("unavailable", "modelChanged");
           verification = {
             fingerprint: fingerprint(published),
             work: shareWork(() => Promise.resolve()),
@@ -157,11 +150,7 @@ export function createModelCache(directory: string, file: ModelFile) {
           if (!hasCode(cause, "EEXIST"))
             throw cause instanceof MediaError
               ? cause
-              : new MediaError(
-                  "storage",
-                  "Could not publish the model. Check permissions and use a Hugging Face cache on a filesystem that supports hard links.",
-                  cause,
-                );
+              : MediaError.fromCode("storage", "modelPublish", cause);
           verification = undefined;
           const published = await inspect(signal);
           if (published.state !== "ready")

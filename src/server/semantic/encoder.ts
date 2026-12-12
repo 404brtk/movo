@@ -140,7 +140,7 @@ export function createProcessEncoder(
 
   return {
     encode: async (texts) => {
-      if (closed) throw new MediaError("unavailable", "Movo is shutting down.");
+      if (closed) throw MediaError.fromCode("unavailable", "shutdown");
       if (texts.length === 0) return [];
       clearTimeout(idleTimer);
       running ??= start();

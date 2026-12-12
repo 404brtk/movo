@@ -41,13 +41,7 @@ const storage = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
     catch: (cause) =>
-      cause instanceof MediaError
-        ? cause
-        : new MediaError(
-            "storage",
-            "Could not access the search by meaning index. Check the database and disk space.",
-            cause,
-          ),
+      cause instanceof MediaError ? cause : MediaError.fromCode("storage", "searchStorage", cause),
   });
 
 const currentSource = sql`left join transcription_jobs j on s.language is null and j.media_id = s.media_id
@@ -202,13 +196,11 @@ export function createSemanticSearch(
       Effect.flatMap(({ search, searchData, tokenizer, tokenizerConfig }) =>
         search && searchData && tokenizer && tokenizerConfig
           ? storage(() => {
-              if (!enabled()) throw new MediaError("unavailable", "Search by meaning is off.");
+              if (!enabled()) throw MediaError.fromCode("unavailable", "searchOff");
               encoder ??= createEncoder({ model: search, tokenizer, tokenizerConfig });
               return encoder;
             })
-          : Effect.fail(
-              new MediaError("unavailable", "The model catalog is missing a required file."),
-            ),
+          : Effect.fail(MediaError.fromCode("unavailable", "modelFile")),
       ),
     );
   const active = () =>
@@ -363,10 +355,7 @@ export function createSemanticSearch(
       }),
     start: () =>
       Effect.gen(function* () {
-        if (started)
-          return yield* Effect.fail(
-            new MediaError("conflict", "The search by meaning worker is already running."),
-          );
+        if (started) return yield* Effect.fail(MediaError.fromCode("conflict", "searchRunning"));
         started = true;
         const queue = yield* Queue.sliding<void>(1);
         wakeup = queue;

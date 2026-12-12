@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { ArrowDown01Icon, UserAdd01Icon, UserSwitchIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -59,6 +60,7 @@ function SpeakerNameDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation("transcript");
   const [name, setName] = useState(speakers.nameOf(speaker) ?? "");
   const input = useRef<HTMLInputElement>(null);
   const rename = useTranscriptChange(originalVersion(mediaId), (value: string) =>
@@ -76,10 +78,10 @@ function SpeakerNameDialog({
     >
       <DialogContent initialFocus={input} className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>Name {speakers.label(speaker)}</DialogTitle>
+          <DialogTitle>{t("nameDialog", { speaker: speakers.label(speaker) })}</DialogTitle>
         </DialogHeader>
         <form
-          aria-label="Name speaker"
+          aria-label={t("nameSpeaker")}
           onSubmit={(event) => {
             event.preventDefault();
             if (!rename.isPending)
@@ -88,22 +90,20 @@ function SpeakerNameDialog({
         >
           <div className="px-5 pt-3.5">
             <label htmlFor={`speaker-name-${speaker}`} className="mb-1.5 block text-xs font-medium">
-              Name
+              {t("name")}
             </label>
             <Input
               id={`speaker-name-${speaker}`}
               ref={input}
               maxLength={maxSpeakerNameCharacters}
               value={name}
-              placeholder={`Speaker ${speaker}`}
+              placeholder={t("speaker", { speaker })}
               disabled={rename.isPending}
               onChange={(event) => setName(event.target.value)}
               aria-invalid={rename.isError || undefined}
               aria-describedby={rename.isError ? errorId : undefined}
             />
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              The name appears everywhere in this transcript. Leave it empty to use the number.
-            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">{t("nameHint")}</p>
             {rename.isError ? (
               <p id={errorId} role="alert" className="mt-2 text-xs wrap-anywhere text-destructive">
                 {rename.error.message}
@@ -112,11 +112,11 @@ function SpeakerNameDialog({
           </div>
           <DialogFooter>
             <DialogClose render={<Button variant="ghost" />} disabled={rename.isPending}>
-              Cancel
+              {t("cancel")}
             </DialogClose>
             <Button type="submit" aria-busy={rename.isPending} disabled={rename.isPending}>
               {rename.isPending ? <Spinner /> : null}
-              {rename.isPending ? "Saving…" : "Save name"}
+              {rename.isPending ? t("saving") : t("saveName")}
             </Button>
           </DialogFooter>
         </form>
@@ -158,6 +158,7 @@ function EditableSpeakerHeading({
   label: string;
   ranges: readonly TextRange[];
 }) {
+  const { t } = useTranslation("transcript");
   const [naming, setNaming] = useState(false);
   const merge = useTranscriptChange(originalVersion(editing.mediaId), (into: number) =>
     mergeSpeakers(editing.mediaId, { revision: editing.revision, speaker, into }),
@@ -169,7 +170,7 @@ function EditableSpeakerHeading({
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="xs" />}
           className="-ml-2 gap-1 text-[13px] font-semibold"
-          aria-label={`${label}, speaker options`}
+          aria-label={t("speakerOptions", { label })}
           disabled={merge.isPending}
         >
           <HighlightedText text={label} ranges={ranges} />
@@ -190,11 +191,11 @@ function EditableSpeakerHeading({
               setNaming(true);
             }}
           >
-            {editing.speakers.nameOf(speaker) ? "Rename speaker…" : "Name speaker…"}
+            {editing.speakers.nameOf(speaker) ? t("renameSpeaker") : t("nameSpeakerMenu")}
           </DropdownMenuItem>
           {others.length > 0 ? (
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>Merge into</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>{t("mergeInto")}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-[200px]">
                 {others.map((id) => (
                   <DropdownMenuItem key={id} onClick={() => merge.mutate(id)}>
@@ -223,6 +224,7 @@ export function PassageSpeakerMenu({
   passage: TranscriptPassage;
   className: string;
 }) {
+  const { t } = useTranslation("transcript");
   const time = formatDuration(passage.startMs / 1000);
   const assign = useTranscriptChange(originalVersion(editing.mediaId), (speaker: number) =>
     assignSpeaker(editing.mediaId, {
@@ -237,7 +239,7 @@ export function PassageSpeakerMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="icon-sm" />}
-          aria-label={`Change speaker of passage at ${time}`}
+          aria-label={t("changeSpeaker", { time })}
           aria-busy={assign.isPending}
           disabled={assign.isPending}
           className={className}
@@ -266,7 +268,7 @@ export function PassageSpeakerMenu({
               aria-hidden="true"
               className="text-muted-foreground"
             />
-            New speaker
+            {t("newSpeaker")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -73,11 +73,7 @@ const partPrompt = (instruction: string, heading: string, title: string, part: s
 const combinePrompt = (instruction: string, notes: string) =>
   `Instruction: ${instruction}\n\nNotes:\n${notes}`;
 
-const notesDoNotFit = () =>
-  new MediaError(
-    "invalid",
-    "The notes from this transcript don't fit the model's context. Ask about a narrower topic.",
-  );
+const notesDoNotFit = () => MediaError.fromCode("invalid", "notesTooLong");
 
 function partCharacters(request: ScanRequest) {
   const characters =
@@ -85,11 +81,7 @@ function partCharacters(request: ScanRequest) {
     Math.max(partInstructions.length, combineInstructions.length) -
     partPrompt(request.instruction, `Part ${request.lines.length}`, request.title, "").length;
   const longestLine = request.lines.reduce((longest, line) => Math.max(longest, line.length), 0);
-  if (characters <= longestLine)
-    throw new MediaError(
-      "invalid",
-      "The model's context is too small to read this transcript in parts.",
-    );
+  if (characters <= longestLine) throw MediaError.fromCode("invalid", "smallContext");
   return characters;
 }
 

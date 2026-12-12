@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   ArrowDown01Icon,
   ArrowRight01Icon,
@@ -13,7 +14,7 @@ import {
   transcriptPassages,
   type TranscriptPassage,
 } from "../../shared/transcript-passages.ts";
-import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { transcriptSpeakers } from "../lib/speaker-labels.ts";
 import { formatDuration } from "../lib/format.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
 import {
@@ -96,6 +97,7 @@ const Passage = memo(function Passage({
   searchCurrent: boolean;
   markCurrentWord: boolean;
 }) {
+  const { t } = useTranslation("transcript");
   const time = formatDuration(passage.startMs / 1000);
   const current = currentWord >= 0;
   const highlights = marks
@@ -148,7 +150,7 @@ const Passage = memo(function Passage({
         {onSeek && !editorOpen ? (
           <button
             type="button"
-            aria-label={`Go to ${time}`}
+            aria-label={t("goTo", { time })}
             className={cn(
               timeClassName,
               "cursor-pointer rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
@@ -209,7 +211,7 @@ const Passage = memo(function Passage({
           ref={edited ? focusOnMount : undefined}
           variant="ghost"
           size="icon-sm"
-          aria-label={`Edit passage at ${time}`}
+          aria-label={t("editPassageAt", { time })}
           className={cn(
             "absolute right-2",
             speakerHeading === null ? "top-2" : "top-9",
@@ -243,9 +245,10 @@ function FoldRow({
   spacing: "turn" | "stacked" | undefined;
   onToggle: () => void;
 }) {
+  const { t } = useTranslation("transcript");
   const startMs = passages[0]?.startMs ?? 0;
   const endMs = Math.max(startMs, ...passages.map((passage) => passage.endMs));
-  const count = `${passages.length} ${passages.length === 1 ? "passage" : "passages"}`;
+  const count = t("passages", { count: passages.length });
   return (
     <li
       aria-current={playing ? "time" : undefined}
@@ -278,18 +281,16 @@ function FoldRow({
           )}
         />
         <span className="min-w-0 truncate">
-          {expanded ? `Hide ${label}` : `${label} · ${count}`}
+          {expanded ? t("hide", { label }) : `${label} · ${count}`}
         </span>
         {playing ? (
           <span className="flex shrink-0 items-center gap-1.5 text-primary-strong">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
-            Current
+            {t("currentPassage")}
           </span>
         ) : null}
         <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-          {skipping && !expanded ? (
-            <span className="max-sm:hidden">Skipped while playing · </span>
-          ) : null}
+          {skipping && !expanded ? <span className="max-sm:hidden">{t("skipped")} </span> : null}
           {formatDuration(startMs / 1000)}–{formatDuration(endMs / 1000)}
         </span>
       </button>
@@ -338,6 +339,7 @@ export function TranscriptReader({
   matches?: TranscriptMatches | undefined;
   found?: TranscriptFound | undefined;
 }) {
+  const { t } = useTranslation("transcript");
   const [edited, setEdited] = useState<EditedPassage | null>(null);
   const [openingMs, setOpeningMs] = useState(revealMs);
   if (openingMs !== undefined && openingMs !== revealMs) setOpeningMs(undefined);
@@ -456,7 +458,7 @@ export function TranscriptReader({
     holdsEditor(row) || expanded.has(passages[row.start]?.firstWord ?? row.start);
   return (
     <>
-      <ol ref={list} aria-label="Timestamped passages">
+      <ol data-transcript-passages ref={list} aria-label={t("timestamped")}>
         {rows.flatMap((row, rowIndex) => {
           if (row.kind === "passage")
             return [...chapterHeadings(row.index), passageAt(row.index, headings.has(row.index))];
@@ -468,7 +470,7 @@ export function TranscriptReader({
             ...(open ? chapterHeadings(row.start) : chapterHeadings(row.start, row.end)),
             <FoldRow
               key={`fold-${firstWord}`}
-              label={row.speaker === undefined ? "No speaker" : speakers.label(row.speaker)}
+              label={row.speaker === undefined ? t("noSpeaker") : speakers.label(row.speaker)}
               passages={folded}
               expanded={open}
               locked={holdsEditor(row)}
@@ -507,7 +509,7 @@ export function TranscriptReader({
             aria-hidden="true"
             className="text-primary-strong"
           />
-          Back to current{" "}
+          {t("backToCurrent")}{" "}
           <span className="font-normal text-muted-foreground tabular-nums">
             {formatDuration(currentPassage.startMs / 1000)}
           </span>

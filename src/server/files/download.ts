@@ -30,7 +30,7 @@ export async function downloadFile(
     transform(chunk: Buffer, _encoding, callback) {
       bytes += chunk.byteLength;
       if (bytes > source.bytes) {
-        callback(new MediaError("unavailable", "The download has an unexpected size."));
+        callback(MediaError.fromCode("unavailable", "unexpectedSize"));
         return;
       }
       hash.update(chunk);
@@ -42,8 +42,5 @@ export async function downloadFile(
     signal,
   });
   if (bytes !== source.bytes || hash.digest("hex") !== source.sha256)
-    throw new MediaError(
-      "unavailable",
-      "The download failed its integrity check. No files were activated. Try again.",
-    );
+    throw MediaError.fromCode("unavailable", "integrity");
 }

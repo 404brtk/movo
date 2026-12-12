@@ -64,9 +64,12 @@
     "drizzle-orm": "0.45.4",
     "effect": "4.1.7",
     "hono": "4.13.23",
+    "i18next": "27.2.12",
+    "i18next-browser-languagedetector": "8.3.1",
     "onnxruntime-node": "1.31.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-i18next": "18.0.3",
     "react-markdown": "10.1.0",
     "sherpa-onnx-node": "2.0.3",
     "transcribe-cpp": "0.5.2"

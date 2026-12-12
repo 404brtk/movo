@@ -20,7 +20,7 @@ struct Files {
 }
 
 impl Files {
-    fn select(&mut self, paths: Vec<PathBuf>) -> Result<Vec<Selection>, String> {
+    fn select(&mut self, paths: Vec<PathBuf>) -> Result<Vec<Selection>, Value> {
         let files = paths
             .iter()
             .map(|path| {
@@ -30,9 +30,9 @@ impl Files {
                     .ok_or("Choose a file with a valid name.")?;
                 let info = path
                     .metadata()
-                    .map_err(|error| format!("Could not read {name}. {error}"))?;
+                    .map_err(|_| json!({"code": "readFailed", "name": name}))?;
                 if !info.is_file() || !path.is_absolute() || path.to_str().is_none() {
-                    return Err(format!("Choose a local file instead of {name}."));
+                    return Err(json!({"code": "localFile", "name": name}));
                 }
                 Ok(Selection {
                     token: Uuid::new_v4().to_string(),
@@ -40,7 +40,7 @@ impl Files {
                     size: info.len(),
                 })
             })
-            .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, Value>>()?;
         self.selected
             .extend(files.iter().map(|file| file.token.clone()).zip(paths));
         Ok(files)
@@ -82,7 +82,7 @@ pub fn drag(app: &AppHandle, event: &tauri::DragDropEvent) {
 pub async fn choose_media(
     window: tauri::WebviewWindow,
     imports: State<'_, Imports>,
-) -> Result<Vec<Selection>, String> {
+) -> Result<Vec<Selection>, Value> {
     let paths = window
         .dialog()
         .file()
@@ -96,7 +96,7 @@ pub async fn choose_media(
 }
 
 #[tauri::command]
-pub async fn take_drop(imports: State<'_, Imports>) -> Result<Vec<Selection>, String> {
+pub async fn take_drop(imports: State<'_, Imports>) -> Result<Vec<Selection>, Value> {
     let mut files = imports.files.lock().unwrap();
     let paths = std::mem::take(&mut files.dropped);
     files.select(paths)
@@ -125,7 +125,7 @@ pub async fn import_media(
         .selected
         .get(&token)
         .cloned()
-        .ok_or("Choose this file again.")?;
+        .ok_or("selectAgain")?;
     service
         .request(
             token,

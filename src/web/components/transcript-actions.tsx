@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Copy01Icon, FileExportIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { isTauri } from "@tauri-apps/api/core";
@@ -16,7 +17,6 @@ import { useDesktopFileActions } from "../lib/desktop-files.ts";
 import {
   copyFailureMessage,
   setExportOptions,
-  transcriptFormatNames,
   useCopyTranscript,
   useTranscriptExportOptions,
 } from "../lib/transcript-sharing.ts";
@@ -35,16 +35,12 @@ import {
 } from "./ui/dropdown-menu.tsx";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
 
+const formatLabels = { txt: "plainText", srt: "subRip", vtt: "webVtt" } as const;
+
 const swapIconClass =
   "col-start-1 row-start-1 transition-[opacity,scale,filter] duration-200 ease-(--ease-snappy)";
 const hiddenIconClass =
   "scale-50 opacity-0 blur-[2px] motion-reduce:scale-100 motion-reduce:blur-none";
-
-const speakerNamePlacementLabels: Record<SpeakerNamePlacement, string> = {
-  turn: "At each turn",
-  line: "On every line",
-  off: "Off",
-};
 
 export function TranscriptExportItems({
   mediaId,
@@ -55,6 +51,7 @@ export function TranscriptExportItems({
   transcript: Transcript;
   language: TranslationLanguage | null;
 }) {
+  const { t } = useTranslation("transcript");
   const options = useTranscriptExportOptions();
   const files = useDesktopFileActions();
   return (
@@ -74,9 +71,9 @@ export function TranscriptExportItems({
                   ),
                 })}
           >
-            Download {format.toUpperCase()}
+            {t("downloadFormat", { format: format.toUpperCase() })}
             <span className="ml-auto text-[11.5px] text-muted-foreground">
-              {transcriptFormatNames[format]}
+              {t(formatLabels[format])}
             </span>
           </DropdownMenuItem>
         );
@@ -90,10 +87,10 @@ export function TranscriptExportItems({
               setExportOptions({ speakers: Schema.decodeUnknownSync(SpeakerNamePlacement)(value) })
             }
           >
-            <DropdownMenuLabel>Speaker names</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("speakerNames")}</DropdownMenuLabel>
             {speakerNamePlacements.map((placement) => (
               <DropdownMenuRadioItem key={placement} value={placement}>
-                {speakerNamePlacementLabels[placement]}
+                {t(placement)}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -104,7 +101,7 @@ export function TranscriptExportItems({
         checked={options.timestamps}
         onCheckedChange={(timestamps) => setExportOptions({ timestamps })}
       >
-        Timestamps in TXT
+        {t("timestamps")}
       </DropdownMenuCheckboxItem>
     </>
   );
@@ -121,18 +118,15 @@ export function TranscriptActions({
   language: TranslationLanguage | null;
   filter: Pick<SpeakerFilter, "chosen" | "owner">;
 }) {
+  const { t } = useTranslation("transcript");
   const { chosen, owner } = filter;
   const { state: copyState, copyText } = useCopyTranscript(transcript, chosen);
-  const copyLabel = owner === undefined ? "Copy transcript" : `Copy ${owner} passages`;
+  const copyLabel = owner === undefined ? t("copyTranscript") : t("copyPassages", { owner });
 
   return (
     <div className="relative flex items-center">
       <output className="sr-only">
-        {copyState === "copied"
-          ? owner === undefined
-            ? "Transcript copied."
-            : "Passages copied."
-          : ""}
+        {copyState === "copied" ? (owner === undefined ? t("copied") : t("passagesCopied")) : ""}
       </output>
       <TooltipProvider>
         <Tooltip>
@@ -169,11 +163,11 @@ export function TranscriptActions({
                   render={<Button variant="ghost" size="icon-sm" className="-mr-1.5" />}
                 />
               }
-              aria-label="Export transcript"
+              aria-label={t("exportTranscript")}
             >
               <HugeiconsIcon icon={FileExportIcon} aria-hidden="true" />
             </TooltipTrigger>
-            <TooltipContent>Export transcript</TooltipContent>
+            <TooltipContent>{t("exportTranscript")}</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end" className="w-56">
             <TranscriptExportItems mediaId={mediaId} transcript={transcript} language={language} />
@@ -185,7 +179,7 @@ export function TranscriptActions({
           role="alert"
           className="absolute top-full right-0 z-10 mt-1 w-64 text-right text-xs text-destructive"
         >
-          {copyFailureMessage}
+          {copyFailureMessage()}
         </p>
       ) : null}
     </div>

@@ -45,11 +45,7 @@ export function readTerms(text: string, batch: readonly PlannedPassage[]): Saved
   try {
     terms = Schema.decodeUnknownSync(Terms)(jsonText(text));
   } catch (cause) {
-    throw new MediaError(
-      "unsupported",
-      "The model listed the recording's names in a form Movo can't read. Try again or choose another model.",
-      cause,
-    );
+    throw MediaError.fromCode("unsupported", "modelNames", cause);
   }
   const found = JSON.stringify([...new Set(terms.map((term) => term.trim()).filter(Boolean))]);
   return batch.map(({ key }) => ({ key, text: found }));
@@ -98,11 +94,7 @@ export function readCorrections(text: string, batch: readonly PlannedPassage[]):
     if ([...corrections.keys()].some((id) => !batch.some((entry) => entry.id === id)))
       throw new Error("Passage IDs that were not requested");
   } catch (cause) {
-    throw new MediaError(
-      "unsupported",
-      "The model returned corrections in a form Movo can't read. Try again or choose another model.",
-      cause,
-    );
+    throw MediaError.fromCode("unsupported", "modelCorrections", cause);
   }
   return batch.map(({ id, key, passage }) => ({
     key,

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Link } from "@tanstack/react-router";
 import type { LibraryItem } from "../../shared/contracts/library.ts";
@@ -25,6 +26,7 @@ export function MediaRow({
   editor?: ReactNode;
   linkRef?: Ref<HTMLAnchorElement>;
 }) {
+  const { t } = useTranslation("library");
   return (
     <div
       {...props}
@@ -41,7 +43,7 @@ export function MediaRow({
               ref={linkRef}
               to="/media/$mediaId"
               params={{ mediaId: item.id }}
-              aria-label={`Open ${item.title}${item.pinnedAt === null ? "" : ", pinned"}`}
+              aria-label={t(item.pinnedAt === null ? "open" : "openPinned", { title: item.title })}
               data-row-link=""
               className="flex items-center gap-1.5 text-sm/5 font-medium outline-none after:absolute after:inset-0 after:rounded-[10px]"
             >

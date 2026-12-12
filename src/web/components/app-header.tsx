@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { cn } from "../lib/utils.ts";
 import { DownloadActivity } from "./download-activity.tsx";
@@ -7,6 +8,7 @@ import { toggleGroupVariants } from "./ui/toggle-group.tsx";
 const tabClassName = cn(toggleVariants({ variant: "segmented" }), "max-sm:px-2");
 
 export function AppHeader() {
+  const { t } = useTranslation("common");
   const matchRoute = useMatchRoute();
   const onRecording = Boolean(matchRoute({ to: "/media/$mediaId" }));
   const insideLibrary = onRecording || Boolean(matchRoute({ to: "/downloads" }));
@@ -19,13 +21,13 @@ export function AppHeader() {
     >
       <Link
         to="/"
-        aria-label="movo home"
+        aria-label={t("home")}
         className="justify-self-start rounded-sm text-[17px] font-[650] tracking-[-0.04em] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
       >
         movo
       </Link>
       <nav
-        aria-label="Main"
+        aria-label={t("main")}
         className={cn(
           toggleGroupVariants({ variant: "segmented" }),
           "max-sm:order-last max-sm:mx-auto",
@@ -37,13 +39,13 @@ export function AppHeader() {
           data-pressed={insideLibrary ? "" : undefined}
           className={tabClassName}
         >
-          Library
+          {t("library")}
         </Link>
         <Link to="/ask" search={{}} className={tabClassName}>
-          Ask
+          {t("ask")}
         </Link>
         <Link to="/settings" className={tabClassName}>
-          Settings
+          {t("settings")}
         </Link>
       </nav>
       <DownloadActivity />

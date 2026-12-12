@@ -1,3 +1,5 @@
+import { jobError } from "../lib/errors.ts";
+import { useTranslation } from "react-i18next";
 import { type RefObject, useRef } from "react";
 import { RefreshIcon } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -102,6 +104,7 @@ export function ReplaceWithModelDialog({
   busy: boolean;
   onConfirm: () => void;
 }) {
+  const { t } = useTranslation("common");
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -110,7 +113,7 @@ export function ReplaceWithModelDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
           <Button disabled={busy} aria-busy={busy} onClick={onConfirm}>
             {busy ? <Spinner /> : null}
             {confirm}
@@ -134,17 +137,18 @@ export function ReplaceEditsDialog({
   transcribe: TranscriptionActionMutation;
   retry?: TranscriptionAction;
 }) {
+  const { t } = useTranslation("common");
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       returnFocus={returnFocus}
       icon={RefreshIcon}
-      title="Replace your edits?"
-      description="The new transcript replaces your edits and their history when it completes. Until then, the edited transcript stays available and editing is paused."
-      keep="Keep edits"
-      confirm="Transcribe again"
-      pending="Starting…"
+      title={t("replaceEdits")}
+      description={t("replaceDescription")}
+      keep={t("keep")}
+      confirm={t("retry")}
+      pending={t("starting")}
       busy={transcribe.isPending}
       error={transcribe.error?.message ?? null}
       onConfirm={() => transcribe.mutate(retry, { onSuccess: () => onOpenChange(false) })}
@@ -174,7 +178,9 @@ export function CleanupNotice({
       <AlertDialogContent initialFocus={acknowledgeButton}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription aria-live="polite">{cleanupError}</AlertDialogDescription>
+          <AlertDialogDescription aria-live="polite">
+            {cleanupError ? jobError(cleanupError) : null}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <Button ref={acknowledgeButton} onClick={onAcknowledge}>

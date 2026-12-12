@@ -24,7 +24,7 @@ export async function setNotifications(enabled: boolean) {
     await enable(enabled);
   } catch (cause) {
     localStorage.setItem(preference, String(previous));
-    throw new Error("Could not change notifications.", { cause });
+    throw cause;
   }
 }
 

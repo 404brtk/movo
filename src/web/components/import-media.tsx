@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { Cancel01Icon, Upload04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -33,12 +34,15 @@ function ImportRow({
   removable: boolean;
   onRemove: () => void;
 }) {
+  const { t } = useTranslation("library");
   return (
     <li className="flex min-h-10 items-center gap-3 border-t px-3 py-2 first:border-t-0">
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px] font-medium">{entry.file.name}</p>
         {entry.error ? (
-          <p className="mt-0.5 text-xs/[17px] wrap-anywhere text-destructive">{entry.error}</p>
+          <p className="mt-0.5 text-xs/[17px] wrap-anywhere text-destructive">
+            {entry.error.message}
+          </p>
         ) : null}
       </div>
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -50,7 +54,7 @@ function ImportRow({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={`Remove ${entry.file.name}`}
+          aria-label={t("remove", { name: entry.file.name })}
           onClick={onRemove}
         >
           <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
@@ -61,6 +65,7 @@ function ImportRow({
 }
 
 export function ImportMedia() {
+  const { t } = useTranslation("library");
   const [open, setOpen] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [transcribe, setTranscribe] = useState(false);
@@ -76,7 +81,9 @@ export function ImportMedia() {
   const desktop = useDesktopFiles(queue.pending, queue.add, () => changeOpen(true));
   const count = queue.entries.length;
   const progress =
-    queue.position > 0 ? `Importing ${queue.position} of ${queue.total}…` : "Importing…";
+    queue.position > 0
+      ? t("importProgress", { current: queue.position, total: queue.total })
+      : t("importing");
   const finish = (outcome: ImportOutcome) => {
     if (outcome === "imported") setOpen(false);
     if (outcome === "toolsMissing") setShowTools(true);
@@ -86,11 +93,11 @@ export function ImportMedia() {
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger render={<Button />} disabled={tools.isPending} data-import-trigger="">
         <HugeiconsIcon icon={Upload04Icon} data-icon="inline-start" aria-hidden="true" />
-        Import files
+        {t("importFiles")}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[520px]" showCloseButton={!queue.pending}>
         <DialogHeader>
-          <DialogTitle>Import files</DialogTitle>
+          <DialogTitle>{t("importFiles")}</DialogTitle>
         </DialogHeader>
         <div className="px-5 pt-3.5">
           <MediaDropZone
@@ -108,7 +115,7 @@ export function ImportMedia() {
           {count > 0 ? (
             <>
               <ul
-                aria-label="Files to import"
+                aria-label={t("files")}
                 className="mt-4 max-h-60 overflow-y-auto rounded-[10px] bg-subtle shadow-[inset_0_0_0_1px_var(--color-border)]"
               >
                 {queue.entries.map((entry) => (
@@ -122,7 +129,9 @@ export function ImportMedia() {
                 ))}
               </ul>
               <div className="mt-4 grid grid-cols-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[auto_1fr] sm:gap-y-3">
-                <span className="text-[12.5px] font-medium text-muted-foreground">Transcript</span>
+                <span className="text-[12.5px] font-medium text-muted-foreground">
+                  {t("transcript")}
+                </span>
                 <div className="flex items-center gap-2.5 text-[13px]">
                   <Switch
                     id="import-transcribe"
@@ -130,9 +139,9 @@ export function ImportMedia() {
                     disabled={queue.pending}
                     onCheckedChange={setTranscribe}
                   />
-                  <label htmlFor="import-transcribe">Transcribe after import</label>
+                  <label htmlFor="import-transcribe">{t("transcribeAfterImport")}</label>
                 </div>
-                <span className="text-[12.5px] font-medium text-muted-foreground">Tags</span>
+                <span className="text-[12.5px] font-medium text-muted-foreground">{t("tags")}</span>
                 <TagsField
                   id="import-tags"
                   value={tagIds}
@@ -159,16 +168,14 @@ export function ImportMedia() {
           ) : null}
         </div>
         <DialogFooter className="sm:justify-between">
-          <p className="text-xs text-muted-foreground">
-            Files import one at a time, up to 10 GiB each.
-          </p>
+          <p className="text-xs text-muted-foreground">{t("fileSizeLimit")}</p>
           <div className="flex justify-end gap-2">
             {queue.pending ? (
               <Button variant="ghost" onClick={queue.cancel}>
-                Cancel
+                {t("cancel")}
               </Button>
             ) : (
-              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+              <DialogClose render={<Button variant="ghost" />}>{t("cancel")}</DialogClose>
             )}
             <Button
               aria-busy={queue.pending}
@@ -180,7 +187,7 @@ export function ImportMedia() {
               ) : (
                 <HugeiconsIcon icon={Upload04Icon} data-icon="inline-start" aria-hidden="true" />
               )}
-              {queue.pending ? progress : count > 1 ? `Import all ${count}` : "Import"}
+              {queue.pending ? progress : count > 1 ? t("importAll", { count }) : t("import")}
             </Button>
           </div>
         </DialogFooter>

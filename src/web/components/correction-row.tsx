@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useId } from "react";
 import { AiEditingIcon } from "@hugeicons/core-free-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,6 +8,8 @@ import { AccentIcon } from "./accent-icon.tsx";
 import { Switch } from "./ui/switch.tsx";
 
 export function CorrectionRow({ catalog }: { catalog: ModelCatalog }) {
+  const { t } = useTranslation("settings");
+
   const switchId = useId();
   const descriptionId = useId();
   const client = useQueryClient();
@@ -24,8 +27,8 @@ export function CorrectionRow({ catalog }: { catalog: ModelCatalog }) {
   const description = choice.error
     ? choice.error.message
     : model
-      ? `After each transcription, ${model.modelName} fixes misheard names and terms. The transcript is sent to it.`
-      : "Connect a model under Ask to fix misheard names and terms after each transcription.";
+      ? t("autoCorrections", { modelName: model.modelName })
+      : t("connectToCorrect");
   return (
     <li className="flex items-center gap-3.5 py-3">
       <span className="w-[30px] shrink-0 self-start pt-px">
@@ -33,7 +36,7 @@ export function CorrectionRow({ catalog }: { catalog: ModelCatalog }) {
       </span>
       <div className="min-w-0 flex-1">
         <label htmlFor={switchId} className="block text-[13.5px]/[normal] font-medium">
-          Correct with AI
+          {t("correctAI")}
         </label>
         <p
           id={descriptionId}

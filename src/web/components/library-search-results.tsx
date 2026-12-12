@@ -1,14 +1,16 @@
+import { useTranslation } from "react-i18next";
 import { ArrowRight01Icon, PinIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import type { LibraryItem } from "../../shared/contracts/library.ts";
-import { languageName } from "../../shared/translation-languages.ts";
+import { languageName } from "../lib/language-name.ts";
 import { formatDuration } from "../lib/format.ts";
 import { HighlightedText } from "./highlighted-text.tsx";
 import { LibraryRow } from "./library-row.tsx";
 import { languageOfMatch } from "./recording-language.tsx";
 
 function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
+  const { t } = useTranslation("library");
   const passages = item.match?.passages ?? [];
   const moreInRecording = (item.match?.everyWordPassageCount ?? 0) > passages.length;
   const untranscribed = item.transcription === "none" || item.transcription === "stopped";
@@ -32,12 +34,13 @@ function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
         className="-mx-2.5 h-14"
       />
       {untranscribed ? (
-        <p className="-mt-1.5 pb-2 pl-[58px] text-xs text-muted-foreground">
-          Title and file name only — transcribe it to search what was said.
-        </p>
+        <p className="-mt-1.5 pb-2 pl-[58px] text-xs text-muted-foreground">{t("titleOnly")}</p>
       ) : null}
       {passages.length > 0 ? (
-        <ol aria-label={`Matches in ${item.title}`} className="grid gap-0.5 pb-2.5 pl-[58px]">
+        <ol
+          aria-label={t("matches", { title: item.title })}
+          className="grid gap-0.5 pb-2.5 pl-[58px]"
+        >
           {passages.map((passage, index) => (
             <li key={index}>
               <Link
@@ -52,7 +55,7 @@ function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
                 <span className="text-xs/[21px] text-muted-foreground tabular-nums">
                   {formatDuration(passage.startMs / 1000)}
                 </span>
-                {passage.byMeaning ? <span className="sr-only">Similar in meaning: </span> : null}
+                {passage.byMeaning ? <span className="sr-only">{t("similar")} </span> : null}
                 <span
                   className={passage.byMeaning ? "line-clamp-2 wrap-anywhere" : "wrap-anywhere"}
                   lang={passage.language}
@@ -87,7 +90,7 @@ function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
           search={{ q: query, language: matchedLanguage }}
           className="ml-12 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[12.5px] font-medium text-primary-strong hover:bg-tint focus-visible:outline-2 focus-visible:outline-ring"
         >
-          Search in this recording
+          {t("searchInRecording")}
           <HugeiconsIcon icon={ArrowRight01Icon} className="size-3.5" aria-hidden="true" />
         </Link>
       ) : null}
@@ -102,8 +105,9 @@ export function LibrarySearchResults({
   items: readonly LibraryItem[];
   query: string;
 }) {
+  const { t } = useTranslation("library");
   return (
-    <section aria-label="Media library">
+    <section aria-label={t("mediaLibrary")}>
       <ul className="mt-5 grid grid-cols-1 gap-1.5">
         {items.map((item) => (
           <SearchResult key={item.id} item={item} query={query} />

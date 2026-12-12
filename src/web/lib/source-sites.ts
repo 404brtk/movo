@@ -1,3 +1,4 @@
+import i18n from "../i18n.ts";
 import {
   DropboxIcon,
   Facebook01Icon,
@@ -22,11 +23,18 @@ const sites = {
   twitchVod: { name: "Twitch", icon: TwitchIcon },
   twitchClip: { name: "Twitch", icon: TwitchIcon },
   applePodcasts: { name: "Apple Podcasts", icon: PodcastIcon },
-  googleDrive: { name: "Google Drive", icon: GoogleDriveIcon },
+  googleDrive: {
+    get name() {
+      return i18n.t("library:drive");
+    },
+    icon: GoogleDriveIcon,
+  },
   dropbox: { name: "Dropbox", icon: DropboxIcon },
 } as const satisfies Record<DownloadSite, { name: string; icon: IconSvgElement }>;
 
 export function sourceSite(url: string): { name: string; icon: IconSvgElement | null } {
   const site = recognizeDownloadSource(url)?.site;
-  return site ? sites[site] : { name: formatSourceHost(url) ?? "Source", icon: null };
+  return site
+    ? sites[site]
+    : { name: formatSourceHost(url) ?? i18n.t("library:source"), icon: null };
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ComponentProps, ReactNode } from "react";
 import { Cancel01Icon, MinusSignIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -26,6 +27,7 @@ export function TagChip({
   removeDisabled?: boolean;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation("library");
   return (
     <span
       data-tag-color={tag.color}
@@ -42,7 +44,7 @@ export function TagChip({
       {onRemove ? (
         <button
           type="button"
-          aria-label={`Remove ${tag.name}`}
+          aria-label={t("remove", { name: tag.name })}
           disabled={removeDisabled}
           onClick={onRemove}
           className="relative grid size-[18px] shrink-0 cursor-default place-items-center rounded-[5px] opacity-60 transition-opacity outline-none after:absolute after:-inset-1 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none"

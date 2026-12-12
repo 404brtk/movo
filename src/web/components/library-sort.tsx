@@ -1,9 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { Schema } from "effect";
 import { LibraryQuery, librarySort, librarySorts } from "../../shared/contracts/library.ts";
-import { sortLabels } from "../lib/library-view.ts";
+
 import { Button } from "./ui/button.tsx";
 import {
   DropdownMenu,
@@ -16,6 +17,7 @@ import {
 const decodeSort = Schema.decodeUnknownSync(LibraryQuery.fields.sort);
 
 export function LibrarySort({ search }: { search: LibraryQuery }) {
+  const { t } = useTranslation("library");
   const navigate = useNavigate({ from: "/" });
   const sort = librarySort(search);
   const defaultSort = librarySort({ ...search, sort: undefined });
@@ -26,12 +28,12 @@ export function LibrarySort({ search }: { search: LibraryQuery }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="sm" className="-mr-2.5" />}
-        aria-label={`Sort by ${sortLabels[sort]}`}
+        aria-label={t("sortBy", { label: t(`sort.${sort}`) })}
       >
-        {sortLabels[sort]}
+        {t(`sort.${sort}`)}
         <HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-36">
+      <DropdownMenuContent align="end" className="w-40">
         <DropdownMenuRadioGroup
           value={sort}
           onValueChange={(value) => {
@@ -46,7 +48,7 @@ export function LibrarySort({ search }: { search: LibraryQuery }) {
         >
           {options.map((option) => (
             <DropdownMenuRadioItem key={option} value={option} closeOnClick>
-              {sortLabels[option]}
+              {t(`sort.${option}`)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

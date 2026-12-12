@@ -40,7 +40,7 @@ export function desktopSession(
         } catch {
           if (Schema.is(Schema.Struct({ token: Token }))(payload))
             return reply(payload.token, {
-              error: "Invalid desktop request.",
+              ...MediaError.fromCode("invalid", "desktopRequest").response,
               rejected: false,
             });
           resume(Effect.die(new Error("Invalid desktop command.")));
@@ -70,11 +70,18 @@ export function desktopSession(
         const finished = Effect.runPromiseExit(operation, { signal }).then((exit) => {
           active.delete(token);
           if (Exit.isSuccess(exit)) return reply(token, exit.value);
-          if (signal.aborted) return reply(token, { error: "Import cancelled.", rejected: false });
+          if (signal.aborted)
+            return reply(token, {
+              ...MediaError.fromCode("invalid", "importCancelled").response,
+              rejected: false,
+            });
           const error = Cause.squash(exit.cause);
           if (!(error instanceof MediaError) || error.reason === "storage") console.error(error);
           return reply(token, {
-            error: error instanceof MediaError ? error.message : "The local file operation failed.",
+            ...(error instanceof MediaError
+              ? error
+              : MediaError.fromCode("storage", "localFileOperation")
+            ).response,
             rejected:
               error instanceof MediaError &&
               ["invalid", "tooLarge", "unsupported", "notFound"].includes(error.reason),

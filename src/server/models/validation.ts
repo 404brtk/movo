@@ -28,12 +28,7 @@ export function validateModel(path: string | null, signal: AbortSignal) {
               JSON.parse(line.slice("MOVO_MODEL:".length)),
             );
           },
-          catch: (cause) =>
-            new MediaError(
-              "unavailable",
-              "The model worker returned an invalid validation result.",
-              cause,
-            ),
+          catch: (cause) => MediaError.fromCode("unavailable", "modelValidation", cause),
         }),
       ),
       Effect.mapError(

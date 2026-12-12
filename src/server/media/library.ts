@@ -103,13 +103,7 @@ const decodeRow = (row: MediaRow, tags: ReadonlyMap<string, readonly TagRef[]>) 
   Schema.decodeUnknownSync(MediaItem)({ ...row, tags: tags.get(row.id) ?? [] });
 
 const storageError = (cause: unknown) =>
-  cause instanceof MediaError
-    ? cause
-    : new MediaError(
-        "storage",
-        "Could not access the media library. Check disk space and folder permissions.",
-        cause,
-      );
+  cause instanceof MediaError ? cause : MediaError.fromCode("storage", "libraryStorage", cause);
 
 async function* uploadChunks(body: ReadableStream<Uint8Array>) {
   const reader = body.getReader();
@@ -125,11 +119,7 @@ async function* uploadChunks(body: ReadableStream<Uint8Array>) {
     }
   } catch (cause) {
     settled = true;
-    throw new MediaError(
-      "invalid",
-      "The upload was interrupted. Choose the file and try again.",
-      cause,
-    );
+    throw MediaError.fromCode("invalid", "uploadInterrupted", cause);
   } finally {
     try {
       if (!settled) await reader.cancel();
@@ -154,18 +144,15 @@ export function createMediaLibrary(
     const stored = lstatSync(pending, { throwIfNoEntry: false });
     if (!stored) return;
     if (!stored.isFile() || lstatSync(filePath(item), { throwIfNoEntry: false }))
-      throw new MediaError(
-        "storage",
-        "Could not restore a pending media deletion without overwriting an existing file.",
-      );
+      throw MediaError.fromCode("storage", "restoreConflict");
     renameSync(pending, filePath(item));
   };
 
   const read = (id: string) => {
     if (Result.isFailure(Schema.decodeUnknownResult(MediaId)(id)))
-      throw new MediaError("notFound", "Media not found.");
+      throw MediaError.fromCode("notFound", "mediaMissing");
     const row = database.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
-    if (!row) throw new MediaError("notFound", "Media not found.");
+    if (!row) throw MediaError.fromCode("notFound", "mediaMissing");
     return decodeRow(row, readTagRefs(database, [row.id]));
   };
   const get = (id: string) =>
@@ -212,8 +199,7 @@ export function createMediaLibrary(
           throw new MediaError("conflict", `Wait for the download to finish before ${purpose}.`);
         const stored = lstatSync(filePath(item), { throwIfNoEntry: false });
         if (stored) {
-          if (!stored.isFile())
-            throw new MediaError("storage", "Could not access the stored media copy.");
+          if (!stored.isFile()) throw MediaError.fromCode("storage", "copyUnavailable");
           renameSync(filePath(item), pendingPath(item));
           moved = true;
         }
@@ -224,9 +210,9 @@ export function createMediaLibrary(
         try {
           restorePending(item);
         } catch (restoreCause) {
-          throw new MediaError(
+          throw MediaError.fromCode(
             "storage",
-            "The change failed and its saved copy could not be restored. Close apps using it, check folder permissions, then restart Movo to recover it.",
+            "copyRestore",
             new AggregateError([cause, restoreCause]),
           );
         }
@@ -428,17 +414,13 @@ export function createMediaLibrary(
         originalName === ".." ||
         Result.isFailure(Schema.decodeUnknownResult(MediaFileName)(originalName))
       ) {
-        return yield* Effect.fail(
-          new MediaError("invalid", "Choose an audio or video file with a valid filename."),
-        );
+        return yield* Effect.fail(MediaError.fromCode("invalid", "fileName"));
       }
       if (declaredSize !== undefined && (!Number.isSafeInteger(declaredSize) || declaredSize < 1)) {
-        return yield* Effect.fail(
-          new MediaError("invalid", "The media file is empty or its size is invalid."),
-        );
+        return yield* Effect.fail(MediaError.fromCode("invalid", "fileSize"));
       }
       if (declaredSize !== undefined && declaredSize > maxImportBytes) {
-        return yield* Effect.fail(new MediaError("tooLarge", "Files must be 10 GiB or smaller."));
+        return yield* Effect.fail(MediaError.fromCode("tooLarge", "fileLarge"));
       }
       yield* Effect.try({ try: () => requireTags(database, tagIds), catch: storageError });
       yield* resolveProbe();
@@ -454,9 +436,7 @@ export function createMediaLibrary(
               transform(chunk: Buffer, _encoding, callback) {
                 bytes += chunk.byteLength;
                 callback(
-                  bytes > maxImportBytes
-                    ? new MediaError("tooLarge", "Files must be 10 GiB or smaller.")
-                    : null,
+                  bytes > maxImportBytes ? MediaError.fromCode("tooLarge", "fileLarge") : null,
                   chunk,
                 );
               },
@@ -469,10 +449,7 @@ export function createMediaLibrary(
               signal,
             });
             if (bytes === 0 || (declaredSize !== undefined && bytes !== declaredSize))
-              throw new MediaError(
-                "invalid",
-                "The upload was incomplete. Choose the file and try again.",
-              );
+              throw MediaError.fromCode("invalid", "uploadIncomplete");
             return bytes;
           },
           catch: storageError,
@@ -508,18 +485,12 @@ export function createMediaLibrary(
               !Schema.is(MediaId)(id) ||
               !Object.values(extensions).includes(ext.slice(1))
             )
-              throw new MediaError(
-                "storage",
-                "An invalid pending media deletion needs manual recovery.",
-              );
+              throw MediaError.fromCode("storage", "manualRecovery");
             const row = database.select().from(mediaItems).where(eq(mediaItems.id, id)).get();
             if (row && row.fileRemovedAt === null) {
               const item = Schema.decodeUnknownSync(MediaItem)({ ...row, tags: [] });
               if (basename(filePath(item)) !== originalName)
-                throw new MediaError(
-                  "storage",
-                  "A pending media deletion does not match its saved metadata.",
-                );
+                throw MediaError.fromCode("storage", "deletionMismatch");
               restorePending(item);
             } else {
               unlinkSync(join(mediaDirectory, entry.name));
@@ -538,7 +509,7 @@ export function createMediaLibrary(
       Effect.gen(function* () {
         yield* Effect.try({
           try: () => Schema.decodeUnknownSync(MediaId)(id),
-          catch: (cause) => new MediaError("invalid", "Invalid download identifier.", cause),
+          catch: (cause) => MediaError.fromCode("invalid", "downloadId", cause),
         });
         const stored = yield* Effect.tryPromise({
           try: async () => {
@@ -553,12 +524,9 @@ export function createMediaLibrary(
               !file.isFile() ||
               file.isSymbolicLink()
             )
-              throw new MediaError(
-                "invalid",
-                "The downloaded file is outside its managed job directory.",
-              );
+              throw MediaError.fromCode("invalid", "downloadPath");
             if (file.size < 1 || file.size > maxImportBytes)
-              throw new MediaError("tooLarge", "Files must be nonempty and 10 GiB or smaller.");
+              throw MediaError.fromCode("tooLarge", "fileLimits");
             return file;
           },
           catch: storageError,
@@ -603,11 +571,7 @@ export function createMediaLibrary(
         try: () => {
           const item = read(id);
           const trimmed = title.trim();
-          if (!Schema.is(MediaTitle)(trimmed))
-            throw new MediaError(
-              "invalid",
-              "Use a title of 1–512 characters without control characters.",
-            );
+          if (!Schema.is(MediaTitle)(trimmed)) throw MediaError.fromCode("invalid", "titleLength");
           database.transaction((transaction) => {
             transaction
               .update(mediaItems)
@@ -671,10 +635,7 @@ export function createMediaLibrary(
               .where(eq(transcriptionJobs.mediaId, id))
               .get()?.transcript
           )
-            throw new MediaError(
-              "conflict",
-              "Transcribe this recording before removing its saved copy.",
-            );
+            throw MediaError.fromCode("conflict", "removeNeedsTranscript");
           return discardCopy(stored, {
             purpose: "removing its saved copy",
             cleanupError:
@@ -696,25 +657,17 @@ export function createMediaLibrary(
       Effect.gen(function* () {
         const item = yield* get(id);
         if (item.fileRemovedAt !== null)
-          return yield* Effect.fail(
-            new MediaError(
-              "notFound",
-              "The saved copy of this recording was removed. Its transcript is still available.",
-            ),
-          );
+          return yield* Effect.fail(MediaError.fromCode("notFound", "copyRemoved"));
         const path = filePath(item);
         yield* Effect.tryPromise({
           try: async () => {
             const stored = await lstat(path);
             if (!stored.isFile() || stored.size !== item.byteSize)
-              throw new MediaError(
-                "storage",
-                "The stored media copy has changed or is incomplete.",
-              );
+              throw MediaError.fromCode("storage", "copyChanged");
           },
           catch: (cause) =>
             cause instanceof Error && "code" in cause && cause.code === "ENOENT"
-              ? new MediaError("notFound", "The stored media copy is missing.", cause)
+              ? MediaError.fromCode("notFound", "copyMissing", cause)
               : storageError(cause),
         });
         return { item, path };
@@ -728,23 +681,16 @@ export function createMediaLibrary(
     ) =>
       Effect.gen(function* () {
         if (!isAbsolute(path))
-          return yield* Effect.fail(
-            new MediaError("invalid", "Provide an absolute path to an audio or video file."),
-          );
+          return yield* Effect.fail(MediaError.fromCode("invalid", "absolutePath"));
         const file = yield* Effect.tryPromise({
           try: () => stat(path),
-          catch: (cause) =>
-            new MediaError("notFound", "The file does not exist or cannot be read.", cause),
+          catch: (cause) => MediaError.fromCode("notFound", "unreadable", cause),
         });
-        if (!file.isFile())
-          return yield* Effect.fail(
-            new MediaError("invalid", "The path must point to an audio or video file."),
-          );
+        if (!file.isFile()) return yield* Effect.fail(MediaError.fromCode("invalid", "mediaPath"));
         return yield* Effect.acquireUseRelease(
           Effect.tryPromise({
             try: () => open(path, "r"),
-            catch: (cause) =>
-              new MediaError("notFound", "The file does not exist or cannot be read.", cause),
+            catch: (cause) => MediaError.fromCode("notFound", "unreadable", cause),
           }),
           (handle) =>
             importMedia(

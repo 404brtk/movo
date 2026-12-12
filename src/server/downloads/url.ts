@@ -3,8 +3,7 @@ import { maxDownloadLinkLength, recognizeDownloadSource } from "../../shared/dow
 import { MediaError } from "../media/error.ts";
 
 export function downloadSource(input: string) {
-  if (input.length > maxDownloadLinkLength)
-    throw new MediaError("invalid", "Links must be 2048 characters or shorter.");
+  if (input.length > maxDownloadLinkLength) throw MediaError.fromCode("invalid", "linkLength");
   const source = recognizeDownloadSource(input);
   if (!source)
     throw new MediaError(

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Add01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -61,8 +62,9 @@ const splitView = "(width >= 64rem)";
 const splitViewBesideAsk = "(width >= 78rem)";
 
 function RecordingDetails({ item }: { item: MediaItem }) {
+  const { t } = useTranslation("recording");
   const facts = [
-    item.kind === "video" ? "Video" : "Audio",
+    item.kind === "video" ? t("video") : t("audio"),
     formatDuration(item.durationSeconds),
     item.fileRemovedAt === null ? formatBytes(item.byteSize) : null,
     item.sourceUrl === null ? item.originalName : null,
@@ -83,6 +85,7 @@ function RecordingDetails({ item }: { item: MediaItem }) {
 }
 
 function SavedCopyRemoved({ className }: { className?: string | undefined }) {
+  const { t } = useTranslation("recording");
   return (
     <p
       className={cn(
@@ -96,11 +99,7 @@ function SavedCopyRemoved({ className }: { className?: string | undefined }) {
         className="mt-0.5 size-4 shrink-0"
       />
       <span>
-        <strong className="font-medium text-foreground">
-          Saved copy removed to free up space.
-        </strong>{" "}
-        The transcript and its exports are still here. Playback and transcribing again need the
-        file, so import it again if you want them back.
+        <strong className="font-medium text-foreground">{t("copyGone")}</strong> {t("copyGoneHint")}
       </span>
     </p>
   );
@@ -132,6 +131,7 @@ function RecordingTags({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useTranslation("recording");
   const empty = item.tags.length === 0;
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -141,7 +141,7 @@ function RecordingTags({
       <TagPopover
         open={open}
         onOpenChange={onOpenChange}
-        label={`Tags for ${item.title}`}
+        label={t("tagsFor", { title: item.title })}
         trigger={
           empty ? (
             <Button
@@ -155,13 +155,13 @@ function RecordingTags({
                 className="size-3"
                 aria-hidden="true"
               />
-              Add tags
+              {t("addTags")}
             </Button>
           ) : (
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Edit tags"
+              aria-label={t("editTags")}
               className="size-6 rounded-[7px] aria-expanded:bg-muted"
             >
               <HugeiconsIcon
@@ -416,6 +416,7 @@ function RecordingWorkspace({
 }
 
 function MediaDetail() {
+  const { t } = useTranslation("recording");
   const { mediaId } = Route.useParams();
   const { startMs, language } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -440,9 +441,7 @@ function MediaDetail() {
   const askButton = <AskButton open={askOpen} onToggle={() => setAskOpen(!askOpen)} />;
   const item = media.data;
   if (media.isError && media.error instanceof ApiError && media.error.status === 404)
-    return (
-      <NotFound description="The recording may have been deleted, or the link is out of date." />
-    );
+    return <NotFound description={t("unavailable")} />;
   return (
     <RecordingLanguageProvider
       mediaId={mediaId}
@@ -469,17 +468,17 @@ function MediaDetail() {
           <main className="mx-auto max-w-[720px] px-5 pt-2.5 pb-16">
             <BackRow split={false} />
             {media.isPending ? (
-              <output aria-label="Loading recording" className="mt-1 grid gap-3 opacity-50">
+              <output aria-label={t("loadingRecording")} className="mt-1 grid gap-3 opacity-50">
                 <Skeleton className="h-7 w-2/3 rounded-full" />
                 <Skeleton className="h-3 w-1/3 rounded-full" />
               </output>
             ) : null}
             {media.isError ? (
               <div role="alert" className="mt-3 space-y-4 rounded-lg border p-6">
-                <h1 className="text-lg font-semibold">Could not load this recording</h1>
+                <h1 className="text-lg font-semibold">{t("loadError")}</h1>
                 <p className="text-sm text-muted-foreground">{media.error.message}</p>
                 <Button variant="outline" onClick={() => void media.refetch()}>
-                  Try again
+                  {t("retry")}
                 </Button>
               </div>
             ) : null}

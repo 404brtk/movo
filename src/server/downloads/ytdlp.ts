@@ -204,9 +204,7 @@ export function createMediaDownloader(
       const source = yield* Effect.try({
         try: () => downloadSource(input),
         catch: (cause) =>
-          cause instanceof MediaError
-            ? cause
-            : new MediaError("invalid", "Invalid download URL.", cause),
+          cause instanceof MediaError ? cause : MediaError.fromCode("invalid", "invalidUrl", cause),
       });
       const { url } = source;
       const profile = profiles[source.site];
@@ -230,25 +228,13 @@ export function createMediaDownloader(
         try: () => {
           const metadata = Schema.decodeUnknownSync(Metadata)(JSON.parse(raw));
           if (metadata["_type"] && metadata["_type"] !== "video")
-            throw new MediaError(
-              "unsupported",
-              "Choose a single video. Posts with multiple videos, playlists and channels are not supported.",
-            );
+            throw MediaError.fromCode("unsupported", "singleVideo");
           if (metadata.live_status && !["not_live", "was_live"].includes(metadata.live_status))
-            throw new MediaError(
-              "unsupported",
-              "Live and upcoming streams are not supported. Choose a completed video.",
-            );
+            throw MediaError.fromCode("unsupported", "live");
           if (metadata.extractor_key !== profile.extractorKey)
-            throw new MediaError(
-              "unsupported",
-              `Choose a ${profile.label} link with one directly attached video or episode. External players and broadcasts are not supported.`,
-            );
+            throw MediaError.withParameters("unsupported", "sourceType", { name: profile.label });
           if (metadata[profile.identity] !== source.id)
-            throw new MediaError(
-              "unsupported",
-              "The source returned metadata for a different video.",
-            );
+            throw MediaError.fromCode("unsupported", "videoMismatch");
           return {
             preview: Schema.decodeUnknownSync(DownloadSourceDetails)({
               url,
@@ -261,11 +247,7 @@ export function createMediaDownloader(
         catch: (cause) =>
           cause instanceof MediaError
             ? cause
-            : new MediaError(
-                "unsupported",
-                "Could not read this link's metadata. Choose one public, completed video or podcast episode.",
-                cause,
-              ),
+            : MediaError.fromCode("unsupported", "linkMetadata", cause),
       });
       return { preview, chapters, raw, profile };
     });
@@ -301,12 +283,7 @@ export function createMediaDownloader(
             await mkdir(directory, { recursive: true });
             await writeFile(join(directory, "source.info.json"), raw, { flag: "wx" });
           },
-          catch: (cause) =>
-            new MediaError(
-              "storage",
-              "Could not create the download directory. Check disk space and permissions.",
-              cause,
-            ),
+          catch: (cause) => MediaError.fromCode("storage", "createFolder", cause),
         });
         yield* Effect.try({
           try: () =>
@@ -315,7 +292,7 @@ export function createMediaDownloader(
               durationSeconds: preview.durationSeconds,
               phase: "downloading",
             }),
-          catch: (cause) => new MediaError("storage", "Could not update the download job.", cause),
+          catch: (cause) => MediaError.fromCode("storage", "downloadUpdate", cause),
         });
         const received = new Map<string, number>();
         let file: string | undefined;
@@ -376,7 +353,7 @@ export function createMediaDownloader(
                   0,
                 );
                 if (downloadedBytes > maxImportBytes)
-                  throw new MediaError("tooLarge", "The download exceeds the 10 GiB limit.");
+                  throw MediaError.fromCode("tooLarge", "downloadLimit");
                 update({ downloadedBytes: Math.floor(downloadedBytes), phase: "downloading" });
               } else if (line.startsWith("MOVO_SIZE:")) {
                 const size = Schema.decodeUnknownSync(EstimatedSize)(
@@ -391,23 +368,14 @@ export function createMediaDownloader(
             },
           },
         );
-        if (!file)
-          return yield* Effect.fail(
-            new MediaError(
-              "unsupported",
-              "The downloader did not produce a media file. The video may exceed the size limit or have no supported format.",
-            ),
-          );
+        if (!file) return yield* Effect.fail(MediaError.fromCode("unsupported", "downloadEmpty"));
         const output = file;
         const entries = yield* Effect.tryPromise({
           try: () => readdir(directory),
-          catch: (cause) =>
-            new MediaError("storage", "Could not inspect the download directory.", cause),
+          catch: (cause) => MediaError.fromCode("storage", "folderRead", cause),
         });
         if (!entries.some((entry) => /^media\.[a-z0-9]+$/u.test(entry)))
-          return yield* Effect.fail(
-            new MediaError("unsupported", "The download has no completed media file."),
-          );
+          return yield* Effect.fail(MediaError.fromCode("unsupported", "downloadUnfinished"));
         const downloaded: DownloadedMedia = { path: output, preview, chapters };
         return downloaded;
       }),

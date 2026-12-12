@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen01Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -39,6 +40,7 @@ export function RecordingMenu({
   chapterContext: ChapterContext;
   onTags: () => void;
 }) {
+  const { t } = useTranslation("recording");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -66,25 +68,25 @@ export function RecordingMenu({
     onDeleted: (deletion) => {
       if (!deletion.cleanupError) void leaveRecording();
     },
-    deletionNotice: { acknowledge: "Back to library", onAcknowledge: () => void leaveRecording() },
+    deletionNotice: { acknowledge: t("backToLibrary"), onAcknowledge: () => void leaveRecording() },
   });
   useEffect(() => {
-    if (actions.copyState === "copied") addToast({ title: "Transcript copied" });
+    if (actions.copyState === "copied") addToast({ title: t("copied") });
     if (actions.copyState === "failed")
       addToast({
-        title: "Could not copy transcript",
-        description: copyFailureMessage,
+        title: t("copyError"),
+        description: copyFailureMessage(),
         priority: "high",
       });
-  }, [actions.copyState, addToast]);
+  }, [actions.copyState, addToast, t]);
   useEffect(() => {
     if (actions.pinError)
       addToast({
-        title: item.pinnedAt === null ? "Could not pin recording" : "Could not unpin recording",
+        title: item.pinnedAt === null ? t("pinError") : t("unpinError"),
         description: actions.pinError,
         priority: "high",
       });
-  }, [actions.pinError, addToast, item.pinnedAt]);
+  }, [actions.pinError, addToast, item.pinnedAt, t]);
   useEffect(() => {
     const renameOnF2 = (event: KeyboardEvent) => {
       const target = event.target;
@@ -107,7 +109,7 @@ export function RecordingMenu({
         <DropdownMenuTrigger
           ref={trigger}
           render={<Button variant="ghost" size="icon-sm" />}
-          aria-label="More actions"
+          aria-label={t("moreActions")}
           disabled={actions.busy}
         >
           <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden="true" />
@@ -115,7 +117,7 @@ export function RecordingMenu({
         <DropdownMenuContent align="end" className="w-[236px]">
           <DropdownMenuItem onClick={() => setShowChapters(true)}>
             <MenuIcon icon={BookOpen01Icon} />
-            Chapters…
+            {t("chaptersMenu")}
           </DropdownMenuItem>
           {actions.items}
         </DropdownMenuContent>

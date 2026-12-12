@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useId, useRef, useState } from "react";
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -29,6 +30,8 @@ export function KeyField({
   invalid?: boolean;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation("ask");
+
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="flex h-9 items-center rounded-lg border border-input bg-background pr-1 pl-3 shadow-field focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 has-disabled:opacity-60 has-aria-invalid:border-destructive">
@@ -60,7 +63,7 @@ export function KeyField({
             .catch(() => input.current?.focus());
         }}
       >
-        Paste
+        {t("paste")}
       </Button>
     </div>
   );
@@ -69,12 +72,14 @@ export function KeyField({
 export function ProviderKeyForm({
   kind,
   onDone,
-  linkText = "Get a key",
+  linkText,
 }: {
   kind: ProviderKind;
   onDone?: (() => void) | undefined;
-  linkText?: string;
+  linkText?: string | undefined;
 }) {
+  const { t } = useTranslation("ask");
+
   const id = useId();
   const [apiKey, setApiKey] = useState("");
   const connect = useConnectService();
@@ -98,8 +103,8 @@ export function ProviderKeyForm({
     >
       <KeyField
         id={id}
-        label={`${name} API key`}
-        placeholder={`Paste your ${name} key`}
+        label={t("apiKey", { name })}
+        placeholder={t("pasteKey", { name })}
         value={apiKey}
         onChange={(value) => {
           setApiKey(value);
@@ -116,7 +121,7 @@ export function ProviderKeyForm({
       <div className="flex flex-wrap items-center gap-2">
         {connect.isPending ? (
           <output className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
-            <Spinner /> Checking with {name}…
+            <Spinner /> {t("checkingKey", { name })}
           </output>
         ) : (
           <a
@@ -125,7 +130,7 @@ export function ProviderKeyForm({
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-[12.5px] font-medium hover:underline"
           >
-            {linkText === "Get a key" ? linkText : `${linkText} ${keyPages[kind].label}`}
+            {linkText ? `${linkText} ${keyPages[kind].label}` : t("getKey")}
             <HugeiconsIcon icon={ArrowUpRight01Icon} size={12} aria-hidden="true" />
           </a>
         )}
@@ -138,7 +143,7 @@ export function ProviderKeyForm({
             disabled={connect.isPending}
             onClick={onDone}
           >
-            Cancel
+            {t("cancel")}
           </Button>
         ) : null}
         <Button
@@ -148,7 +153,7 @@ export function ProviderKeyForm({
           aria-busy={connect.isPending}
           disabled={connect.isPending || !apiKey.trim()}
         >
-          Connect
+          {t("connect")}
         </Button>
       </div>
     </form>

@@ -1,3 +1,5 @@
+import i18n from "../i18n.ts";
+import { jobError } from "./errors.ts";
 import {
   localServerName,
   providerNames,
@@ -11,20 +13,21 @@ import type { CorrectionStatus } from "../../shared/contracts/corrections.ts";
 import type { SpeakerRename, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import { passageProgress } from "./correction.ts";
 
-export function connectionLabel(connection: AiConnection) {
+export function connectionLabel(connection: AiConnection, short = false) {
   if (connection.kind !== "server") return providerNames[connection.kind];
-  if (!connection.baseUrl) return "Server";
+  if (!connection.baseUrl) return i18n.t("ask:server");
   const url = new URL(connection.baseUrl);
   const name = localServerName(connection.baseUrl);
-  if (!name) return `Server at ${url.host}`;
+  if (!name) return i18n.t("ask:serverAt", { host: url.host });
+  if (short) return name;
   return connection.reach === "this-computer"
-    ? `${name} on this computer`
-    : `${name} on ${url.hostname}`;
+    ? i18n.t("ask:modelLocal", { name })
+    : i18n.t("ask:modelRemote", { name, hostname: url.hostname });
 }
 
 export const reachLabels = {
-  "this-computer": "This computer",
-  network: "Your network",
+  "this-computer": "computer",
+  network: "network",
 } as const;
 
 const hiddenCodePoints = [
@@ -61,18 +64,20 @@ const textField = (input: unknown, key: string) => {
   return typeof value === "string" ? value : "";
 };
 
-const toolLabels: Record<string, { now: string; done: string }> = {
-  search_library: { now: "Searching the library", done: "Searched the library" },
-  read_transcript: { now: "Reading the transcript", done: "Read the transcript" },
-  get_recording: { now: "Checking the recording", done: "Checked the recording" },
-  list_transcript_changes: { now: "Reading the change history", done: "Read the change history" },
-  correct_transcript: { now: "Starting Correct with AI", done: "Started Correct with AI" },
-  edit_transcript: { now: "Changing the transcript", done: "Changed the transcript" },
-  replace_in_transcript: { now: "Changing the transcript", done: "Changed the transcript" },
-  assign_speaker: { now: "Changing the transcript", done: "Changed the transcript" },
-  merge_speakers: { now: "Changing the transcript", done: "Changed the transcript" },
-  rename_speaker: { now: "Changing the transcript", done: "Changed the transcript" },
-};
+const toolLabels = new Map(
+  Object.entries({
+    search_library: { now: "searching", done: "searched" },
+    read_transcript: { now: "reading", done: "read" },
+    get_recording: { now: "checkingRecording", done: "checkedRecording" },
+    list_transcript_changes: { now: "readingHistory", done: "readHistory" },
+    correct_transcript: { now: "startingCorrection", done: "startedCorrection" },
+    edit_transcript: { now: "changing", done: "changed" },
+    replace_in_transcript: { now: "changing", done: "changed" },
+    assign_speaker: { now: "changing", done: "changed" },
+    merge_speakers: { now: "changing", done: "changed" },
+    rename_speaker: { now: "changing", done: "changed" },
+  } as const),
+);
 
 function scanLabel(
   tense: "now" | "done",
@@ -81,13 +86,13 @@ function scanLabel(
 ) {
   if (tense === "done")
     return partCount && partCount > 1
-      ? `Read the whole transcript in ${partCount} parts`
-      : "Read the whole transcript";
+      ? i18n.t("ask:readParts", { parts: partCount })
+      : i18n.t("ask:readAll");
   if (progress && progress.total > 0 && progress.done === progress.total)
-    return "Bringing the notes together";
+    return i18n.t("ask:gatheringNotes");
   if (progress && progress.total > 1)
-    return `Reading the whole transcript, part ${progress.done + 1} of ${progress.total}`;
-  return "Reading the whole transcript";
+    return i18n.t("ask:readingPart", { current: progress.done + 1, total: progress.total });
+  return i18n.t("ask:readingAll");
 }
 
 const speakerTools = new Set(["assign_speaker", "merge_speakers", "rename_speaker"]);
@@ -106,11 +111,16 @@ export function toolLabel(
     return scanLabel(tense, activity.progress, activity.resultCount);
   const query = textField(activity.input, "q").trim();
   if (activity.toolName === "search_library" && query)
-    return tense === "now" ? `Searching for “${query}”` : `Searched for “${query}”`;
+    return tense === "now"
+      ? i18n.t("ask:searchingQuery", { query })
+      : i18n.t("ask:searchedQuery", { query });
   const title = titles?.get(textField(activity.input, "mediaId"));
   if (activity.toolName === "read_transcript" && title)
-    return tense === "now" ? `Reading ${title}` : `Read ${title}`;
-  return toolLabels[activity.toolName]?.[tense] ?? activity.toolName;
+    return tense === "now"
+      ? i18n.t("ask:readingTitle", { title })
+      : i18n.t("ask:readTitle", { title });
+  const entry = toolLabels.get(activity.toolName);
+  return entry ? i18n.t(`ask:${entry[tense]}`) : activity.toolName;
 }
 
 export const describeTool = (part: ToolPart) => toolLabel(part, "done");
@@ -127,10 +137,12 @@ export function stepReceipt(parts: readonly ChatPart[], library: boolean) {
         part.toolName === "read_transcript" ? [textField(part.input, "mediaId")] : [],
       ),
     ).size;
-    const summary = [searched ? "Searched the library" : null, read > 0 ? `read ${read}` : null]
+    const summary = [
+      searched ? i18n.t("ask:searched") : null,
+      read > 0 ? i18n.t(searched ? "ask:readCount" : "ask:readOnly", { read }) : null,
+    ]
       .filter(Boolean)
-      .join(" · ")
-      .replace(/^read/u, "Read");
+      .join(" · ");
     return summary ? [summary] : [];
   }
   return [...new Set(steps.map((part) => describeTool(part)))].slice(0, 3);
@@ -140,7 +152,7 @@ export function transcriptReceipt(message: ChatMessage, liveText?: string) {
   const hasText =
     liveText?.trim() || message.parts.some((part) => part.type === "text" && part.text.trim());
   if (message.state === "failed" || !hasText || message.transcriptReading !== "parts") return null;
-  return `The whole transcript didn't fit in ${message.modelName ?? "this model"}'s context`;
+  return i18n.t("ask:contextLimit", { model: message.modelName ?? i18n.t("ask:thisModel") });
 }
 
 export type ChangeEffect = {
@@ -149,29 +161,31 @@ export type ChangeEffect = {
   detail?: string;
 };
 
-const places = (count: number) => `${count} ${count === 1 ? "place" : "places"}`;
-
 function changedText(part: ToolPart, label: (speaker: number) => string) {
   const speakerAt = (key: string) => label(numberField(part.input, key) ?? 0);
-  if (part.toolName === "assign_speaker") return `Changed the speaker to ${speakerAt("speaker")}`;
+  if (part.toolName === "assign_speaker")
+    return i18n.t("ask:assignedSpeaker", { speaker: speakerAt("speaker") });
   if (part.toolName === "merge_speakers")
-    return `Merged ${speakerAt("speaker")} into ${speakerAt("into")}`;
-  if (part.toolName === "replace_in_transcript") return `Replaced ${places(part.resultCount ?? 0)}`;
-  return "Changed a passage";
+    return i18n.t("ask:mergedSpeakers", { speaker: speakerAt("speaker"), into: speakerAt("into") });
+  if (part.toolName === "replace_in_transcript")
+    return i18n.t("ask:replaced", { count: part.resultCount ?? 0 });
+  return i18n.t("ask:changedPassage");
 }
 
 export function editEffect(
   part: ToolPart,
-  label: (speaker: number) => string = (speaker) => `Speaker ${speaker}`,
+  label: (speaker: number) => string = (speaker) => i18n.t("ask:speaker", { speaker }),
 ): ChangeEffect {
-  if (part.state === "running") return { tone: "working", text: "Changing the transcript…" };
-  if (part.state === "failed") return { tone: "problem", text: "The change couldn't be made" };
+  if (part.state === "running") return { tone: "working", text: i18n.t("ask:changingTranscript") };
+  if (part.state === "failed") return { tone: "problem", text: i18n.t("ask:changeFailed") };
   if (part.toolName === "rename_speaker") {
     const name = textField(part.input, "name").trim();
-    const speaker = `Speaker ${numberField(part.input, "speaker") ?? 0}`;
+    const speaker = i18n.t("ask:speaker", { speaker: numberField(part.input, "speaker") ?? 0 });
     return {
       tone: "done",
-      text: name ? `Named ${speaker} “${name}”` : `Removed the name of ${speaker}`,
+      text: name
+        ? i18n.t("ask:namedSpeaker", { speaker, name })
+        : i18n.t("ask:removedSpeakerName", { speaker }),
     };
   }
   if (changedRevision(part) === null)
@@ -179,8 +193,8 @@ export function editEffect(
       tone: "note",
       text:
         part.toolName === "replace_in_transcript"
-          ? "Nothing matched, so nothing changed"
-          : "Nothing changed",
+          ? i18n.t("ask:nothingMatched")
+          : i18n.t("ask:unchanged"),
     };
   return { tone: "done", text: changedText(part, label) };
 }
@@ -189,43 +203,48 @@ export function correctionEffect(
   part: ToolPart,
   correction: CorrectionStatus | null | undefined,
 ): ChangeEffect | null {
-  if (part.state === "running") return { tone: "working", text: "Starting Correct with AI…" };
-  if (part.state === "failed") return { tone: "problem", text: "Couldn't start Correct with AI" };
+  if (part.state === "running") return { tone: "working", text: i18n.t("ask:startingAI") };
+  if (part.state === "failed") return { tone: "problem", text: i18n.t("ask:startFailed") };
   if (correction === undefined) return null;
-  if (correction === null)
-    return { tone: "note", text: "Correct with AI ran on an earlier transcript" };
+  if (correction === null) return { tone: "note", text: i18n.t("ask:earlierCorrection") };
   const { status, done, total } = correction;
   if (status === "queued" || (status === "running" && total === 0))
-    return { tone: "working", text: "Waiting to correct the transcript…" };
+    return { tone: "working", text: i18n.t("ask:waitingCorrection") };
   if (status === "running")
     return done >= total
-      ? { tone: "working", text: "Saving the corrections…" }
+      ? { tone: "working", text: i18n.t("ask:savingCorrections") }
       : {
           tone: "working",
-          text: "Correcting the transcript…",
+          text: i18n.t("ask:correcting"),
           detail: passageProgress(done, total),
         };
   if (status === "failed")
     return {
       tone: "problem",
-      text: `Couldn't correct the transcript. ${correction.error ?? "The model stopped answering."}`,
+      text: i18n.t("ask:correctionFailed", {
+        reason: correction.error ? jobError(correction.error) : i18n.t("ask:noResponse"),
+      }),
     };
   if (status === "cancelled" || status === "interrupted")
-    return { tone: "note", text: "Correct with AI stopped before it changed anything" };
+    return { tone: "note", text: i18n.t("ask:correctionStopped") };
   const corrected = correction.correctedCount ?? 0;
-  const model = correction.modelName ?? "Correct with AI";
+  const model = correction.modelName ?? i18n.t("ask:correctAI");
   return corrected > 0
-    ? { tone: "done", text: `Corrected ${places(corrected)}`, detail: `By ${model}` }
-    : { tone: "note", text: `${model} found nothing to correct` };
+    ? {
+        tone: "done",
+        text: i18n.t("settings:corrected", { count: corrected }),
+        detail: i18n.t("ask:byModel", { model }),
+      }
+    : { tone: "note", text: i18n.t("ask:nothingToCorrect", { model }) };
 }
 
 export const failureActions = {
-  busy: "Try again",
-  server: "Try again",
-  other: "Try again",
-  key: "Update key",
-  tools: "Change model",
-  model: "Change model",
+  busy: "retry",
+  server: "retry",
+  other: "retry",
+  key: "updateKey",
+  tools: "changeModel",
+  model: "changeModel",
 } as const satisfies Record<FailureKind, string>;
 
 export const isEditTool = (part: ToolPart) =>
