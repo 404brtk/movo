@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useId, useRef, useState } from "react";
 import { TextCheckIcon } from "@hugeicons/core-free-icons";
 import { useQuery } from "@tanstack/react-query";
@@ -6,9 +7,9 @@ import { AccentIcon } from "./accent-icon.tsx";
 import { DictionaryDialog } from "./dictionary-dialog.tsx";
 import { Button } from "./ui/button.tsx";
 
-const intro = "Names and words Movo spells your way in new transcripts.";
-
 export function DictionaryRow() {
+  const { t } = useTranslation("settings");
+
   const headingId = useId();
   const descriptionId = useId();
   const manage = useRef<HTMLButtonElement>(null);
@@ -18,8 +19,11 @@ export function DictionaryRow() {
   const description = dictionary.isError
     ? dictionary.error.message
     : entries.length > 0
-      ? `${entries.length} ${entries.length === 1 ? "name or word" : "names and words"} Movo spells your way · ${entries.map((entry) => entry.spelling).join(", ")}`
-      : intro;
+      ? t("dictionarySummary", {
+          count: entries.length,
+          list: entries.map((entry) => entry.spelling).join(", "),
+        })
+      : t("dictionaryIntro");
   return (
     <li aria-labelledby={headingId} className="flex items-center gap-3.5 py-3">
       <span className="w-[30px] shrink-0 self-start pt-px">
@@ -27,7 +31,7 @@ export function DictionaryRow() {
       </span>
       <div className="min-w-0 flex-1">
         <h3 id={headingId} className="text-[13.5px]/[normal] font-medium">
-          Dictionary
+          {t("dictionary")}
         </h3>
         <p
           id={descriptionId}
@@ -48,7 +52,7 @@ export function DictionaryRow() {
         aria-describedby={descriptionId}
         onClick={() => setOpen(true)}
       >
-        Manage
+        {t("manage")}
       </Button>
       <DictionaryDialog open={open} onOpenChange={setOpen} returnFocus={manage} />
     </li>

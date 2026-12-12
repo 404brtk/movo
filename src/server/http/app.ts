@@ -147,13 +147,12 @@ const readDownloadRequest = <S extends Schema.ConstraintDecoder<unknown>>(
   );
 
 function readDictionaryId(id: string) {
-  if (!Schema.is(DictionaryEntryId)(id))
-    throw new MediaError("notFound", "This dictionary entry no longer exists.");
+  if (!Schema.is(DictionaryEntryId)(id)) throw MediaError.fromCode("notFound", "entryMissing");
   return id;
 }
 
 function readTagId(id: string) {
-  if (!Schema.is(TagId)(id)) throw new MediaError("notFound", "This tag no longer exists.");
+  if (!Schema.is(TagId)(id)) throw MediaError.fromCode("notFound", "tagMissing");
   return id;
 }
 
@@ -204,14 +203,14 @@ const readChangeRevision = (revision: string) => {
   try {
     return Schema.decodeUnknownSync(ChangeRevisionParam)(revision);
   } catch (cause) {
-    throw new MediaError("invalid", "Choose a version from the transcript history.", cause);
+    throw MediaError.fromCode("invalid", "invalidVersion", cause);
   }
 };
 const readCorrectionAttempt = (attempt: string) => {
   try {
     return Schema.decodeUnknownSync(CorrectionAttempt)(attempt);
   } catch (cause) {
-    throw new MediaError("invalid", "Choose a correction of this recording.", cause);
+    throw MediaError.fromCode("invalid", "correctionSelection", cause);
   }
 };
 const historyQueryMessage = `Request between 1 and ${maxHistoryPage} changes with a non-negative offset.`;
@@ -223,7 +222,7 @@ const undoMessage = "Provide the transcript revision and the change to undo.";
 
 function readTranslationLanguage(value: string) {
   if (!Schema.is(TranslationLanguage)(value))
-    throw new MediaError("invalid", "Choose a supported translation language.");
+    throw MediaError.fromCode("invalid", "translationLanguage");
   return value;
 }
 
@@ -231,8 +230,7 @@ const inLanguage = sValidator(
   "query",
   Schema.toStandardSchemaV1(Schema.Struct({ language: Schema.optional(TranslationLanguage) })),
   (result) => {
-    if (!result.success)
-      throw new MediaError("invalid", "Choose a supported translation language.");
+    if (!result.success) throw MediaError.fromCode("invalid", "translationLanguage");
   },
 );
 
@@ -510,22 +508,14 @@ export function createApp(
     .get(
       "/media/:id/transcription/export/:format",
       sValidator("query", Schema.toStandardSchemaV1(TranscriptExportQuery), (result) => {
-        if (!result.success)
-          throw new MediaError(
-            "invalid",
-            "Place speaker names at each turn, on every line or nowhere, choose true or false for timestamps, and choose a supported language.",
-          );
+        if (!result.success) throw MediaError.fromCode("invalid", "exportOptions");
       }),
       async (context) => {
         let format: TranscriptExportFormat;
         try {
           format = Schema.decodeUnknownSync(TranscriptExportFormat)(context.req.param("format"));
         } catch (cause) {
-          throw new MediaError(
-            "invalid",
-            "Choose TXT, SRT or VTT for the transcript export.",
-            cause,
-          );
+          throw MediaError.fromCode("invalid", "exportFormat", cause);
         }
         const {
           speakers = defaultTranscriptExportOptions.speakers,
@@ -537,8 +527,7 @@ export function createApp(
         const transcript = language
           ? (await runMedia(translations.view(id, language))).transcript
           : (await runMedia(transcriptions.get(id)))?.transcript;
-        if (!transcript)
-          throw new MediaError("invalid", "Complete the transcription before downloading it.");
+        if (!transcript) throw MediaError.fromCode("invalid", "exportIncomplete");
         const item = await runMedia(library.get(id));
         const title = language ? `${item.title}.${language}` : item.title;
         const contentTypes = {
@@ -980,7 +969,7 @@ export function createApp(
     .get(
       "/ask/chats",
       sValidator("query", Schema.toStandardSchemaV1(ChatListQuery), (result) => {
-        if (!result.success) throw new MediaError("invalid", "Use a valid recording ID.");
+        if (!result.success) throw MediaError.fromCode("invalid", "recordingId");
       }),
       async (context) => {
         context.header("Cache-Control", "no-store");
@@ -1087,7 +1076,7 @@ export function createApp(
         try {
           originalName = decodeURIComponent(context.req.header("x-file-name") ?? "");
         } catch (cause) {
-          throw new MediaError("invalid", "The filename is invalid.", cause);
+          throw MediaError.fromCode("invalid", "invalidName", cause);
         }
         const length = context.req.header("content-length");
         const query = context.req.valid("query");
@@ -1116,7 +1105,7 @@ export function createApp(
       const response = await serveStatic({
         path,
         onNotFound: () => {
-          throw new MediaError("notFound", "The stored media copy is missing.");
+          throw MediaError.fromCode("notFound", "copyMissing");
         },
       })(context, next);
       if (response) {
@@ -1138,7 +1127,10 @@ export function createApp(
     if (error === context.req.raw.signal.reason) return new Response(null, { status: 499 });
     if (error instanceof MediaError) {
       if (error.reason === "storage") console.error(error);
-      return context.json({ error: error.message }, errorStatuses[error.reason]);
+      return context.json(
+        { error: error.message, code: error.code, parameters: error.parameters },
+        errorStatuses[error.reason],
+      );
     }
     console.error(error);
     return context.json({ error: "Local service error" }, 500);

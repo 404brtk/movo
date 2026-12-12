@@ -8,6 +8,8 @@ The configuration targets React's automatic JSX runtime, so the legacy React-in-
 
 `jsx-a11y/media-has-caption` is disabled only in `src/web/components/media-player.tsx`. That player opens user-imported media, which may not include captions; it does not fabricate empty tracks. Native playback controls and accessible names remain required. Other authored media elements retain the caption rule.
 
+In `src/web`, `react/jsx-no-literals` checks JSX text and visible attributes such as labels, titles and placeholders. Use a translation key for interface copy. The allowlist covers keyboard hints, symbols, product names and the example server URL. Localized messages inside helpers and dynamic expressions still require review.
+
 To add a rule:
 
 1. Check whether an existing Oxlint rule solves the problem.

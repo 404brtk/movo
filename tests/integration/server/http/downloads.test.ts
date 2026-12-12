@@ -282,6 +282,7 @@ it("removes settled downloads from the history over HTTP and refuses active ones
             const active = await remove(`/${first.id}`);
             expect(active.status).toBe(409);
             expect(await active.json()).toEqual({
+              code: "downloadActive",
               error: "Cancel this download before removing it from the list.",
             });
             expect(

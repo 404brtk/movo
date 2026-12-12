@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { providerNames, type ModelChoice } from "../../shared/contracts/ask.ts";
@@ -7,7 +8,7 @@ import {
 } from "../../shared/contracts/languages.ts";
 import type { TranslationStatus } from "../../shared/contracts/translations.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
-import { languageName } from "../../shared/translation-languages.ts";
+import { languageName } from "../lib/language-name.ts";
 import {
   connectionsOptions,
   defaultModelOptions,
@@ -32,26 +33,8 @@ import {
 } from "./ui/dialog.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 
-const languages = translationLanguages.toSorted((first, second) =>
-  languageName(first).localeCompare(languageName(second), "en"),
-);
-
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
-
-function scopeOf(passages: number, keyPoints: number | null, chapters: number) {
-  const parts = [plural(passages, "passage")];
-  if (keyPoints !== null)
-    parts.push(
-      keyPoints > 0 ? `the summary with ${plural(keyPoints, "key point")}` : "the summary",
-    );
-  if (chapters > 0) parts.push(plural(chapters, "chapter title"));
-  return parts.length === 1
-    ? parts[0]
-    : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
-}
-
 function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone: () => void }) {
+  const { t, i18n } = useTranslation("recording");
   const { mediaId, originalLanguage, saved } = useRecordingLanguage();
   const client = useQueryClient();
   const job = useQuery(transcriptionOptions(mediaId)).data;
@@ -64,6 +47,9 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
   const model = choice ?? defaults.data ?? null;
   const connection = connections.data?.find(({ id }) => id === model?.connectionId);
   const fixed = request.fresh ? request.language : null;
+  const languages = translationLanguages.toSorted((first, second) =>
+    languageName(first).localeCompare(languageName(second), i18n.resolvedLanguage),
+  );
   const targets = languages.filter(
     (code) =>
       code !== originalLanguage &&
@@ -72,7 +58,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
   const language = chosenLanguage && targets.includes(chosenLanguage) ? chosenLanguage : null;
   const start = useMutation({
     mutationFn: (picked: { language: TranslationLanguage; model: ModelChoice }) => {
-      if (!job) throw new Error("The transcript is still loading.");
+      if (!job) throw new Error(t("stillLoading"));
       return enqueueTranslation(mediaId, {
         sourceRevision: job.revision,
         language: picked.language,
@@ -98,7 +84,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
     return (
       <output className="flex items-center gap-2 px-5 pt-4 pb-5 text-muted-foreground">
         <Spinner />
-        Loading models…
+        {t("loadingModels")}
       </output>
     );
   if (connections.isError)
@@ -108,7 +94,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
           {connections.error.message}
         </p>
         <Button variant="outline" size="sm" onClick={() => void connections.refetch()}>
-          Try again
+          {t("retry")}
         </Button>
       </div>
     );
@@ -128,14 +114,24 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
       : connection
         ? providerNames[connection.kind]
         : null;
-  const scope = scopeOf(
-    passages,
-    overview?.summary ? overview.summary.keyPoints.length : null,
-    overview?.chapters.length ?? 0,
+  const points = overview?.summary?.keyPoints.length;
+  const chapters = overview?.chapters.length ?? 0;
+  const scope = new Intl.ListFormat(i18n.resolvedLanguage, {
+    type: "conjunction",
+  }).format(
+    [
+      t("passages", { count: passages }),
+      points === undefined
+        ? null
+        : points
+          ? t("summaryWithPoints", { count: points })
+          : t("theSummary"),
+      chapters ? t("chapterTitles", { count: chapters }) : null,
+    ].filter((part) => part !== null),
   );
   return (
     <form
-      aria-label="Translate this recording"
+      aria-label={t("translateRecording")}
       onSubmit={(event) => {
         event.preventDefault();
         if (language && model && connection && !start.isPending) start.mutate({ language, model });
@@ -145,7 +141,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
         {fixed === null ? (
           <div className="grid gap-1.5">
             <span id="translation-target" className="text-xs font-medium">
-              Translate to
+              {t("translateTo")}
             </span>
             <Select
               items={Object.fromEntries(targets.map((code) => [code, languageName(code)]))}
@@ -153,7 +149,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
               onValueChange={setLanguage}
             >
               <SelectTrigger aria-labelledby="translation-target">
-                <SelectValue placeholder="Choose a language" />
+                <SelectValue placeholder={t("chooseLanguage")} />
               </SelectTrigger>
               <SelectContent>
                 {targets.map((code) => (
@@ -166,9 +162,9 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
           </div>
         ) : null}
         <div className="grid gap-1.5">
-          <span className="text-xs font-medium">Model</span>
+          <span className="text-xs font-medium">{t("model")}</span>
           <ModelPicker
-            field={{ label: "Translation model", wide: true }}
+            field={{ label: t("translationModel"), wide: true }}
             local={connection?.reach === "this-computer"}
             requiresTools={false}
             value={connection ? model : null}
@@ -177,8 +173,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
             onOpenChange={setPicking}
           />
           <p className="text-xs/[18px] text-pretty text-muted-foreground">
-            {destination ? "Sends" : "Translates"} {scope}
-            {destination ? ` to ${destination}` : " on this computer"}.
+            {destination ? t("sends", { scope, destination }) : t("translatesLocal", { scope })}
           </p>
         </div>
         {start.isError ? (
@@ -189,7 +184,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
       </div>
       <DialogFooter>
         <DialogClose render={<Button variant="ghost" />} disabled={start.isPending}>
-          Cancel
+          {t("cancel")}
         </DialogClose>
         <Button
           type="submit"
@@ -197,7 +192,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
           disabled={start.isPending || !language || !connection || !job}
         >
           {start.isPending ? <Spinner /> : null}
-          {start.isPending ? "Starting…" : "Translate"}
+          {start.isPending ? t("starting") : t("translate")}
         </Button>
       </DialogFooter>
     </form>
@@ -205,6 +200,7 @@ function TranslateForm({ request, onDone }: { request: TranslateRequest; onDone:
 }
 
 export function TranslateDialog() {
+  const { t } = useTranslation("recording");
   const { translating, closeTranslate, nameOf } = useRecordingLanguage();
   const again = translating?.fresh && translating.language;
   return (
@@ -217,12 +213,11 @@ export function TranslateDialog() {
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle>
-            {again ? `Translate ${nameOf(again)} again` : "Translate this recording"}
+            {again ? t("translateAgain", { language: nameOf(again) }) : t("translateRecording")}
           </DialogTitle>
           {again ? (
             <DialogDescription>
-              Your fixes in {nameOf(again)} are replaced. The current version stays readable until
-              the new one is ready.
+              {t("replaceTranslationHint", { language: nameOf(again) })}
             </DialogDescription>
           ) : null}
         </DialogHeader>

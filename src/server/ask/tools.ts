@@ -64,16 +64,13 @@ const decodeInput = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, inp
     ),
   );
 
-const outsideScope = () =>
-  Effect.fail(new MediaError("invalid", "This recording is outside the chat's scope."));
+const outsideScope = () => Effect.fail(MediaError.fromCode("invalid", "outsideScope"));
 
 const withinScope = (scope: ToolScope, mediaId: string, find: FindRecording) => {
   if (scope.mediaId !== null)
     return scope.mediaId === mediaId
       ? Effect.void
-      : Effect.fail(
-          new MediaError("invalid", "This chat can only use the recording it belongs to."),
-        );
+      : Effect.fail(MediaError.fromCode("invalid", "singleRecording"));
   const { kind, mediaIds, tagIds } = scope.library ?? {};
   if (mediaIds && !mediaIds.includes(mediaId)) return outsideScope();
   if (!kind && !tagIds) return Effect.void;

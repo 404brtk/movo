@@ -1,15 +1,7 @@
+import i18n from "../i18n.ts";
 import { type DownloadJob, getDownloadPreset } from "../../shared/contracts/downloads.ts";
 import type { StatusTone } from "./status-tone.ts";
 import { formatByteProgress, formatBytes } from "./format.ts";
-
-const runningLabels = {
-  queued: "Starting",
-  checking: "Checking source",
-  downloading: "Downloading",
-  processing: "Processing media",
-  saving: "Saving to library",
-  finished: "Finishing",
-} satisfies Record<DownloadJob["phase"], string>;
 
 export const isActiveDownload = (job: DownloadJob) =>
   job.status === "queued" || job.status === "running";
@@ -24,7 +16,11 @@ export const downloadTitle = (job: DownloadJob) =>
 
 export function describePreset(job: DownloadJob) {
   const preset = getDownloadPreset(job.preset);
-  return `${preset.kind === "audio" ? "Audio" : "Video"} · ${preset.label}`;
+  const quality =
+    preset.maxHeight === null
+      ? i18n.t("downloads:bestAvailable")
+      : i18n.t("downloads:upTo", { height: preset.maxHeight });
+  return `${i18n.t(`downloads:${preset.kind}`)} · ${quality}`;
 }
 
 export function downloadProgress(job: DownloadJob) {
@@ -44,21 +40,22 @@ interface DownloadState {
   label: string;
 }
 
-const settledStates = {
-  queued: { tone: "idle", label: "Waiting in queue" },
-  completed: { tone: "success", label: "Saved to library" },
-  failed: { tone: "danger", label: "Download failed" },
-  cancelled: { tone: "idle", label: "Cancelled" },
-  interrupted: { tone: "warning", label: "Interrupted when Movo closed" },
-} satisfies Record<Exclude<DownloadJob["status"], "running">, DownloadState>;
+const settledTones = {
+  queued: "idle",
+  completed: "success",
+  failed: "danger",
+  cancelled: "idle",
+  interrupted: "warning",
+} satisfies Record<Exclude<DownloadJob["status"], "running">, StatusTone>;
 
 export function describeDownload(job: DownloadJob): DownloadState {
-  if (job.status !== "running") return settledStates[job.status];
+  if (job.status !== "running")
+    return { tone: settledTones[job.status], label: i18n.t(`downloads:status.${job.status}`) };
   return {
     tone: "active",
     label:
       job.phase === "downloading"
-        ? `${runningLabels.downloading}${receivedBytes(job)}`
-        : runningLabels[job.phase],
+        ? `${i18n.t("downloads:downloading")}${receivedBytes(job)}`
+        : i18n.t(`downloads:phase.${job.phase}`),
   };
 }

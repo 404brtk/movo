@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type Ref, useRef, useState } from "react";
 import { FileUploadIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -14,6 +15,7 @@ export function MediaDropZone({
   disabled: boolean;
   onFiles: (files: readonly File[]) => void;
 }) {
+  const { t } = useTranslation("library");
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   return (
@@ -42,13 +44,13 @@ export function MediaDropZone({
         className="text-muted-foreground"
         aria-hidden="true"
       />
-      <p className="text-[13px]/5 text-muted-foreground">Drop audio or video files here</p>
+      <p className="text-[13px]/5 text-muted-foreground">{t("dropFiles")}</p>
       <input
         ref={input}
         type="file"
         multiple
         accept={acceptedMedia}
-        aria-label="Choose media files"
+        aria-label={t("chooseMedia")}
         className="hidden"
         onChange={(event) => {
           onFiles([...(event.currentTarget.files ?? [])]);
@@ -62,7 +64,7 @@ export function MediaDropZone({
         disabled={disabled}
         onClick={() => input.current?.click()}
       >
-        Choose files
+        {t("chooseFiles")}
       </Button>
     </div>
   );

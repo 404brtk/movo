@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AiChat02Icon,
@@ -43,11 +45,7 @@ import {
 import { Kbd } from "./ui/kbd.tsx";
 
 const openKey = "movo.ask.open";
-const panelSuggestions = [
-  "List decisions and action items",
-  "What was left open?",
-  "Which questions came up?",
-] as const;
+const panelSuggestions = ["listDecisions", "leftOpen", "questions"] as const;
 type Via = "keyboard" | "pointer";
 
 function readStoredOpen() {
@@ -80,6 +78,8 @@ const isTyping = (target: EventTarget | null) =>
   );
 
 export function AskButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { t } = useTranslation("ask");
+
   return (
     <Button
       variant="toggle"
@@ -89,7 +89,7 @@ export function AskButton({ open, onToggle }: { open: boolean; onToggle: () => v
       onClick={onToggle}
     >
       <HugeiconsIcon icon={AiChat02Icon} data-icon="inline-start" aria-hidden="true" />
-      Ask
+      {t("title")}
       {open ? null : (
         <Kbd aria-hidden="true" className="ml-0.5 max-sm:hidden">
           /
@@ -108,23 +108,25 @@ export function ChatHistory({
   currentId: string | null;
   onSelect: (chatId: string) => void;
 }) {
+  const { t } = useTranslation("ask");
+
   const chats = useQuery(chatListOptions(mediaId));
   const earlier = (chats.data ?? []).filter((chat) => chat.id !== currentId);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="icon-sm" />}
-        aria-label="Earlier chats"
+        aria-label={t("earlierChats")}
         disabled={earlier.length === 0}
       >
         <HugeiconsIcon icon={Clock01Icon} aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[260px]">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Earlier chats</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("earlierChats")}</DropdownMenuLabel>
           {earlier.map((chat) => (
             <DropdownMenuItem key={chat.id} onClick={() => onSelect(chat.id)}>
-              <span className="truncate">{chat.title}</span>
+              <span className="truncate">{chat.title ?? t("newChat")}</span>
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
@@ -146,7 +148,7 @@ function readSelection(): Selection | null {
   const start = range?.startContainer;
   const element = start instanceof Element ? start : start?.parentElement;
   const passage = element?.closest<HTMLElement>("[data-start-ms]");
-  if (!range || !text || !passage?.closest('[aria-label="Timestamped passages"]')) return null;
+  if (!range || !text || !passage?.closest("[data-transcript-passages]")) return null;
   const bounds = range.getBoundingClientRect();
   return {
     passage: {
@@ -179,10 +181,12 @@ function SelectionToolbar({
   selection: Selection;
   onAsk: (passage: Passage) => void;
 }) {
+  const { t } = useTranslation("ask");
+
   return (
     <div
       role="toolbar"
-      aria-label="Selected text"
+      aria-label={t("selectedText")}
       className="ask-fade-in fixed z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] bg-popover p-1 shadow-popover"
       style={{ top: selection.top, left: selection.left }}
     >
@@ -194,7 +198,7 @@ function SelectionToolbar({
         onClick={() => onAsk(selection.passage)}
       >
         <HugeiconsIcon icon={AiChat02Icon} data-icon="inline-start" aria-hidden="true" />
-        Ask about this
+        {t("askThis")}
       </Button>
       <Button
         variant="ghost"
@@ -206,34 +210,34 @@ function SelectionToolbar({
         }}
       >
         <HugeiconsIcon icon={Copy01Icon} data-icon="inline-start" aria-hidden="true" />
-        Copy
+        {t("copy")}
       </Button>
     </div>
   );
 }
 
 function EmptyChat({ disabled, onAsk }: { disabled: boolean; onAsk: (question: string) => void }) {
+  const { t } = useTranslation("ask");
+
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-y-auto px-4 pb-3">
       <AccentIcon icon={AiChat02Icon} size={30} />
       <div>
-        <h3 className="text-[15px]/[22px] font-semibold tracking-[-0.01em]">
-          Ask about this recording
-        </h3>
+        <h3 className="text-[15px]/[22px] font-semibold tracking-[-0.01em]">{t("askRecording")}</h3>
         <p className="mt-0.5 text-[13px]/5 text-pretty text-muted-foreground">
-          Every answer points to the moment it comes from, so you can hear it for yourself.
+          {t("answersSource")}
         </p>
       </div>
-      <ul aria-label="Suggestions" className="grid gap-1.5">
+      <ul aria-label={t("suggestions")} className="grid gap-1.5">
         {panelSuggestions.map((suggestion) => (
           <li key={suggestion}>
             <button
               type="button"
               disabled={disabled}
-              onClick={() => onAsk(suggestion)}
+              onClick={() => onAsk(t(suggestion))}
               className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2.5 text-left text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--color-border)] outline-none hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45"
             >
-              <span className="flex-1">{suggestion}</span>
+              <span className="flex-1">{t(suggestion)}</span>
               <HugeiconsIcon
                 icon={ArrowUp02Icon}
                 size={14}
@@ -255,18 +259,18 @@ function transcriptBlock(
   transcribe: TranscriptionActionMutation,
 ): ComposerBlock | null {
   if (!loaded || (job?.transcript?.words.length ?? 0) > 0) return null;
-  if (isActiveTranscription(job)) return { reason: "Ask opens once the transcript is ready" };
+  if (isActiveTranscription(job)) return { reason: i18n.t("ask:readyWhenTranscribed") };
   if (job?.transcript)
     return {
-      reason: hasEdits(job)
-        ? "Restore a version from History to ask about this recording"
-        : "No speech was detected, so there is nothing to ask about",
+      reason: hasEdits(job) ? i18n.t("ask:restoreFirst") : i18n.t("ask:noSpeech"),
     };
-  if (item.fileRemovedAt !== null)
-    return { reason: "This recording has no transcript to ask about" };
+  if (item.fileRemovedAt !== null) return { reason: i18n.t("ask:noTranscript") };
   return {
-    reason: "Transcribe this recording to ask about it",
-    action: { label: "Transcribe", onClick: () => transcribe.mutate(job ? "retry" : "start") },
+    reason: i18n.t("ask:transcribeFirst"),
+    action: {
+      label: i18n.t("ask:transcribe"),
+      onClick: () => transcribe.mutate(job ? "retry" : "start"),
+    },
   };
 }
 
@@ -281,6 +285,8 @@ export function AskPanel({
   onOpenChange: (open: boolean) => void;
   transcribe: TranscriptionActionMutation;
 }) {
+  const { t } = useTranslation("ask");
+
   const panel = useRef<HTMLElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [via, setVia] = useState<Via>("pointer");
@@ -351,7 +357,7 @@ export function AskPanel({
       {toolbar}
       <aside
         ref={panel}
-        aria-label="Ask about this recording"
+        aria-label={t("askRecording")}
         aria-hidden={!open || undefined}
         onAnimationEnd={(event) => {
           if (leaving && event.target === event.currentTarget) setLeaving(false);
@@ -362,13 +368,13 @@ export function AskPanel({
         )}
       >
         <div className="relative z-10 flex h-12 shrink-0 items-center gap-0.5 rounded-t-[inherit] bg-background pr-2 pl-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-linear-to-b after:from-background after:to-transparent">
-          <h2 className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">Ask</h2>
+          <h2 className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{t("title")}</h2>
           {needsConnection ? null : (
             <>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="New chat"
+                aria-label={t("newChat")}
                 disabled={chatId === null}
                 onClick={() => {
                   setSelected(null);
@@ -383,7 +389,7 @@ export function AskPanel({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Close Ask"
+            aria-label={t("closeAsk")}
             onClick={() => change(false, "pointer")}
           >
             <HugeiconsIcon
@@ -413,15 +419,14 @@ export function AskPanel({
               )}
               <AskComposer
                 state={state}
-                placeholder="Ask about this recording…"
+                placeholder={t("askPlaceholder")}
                 block={block}
                 passage={passage}
                 onPassageChange={setPassage}
                 composerRef={composer}
                 footer={
                   <p className="mt-2 text-center text-[11.5px] text-muted-foreground">
-                    Answers use the whole transcript and can be wrong. Check them against the
-                    timestamps.
+                    {t("verifyAnswers")}
                   </p>
                 }
               />

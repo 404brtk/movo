@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
 import { type ComponentType, useId, useState } from "react";
 import { Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
@@ -15,24 +17,24 @@ import { Button } from "./ui/button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
 
 const sourceLabels = {
-  managed: "private copy",
-  system: "system copy",
-  configured: "configured path",
+  managed: "managedCopy",
+  system: "systemCopy",
+  configured: "configuredPath",
 } as const;
 
 function describeReadyTools(tools: Record<string, ToolAvailability>) {
   const ready = Object.entries(tools).flatMap(([label, tool]) =>
     tool.state === "ready" ? [{ label, tool }] : [],
   );
-  const versions = ready
-    .map(({ label, tool }) =>
+  const versions = new Intl.ListFormat(i18n.language).format(
+    ready.map(({ label, tool }) =>
       ready.length > 1
         ? `${label} ${formatToolVersion(tool.version)}`
         : formatToolVersion(tool.version),
-    )
-    .join(" and ");
+    ),
+  );
   const source = ready[0]?.tool.source;
-  return source ? `${versions} · ${sourceLabels[source]}` : versions;
+  return source ? `${versions} · ${i18n.t(`settings:${sourceLabels[source]}`)}` : versions;
 }
 
 export function ToolRow<Status extends { installation: ToolInstallation }, Key extends QueryKey>({
@@ -52,6 +54,8 @@ export function ToolRow<Status extends { installation: ToolInstallation }, Key e
   tools: (status: Status) => Record<string, ToolAvailability>;
   setup: ComponentType<{ onClose: () => void }>;
 }) {
+  const { t } = useTranslation("settings");
+
   const [open, setOpen] = useState(false);
   const query = useQuery(options);
   const errorId = useId();
@@ -92,10 +96,10 @@ export function ToolRow<Status extends { installation: ToolInstallation }, Key e
           onClick={() => void query.refetch()}
         >
           {query.isFetching ? <Spinner /> : null}
-          Try again
+          {t("tryAgain")}
         </Button>
       ) : status === undefined ? null : ready && !open ? (
-        <StatusIndicator tone="success">Ready</StatusIndicator>
+        <StatusIndicator tone="success">{t("ready")}</StatusIndicator>
       ) : (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger render={<Button variant="outline" size="sm" />} aria-busy={installing}>
@@ -104,7 +108,11 @@ export function ToolRow<Status extends { installation: ToolInstallation }, Key e
             ) : (
               <HugeiconsIcon icon={Download04Icon} data-icon="inline-start" aria-hidden="true" />
             )}
-            {installing ? "Downloading…" : broken ? `Repair ${name}` : `Download ${name}`}
+            {installing
+              ? t("downloading")
+              : broken
+                ? t("repairTool", { name })
+                : t("downloadTool", { name })}
           </PopoverTrigger>
           <PopoverContent align="end" className="w-[380px] max-w-[calc(100vw-2rem)] gap-0">
             <Setup onClose={() => setOpen(false)} />

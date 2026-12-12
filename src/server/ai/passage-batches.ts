@@ -58,10 +58,7 @@ export async function streamResponse({
     if (part.type === "error") throw part.error;
     if (part.type === "abort") {
       request.abortSignal.throwIfAborted();
-      throw new MediaError(
-        "unavailable",
-        "The model stopped responding. Check that it is still running and try again.",
-      );
+      throw MediaError.fromCode("unavailable", "modelStopped");
     }
   }
   return {
@@ -106,8 +103,7 @@ export const initialCharactersPerToken = 2.5;
 
 export function contextBudget(contextTokens: number | null) {
   const context = contextTokens ?? 4096;
-  if (context < 1024)
-    throw new MediaError("unsupported", "This model's context is too small. Choose another model.");
+  if (context < 1024) throw MediaError.fromCode("unsupported", "contextLimit");
   return { context, margin: Math.min(256, Math.floor(context / 8)) };
 }
 
@@ -123,11 +119,7 @@ const textTokens = ({ outputTokens, outputTokenDetails }: LanguageModelUsage) =>
 export const reasoningExhausted = ({ outputTokenDetails }: LanguageModelUsage, limit: number) =>
   (outputTokenDetails.reasoningTokens ?? 0) >= limit / 2;
 
-export const reasoningFailure = () =>
-  new MediaError(
-    "unsupported",
-    "The model spent its whole answer on reasoning. Choose a model without reasoning, or with a larger output limit.",
-  );
+export const reasoningFailure = () => MediaError.fromCode("unsupported", "reasoningLimit");
 
 export async function processPassages({
   generate,
@@ -257,10 +249,7 @@ export async function processPassages({
     if (!response || response.finishReason === "length") {
       if (response && reasoningExhausted(response.usage, maxOutputTokens)) throw reasoningFailure();
       if (batch.length > 1) return splitBatch(batch);
-      throw new MediaError(
-        "unsupported",
-        "A passage exceeds the model's limit. Choose a model with a larger context.",
-      );
+      throw MediaError.fromCode("unsupported", "passageLimit");
     }
     if (response.finishReason !== "stop")
       throw new MediaError(

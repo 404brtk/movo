@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useId, useState } from "react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -32,6 +33,8 @@ export function TermListField({
   onOpenEntry: (entry: DictionaryEntry) => void;
   disabled: boolean;
 }) {
+  const { t } = useTranslation("settings");
+
   const labelId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -79,7 +82,7 @@ export function TermListField({
               variant="ghost"
               size="icon-xs"
               className="ml-0.5 text-muted-foreground"
-              aria-label={`Remove “${term}”`}
+              aria-label={t("removeTerm", { term })}
               disabled={disabled}
               onClick={() => onChange(terms.filter((each) => each !== term))}
             >
@@ -90,11 +93,11 @@ export function TermListField({
         {terms.length < maxTermVariants ? (
           <li>
             <Input
-              aria-label={`Add to ${label}`}
+              aria-label={t("addTerm", { label })}
               disabled={disabled}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? errorId : undefined}
-              placeholder="Add…"
+              placeholder={t("addMenu")}
               maxLength={maxTermCharacters}
               autoComplete="off"
               value={pending}

@@ -1,3 +1,5 @@
+import { jobError } from "../lib/errors.ts";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   Alert02Icon,
@@ -24,12 +26,6 @@ import { Button } from "./ui/button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
 import { Progress } from "./ui/progress.tsx";
 
-const steps = [
-  { phase: "preparing", label: "Preparing audio" },
-  { phase: "loading", label: "Loading model" },
-  { phase: "transcribing", label: "Transcribing" },
-  { phase: "speakers", label: "Identifying speakers" },
-] as const satisfies readonly { phase: TranscriptionPhase; label: string }[];
 const phaseOrder: TranscriptionPhase[] = [
   "queued",
   "preparing",
@@ -52,6 +48,7 @@ export function NoTranscriptCard({
   pending: boolean;
   onStart: () => void;
 }) {
+  const { t } = useTranslation("transcript");
   const models = useQuery(modelsOptions);
   const model = models.data?.models.find((entry) => entry.role === "transcription");
   return (
@@ -72,14 +69,14 @@ export function NoTranscriptCard({
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button aria-busy={pending} disabled={pending} onClick={onStart}>
             {pending ? <Spinner /> : null}
-            {pending ? "Starting…" : action}
+            {pending ? t("starting") : action}
           </Button>
           {model && model.state !== "ready" ? (
             <Link
               to="/settings"
               className="rounded-sm text-xs text-muted-foreground underline decoration-border-strong underline-offset-3 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              Download {model.name} in Settings
+              {t("downloadModel", { model: model.name })}
             </Link>
           ) : null}
         </div>
@@ -111,6 +108,13 @@ export function TranscribingCard({
   cancelling: boolean;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("transcript");
+  const steps = [
+    { phase: "preparing", label: t("preparing") },
+    { phase: "loading", label: t("loadingModel") },
+    { phase: "transcribing", label: t("transcribing") },
+    { phase: "speakers", label: t("identifying") },
+  ] as const satisfies readonly { phase: TranscriptionPhase; label: string }[];
   const shownSteps = steps.filter(
     (step) => step.phase !== "speakers" || job.speakerModelId !== null,
   );
@@ -125,12 +129,10 @@ export function TranscribingCard({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 id="transcription-state" className="text-[17px]/6 font-semibold tracking-[-0.01em]">
-            {queued ? "Waiting to transcribe" : "Transcribing"}
+            {queued ? t("waiting") : t("transcribing")}
           </h2>
           <p className="mt-1 text-[13px]/5 text-pretty text-muted-foreground">
-            {queued
-              ? "It starts as soon as the transcriber is free. Keep Movo open."
-              : "You can browse other recordings while it runs. Keep Movo open."}
+            {queued ? t("waitingHint") : t("workingHint")}
           </p>
         </div>
         <Button
@@ -142,11 +144,11 @@ export function TranscribingCard({
           onClick={onCancel}
         >
           {cancelling ? <Spinner /> : null}
-          {cancelling ? "Cancelling…" : "Cancel transcription"}
+          {cancelling ? t("cancelling") : t("cancelTranscription")}
         </Button>
       </div>
-      <output className="sr-only">{queued ? "Waiting to transcribe" : currentStep}</output>
-      <ol aria-label="Progress" className="mt-5 grid gap-3.5">
+      <output className="sr-only">{queued ? t("waiting") : currentStep}</output>
+      <ol aria-label={t("progress")} className="mt-5 grid gap-3.5">
         {shownSteps.map((step, index) => {
           const state =
             position > index + 1 ? "done" : position === index + 1 ? "current" : "pending";
@@ -176,10 +178,10 @@ export function TranscribingCard({
               <StepMarker state={state} />
               <div className="min-w-0 flex-1">
                 {state === "current" ? `${step.label}…` : step.label}
-                {state === "done" ? <span className="sr-only">, done</span> : null}
+                {state === "done" ? <span className="sr-only">{t("done")}</span> : null}
                 {shownDevice ? (
                   <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                    On {formatDevice(shownDevice)}
+                    {t("on")} {formatDevice(shownDevice)}
                   </span>
                 ) : null}
                 {shownProgress === null ? null : (
@@ -208,6 +210,7 @@ export function FailedTranscriptionCard({
   retrying: boolean;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation("transcript");
   const [showTools, setShowTools] = useState(false);
   const attempt = formatDayAndTime(job.updatedAt, " at ");
   return (
@@ -221,19 +224,17 @@ export function FailedTranscriptionCard({
       </span>
       <div className="min-w-0">
         <h2 id="transcription-state" className="text-[17px]/6 font-semibold tracking-[-0.01em]">
-          {job.status === "interrupted"
-            ? "Transcription was interrupted"
-            : "Transcription didn’t finish"}
+          {job.status === "interrupted" ? t("interrupted") : t("incomplete")}
         </h2>
         {job.error ? (
           <p className="mt-1 max-w-[480px] text-[13.5px]/[21px] text-pretty wrap-anywhere">
-            {job.error}
+            {jobError(job.error)}
           </p>
         ) : null}
         <p className="mt-2 text-xs text-muted-foreground">
           {job.device
-            ? `Last attempt ran on ${formatDevice(job.device)} · ${attempt}`
-            : `Last attempt · ${attempt}`}
+            ? t("lastAttemptDevice", { device: formatDevice(job.device), attempt })
+            : t("lastAttempt", { attempt })}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button aria-busy={retrying} disabled={retrying} onClick={onRetry}>
@@ -242,18 +243,15 @@ export function FailedTranscriptionCard({
             ) : (
               <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" aria-hidden="true" />
             )}
-            {retrying ? "Retrying…" : "Retry transcription"}
+            {retrying ? t("retrying") : t("retryTranscription")}
           </Button>
           <Popover open={showTools} onOpenChange={setShowTools}>
             <PopoverTrigger render={<Button variant="outline" />}>
               <HugeiconsIcon icon={Wrench01Icon} data-icon="inline-start" aria-hidden="true" />
-              Media tools
+              {t("tools")}
             </PopoverTrigger>
             <PopoverContent align="start" className="w-[380px] max-w-[calc(100vw-2rem)] gap-0">
-              <MediaToolsSetup
-                readyMessage="You can retry the transcription."
-                onClose={() => setShowTools(false)}
-              />
+              <MediaToolsSetup readyMessage={t("canRetry")} onClose={() => setShowTools(false)} />
             </PopoverContent>
           </Popover>
         </div>

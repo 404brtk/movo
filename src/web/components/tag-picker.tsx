@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import {
@@ -18,8 +19,8 @@ import {
 } from "../../shared/contracts/tags.ts";
 import { leastUsedColor, tagNameKey, tagNameMatches } from "../../shared/tag-names.ts";
 import { tagsOptions } from "../lib/api.ts";
-import { recordingCount } from "../lib/library-selection.ts";
-import { tagColorNames, tagMatchRanges, type TagState, useTagEditing } from "../lib/tags.ts";
+
+import { tagMatchRanges, type TagState, useTagEditing } from "../lib/tags.ts";
 import { cn } from "../lib/utils.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { MenuIcon } from "./menu-icon.tsx";
@@ -77,11 +78,12 @@ export function MatchedName({ name, query }: { name: string; query: string }) {
 }
 
 function ColourItem({ color }: { color: TagColor }) {
+  const { t } = useTranslation("library");
   return (
     <MenuPrimitive.RadioItem
       value={color}
       closeOnClick={false}
-      aria-label={tagColorNames[color]}
+      aria-label={t(`colors.${color}`)}
       className="group/colour grid size-[26px] cursor-default place-items-center rounded-full outline-none data-highlighted:bg-muted"
     >
       <span
@@ -107,6 +109,7 @@ function TagActions({
   onRecolour: (color: TagColor) => void;
   onDelete: () => void;
 }) {
+  const { t } = useTranslation("library");
   const movingFocus = useRef(false);
   return (
     <DropdownMenu
@@ -117,7 +120,7 @@ function TagActions({
       }}
     >
       <DropdownMenuTrigger
-        aria-label={`Options for ${tag.name}`}
+        aria-label={t("options", { name: tag.name })}
         aria-keyshortcuts="ArrowRight"
         tabIndex={-1}
 
@@ -139,10 +142,10 @@ function TagActions({
           }}
         >
           <MenuIcon icon={Edit02Icon} />
-          Rename
+          {t("rename")}
         </DropdownMenuItem>
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Colour</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("colour")}</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={tag.color}
             onValueChange={(value: TagColor) => onRecolour(value)}
@@ -161,7 +164,7 @@ function TagActions({
           }}
         >
           <HugeiconsIcon icon={Delete02Icon} aria-hidden="true" />
-          Delete tag…
+          {t("deleteTagMenu")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -169,6 +172,7 @@ function TagActions({
 }
 
 function RenameField({ tag, onClose }: { tag: Tag; onClose: () => void }) {
+  const { t } = useTranslation("library");
   const { update } = useTagEditing();
   const [draft, setDraft] = useState(tag.name);
   const input = useRef<HTMLInputElement>(null);
@@ -193,7 +197,7 @@ function RenameField({ tag, onClose }: { tag: Tag; onClose: () => void }) {
         <TagOrb tag={tag} />
         <input
           ref={input}
-          aria-label={`New name for ${tag.name}`}
+          aria-label={t("newName", { name: tag.name })}
           maxLength={maxTagNameCharacters}
           value={draft}
           readOnly={update.isPending}
@@ -230,9 +234,9 @@ function RenameField({ tag, onClose }: { tag: Tag; onClose: () => void }) {
           className="mt-1 flex items-center gap-1 pl-6 text-xs text-muted-foreground pointer-coarse:hidden"
         >
           <Kbd>Enter</Kbd>
-          <span className="mr-2">save</span>
+          <span className="mr-2">{t("save")}</span>
           <Kbd>Esc</Kbd>
-          <span>cancel</span>
+          <span>{t("cancelHint")}</span>
         </p>
       )}
     </div>
@@ -249,8 +253,9 @@ export function TagPanel({
   full = false,
   footer,
   manage = false,
-  emptyMessage = "No tags yet",
+  emptyMessage,
 }: TagPanelProps) {
+  const { t } = useTranslation("library");
   const tags = useQuery(tagsOptions);
   const { create, update, remove } = useTagEditing();
   const [query, setQuery] = useState("");
@@ -373,7 +378,7 @@ export function TagPanel({
       </div>
       {label ? <p className="px-2 pt-2 pb-1 text-xs text-muted-foreground">{label}</p> : null}
       <Combobox.List
-        aria-label={label ?? "Tags"}
+        aria-label={label ?? t("tags")}
         className={cn(
           "max-h-[min(296px,var(--available-height,296px))] overflow-y-auto overscroll-contain empty:hidden",
           !label && "pt-1",
@@ -415,7 +420,9 @@ export function TagPanel({
                         />
                       )}
                     </span>
-                    <span className="min-w-0 flex-1 truncate">Create “{row.name}”</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {t("createTag", { name: row.name })}
+                    </span>
                     <TagOrb tag={row} className="mr-1" />
                   </>
                 ) : (
@@ -450,7 +457,7 @@ export function TagPanel({
         {tags.isPending ? (
           <p className="flex h-[30px] items-center gap-2 px-2 text-muted-foreground">
             <Spinner />
-            Loading tags…
+            {t("loadingTags")}
           </p>
         ) : tags.isError ? (
           <p role="alert" className="px-2 py-1.5 text-xs/4 text-destructive">
@@ -458,7 +465,7 @@ export function TagPanel({
           </p>
         ) : (
           <p className="px-2 py-1.5 text-muted-foreground">
-            {typed ? `No tag named “${typed}”` : emptyMessage}
+            {typed ? t("noTag", { name: typed }) : (emptyMessage ?? t("noTags"))}
           </p>
         )}
       </Combobox.Empty>
@@ -475,11 +482,11 @@ export function TagPanel({
         }}
         returnFocus={search}
         icon={Delete02Icon}
-        title={`Delete tag “${deleting?.name ?? ""}”?`}
-        description={`It will be removed from ${recordingCount(deleting?.recordingCount ?? 0)}. The recordings stay in your library.`}
-        keep="Cancel"
-        confirm="Delete tag"
-        pending="Deleting…"
+        title={t("confirmDeleteTag", { name: deleting?.name ?? "" })}
+        description={t("tagRemoval", { count: deleting?.recordingCount ?? 0 })}
+        keep={t("cancel")}
+        confirm={t("deleteTag")}
+        pending={t("deleting")}
         busy={remove.isPending}
         error={deleting ? (remove.error?.message ?? null) : null}
         onConfirm={() => {

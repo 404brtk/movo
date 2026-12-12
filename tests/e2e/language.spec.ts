@@ -1,0 +1,50 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+
+test.use({ locale: "pl-PL" });
+
+test("detects Polish, remembers an override and restores browser language", async ({ page }) => {
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("lang", "pl");
+  await expect(page.getByRole("heading", { name: "Biblioteka", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Ustawienia", exact: true }).first().click();
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await expect(html).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "Interface language" })).toBeVisible();
+  await page.reload();
+  await expect(html).toHaveAttribute("lang", "en");
+  await page.getByRole("button", { name: "Automatic", exact: true }).click();
+  await expect(html).toHaveAttribute("lang", "pl");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Język interfejsu" })).toBeVisible();
+  await page.goto("/missing");
+  await page.getByRole("link", { name: "Wróć do biblioteki" }).click();
+  await expect(page.getByRole("heading", { name: "Biblioteka", exact: true })).toBeVisible();
+});
+
+test("imports a recording with the Polish controls on a narrow screen", async ({
+  page,
+}, testInfo) => {
+  const title = "Zażółć " + randomUUID();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Importuj pliki", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Importuj pliki" });
+  await dialog.getByLabel("Wybierz pliki multimedialne").setInputFiles({
+    name: title + ".wav",
+    mimeType: "audio/wav",
+    buffer: readFileSync("tests/fixtures/tone.wav"),
+  });
+  await dialog.getByRole("button", { name: "Importuj", exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 15000 });
+  await page.getByRole("link", { name: "Otwórz „" + title + "”", exact: true }).click();
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Odtwórz", exact: true })).toBeVisible();
+  await expect(page.getByText("0:00 z 0:02", { exact: true })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("polish-player.png"), fullPage: true });
+});

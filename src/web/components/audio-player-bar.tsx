@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { formatDuration } from "../lib/format.ts";
 import type { ChapterContext } from "./chapter-list.tsx";
 import { CurrentChapter } from "./chapter-sheet.tsx";
@@ -29,11 +30,12 @@ export function AudioPlayerBar({
   chapterContext: ChapterContext;
   className?: string | undefined;
 }) {
+  const { t } = useTranslation("common");
   const { currentTime, duration } = playback.state;
   if (docked)
     return (
       <section
-        aria-label="Player"
+        aria-label={t("player")}
         className={cn("grid gap-2 px-4 pt-4 pb-2", dockedSurfaceClassName, className)}
       >
         <div className="grid gap-1.5">
@@ -55,7 +57,7 @@ export function AudioPlayerBar({
     );
   return (
     <section
-      aria-label="Player"
+      aria-label={t("player")}
       className={cn(
         "fixed bottom-6 left-[calc((100%-var(--ask-inset,0px))/2)] z-40 flex w-[680px] max-w-[calc(100%-var(--ask-inset,0px)-2rem)] -translate-x-1/2 items-center gap-3 py-2 pr-4 pl-2 transition-[left,max-width] duration-260 ease-move motion-reduce:transition-none",
         floatingSurfaceClassName,
@@ -70,7 +72,7 @@ export function AudioPlayerBar({
           <p className="truncate text-[12.5px]/[normal] font-medium">{title}</p>
         )}
         <p className="text-[11.5px]/[normal] text-muted-foreground tabular-nums">
-          {formatDuration(currentTime)} of {formatDuration(duration)}
+          {t("elapsed", { time: formatDuration(currentTime), duration: formatDuration(duration) })}
         </p>
       </div>
       <span className="max-sm:hidden">

@@ -1,3 +1,4 @@
+import errorMessages from "./error-messages.json" with { type: "json" };
 import { Schema } from "effect";
 import { maxTaggedRecordings, maxTags, TagId, TagIdList, TagIds, TagRef } from "./tags.ts";
 
@@ -62,7 +63,23 @@ export const MediaDeletion = Schema.Struct({
 });
 export type MediaDeletion = typeof MediaDeletion.Type;
 export const MediaList = Schema.Array(MediaItem);
-export const ApiErrorResponse = Schema.Struct({ error: Schema.String });
+export const ErrorParameters = Schema.Struct({
+  name: Schema.optionalKey(Schema.String),
+  limit: Schema.optionalKey(Schema.Number),
+  status: Schema.optionalKey(Schema.Number),
+});
+export type ErrorParameters = typeof ErrorParameters.Type;
+export const ApiErrorResponse = Schema.Struct({
+  parameters: Schema.optional(ErrorParameters),
+  error: Schema.String,
+  code: Schema.optional(
+    Schema.Literals(
+      Object.keys(errorMessages).filter((key): key is keyof typeof errorMessages =>
+        Object.hasOwn(errorMessages, key),
+      ),
+    ),
+  ),
+});
 export const SetRecordingTags = Schema.Struct({ tagIds: TagIds });
 export const ChangeRecordingTags = Schema.Struct({
   mediaIds: Schema.Array(MediaId).check(

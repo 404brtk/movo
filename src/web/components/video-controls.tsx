@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { RefObject } from "react";
 import {
   ClosedCaptionIcon,
@@ -36,6 +37,7 @@ export interface Subtitles {
 }
 
 function SubtitlesMenu({ subtitles }: { subtitles: Subtitles }) {
+  const { t } = useTranslation("common");
   const { language, nameOf, choose } = useRecordingLanguage();
   return (
     <DropdownMenu>
@@ -47,14 +49,18 @@ function SubtitlesMenu({ subtitles }: { subtitles: Subtitles }) {
             className={`${overlayButtonClassName} data-active:bg-white/20`}
           />
         }
-        aria-label={subtitles.showing ? `Subtitles: ${nameOf(language)}` : "Subtitles: off"}
+        aria-label={
+          subtitles.showing
+            ? t("subtitleLanguage", { language: nameOf(language) })
+            : t("subtitlesOff")
+        }
         data-active={subtitles.showing ? "" : undefined}
       >
         <HugeiconsIcon icon={ClosedCaptionIcon} aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto max-w-64 min-w-52">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Subtitles</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("subtitles")}</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={subtitles.showing ? (language ?? originalValue) : offValue}
             onValueChange={(value) => {
@@ -63,13 +69,13 @@ function SubtitlesMenu({ subtitles }: { subtitles: Subtitles }) {
             }}
           >
             <DropdownMenuRadioItem value={offValue} closeOnClick>
-              Off
+              {t("off")}
             </DropdownMenuRadioItem>
             <LanguageRadioItems />
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         <p className="px-2 pt-1 pb-1.5 text-[11.5px]/4 text-pretty text-muted-foreground">
-          Also changes the language of the page.
+          {t("alsoChanges")}
         </p>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -85,6 +91,7 @@ export function VideoControls({
   frame: RefObject<HTMLElement | null>;
   subtitles: Subtitles | null;
 }) {
+  const { t } = useTranslation("common");
   const { state, controls } = playback;
   return (
     <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-x-2.5 gap-y-1 bg-linear-to-b from-transparent to-[oklch(0.15_0.02_262/0.55)] px-3.5 pt-7 pb-3 text-white transition-opacity duration-200 ease-snappy text-shadow-[0_1px_2px_oklch(0_0_0/0.4)] @max-sm:gap-x-1.5 @max-sm:px-2.5 video-idle:opacity-0 [&_svg]:drop-shadow-[0_1px_2px_oklch(0_0_0/0.4)]">
@@ -104,7 +111,7 @@ export function VideoControls({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Mute"
+        aria-label={t("mute")}
         aria-pressed={state.muted}
         className={`${overlayButtonClassName} pointer-coarse:hidden`}
         onClick={controls.toggleMute}
@@ -116,7 +123,7 @@ export function VideoControls({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Full screen"
+        aria-label={t("fullScreen")}
         className={overlayButtonClassName}
         onClick={() => {
           if (document.fullscreenElement) void document.exitFullscreen();

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { LibraryQuery } from "../../shared/contracts/library.ts";
@@ -10,16 +11,17 @@ export function LibraryFilters({
   search: LibraryQuery;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation("library");
   const navigate = useNavigate({ from: "/" });
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2.5">
       <SegmentedChoice
-        label="Type"
+        label={t("type")}
         size="sm"
         options={[
-          ["any", "All"],
-          ["audio", "Audio"],
-          ["video", "Video"],
+          ["any", t("all")],
+          ["audio", t("audio")],
+          ["video", t("video")],
         ]}
         value={search.kind ?? "any"}
         onValueChange={(kind) =>
@@ -29,12 +31,12 @@ export function LibraryFilters({
         }
       />
       <SegmentedChoice
-        label="Transcript"
+        label={t("transcript")}
         size="sm"
         options={[
-          ["any", "Any"],
-          ["available", "Transcribed"],
-          ["missing", "Not yet"],
+          ["any", t("any")],
+          ["available", t("transcribed")],
+          ["missing", t("notYet")],
         ]}
         value={search.transcript ?? "any"}
         onValueChange={(transcript) =>

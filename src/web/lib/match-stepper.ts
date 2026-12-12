@@ -1,3 +1,4 @@
+import i18n from "../i18n.ts";
 import { type KeyboardEvent, useState } from "react";
 
 export type StepDirection = 1 | -1;
@@ -25,14 +26,6 @@ export const stepOnEnter =
     step(event.shiftKey ? -1 : 1);
   };
 
-export interface CountUnit {
-  one: string;
-  many: string;
-}
-
-export const counted = (count: number, unit: CountUnit) =>
-  `${count} ${count === 1 ? unit.one : unit.many}`;
-
 export interface MatchCount {
   position: string;
   unit?: string;
@@ -50,10 +43,19 @@ export function matchCountLabel(
     index: number;
     count: number;
   },
-  unit: CountUnit,
+  unit: "passage" | "match",
 ): MatchCount {
   if (!searching || !previewCurrent) return { position: "" };
-  return count > 0
-    ? { position: `${index + 1} of ${count}`, unit: count === 1 ? unit.one : unit.many }
-    : { position: `No ${unit.many}` };
+  if (!count)
+    return {
+      position:
+        unit === "passage" ? i18n.t("transcript:noPassages") : i18n.t("transcript:noMatches"),
+    };
+  return {
+    position: i18n.t("transcript:position", { index: index + 1, count }),
+    unit:
+      unit === "passage"
+        ? i18n.t("transcript:passageUnit", { count })
+        : i18n.t("transcript:matchUnit", { count }),
+  };
 }

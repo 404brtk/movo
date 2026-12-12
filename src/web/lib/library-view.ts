@@ -1,11 +1,8 @@
+import i18n from "../i18n.ts";
 import type { LibraryItem, LibraryQuery, LibrarySort } from "../../shared/contracts/library.ts";
 import { formatBytes, formatDuration } from "./format.ts";
 
 const dayInMs = 86_400_000;
-const shortMonth = new Intl.DateTimeFormat("en-US", { month: "short" });
-const monthName = new Intl.DateTimeFormat("en-GB", { month: "long" });
-const monthAndYear = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
-
 const startOfDay = (timestamp: number) => new Date(timestamp).setHours(0, 0, 0, 0);
 const sameYear = (first: number, second: number) =>
   new Date(first).getFullYear() === new Date(second).getFullYear();
@@ -16,41 +13,59 @@ function startOfLastSevenDays(now: number) {
   return day.getTime();
 }
 
+function daysSince(timestamp: number, now: number) {
+  return Math.round((startOfDay(now) - startOfDay(timestamp)) / dayInMs);
+}
+
 export function formatImportDay(timestamp: number, now = Date.now()) {
-  const daysAgo = Math.round((startOfDay(now) - startOfDay(timestamp)) / dayInMs);
-  if (daysAgo <= 0) return "Today";
-  if (daysAgo === 1) return "Yesterday";
+  const daysAgo = daysSince(timestamp, now);
+  if (daysAgo <= 0) return i18n.t("today");
+  if (daysAgo === 1) return i18n.t("yesterday");
   const date = new Date(timestamp);
-  const day = `${date.getDate()} ${shortMonth.format(date)}`;
+  const month = new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: "short" }).format(date);
+  const day = `${date.getDate()} ${month}`;
   return sameYear(timestamp, now) ? day : `${day} ${date.getFullYear()}`;
 }
 
-const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-
 export function formatDayAndTime(timestamp: number, separator = ", ", now = Date.now()) {
   const day = formatImportDay(timestamp, now);
-  const relative = day === "Today" || day === "Yesterday";
-  return `${relative ? day.toLowerCase() : day}${separator}${clock.format(timestamp)}`;
+  const relative = daysSince(timestamp, now) <= 1;
+  const clock = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return `${relative ? day.toLocaleLowerCase(i18n.resolvedLanguage) : day}${separator}${clock.format(timestamp)}`;
+}
+
+function periodId(timestamp: number, now: number) {
+  if (timestamp >= startOfLastSevenDays(now)) return "recent";
+  const date = new Date(timestamp);
+  return `${date.getFullYear()}-${date.getMonth()}`;
 }
 
 export function importPeriod(timestamp: number, now = Date.now()) {
-  if (timestamp >= startOfLastSevenDays(now)) return "Last 7 days";
-  if (!sameYear(timestamp, now)) return monthAndYear.format(timestamp);
-  return new Date(timestamp).getMonth() === new Date(now).getMonth()
-    ? `Earlier in ${monthName.format(timestamp)}`
-    : monthName.format(timestamp);
+  if (periodId(timestamp, now) === "recent") return i18n.t("library:recent");
+  const currentYear = sameYear(timestamp, now);
+  const month = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+    month: "long",
+    year: currentYear ? undefined : "numeric",
+  }).format(timestamp);
+  return currentYear && new Date(timestamp).getMonth() === new Date(now).getMonth()
+    ? i18n.t("library:earlier", { month })
+    : month;
 }
 
 export function groupByImportPeriod<Item extends { importedAt: number }>(
   items: readonly Item[],
   now = Date.now(),
 ) {
-  const groups: { label: string; items: Item[] }[] = [];
+  const groups: { id: string; label: string; items: Item[] }[] = [];
   for (const item of items) {
-    const label = importPeriod(item.importedAt, now);
+    const id = periodId(item.importedAt, now);
     const current = groups.at(-1);
-    if (current?.label === label) current.items.push(item);
-    else groups.push({ label, items: [item] });
+    if (current?.id === id) current.items.push(item);
+    else groups.push({ id, label: importPeriod(item.importedAt, now), items: [item] });
   }
   return groups;
 }
@@ -59,16 +74,18 @@ export function groupLibraryItems(
   items: readonly LibraryItem[],
   sort: LibrarySort,
   now = Date.now(),
-): { label: string | null; items: readonly LibraryItem[] }[] {
+): { id: string; label: string | null; items: readonly LibraryItem[] }[] {
   const pinned = items.filter((item) => item.pinnedAt !== null);
   const others = items.filter((item) => item.pinnedAt === null);
   const datedGroups = sort === "newest" || sort === "oldest";
   const otherGroups = datedGroups
     ? groupByImportPeriod(others, now)
     : others.length > 0
-      ? [{ label: pinned.length > 0 ? "Other recordings" : null, items: others }]
+      ? [{ id: "other", label: pinned.length > 0 ? i18n.t("library:other") : null, items: others }]
       : [];
-  return pinned.length > 0 ? [{ label: "Pinned", items: pinned }, ...otherGroups] : otherGroups;
+  return pinned.length > 0
+    ? [{ id: "pinned", label: i18n.t("library:pinned"), items: pinned }, ...otherGroups]
+    : otherGroups;
 }
 
 export const canStartTranscription = (item: LibraryItem) =>
@@ -81,7 +98,7 @@ export function describeMedia(item: LibraryItem, { detailed }: { detailed: boole
     detailed
       ? item.fileRemovedAt === null
         ? formatBytes(item.byteSize)
-        : "Saved copy removed"
+        : i18n.t("library:removed")
       : null,
     formatImportDay(item.importedAt),
   ]
@@ -89,41 +106,17 @@ export function describeMedia(item: LibraryItem, { detailed }: { detailed: boole
     .join(" · ");
 }
 
-export const sortLabels: Record<LibrarySort, string> = {
-  relevance: "Best match",
-  newest: "Newest",
-  oldest: "Oldest",
-  title: "Title",
-};
-
-const kindNouns = { audio: "audio recordings", video: "videos" } as const;
-const otherKinds = { audio: "videos", video: "audio recordings" } as const;
-const transcriptAdjectives = { available: "transcribed", missing: "untranscribed" } as const;
-
 export function describeNoMatches({ q, kind, transcript, tags }: LibraryQuery) {
-  const noun = [
-    transcript ? transcriptAdjectives[transcript] : null,
-    kind ? kindNouns[kind] : "recordings",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const type = i18n.t(`library:noMatchType.${kind ?? "all"}.${transcript ?? "all"}`);
   const query = q?.trim();
   if (!query)
     return {
-      title: `No ${noun} match these filters`,
-      description: "Clear the filters to see every recording.",
+      title: i18n.t("library:noFilterMatch", { type }),
+      description: i18n.t("library:hints.clear"),
     };
-  const widen = kind
-    ? `include ${otherKinds[kind]} too`
-    : transcript
-      ? "include recordings with any transcript"
-      : tags
-        ? "remove a tag"
-        : null;
+  const hint = kind ?? (transcript ? "transcript" : tags ? "tags" : "query");
   return {
-    title: `No ${noun} match “${query}”`,
-    description: widen
-      ? `Check the spelling, try other words, or ${widen}.`
-      : "Check the spelling or try other words.",
+    title: i18n.t("library:noQueryMatch", { type, query }),
+    description: i18n.t(`library:hints.${hint}`),
   };
 }

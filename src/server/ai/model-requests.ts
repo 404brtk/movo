@@ -9,8 +9,7 @@ import { modelOutputTimeout, streamResponse, type ModelRequest } from "./passage
 
 export const cloudConcurrency = 2;
 
-const disconnected = () =>
-  new MediaError("unavailable", "The model connection was removed. Connect a model and try again.");
+const disconnected = () => MediaError.fromCode("unavailable", "modelDisconnected");
 
 const rejectedKey = (error: unknown) => {
   const status = providerError(error)?.statusCode;

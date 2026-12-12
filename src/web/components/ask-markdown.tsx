@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { createContext, use } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ElementContent, Root } from "hast";
@@ -62,7 +63,10 @@ const components: Components = {
       </a>
     );
   },
-  img: ({ alt }) => <span className="text-muted-foreground">[{alt || "image"}]</span>,
+  img: function ImageDescription({ alt }) {
+    const { t } = useTranslation("ask");
+    return <span className="text-muted-foreground">[{alt || t("image")}]</span>;
+  },
   p: ({ children }) => <p className="my-2 first:mt-0 last:mb-0">{children}</p>,
   ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-5">{children}</ul>,
   ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-5">{children}</ol>,

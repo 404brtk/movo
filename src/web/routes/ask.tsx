@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
 import { useState } from "react";
 import {
   ArrowLeft02Icon,
@@ -46,11 +48,7 @@ export const Route = createFileRoute("/ask")({
   component: AskLibrary,
 });
 
-const librarySuggestions = [
-  "What was decided across my recordings?",
-  "Where does anyone mention a deadline?",
-  "Everything said about the budget",
-] as const;
+const librarySuggestions = ["decisions", "deadline", "budget"] as const;
 
 function useLibrary() {
   const library = useQuery(mediaListOptions({}));
@@ -74,6 +72,8 @@ function useOpenChat() {
 }
 
 function TranscribeRest({ items }: { items: LibraryList["items"] }) {
+  const { t } = useTranslation("ask");
+
   const queryClient = useQueryClient();
   const waiting = items.filter(
     (item) =>
@@ -101,7 +101,7 @@ function TranscribeRest({ items }: { items: LibraryList["items"] }) {
         onClick={() => transcribe.mutate()}
       >
         {transcribe.isPending ? <Spinner /> : null}
-        Transcribe the rest
+        {t("transcribeRest")}
       </Button>
       {transcribe.error ? (
         <p role="alert" className="w-full text-xs text-destructive">
@@ -113,14 +113,15 @@ function TranscribeRest({ items }: { items: LibraryList["items"] }) {
 }
 
 function coverage(total: number, transcribed: number) {
-  if (total === 0) return "Your library is empty. Import or download a recording first.";
-  if (transcribed === total)
-    return `All ${total} ${total === 1 ? "recording has" : "recordings have"} a transcript.`;
+  if (total === 0) return i18n.t("ask:emptyLibrary");
+  if (transcribed === total) return i18n.t("ask:allTranscribed", { count: total });
   const rest = total - transcribed;
-  return `${transcribed} of ${total} recordings have a transcript. The other ${rest} ${rest === 1 ? "is" : "are"} matched by title only.`;
+  return i18n.t("ask:coverage", { count: rest, transcribed, total });
 }
 
 function LibraryStart() {
+  const { t } = useTranslation("ask");
+
   const openChat = useOpenChat();
   const needsConnection = useNeedsConnection();
   const [scope, setScope] = useState<ChatScope | null>(null);
@@ -129,16 +130,13 @@ function LibraryStart() {
   const chats = useQuery(chatListOptions(null));
   const state = useAskChat({ mediaId: null, chatId: null, onChatChange: openChat, scope });
   const block: ComposerBlock | null =
-    library.isSuccess && transcribed === 0
-      ? { reason: "Transcribe a recording to ask across your library" }
-      : null;
+    library.isSuccess && transcribed === 0 ? { reason: t("transcriptNeeded") } : null;
   const items = library.data?.items ?? [];
   return (
     <main className="mx-auto max-w-[800px] px-5 pt-9 pb-16">
-      <h1 className="text-[28px]/[34px] font-semibold tracking-[-0.025em]">Ask</h1>
+      <h1 className="text-[28px]/[34px] font-semibold tracking-[-0.025em]">{t("title")}</h1>
       <p className="mt-1.5 max-w-[620px] text-[14px]/[22px] text-pretty text-muted-foreground">
-        Questions across everything you have transcribed. Answers come back with the recordings and
-        moments they are from.
+        {t("introduction")}
       </p>
       {needsConnection ? (
         <div className="mt-6 rounded-[16px] p-5 shadow-card">
@@ -160,16 +158,16 @@ function LibraryStart() {
             <p>{library.data ? coverage(items.length, transcribed) : null}</p>
             <TranscribeRest items={items} />
           </div>
-          <ul aria-label="Suggestions" className="mt-5 flex flex-wrap gap-2">
+          <ul aria-label={t("suggestions")} className="mt-5 flex flex-wrap gap-2">
             {librarySuggestions.map((suggestion) => (
               <li key={suggestion}>
                 <button
                   type="button"
                   disabled={block !== null || state.model === null || state.send.isPending}
-                  onClick={() => state.send.mutate({ text: suggestion, passage: null })}
+                  onClick={() => state.send.mutate({ text: t(suggestion), passage: null })}
                   className="rounded-[10px] px-3 py-2 text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--color-border)] outline-none hover:bg-subtle focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45"
                 >
-                  {suggestion}
+                  {t(suggestion)}
                 </button>
               </li>
             ))}
@@ -182,7 +180,7 @@ function LibraryStart() {
             id="recent-chats"
             className="mb-1.5 text-xs/[normal] font-medium text-muted-foreground"
           >
-            Recent
+            {t("recent")}
           </h2>
           <ul className="-mx-2.5">
             {chats.data?.map((chat) => (
@@ -196,10 +194,12 @@ function LibraryStart() {
                     <AccentIcon icon={BubbleChatIcon} size={20} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm/5 font-medium">{chat.title}</span>
+                    <span className="block truncate text-sm/5 font-medium">
+                      {chat.title ?? t("newChat")}
+                    </span>
                     <span className="block truncate text-xs/[normal] text-muted-foreground">
-                      {chat.recordingCount} {chat.recordingCount === 1 ? "recording" : "recordings"}{" "}
-                      · {formatDay(chat.updatedAt)}
+                      {t("recordings", { count: chat.recordingCount })} ·{" "}
+                      {formatDay(chat.updatedAt)}
                     </span>
                   </span>
                   <HugeiconsIcon
@@ -224,6 +224,8 @@ function LibraryStart() {
 }
 
 function ChatMenu({ chatId }: { chatId: string }) {
+  const { t } = useTranslation("ask");
+
   const queryClient = useQueryClient();
   const openChat = useOpenChat();
   const [confirming, setConfirming] = useState(false);
@@ -240,14 +242,14 @@ function ChatMenu({ chatId }: { chatId: string }) {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="icon-sm" />}
-          aria-label="More actions"
+          aria-label={t("moreActions")}
         >
           <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-[180px]">
           <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
             <HugeiconsIcon icon={Delete02Icon} aria-hidden="true" />
-            Delete chat…
+            {t("deleteChatMenu")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -255,11 +257,11 @@ function ChatMenu({ chatId }: { chatId: string }) {
         open={confirming}
         onOpenChange={setConfirming}
         icon={Delete02Icon}
-        title="Delete this chat?"
-        description="The questions and answers are removed. Recordings and transcripts stay."
-        keep="Keep"
-        confirm="Delete chat"
-        pending="Deleting…"
+        title={t("deleteChatTitle")}
+        description={t("deleteChatBody")}
+        keep={t("keep")}
+        confirm={t("deleteChat")}
+        pending={t("deleting")}
         severity="permanent"
         busy={remove.isPending}
         error={remove.error?.message ?? null}
@@ -270,6 +272,8 @@ function ChatMenu({ chatId }: { chatId: string }) {
 }
 
 function LibraryChat({ chatId }: { chatId: string }) {
+  const { t } = useTranslation("ask");
+
   const openChat = useOpenChat();
   const needsConnection = useNeedsConnection();
   const { recordings } = useLibrary();
@@ -281,12 +285,12 @@ function LibraryChat({ chatId }: { chatId: string }) {
       <div className="-mr-1.5 -ml-2.5 flex items-center justify-between">
         <Link to="/ask" search={{}} className={buttonVariants({ variant: "ghost", size: "sm" })}>
           <HugeiconsIcon icon={ArrowLeft02Icon} data-icon="inline-start" aria-hidden="true" />
-          Ask
+          {t("title")}
         </Link>
         <ChatMenu chatId={chatId} />
       </div>
       <h1 className="mt-3 truncate border-b pb-4 text-[22px]/[30px] font-semibold tracking-[-0.02em]">
-        {detail?.chat.title ?? " "}
+        {detail ? (detail.chat.title ?? t("newChat")) : " "}
       </h1>
       {state.chat.isError ? (
         <p role="alert" className="mt-4 text-sm text-destructive">
@@ -295,7 +299,7 @@ function LibraryChat({ chatId }: { chatId: string }) {
       ) : null}
       {state.chat.isPending ? (
         <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-          <Spinner /> Loading chat…
+          <Spinner /> {t("loadingChat")}
         </p>
       ) : null}
       <div className="-mx-4 flex min-h-0 flex-1 flex-col">

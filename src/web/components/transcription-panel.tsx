@@ -1,3 +1,5 @@
+import { jobError } from "../lib/errors.ts";
+import { useTranslation } from "react-i18next";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Search01Icon, SearchReplaceIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -6,7 +8,7 @@ import { maxSearchLength } from "../../shared/contracts/library.ts";
 import type { ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import type { TranslationView } from "../../shared/contracts/translations.ts";
-import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { transcriptSpeakers } from "../lib/speaker-labels.ts";
 import { transcriptionOptions } from "../lib/api.ts";
 import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
@@ -65,8 +67,9 @@ function ToolsZone({ children }: { children: ReactNode }) {
 }
 
 function ToolsRow({ start, end }: { start?: ReactNode; end: ReactNode }) {
+  const { t } = useTranslation("transcript");
   return (
-    <div role="toolbar" aria-label="Transcript" className="flex h-9 items-center gap-1.5">
+    <div role="toolbar" aria-label={t("transcript")} className="flex h-9 items-center gap-1.5">
       {start}
       <div className="ml-auto flex items-center gap-1.5">{end}</div>
     </div>
@@ -100,6 +103,7 @@ function TranscriptView({
   toolbarAction: ReactNode;
   status: ReactNode;
 }) {
+  const { t } = useTranslation("transcript");
   const { mediaId, language } = version;
   const filter = useSpeakerFilter(transcript);
   const search = useTranscriptSearch(transcript, filter.chosen);
@@ -230,7 +234,7 @@ function TranscriptView({
                       data-icon="inline-start"
                       aria-hidden="true"
                     />
-                    <span className="max-sm:sr-only">Search</span>
+                    <span className="max-sm:sr-only">{t("search")}</span>
                     <Kbd aria-hidden="true" className="ml-0.5 max-sm:hidden">
                       {searchShortcut.label}
                     </Kbd>
@@ -252,10 +256,10 @@ function TranscriptView({
                           data-icon="inline-start"
                           aria-hidden="true"
                         />
-                        <span className="max-sm:sr-only">Replace</span>
+                        <span className="max-sm:sr-only">{t("replace")}</span>
                       </TooltipTrigger>
                       <TooltipContent>
-                        Find and replace
+                        {t("findReplace")}
                         <span className="ml-1.5 text-background/60 tabular-nums">
                           {replaceShortcut.label}
                         </span>
@@ -301,9 +305,7 @@ function TranscriptView({
         />
       ) : (
         <p className="text-[15px]/6 text-muted-foreground">
-          {edited
-            ? "Every passage was removed. Restore an earlier version from History."
-            : "No speech was detected in this recording."}
+          {edited ? t("allRemoved") : t("noSpeech")}
         </p>
       )}
     </>
@@ -327,6 +329,7 @@ export function TranscriptionPanel({
   revealMs?: number | undefined;
   toolbarAction?: ReactNode;
 }) {
+  const { t } = useTranslation("transcript");
   const query = useQuery(transcriptionOptions(mediaId));
   const [confirmingRetry, setConfirmingRetry] = useState(false);
   const job = query.data;
@@ -344,12 +347,12 @@ export function TranscriptionPanel({
             {recordingLanguage.viewError.message}
           </p>
           <Button variant="outline" size="sm" onClick={recordingLanguage.retryView}>
-            Try again
+            {t("retry")}
           </Button>
         </div>
       ) : null}
       {query.isPending ? (
-        <output aria-label="Loading transcript" className="grid gap-3 opacity-50">
+        <output aria-label={t("loadingTranscript")} className="grid gap-3 opacity-50">
           <Skeleton className="h-3 w-12 rounded-full" />
           <Skeleton className="h-3.5 w-full rounded-full" />
           <Skeleton className="h-3.5 w-3/4 rounded-full" />
@@ -359,7 +362,7 @@ export function TranscriptionPanel({
         <div role="alert" className="space-y-4 rounded-lg border p-6">
           <p className="text-sm">{query.error.message}</p>
           <Button variant="outline" onClick={() => void query.refetch()}>
-            Try again
+            {t("retry")}
           </Button>
         </div>
       ) : null}
@@ -370,9 +373,9 @@ export function TranscriptionPanel({
       ) : null}
       {query.isSuccess && job === null && fileAvailable ? (
         <NoTranscriptCard
-          title="No transcript yet"
-          description="Movo transcribes this recording on this computer. You can keep browsing while it runs, and search what was said once it finishes."
-          action="Transcribe"
+          title={t("noTranscript")}
+          description={t("transcribeHint")}
+          action={t("transcribe")}
           pending={action.isPending}
           onStart={() => action.mutate("start")}
         />
@@ -393,34 +396,32 @@ export function TranscriptionPanel({
       ) : null}
       {job && (job.status === "failed" || job.status === "interrupted") && !fileAvailable ? (
         <p role="alert" className="text-[13px]/5 wrap-anywhere text-destructive">
-          {job.error}
+          {job.error && jobError(job.error)}
         </p>
       ) : null}
       {job?.status === "cancelled" && !transcript && fileAvailable ? (
         <NoTranscriptCard
-          title="Transcription stopped"
-          description="It was cancelled before it finished. Start it again whenever you like."
-          action="Transcribe"
+          title={t("stopped")}
+          description={t("stoppedHint")}
+          action={t("transcribe")}
           pending={action.isPending}
           onStart={() => action.mutate("retry")}
         />
       ) : null}
       {job?.cleanupError && job.cleanupError !== job.error ? (
         <p role="alert" className="text-[13px]/5 wrap-anywhere text-warning">
-          {job.cleanupError}
+          {jobError(job.cleanupError)}
         </p>
       ) : null}
       {transcript && job && !["completed", "cancelled"].includes(job.status) ? (
         <p className="text-xs text-muted-foreground">
-          {active
-            ? "Showing the previous transcript until the new one completes."
-            : "Showing the previous transcript."}
+          {active ? t("untilComplete") : t("previous")}
         </p>
       ) : null}
     </>
   );
   return (
-    <section aria-label="Transcription">
+    <section aria-label={t("transcription")}>
       {shown ? (
         <TranscriptView
           key={shown.version.language ?? "original"}
@@ -465,6 +466,7 @@ function originalText(originals: TranslationView["originals"], startMs: number, 
 }
 
 function useShownVersion(job: TranscriptionJob | null | undefined): ShownVersion | null {
+  const { t } = useTranslation("transcript");
   const describeResult = useResultDescription();
   const { mediaId, language, view, nameOf, statusOf } = useRecordingLanguage();
   const transcript = job?.transcript;
@@ -489,7 +491,7 @@ function useShownVersion(job: TranscriptionJob | null | undefined): ShownVersion
       revision: job.revision,
       resultRevision: job.resultRevision,
       editable: !isActiveTranscription(job),
-      result: { name: "transcription result", details: describeResult(job, { devices: true }) },
+      result: { name: t("result"), details: describeResult(job, { devices: true }) },
       original: undefined,
     };
   if (!view) return null;
@@ -501,7 +503,7 @@ function useShownVersion(job: TranscriptionJob | null | undefined): ShownVersion
     resultRevision: view.resultRevision,
     editable: !(status?.scope === "all" && ["queued", "running"].includes(status.status)),
     result: {
-      name: `${nameOf(language)} translation`,
+      name: t("translation", { language: nameOf(language) }),
       details: status ? translatedBy(status) : "",
     },
     original,

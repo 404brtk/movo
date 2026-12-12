@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import i18n from "../../../../src/web/i18n.ts";
 import type { LibraryItem } from "../../../../src/shared/contracts/library.ts";
 import {
   describeMedia,
@@ -127,4 +128,23 @@ describe("no matches copy", () => {
   ] as const)("describes %o", (search, title, description) => {
     expect(describeNoMatches(search)).toEqual({ title, description });
   });
+});
+
+it("changes period labels without changing the groups when switching languages", async () => {
+  const recordings = [item, { ...item, id: "older", importedAt: at(2026, 9, 1) }];
+  const groups = () => groupLibraryItems(recordings, "newest", now);
+  const before = groups();
+  try {
+    await i18n.changeLanguage("pl");
+    expect(groups().map(({ label }) => label)).toEqual(["Ostatnie 7 dni", "wrzesień"]);
+    expect(groups().map(({ id, items }) => [id, items])).toEqual(
+      before.map(({ id, items }) => [id, items]),
+    );
+    expect(formatImportDay(at(2026, 10, 13), now)).toBe("Wczoraj");
+    expect(describeNoMatches({ kind: "audio", transcript: "available", q: "Plan A" }).title).toBe(
+      "Żadne nagrania audio z transkrypcją nie pasują do zapytania „Plan A”",
+    );
+  } finally {
+    await i18n.changeLanguage("en");
+  }
 });

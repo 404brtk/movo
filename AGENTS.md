@@ -13,6 +13,12 @@ A local browser application for managing media and optional local transcription.
 - Jobs continue independently of browser requests. Invoke external executables with argument arrays, and keep managed files separate from imported originals.
 - Model weights are optional at startup and downloaded only through an explicit action. Ordinary tests run without model downloads, media websites or credentials.
 
+## Interface languages
+
+- Use react-i18next with the existing feature namespaces in `src/web/locales`. Add English and Polish messages together. Use complete messages, named interpolation variables and `count` for plurals.
+- Translate at render time. Keep stable IDs in state, query keys, persisted data and URLs. The interface language is independent of the selected transcript language.
+- For a new fixed media error use `MediaError.fromCode`, add its English diagnostic to `src/shared/contracts/error-messages.json` and the matching Polish entry to `src/web/locales/pl/errors.json`.
+
 ## Verification
 
 - For test placement, test changes and behavior regressions, follow [docs/testing.md](docs/testing.md).

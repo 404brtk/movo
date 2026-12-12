@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   ArrowDown01Icon,
@@ -60,21 +61,21 @@ const cardClassName = (first: boolean) =>
   );
 
 function LocalServerCard({ server, first }: { server: LocalServer; first: boolean }) {
+  const { t } = useTranslation("ask");
+
   const [modelId, setModelId] = useState(server.modelIds[0] ?? "");
   const connect = useConnectService();
   const count = server.modelIds.length;
   return (
-    <section aria-label={`${server.name} on this computer`} className={cardClassName(first)}>
+    <section aria-label={t("modelLocal", { name: server.name })} className={cardClassName(first)}>
       <CardTitle
         icon={LaptopIcon}
-        title={`${server.name} on this computer`}
+        title={t("modelLocal", { name: server.name })}
         description={
           count === 0 ? (
-            <StatusIndicator tone="idle">Running · no model loaded</StatusIndicator>
+            <StatusIndicator tone="idle">{t("runningEmpty")}</StatusIndicator>
           ) : (
-            <StatusIndicator tone="success">
-              {`Running · ${count} ${count === 1 ? "model" : "models"}`}
-            </StatusIndicator>
+            <StatusIndicator tone="success">{t("runningModels", { count })}</StatusIndicator>
           )
         }
       />
@@ -82,7 +83,7 @@ function LocalServerCard({ server, first }: { server: LocalServer; first: boolea
         <div className="mt-3 flex gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label={`Model: ${modelId}`}
+              aria-label={t("modelId", { modelId })}
               className={cn(
                 buttonVariants({ variant: "outline" }),
                 "min-w-0 flex-1 justify-start font-normal",
@@ -114,12 +115,12 @@ function LocalServerCard({ server, first }: { server: LocalServer; first: boolea
             }
           >
             {connect.isPending ? <Spinner /> : null}
-            Use it
+            {t("useModel")}
           </Button>
         </div>
       ) : (
         <p className="mt-2 text-xs text-muted-foreground">
-          Load a model in {server.name} to ask with it.
+          {t("loadModel", { name: server.name })}
         </p>
       )}
       {connect.error ? (
@@ -127,24 +128,19 @@ function LocalServerCard({ server, first }: { server: LocalServer; first: boolea
           {connect.error.message}
         </p>
       ) : (
-        <p className="mt-2.5 text-xs/[18px] text-pretty text-muted-foreground">
-          Private: nothing leaves this computer. Answers come slower and simpler than from cloud
-          models.
-        </p>
+        <p className="mt-2.5 text-xs/[18px] text-pretty text-muted-foreground">{t("private")}</p>
       )}
     </section>
   );
 }
 
 function NothingLocalCard() {
+  const { t } = useTranslation("ask");
+
   const local = useQuery(localServersOptions);
   return (
-    <section aria-label="Run a model on this computer" className={cardClassName(false)}>
-      <CardTitle
-        icon={LaptopIcon}
-        title="Run a model on this computer"
-        description="Free and private, with Ollama, LM Studio, Jan or llama-server"
-      />
+    <section aria-label={t("runLocal")} className={cardClassName(false)}>
+      <CardTitle icon={LaptopIcon} title={t("runLocal")} description={t("localServices")} />
       <div className="mt-3 flex gap-2">
         <a
           href="https://ollama.com/download"
@@ -152,7 +148,7 @@ function NothingLocalCard() {
           rel="noreferrer"
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
-          Get Ollama
+          {t("getOllama")}
         </a>
         <Button
           variant="ghost"
@@ -162,55 +158,51 @@ function NothingLocalCard() {
           onClick={() => void local.refetch()}
         >
           {local.isFetching ? <Spinner /> : null}
-          {local.isFetching ? "Checking…" : "Check again"}
+          {local.isFetching ? t("checking") : t("checkAgain")}
         </Button>
       </div>
-      <p className="mt-2.5 text-xs/[18px] text-pretty text-muted-foreground">
-        None is running right now. Open one and it shows up here within a few seconds.
-      </p>
+      <p className="mt-2.5 text-xs/[18px] text-pretty text-muted-foreground">{t("noneRunning")}</p>
     </section>
   );
 }
 
 function KeyCard({ first }: { first: boolean }) {
+  const { t } = useTranslation("ask");
+
   const [kind, setKind] = useState<ProviderKind>("anthropic");
   return (
-    <section aria-label="Use an API key" className={cardClassName(first)}>
-      <CardTitle
-        icon={Key01Icon}
-        title="Use an API key"
-        description="Stronger answers, billed by the provider"
-      />
+    <section aria-label={t("useKey")} className={cardClassName(first)}>
+      <CardTitle icon={Key01Icon} title={t("useKey")} description={t("cloudDescription")} />
       <div className="mt-3 grid gap-2.5 [&_[role=group]]:w-full [&_[role=group]>*]:flex-1">
         <SegmentedChoice
-          label="Service"
+          label={t("service")}
           options={providerKinds.map((value) => [value, providerNames[value]] as const)}
           value={kind}
           onValueChange={setKind}
         />
-        <ProviderKeyForm key={kind} kind={kind} linkText={first ? "Get a key on" : "Get a key"} />
+        <ProviderKeyForm key={kind} kind={kind} linkText={first ? t("getKeyOn") : undefined} />
       </div>
     </section>
   );
 }
 
 export function AskConnect({ purpose = "ask" }: { purpose?: "ask" | "translation" }) {
+  const { t } = useTranslation("ask");
+
   const local = useQuery(localServersOptions);
   const servers = local.data ?? [];
   const localFirst = servers.length > 0;
   return (
     <div className="flex min-h-full flex-col gap-4">
       <div>
-        <h3 className="text-[17px]/6 font-semibold tracking-[-0.01em]">Connect a model</h3>
+        <h3 className="text-[17px]/6 font-semibold tracking-[-0.01em]">{t("connectModel")}</h3>
         <p className="mt-1 text-[13px]/5 text-pretty text-muted-foreground">
-          {purpose === "translation"
-            ? "Connect a model to translate this transcript."
-            : "Ask needs a model to answer with. Pick one now — you can switch in any chat, or later in Settings."}
+          {purpose === "translation" ? t("connectForTranslation") : t("connectForAsk")}
         </p>
       </div>
       {local.isPending ? (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Spinner /> Looking for models on this computer…
+          <Spinner /> {t("findingModels")}
         </p>
       ) : localFirst ? (
         <>
@@ -232,9 +224,7 @@ export function AskConnect({ purpose = "ask" }: { purpose?: "ask" | "translation
           aria-hidden="true"
           className="mt-px shrink-0"
         />
-        {purpose === "translation"
-          ? "The transcript text goes to the model you choose when you start the translation."
-          : "Your question and the transcript pages it reads go to the model you connect. Keys stay in Movo's data on this computer."}
+        {purpose === "translation" ? t("translationPrivacy") : t("askPrivacy")}
       </p>
     </div>
   );

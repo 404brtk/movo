@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import {
   ArrowDown01Icon,
@@ -36,6 +37,7 @@ export const chosenLanguage = (value: unknown) =>
   Schema.is(TranslationLanguage)(value) ? value : null;
 
 export function LanguageRadioItems() {
+  const { t } = useTranslation("recording");
   const { saved, nameOf, originalLanguage } = useRecordingLanguage();
   return (
     <>
@@ -43,7 +45,7 @@ export function LanguageRadioItems() {
         <span className="grid gap-0.5 py-0.5">
           {nameOf(null)}
           {originalLanguage ? (
-            <span className="text-[11.5px] text-muted-foreground">Original</span>
+            <span className="text-[11.5px] text-muted-foreground">{t("original")}</span>
           ) : null}
         </span>
       </DropdownMenuRadioItem>
@@ -62,6 +64,7 @@ export function LanguageRadioItems() {
 }
 
 export function LanguageMenu() {
+  const { t } = useTranslation("recording");
   const { mediaId, language, nameOf, choose, translate, statusOf } = useRecordingLanguage();
   const client = useQueryClient();
   const [deleting, setDeleting] = useState(false);
@@ -81,7 +84,7 @@ export function LanguageMenu() {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="toggle" size="sm" className="max-sm:w-7 max-sm:px-0" />}
-          aria-label={`Language: ${name}`}
+          aria-label={t("language", { name })}
           data-active={language === null ? undefined : ""}
         >
           <HugeiconsIcon icon={GlobeIcon} data-icon="inline-start" aria-hidden="true" />
@@ -94,7 +97,7 @@ export function LanguageMenu() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto max-w-72 min-w-60">
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Read this recording in</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("readIn")}</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={language ?? originalValue}
               onValueChange={(value) => choose(chosenLanguage(value))}
@@ -105,7 +108,7 @@ export function LanguageMenu() {
           <DropdownMenuGroup className="mt-1.5">
             <DropdownMenuItem onClick={() => translate({ language: null, fresh: false })}>
               <HugeiconsIcon icon={TranslateIcon} aria-hidden="true" />
-              Translate to another language…
+              {t("translateAnother")}
             </DropdownMenuItem>
             {language ? (
               <>
@@ -114,11 +117,11 @@ export function LanguageMenu() {
                   onClick={() => translate({ language, fresh: true })}
                 >
                   <HugeiconsIcon icon={RefreshIcon} aria-hidden="true" />
-                  Translate {name} again…
+                  {t("translateAgainMenu", { name })}
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
                   <HugeiconsIcon icon={Delete02Icon} aria-hidden="true" />
-                  Delete {name}…
+                  {t("deleteVersionMenu", { name })}
                 </DropdownMenuItem>
               </>
             ) : null}
@@ -132,11 +135,11 @@ export function LanguageMenu() {
           remove.reset();
         }}
         icon={Delete02Icon}
-        title={`Delete the ${name} version?`}
-        description={`The ${name} transcript, summary, chapter titles and your fixes in ${name} are deleted. The original stays as it is.`}
-        keep="Keep it"
-        confirm={`Delete ${name}`}
-        pending="Deleting…"
+        title={t("deleteVersion", { name })}
+        description={t("deleteVersionHint", { name })}
+        keep={t("keep")}
+        confirm={t("deleteLanguage", { name })}
+        pending={t("deleting")}
         busy={remove.isPending}
         error={remove.error?.message ?? null}
         severity="permanent"

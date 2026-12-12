@@ -79,6 +79,8 @@ describe("tags HTTP interface", () => {
         const duplicate = await send(app, "POST", "/tags", { name });
         expect(duplicate.status).toBe(409);
         expect(await duplicate.json()).toEqual({
+          code: "duplicateTag",
+          parameters: { name },
           error: `“${name}” already exists. Choose another name.`,
         });
       }
@@ -181,6 +183,8 @@ describe("tags HTTP interface", () => {
       });
       expect(overLimit.status).toBe(409);
       expect(await overLimit.json()).toEqual({
+        code: "recordingTagLimit",
+        parameters: { name: "Second", limit: 20 },
         error: "“Second” would have more than 20 tags. Remove some of its tags first.",
       });
       expect(await browse(app, `tags=${meeting.id}`)).toEqual([]);
@@ -277,7 +281,10 @@ describe("tags HTTP interface", () => {
         body: new Uint8Array(wave),
       });
       expect(response.status).toBe(404);
-      expect(await response.json()).toEqual({ error: "This tag no longer exists." });
+      expect(await response.json()).toEqual({
+        code: "tagMissing",
+        error: "This tag no longer exists.",
+      });
       expect(await browse(app, "")).toEqual([]);
       expect(readdirSync(directory)).not.toContain("media");
       expect(

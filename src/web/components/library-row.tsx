@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -50,6 +51,7 @@ function TitleField({
   item: LibraryItem;
   onClose: (restoreFocus: boolean) => void;
 }) {
+  const { t } = useTranslation("library");
   const rename = useRenameRecording(item);
   const [draft, setDraft] = useState(item.title);
   const input = useRef<HTMLInputElement>(null);
@@ -73,7 +75,7 @@ function TitleField({
 
   return (
     <form
-      aria-label={`Rename ${item.title}`}
+      aria-label={t("renameTitle", { title: item.title })}
       className="relative z-10"
       onSubmit={(event) => {
         event.preventDefault();
@@ -84,7 +86,7 @@ function TitleField({
         <input
           ref={input}
           name="title"
-          aria-label="Title"
+          aria-label={t("recordingTitle")}
           maxLength={512}
           value={draft}
           readOnly={rename.isPending}
@@ -117,7 +119,8 @@ function TitleField({
           aria-hidden="true"
           className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground pointer-coarse:hidden"
         >
-          <Kbd>Enter</Kbd> save <span className="px-0.5">·</span> <Kbd>Esc</Kbd> cancel
+          <Kbd>Enter</Kbd> {t("save")} <span className="px-0.5">·</span> <Kbd>Esc</Kbd>{" "}
+          {t("cancelHint")}
         </p>
       )}
     </form>
@@ -125,6 +128,7 @@ function TitleField({
 }
 
 function SelectionBox({ item, revealOnHover }: { item: LibraryItem; revealOnHover: boolean }) {
+  const { t } = useTranslation("library");
   const management = useLibraryManagement();
   const selecting = management.selected.size > 0;
   return (
@@ -142,7 +146,7 @@ function SelectionBox({ item, revealOnHover }: { item: LibraryItem; revealOnHove
         )}
       />
       <Checkbox
-        aria-label={`Select ${item.title}`}
+        aria-label={t("selectTitle", { title: item.title })}
         checked={management.selected.has(item.id)}
         tabIndex={selecting ? 0 : -1}
         onMouseDown={(event) => {
@@ -177,6 +181,7 @@ export function LibraryRow({
   detailed: boolean;
   className?: string;
 }) {
+  const { t } = useTranslation("library");
   const management = useLibraryManagement();
   const transcribe = useTranscriptionAction(item.id);
   const [engaged, setEngaged] = useState(false);
@@ -263,12 +268,12 @@ export function LibraryRow({
     </span>
   ) : actions.copyState === "failed" ? (
     <span role="alert" className="text-destructive">
-      {copyFailureMessage}
+      {copyFailureMessage()}
     </span>
   ) : actions.copyState === "copied" ? (
     <output className="inline-flex items-center gap-1 text-success">
       <HugeiconsIcon icon={Tick02Icon} aria-hidden="true" className="size-3.5" />
-      Transcript copied
+      {t("copied")}
     </output>
   ) : (
     <span className="flex min-w-0 items-center">
@@ -325,7 +330,7 @@ export function LibraryRow({
                     {transcribe.isPending ? (
                       <output className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary-strong">
                         <Spinner />
-                        Starting…
+                        {t("starting")}
                       </output>
                     ) : (
                       <TranscriptionStatus transcription={item.transcription} />
@@ -335,7 +340,7 @@ export function LibraryRow({
                     <DropdownMenuTrigger
                       ref={menuTrigger}
                       render={<Button variant="ghost" size="icon-sm" />}
-                      aria-label={`More actions for ${item.title}`}
+                      aria-label={t("moreActions", { title: item.title })}
                       disabled={actions.busy}
                       className={rowMenuTriggerClassName}
                     >
@@ -359,7 +364,7 @@ export function LibraryRow({
         anchor={menuTrigger}
         finalFocus={rowLink}
         align="end"
-        label={`Tags for ${item.title}`}
+        label={t("tagsFor", { title: item.title })}
       >
         <RecordingTagsPanel item={item} />
       </TagPopover>

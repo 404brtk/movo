@@ -43,10 +43,7 @@ export function probeMedia(path: string, originalName: string, executable: strin
       const hasAudio = probe.streams.some((stream) => stream.codec_type === "audio");
       const durationSeconds = Number(probe.format.duration);
       if ((!hasVideo && !hasAudio) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
-        throw new MediaError(
-          "unsupported",
-          "Choose a complete audio or video file with a readable duration.",
-        );
+        throw MediaError.fromCode("unsupported", "mediaDuration");
       }
       const kind = hasVideo ? "video" : "audio";
       const formats = new Set(probe.format.format_name.split(","));
@@ -66,27 +63,15 @@ export function probeMedia(path: string, originalName: string, executable: strin
       else if (formats.has("ogg")) contentType = hasVideo ? "video/ogg" : "audio/ogg";
       else if (formats.has("flac")) contentType = "audio/flac";
       else if (formats.has("aac")) contentType = "audio/aac";
-      else
-        throw new MediaError(
-          "unsupported",
-          "This media container is not supported. Try MP4, WebM, MP3, M4A, WAV, Ogg or FLAC.",
-        );
+      else throw MediaError.fromCode("unsupported", "container");
       return { kind, contentType, durationSeconds };
     },
     catch: (cause) => {
       if (cause instanceof MediaError) return cause;
       if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") {
-        return new MediaError(
-          "unavailable",
-          "FFprobe is unavailable. Download media tools in Movo or set FFPROBE_PATH, then try again.",
-          cause,
-        );
+        return MediaError.fromCode("unavailable", "probeMissing", cause);
       }
-      return new MediaError(
-        "unsupported",
-        "Could not read this media file. Try a supported, complete audio or video file.",
-        cause,
-      );
+      return MediaError.fromCode("unsupported", "probeFailed", cause);
     },
   });
 }

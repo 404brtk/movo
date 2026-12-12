@@ -39,21 +39,16 @@ const databaseOperation = <A>(operation: () => A) =>
     catch: (cause) =>
       cause instanceof MediaError
         ? cause
-        : new MediaError(
-            "storage",
-            "Could not access download jobs. Check the database and disk space.",
-            cause,
-          ),
+        : MediaError.fromCode("storage", "downloadStorage", cause),
   });
 
 const checkTranscribe = (transcribe: boolean) => {
   if (!Schema.is(Schema.Boolean)(transcribe))
-    throw new MediaError("invalid", "Choose whether to transcribe after downloading.");
+    throw MediaError.fromCode("invalid", "downloadTranscribe");
 };
 const prepareLink = (link: DownloadLinkRequest, index: number, count: number) => {
   const preset = link.preset ?? defaultDownloadPreset;
-  if (!Schema.is(DownloadPreset)(preset))
-    throw new MediaError("invalid", "Choose a supported download option.");
+  if (!Schema.is(DownloadPreset)(preset)) throw MediaError.fromCode("invalid", "downloadOption");
   try {
     const source = downloadSource(link.url);
     return {
@@ -77,7 +72,7 @@ const decodeJobs = (database: Pick<AppDatabase, "select">, rows: readonly JobRow
   return rows.map((row) => decodeWithTags(row, tagIds));
 };
 const decodeJob = (database: Pick<AppDatabase, "select">, row: JobRow | undefined) => {
-  if (!row) throw new MediaError("notFound", "Download job not found.");
+  if (!row) throw MediaError.fromCode("notFound", "downloadMissing");
   return decodeWithTags(row, readJobTagIds(database, [row.id]));
 };
 const savedRecording = (
@@ -165,9 +160,9 @@ export function createDownloads(
   let active: { id: string; fiber: Fiber.Fiber<void, MediaError> } | undefined;
   let started = false;
   const getRow = (id: string) => {
-    if (!Schema.is(MediaId)(id)) throw new MediaError("notFound", "Download job not found.");
+    if (!Schema.is(MediaId)(id)) throw MediaError.fromCode("notFound", "downloadMissing");
     const job = database.select().from(downloadJobs).where(eq(downloadJobs.id, id)).get();
-    if (!job) throw new MediaError("notFound", "Download job not found.");
+    if (!job) throw MediaError.fromCode("notFound", "downloadMissing");
     return job;
   };
   const get = (id: string) => databaseOperation(() => decodeJob(database, getRow(id)));
@@ -221,12 +216,7 @@ export function createDownloads(
           retryDelay: 100,
         });
       },
-      catch: (cause) =>
-        new MediaError(
-          "storage",
-          "Could not remove temporary download files. Close apps using them or check folder permissions, then retry or restart Movo.",
-          cause,
-        ),
+      catch: (cause) => MediaError.fromCode("storage", "downloadCleanup", cause),
     });
   const cleanupAndRecord = (id: string) =>
     Effect.gen(function* () {
@@ -252,8 +242,7 @@ export function createDownloads(
           const directory = join(config.dataDirectory, "downloads", job.id);
           yield* Effect.tryPromise({
             try: () => mkdir(directory, { recursive: true }),
-            catch: (cause) =>
-              new MediaError("storage", "Could not prepare the download directory.", cause),
+            catch: (cause) => MediaError.fromCode("storage", "downloadFolder", cause),
           });
           const existing = yield* databaseOperation(() =>
             database.select().from(mediaItems).where(eq(mediaItems.id, job.id)).get(),
@@ -267,7 +256,7 @@ export function createDownloads(
             directory,
             (change) => {
               if (getRow(job.id).status !== "running")
-                throw new MediaError("invalid", "The download was cancelled.");
+                throw MediaError.fromCode("invalid", "downloadCancelled");
               update(job.id, change);
             },
             job.preset,
@@ -276,7 +265,7 @@ export function createDownloads(
             Effect.gen(function* () {
               yield* databaseOperation(() => {
                 if (getRow(job.id).status !== "running")
-                  throw new MediaError("invalid", "The download was cancelled.");
+                  throw MediaError.fromCode("invalid", "downloadCancelled");
                 update(job.id, { phase: "saving" });
               });
               const item = yield* library.adoptDownload(
@@ -351,9 +340,7 @@ export function createDownloads(
       const exit = yield* Fiber.await(fiber);
       active = undefined;
       if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-        yield* Effect.fail(
-          new MediaError("storage", "The download worker could not update its state.", exit.cause),
-        );
+        yield* Effect.fail(MediaError.fromCode("storage", "downloadState", exit.cause));
     }),
   );
 
@@ -361,12 +348,7 @@ export function createDownloads(
     Effect.gen(function* () {
       const job = yield* get(id);
       if (!retryableDownloadStates.has(job.status))
-        return yield* Effect.fail(
-          new MediaError(
-            "invalid",
-            "Only failed, cancelled or interrupted downloads can be retried.",
-          ),
-        );
+        return yield* Effect.fail(MediaError.fromCode("invalid", "downloadRetry"));
       if (active?.id === id) yield* Fiber.interrupt(active.fiber);
       const cleaned = yield* cleanupAndRecord(id);
       if (Result.isFailure(cleaned)) return yield* Effect.fail(cleaned.failure);
@@ -453,9 +435,7 @@ export function createDownloads(
       Effect.gen(function* () {
         const job = yield* get(id);
         if (isActive(job))
-          return yield* Effect.fail(
-            new MediaError("conflict", "Cancel this download before removing it from the list."),
-          );
+          return yield* Effect.fail(MediaError.fromCode("conflict", "downloadActive"));
         return yield* removeSettled(eq(downloadJobs.id, id));
       }),
     clear: () => removeSettled(),
@@ -512,10 +492,7 @@ export function createDownloads(
     retry,
     start: () =>
       Effect.gen(function* () {
-        if (started)
-          return yield* Effect.fail(
-            new MediaError("invalid", "The download worker is already running."),
-          );
+        if (started) return yield* Effect.fail(MediaError.fromCode("invalid", "downloadRunning"));
         const recovered = yield* databaseOperation(() => {
           for (const job of database
             .select()

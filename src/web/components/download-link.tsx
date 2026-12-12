@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight01Icon,
@@ -21,7 +23,6 @@ import {
   type DownloadPreset,
   type DownloadPreview,
   type DownloadRequest,
-  downloadSiteNames,
   getDownloadPreset,
 } from "../../shared/contracts/downloads.ts";
 import type { YouTubeCollection } from "../../shared/download-sources.ts";
@@ -30,7 +31,6 @@ import {
   addLinks,
   canChooseKind,
   type CollectionOffer,
-  countLabel,
   downloadRequestBatches,
   type LinkRow,
   linkPreset,
@@ -64,16 +64,12 @@ import { YtdlpSetup } from "./ytdlp-setup.tsx";
 
 const simultaneousChecks = 2;
 
-const kindOptions = [
-  ["video", "Video"],
-  ["audio", "Audio"],
-] as const;
-
-const qualityOptions = downloadPresets
-  .filter((option) => option.kind === "video")
-  .map(
-    (option) => [option.id, option.maxHeight === null ? "Best" : `${option.maxHeight}p`] as const,
-  );
+function kindOptions(t: TFunction<"downloads">) {
+  return [
+    ["video", t("video")],
+    ["audio", t("audio")],
+  ] as const;
+}
 
 interface LinkView {
   row: LinkRow;
@@ -85,6 +81,7 @@ interface LinkView {
 type DraftCollection = CollectionOffer & { title?: string | null };
 
 function LinkDetails({ view }: { view: LinkView }) {
+  const { t } = useTranslation("downloads");
   const { row, preview, skip } = view;
   if (skip)
     return (
@@ -96,7 +93,7 @@ function LinkDetails({ view }: { view: LinkView }) {
             params={{ mediaId: skip.mediaId }}
             className="rounded-sm text-[12.5px] font-medium text-primary-strong hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            Open
+            {t("open")}
           </Link>
         ) : null}
       </>
@@ -114,10 +111,10 @@ function LinkDetails({ view }: { view: LinkView }) {
     return (
       <>
         <Spinner />
-        Checking…
+        {t("checking")}
       </>
     );
-  return row.source ? "Waiting to check" : null;
+  return row.source ? t("waiting") : null;
 }
 
 function LinkItem({
@@ -131,6 +128,7 @@ function LinkItem({
   onRemove: () => void;
   locked: boolean;
 }) {
+  const { t } = useTranslation("downloads");
   const { row, preview, preset, skip } = view;
   const title = linkTitle(row, preview?.data);
   return (
@@ -163,26 +161,26 @@ function LinkItem({
             disabled={locked || preview?.isFetching}
             onClick={() => void preview?.refetch()}
           >
-            Check again
+            {t("checkAgain")}
           </Button>
         ) : canChooseKind(row) ? (
           <SegmentedChoice
-            label={`Save ${title} as`}
+            label={t("saveAs", { title })}
             size="sm"
-            options={kindOptions}
+            options={kindOptions(t)}
             value={row.kind}
             disabled={locked}
             onValueChange={onKindChange}
           />
         ) : (
-          <span className="pr-2.5 text-xs/7 text-muted-foreground">Audio only</span>
+          <span className="pr-2.5 text-xs/7 text-muted-foreground">{t("audioOnly")}</span>
         )}
       </div>
       <Button
         variant="ghost"
         size="icon-sm"
         className="text-muted-foreground"
-        aria-label={`Remove ${title}`}
+        aria-label={t("remove", { title })}
         disabled={locked}
         onClick={onRemove}
       >
@@ -193,6 +191,14 @@ function LinkItem({
 }
 
 export function DownloadLink() {
+  const { t } = useTranslation("downloads");
+  const qualityOptions = downloadPresets
+    .filter((option) => option.kind === "video")
+    .map(
+      (option) =>
+        [option.id, option.maxHeight === null ? t("best") : `${option.maxHeight}p`] as const,
+    );
+
   const [open, setOpen] = useState(false);
   const dialogOpen = useRef(false);
   const [field, setField] = useState("");
@@ -279,9 +285,8 @@ export function DownloadLink() {
         if (added === 0) throw cause;
         const accepted = new Set(request.links.slice(0, added).map((link) => link.url));
         setRows((current) => current.filter((row) => !accepted.has(row.key)));
-        const message =
-          cause instanceof Error ? cause.message : "Could not add the remaining downloads.";
-        throw new Error(`${countLabel(added, "download")} added. ${message}`, { cause });
+        const message = cause instanceof Error ? cause.message : t("addFailed");
+        throw new Error(`${t("added", { count: added })}. ${message}`, { cause });
       }
     },
     onError: async () => {
@@ -304,13 +309,13 @@ export function DownloadLink() {
       }
       await queryClient.invalidateQueries({ queryKey: downloadsOptions.queryKey });
       toastManager.add({
-        title: `${countLabel(request.links.length, "download")} added`,
-        description: skipped > 0 ? `${countLabel(skipped, "link")} skipped.` : undefined,
+        title: t("added", { count: request.links.length }),
+        description: skipped > 0 ? t("skipped", { count: skipped }) : undefined,
         ...(onDownloadsPage
           ? {}
           : {
               actionProps: {
-                children: "View downloads",
+                children: t("view"),
                 onClick: () => void navigate({ to: "/downloads" }),
               },
             }),
@@ -372,18 +377,18 @@ export function DownloadLink() {
     content = (
       <>
         <DialogHeader>
-          <DialogTitle>Download from links</DialogTitle>
+          <DialogTitle>{t("fromLinks")}</DialogTitle>
         </DialogHeader>
         <div className="flex min-h-0 flex-col overflow-y-auto px-5 pt-3.5 pb-2">
           <label htmlFor="download-links" className="mb-1.5 block text-xs font-medium">
-            Add links
+            {t("addLinks")}
           </label>
           <Input
             ref={linksInput}
             id="download-links"
             autoComplete="off"
             spellCheck={false}
-            placeholder="Paste one or more links"
+            placeholder={t("paste")}
             value={field}
             disabled={download.isPending}
             aria-describedby={note || rows.length === 0 ? "download-links-help" : undefined}
@@ -407,15 +412,11 @@ export function DownloadLink() {
               role={note ? "status" : undefined}
               className="mt-1.5 text-xs/[17px] text-muted-foreground"
             >
-              {note ??
-                `Videos and podcast episodes from ${downloadSiteNames}. Sign-in is not supported.`}
+              {note ?? t("sites")}
             </p>
           ) : null}
           {collections.length > 0 ? (
-            <ul
-              aria-label="YouTube collections"
-              className="mt-3 shrink-0 rounded-xl border bg-subtle"
-            >
+            <ul aria-label={t("collections")} className="mt-3 shrink-0 rounded-xl border bg-subtle">
               {collections.map(({ source, fromWatch, title: previewTitle }) => {
                 const title = previewTitle ?? source.url.replace(/^https:\/\/www\./u, "");
                 return (
@@ -433,7 +434,7 @@ export function DownloadLink() {
                         disabled={download.isPending}
                         onClick={() => setActiveCollection(source)}
                       >
-                        {fromWatch ? "Choose from playlist" : "Choose videos"}
+                        {fromWatch ? t("chooseFromPlaylist") : t("chooseVideos")}
                         <HugeiconsIcon
                           icon={ArrowRight01Icon}
                           className="size-3.5"
@@ -443,7 +444,7 @@ export function DownloadLink() {
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={`Remove ${title}`}
+                        aria-label={t("remove", { title })}
                         disabled={download.isPending}
                         onClick={() => {
                           setCollections((current) =>
@@ -477,11 +478,11 @@ export function DownloadLink() {
               <div className="mt-4 mb-1.5 flex min-h-7 flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">
-                    {countLabel(rows.length, "link")}
+                    {t("linkCount", { count: rows.length })}
                   </span>
                   {skipped > 0 ? (
                     <>
-                      <span>· {skipped} skipped</span>
+                      <span>· {t("skippedCount", { count: skipped })}</span>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -490,19 +491,19 @@ export function DownloadLink() {
                           remove(views.filter((view) => view.skip).map((view) => view.row.key))
                         }
                       >
-                        Remove skipped
+                        {t("removeSkipped")}
                       </Button>
                     </>
                   ) : null}
                 </div>
                 {rows.length > 1 && choosable.length > 0 ? (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span aria-hidden="true">Set all to</span>
+                    <span aria-hidden="true">{t("setAll")}</span>
                     <SegmentedChoice
-                      label="Save every link as"
+                      label={t("saveAllAs")}
                       disabled={download.isPending}
                       size="sm"
-                      options={kindOptions}
+                      options={kindOptions(t)}
                       value={sharedKind}
                       onValueChange={(kind) => {
                         setLastKind(kind);
@@ -513,7 +514,7 @@ export function DownloadLink() {
                 ) : null}
               </div>
               <ul
-                aria-label="Links"
+                aria-label={t("links")}
                 className={cn(
                   "overflow-y-auto overscroll-contain rounded-xl shadow-[inset_0_0_0_1px_var(--color-border)] scroll-shadow-y",
                   rows.length > 2 ? "min-h-28" : "min-h-fit",
@@ -532,10 +533,12 @@ export function DownloadLink() {
               <div className="mt-4 grid grid-cols-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[auto_1fr] sm:gap-y-3">
                 {videoLinks.length > 0 ? (
                   <>
-                    <span className="text-[12.5px] font-medium text-muted-foreground">Quality</span>
+                    <span className="text-[12.5px] font-medium text-muted-foreground">
+                      {t("quality")}
+                    </span>
                     <div>
                       <SegmentedChoice
-                        label="Quality"
+                        label={t("quality")}
                         className="max-sm:w-full max-sm:*:flex-1 max-sm:*:px-0"
                         options={qualityOptions}
                         value={videoPreset}
@@ -547,13 +550,15 @@ export function DownloadLink() {
                       />
                       {rows.length > 1 ? (
                         <p className="mt-1.5 text-xs text-muted-foreground">
-                          Applies to {countLabel(videoLinks.length, "link")} saved as video.
+                          {t("appliesTo", { count: videoLinks.length })}
                         </p>
                       ) : null}
                     </div>
                   </>
                 ) : null}
-                <span className="text-[12.5px] font-medium text-muted-foreground">Transcript</span>
+                <span className="text-[12.5px] font-medium text-muted-foreground">
+                  {t("transcript")}
+                </span>
                 <div className="flex items-center gap-2.5 text-[13px]">
                   <Switch
                     id="download-transcribe"
@@ -564,9 +569,9 @@ export function DownloadLink() {
                       download.reset();
                     }}
                   />
-                  <label htmlFor="download-transcribe">Transcribe after download</label>
+                  <label htmlFor="download-transcribe">{t("transcribe")}</label>
                 </div>
-                <span className="text-[12.5px] font-medium text-muted-foreground">Tags</span>
+                <span className="text-[12.5px] font-medium text-muted-foreground">{t("tags")}</span>
                 <TagsField
                   id="download-tags"
                   value={tagIds}
@@ -587,12 +592,10 @@ export function DownloadLink() {
         </div>
         <DialogFooter className="mt-3 sm:justify-between">
           <p className="text-xs text-muted-foreground">
-            {skipped > 0
-              ? `${countLabel(skipped, "link")} skipped.`
-              : "Downloads run one at a time."}
+            {skipped > 0 ? t("skipped", { count: skipped }) : t("sequential")}
           </p>
           <div className="flex justify-end gap-2">
-            <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="ghost" />}>{t("cancel")}</DialogClose>
             <Button
               aria-busy={download.isPending}
               disabled={!ready || queued.length === 0 || download.isPending}
@@ -620,10 +623,10 @@ export function DownloadLink() {
                 <HugeiconsIcon icon={Download04Icon} data-icon="inline-start" aria-hidden="true" />
               )}
               {download.isPending
-                ? "Adding…"
+                ? t("adding")
                 : queued.length > 1
-                  ? `Download ${queued.length}`
-                  : "Download"}
+                  ? t("downloadCount", { count: queued.length })
+                  : t("download")}
             </Button>
           </div>
         </DialogFooter>
@@ -634,7 +637,7 @@ export function DownloadLink() {
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger render={<Button variant="outline" />} data-download-link-trigger="">
         <HugeiconsIcon icon={Link01Icon} data-icon="inline-start" aria-hidden="true" />
-        Download from link
+        {t("fromLink")}
       </DialogTrigger>
       <DialogContent className="flex flex-col overflow-hidden sm:max-w-[580px]">
         {content}

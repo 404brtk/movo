@@ -1,3 +1,5 @@
+import i18n from "../i18n.ts";
+import { Trans, useTranslation } from "react-i18next";
 import { useId, useState } from "react";
 import {
   Cancel01Icon,
@@ -20,11 +22,7 @@ import {
   retryTranscription,
   transcriptionOptions,
 } from "../lib/api.ts";
-import {
-  type BulkFailure,
-  describeBulkDeletion,
-  recordingCount,
-} from "../lib/library-selection.ts";
+import { type BulkFailure, describeBulkDeletion } from "../lib/library-selection.ts";
 import { canStartTranscription } from "../lib/library-view.ts";
 import { forgetDeletedRecording } from "../lib/recording-mutations.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -35,7 +33,7 @@ import { Button } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
 
 const failureMessage = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
+  error instanceof Error ? error.message : i18n.t("library:failure");
 
 async function applyInOrder(
   targets: readonly LibraryItem[],
@@ -129,6 +127,7 @@ function useBulkDeletion(onFinished: (failures: readonly BulkFailure[]) => void)
 }
 
 export function LibrarySelectionBar() {
+  const { t } = useTranslation("library");
   const management = useLibraryManagement();
   const [confirming, setConfirming] = useState(false);
   const transcribable = management.selectedItems.filter(canStartTranscription);
@@ -161,7 +160,7 @@ export function LibrarySelectionBar() {
       aria-describedby={overTagLimit ? tagLimitId : undefined}
     >
       <HugeiconsIcon icon={Tag01Icon} data-icon="inline-start" aria-hidden="true" />
-      <span className="max-sm:sr-only">Tags</span>
+      <span className="max-sm:sr-only">{t("tags")}</span>
     </Button>
   );
   const clearSelection = () => {
@@ -172,7 +171,7 @@ export function LibrarySelectionBar() {
   return (
     <div className="mt-3">
       <fieldset
-        aria-label="Selected recordings"
+        aria-label={t("selection")}
         className="m-0 flex h-7 min-w-0 animate-in items-center gap-1.5 border-0 p-0 pl-[13px] duration-150 fade-in-0 motion-reduce:animate-none"
       >
         <Checkbox
@@ -182,19 +181,23 @@ export function LibrarySelectionBar() {
           onCheckedChange={(checked) => (checked ? management.selectAll() : clearSelection())}
         />
         <label htmlFor={selectAllId} className="pl-1.5 text-[13px] font-medium whitespace-nowrap">
-          Select all
+          {t("selectAll")}
         </label>
         <output
           aria-live="polite"
           className="mr-auto ml-2 text-[12.5px] whitespace-nowrap text-muted-foreground tabular-nums"
         >
-          {management.selectedItems.length} of {management.total}
-          <span className="max-sm:sr-only"> selected</span>
+          <Trans
+            t={t}
+            i18nKey="selected"
+            values={{ count: management.selectedItems.length, total: management.total }}
+            components={{ label: <span className="max-sm:sr-only" /> }}
+          />
         </output>
         {overTagLimit ? (
           tagsButton
         ) : (
-          <TagPopover label="Tags for the selected recordings" align="end" trigger={tagsButton}>
+          <TagPopover label={t("selectionTags")} align="end" trigger={tagsButton}>
             <BulkTagsPanel items={management.selectedItems} />
           </TagPopover>
         )}
@@ -213,7 +216,9 @@ export function LibrarySelectionBar() {
               <HugeiconsIcon icon={SpeechToTextIcon} data-icon="inline-start" aria-hidden="true" />
             )}
             <span className="max-sm:sr-only">
-              {transcribe.isPending ? "Starting…" : `Transcribe ${transcribable.length}`}
+              {transcribe.isPending
+                ? t("starting")
+                : t("transcribeCount", { count: transcribable.length })}
             </span>
           </Button>
         ) : null}
@@ -237,9 +242,9 @@ export function LibrarySelectionBar() {
           <span className="max-sm:sr-only">
             {pin.isPending
               ? pin.variables.pinned
-                ? "Pinning…"
-                : "Unpinning…"
-              : `${pinning ? "Pin" : "Unpin"} ${pinTargets.length}`}
+                ? t("pinning")
+                : t("unpinning")
+              : t(pinning ? "pin" : "unpin", { count: pinTargets.length })}
           </span>
         </Button>
         <Button
@@ -252,13 +257,13 @@ export function LibrarySelectionBar() {
           }}
         >
           <HugeiconsIcon icon={Delete02Icon} aria-hidden="true" />
-          <span className="max-sm:sr-only">Delete…</span>
+          <span className="max-sm:sr-only">{t("delete")}</span>
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
           className="-mr-1.5"
-          aria-label="Clear selection"
+          aria-label={t("clearSelection")}
           onClick={clearSelection}
         >
           <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
@@ -267,7 +272,9 @@ export function LibrarySelectionBar() {
       <output className="block">
         {overTagLimit ? (
           <span id={tagLimitId} className="mt-2 block pl-[13px] text-xs text-muted-foreground">
-            Select up to {maxTaggedRecordings.toLocaleString("en-US")} recordings to edit tags.
+            {t("limitSelection", {
+              limit: maxTaggedRecordings.toLocaleString(i18n.resolvedLanguage),
+            })}
           </span>
         ) : null}
       </output>
@@ -282,15 +289,11 @@ export function LibrarySelectionBar() {
         open={confirming}
         onOpenChange={setConfirming}
         icon={Delete02Icon}
-        title={`Delete ${recordingCount(count)}?`}
-        description={
-          one
-            ? "This permanently deletes Movo’s saved copy, its transcript and linked download history. Your original imported file stays where it is."
-            : "This permanently deletes Movo’s saved copies, their transcripts and linked download history. Your original imported files stay where they are."
-        }
-        keep={one ? "Keep recording" : "Keep recordings"}
-        confirm="Delete permanently"
-        pending="Deleting…"
+        title={t("deleteTitle", { count })}
+        description={one ? t("deleteOne") : t("deleteMany")}
+        keep={one ? t("keepOne") : t("keepMany")}
+        confirm={t("deleteForever")}
+        pending={t("deleting")}
         severity="permanent"
         busy={remove.isPending}
         error={deletionError}

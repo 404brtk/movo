@@ -106,25 +106,26 @@ async function requestJson<S extends Schema.ConstraintDecoder<unknown>>(
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch (cause) {
-    throw new MediaError(
+    throw MediaError.withParameters(
       "unavailable",
-      timeout.aborted ? `${source} didn't answer in time.` : `${source} couldn't be reached.`,
+      timeout.aborted ? "providerTimeout" : "providerUnreachable",
+      { name: source },
       cause,
     );
   }
   if (response.status === 401 || response.status === 403)
-    throw new MediaError(
-      "invalid",
-      source === "The server"
-        ? "The server didn't accept this key."
-        : `${source} didn't accept this key. Copy it again — ${source} shows a key only once.`,
-    );
+    throw source === "The server"
+      ? MediaError.fromCode("invalid", "serverKey")
+      : MediaError.withParameters("invalid", "providerKey", { name: source });
   if (!response.ok)
-    throw new MediaError("unavailable", `${source} answered with HTTP ${response.status}.`);
+    throw MediaError.withParameters("unavailable", "providerHttp", {
+      name: source,
+      status: response.status,
+    });
   try {
     return Schema.decodeUnknownSync(schema)(await response.json());
   } catch (cause) {
-    throw new MediaError("unavailable", `${source} returned a model list Movo can't read.`, cause);
+    throw MediaError.withParameters("unavailable", "providerList", { name: source }, cause);
   }
 }
 

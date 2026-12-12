@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n.ts";
+import { jobError } from "../lib/errors.ts";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Delete02Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -49,8 +52,7 @@ import { Switch } from "./ui/switch.tsx";
 
 const previewDelayMs = 300;
 const collapsedHits = 3;
-const quoted = (text: string) => `“${text}”`;
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+const quoted = (text: string) => i18n.t("settings:quoted", { text });
 const isTerm = Schema.is(DictionaryTerm);
 const hitKey = (mediaId: string, firstWord: number) => `${mediaId}:${firstWord}`;
 
@@ -68,8 +70,8 @@ function useSettledValue<T>(value: T, key: string) {
 
 function similarDescription(spelling: string, preview: DictionaryPreview | undefined) {
   if (!allowsSimilar(spelling))
-    return `Off for words of ${minSimilarLetters - 1} letters or fewer, so ordinary words stay as they are. Add what the model hears under Also replace.`;
-  const distance = plural(allowedDistance(spelling), "letter", "letters");
+    return i18n.t("settings:shortWords", { limit: minSimilarLetters - 1 });
+  const distance = i18n.t("settings:letters", { count: allowedDistance(spelling) });
   const examples = [
     ...new Set(
       (preview?.recordings ?? []).flatMap((recording) =>
@@ -78,8 +80,11 @@ function similarDescription(spelling: string, preview: DictionaryPreview | undef
     ),
   ].slice(0, 2);
   return examples.length > 0
-    ? `Also fixes ${examples.map(quoted).join(" and ")}, up to ${distance} off`
-    : `Also fixes spellings up to ${distance} off`;
+    ? i18n.t("settings:examples", {
+        examples: new Intl.ListFormat(i18n.language).format(examples.map(quoted)),
+        distance,
+      })
+    : i18n.t("settings:distance", { distance });
 }
 
 function fixesFor(preview: DictionaryPreview | undefined, unticked: ReadonlySet<string>) {
@@ -94,14 +99,22 @@ function fixesFor(preview: DictionaryPreview | undefined, unticked: ReadonlySet<
 }
 
 function savedToast(result: DictionarySaveResult) {
-  const skipped = result.skipped.map((recording) => `${recording.title}: ${recording.reason}`);
+  const skipped = result.skipped.map(
+    (recording) => `${recording.title}: ${jobError(recording.reason)}`,
+  );
   if (result.fixedWords === 0)
     return skipped.length > 0
-      ? { title: `Saved ${result.entry.spelling}`, description: skipped.join(" ") }
+      ? {
+          title: i18n.t("settings:saved", { spelling: result.entry.spelling }),
+          description: skipped.join(" "),
+        }
       : null;
   return {
-    title: `Fixed ${plural(result.fixedWords, "word", "words")} in ${plural(result.fixedRecordings, "recording", "recordings")}`,
-    description: ["Each change is in that recording's History.", ...skipped].join(" "),
+    title: i18n.t("settings:fixedIn", {
+      words: i18n.t("settings:words", { count: result.fixedWords }),
+      count: result.fixedRecordings,
+    }),
+    description: [i18n.t("settings:savedHistory"), ...skipped].join(" "),
   };
 }
 
@@ -128,6 +141,8 @@ export function DictionaryEntryEditor({
   onKeepEditing: () => void;
   onDiscard: () => void;
 }) {
+  const { t } = useTranslation("settings");
+
   const queryClient = useQueryClient();
   const { add: addToast } = Toast.useToastManager();
   const spellingId = useId();
@@ -223,22 +238,22 @@ export function DictionaryEntryEditor({
     },
   });
 
-  const verb = entry ? "Save" : "Add";
+  const verb = entry ? t("save") : t("add");
   const busy = save.isPending;
   const fixing = busy && (save.variables?.length ?? 0) > 0;
   const spellingError = problem?.field === "spelling" ? problem : null;
   const keptCount = hits.filter((hit) => unticked.has(hit.key)).length;
   const previewSummary = preview.data?.hitCount
     ? [
-        `${preview.data.hitCount} in ${plural(preview.data.recordings.length, "recording", "recordings")}`,
-        ...(keptCount > 0 ? [`${keptCount} left as heard`] : []),
+        t("matchesIn", { hits: preview.data.hitCount, count: preview.data.recordings.length }),
+        ...(keptCount > 0 ? [t("unchanged", { keptCount })] : []),
       ].join(" · ")
     : null;
 
   return (
     <>
       <DictionaryHeader
-        title={entry ? entry.spelling : "New entry"}
+        title={entry ? entry.spelling : t("newEntry")}
         onBack={onBack}
         actions={
           entry ? (
@@ -246,14 +261,14 @@ export function DictionaryEntryEditor({
               <DropdownMenuTrigger
                 ref={menuTrigger}
                 render={<Button variant="ghost" size="icon-sm" />}
-                aria-label={`${entry.spelling} actions`}
+                aria-label={t("entryActions", { spelling: entry.spelling })}
               >
                 <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-[216px]">
                 <DropdownMenuItem variant="destructive" onClick={() => setRemoving(true)}>
                   <HugeiconsIcon icon={Delete02Icon} aria-hidden="true" />
-                  Remove from dictionary…
+                  {t("removeEntryMenu")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -261,7 +276,7 @@ export function DictionaryEntryEditor({
         }
       />
       <form
-        aria-label={entry ? `Edit ${entry.spelling}` : "New dictionary entry"}
+        aria-label={entry ? t("editEntry", { spelling: entry.spelling }) : t("newDictionaryEntry")}
         className="flex min-h-0 flex-col"
         onSubmit={(event) => {
           event.preventDefault();
@@ -271,7 +286,7 @@ export function DictionaryEntryEditor({
         <div className="grid min-h-0 gap-4 overflow-y-auto px-5 pt-4">
           <div>
             <label htmlFor={spellingId} className="mb-1.5 block text-xs/4 font-medium">
-              Spelled
+              {t("spelling")}
             </label>
             <Input
               id={spellingId}
@@ -309,7 +324,7 @@ export function DictionaryEntryEditor({
                   !allowsSimilar(spelling) && "text-muted-foreground",
                 )}
               >
-                Similar spellings
+                {t("similar")}
               </label>
               <p id={similarHintId} className="text-xs/[17px] text-pretty text-muted-foreground">
                 {similarDescription(draft.spelling, previewCurrent ? preview.data : undefined)}
@@ -317,8 +332,8 @@ export function DictionaryEntryEditor({
             </div>
           </div>
           <TermListField
-            label="Also replace"
-            hint="what the model hears differently"
+            label={t("alsoReplace")}
+            hint={t("heard")}
             terms={alsoReplace}
             onChange={setAlsoReplace}
             pending={pendingAlsoReplace}
@@ -331,8 +346,8 @@ export function DictionaryEntryEditor({
             disabled={busy}
           />
           <TermListField
-            label="Never change"
-            hint="left as heard"
+            label={t("neverChange")}
+            hint={t("kept")}
             terms={neverChange}
             onChange={setNeverChange}
             pending={pendingNeverChange}
@@ -350,7 +365,7 @@ export function DictionaryEntryEditor({
             className="rounded-xl bg-subtle px-3 pt-2.5 shadow-[inset_0_0_0_1px_var(--color-border)]"
           >
             <h3 id={previewHeadingId} className="pb-2 text-[12.5px]/[18px] font-semibold">
-              Already in your library
+              {t("alreadyInLibrary")}
               {previewSummary ? (
                 <span className="ml-1 font-normal text-muted-foreground tabular-nums">
                   {previewSummary}
@@ -359,7 +374,7 @@ export function DictionaryEntryEditor({
             </h3>
             {!settledReady ? (
               <p className="border-t py-2.5 text-xs/[17px] text-muted-foreground">
-                Spell the word to see where it would change.
+                {t("typeSpelling")}
               </p>
             ) : preview.isError ? (
               <p role="alert" className="border-t py-2.5 text-xs/[17px] text-destructive">
@@ -368,14 +383,14 @@ export function DictionaryEntryEditor({
             ) : !preview.data ? (
               <p className="flex items-center gap-2 border-t py-2.5 text-xs/[17px] text-muted-foreground">
                 <Spinner />
-                Looking through your library…
+                {t("searchingLibrary")}
               </p>
             ) : hits.length === 0 ? (
               <p className="border-t py-2.5 text-xs/[17px] text-muted-foreground">
-                Nothing to fix yet. New transcripts will use it.
+                {t("noMatches")}
               </p>
             ) : (
-              <ul aria-label="Matches in your library">
+              <ul aria-label={t("matches")}>
                 {shownHits.map((hit) => {
                   const kept = unticked.has(hit.key);
                   const id = `${previewHeadingId}-${hit.key}`;
@@ -436,11 +451,11 @@ export function DictionaryEntryEditor({
                         onClick={() => setShowAll(true)}
                         className="block w-full rounded-sm py-2 text-left text-xs/[17px] text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       >
-                        Show {hiddenHits} more
+                        {t("showMore", { hiddenHits })}
                       </button>
                     ) : (
                       <p className="py-2 text-xs/[17px] text-muted-foreground">
-                        {hiddenHits} more will be fixed too.
+                        {t("fixMore", { hiddenHits })}
                       </p>
                     )}
                   </li>
@@ -457,12 +472,12 @@ export function DictionaryEntryEditor({
         <DialogFooter>
           {leaving ? (
             <>
-              <p className="mr-auto text-[13px]/5">Discard your changes?</p>
+              <p className="mr-auto text-[13px]/5">{t("discardTitle")}</p>
               <Button variant="ghost" onClick={onKeepEditing}>
-                Keep editing
+                {t("keepEditing")}
               </Button>
               <Button variant="outline" onClick={onDiscard}>
-                Discard
+                {t("discard")}
               </Button>
             </>
           ) : fixes.length > 0 ? (
@@ -474,7 +489,7 @@ export function DictionaryEntryEditor({
                 disabled={!ready || busy}
               >
                 {busy && !fixing ? <Spinner /> : null}
-                {busy && !fixing ? "Saving…" : verb}
+                {busy && !fixing ? t("saving") : verb}
               </Button>
               <Button
                 type="button"
@@ -484,14 +499,14 @@ export function DictionaryEntryEditor({
               >
                 {fixing ? <Spinner /> : null}
                 {fixing
-                  ? "Fixing…"
-                  : `${verb} and fix ${plural(fixes.length, "recording", "recordings")}`}
+                  ? t("fixing")
+                  : t("applyFixes", { verb, recordings: t("recordings", { count: fixes.length }) })}
               </Button>
             </>
           ) : (
             <Button type="submit" aria-busy={busy} disabled={!ready || busy}>
               {busy ? <Spinner /> : null}
-              {busy ? "Saving…" : verb}
+              {busy ? t("saving") : verb}
             </Button>
           )}
         </DialogFooter>
@@ -502,11 +517,11 @@ export function DictionaryEntryEditor({
           onOpenChange={setRemoving}
           returnFocus={menuTrigger}
           icon={Delete02Icon}
-          title={`Remove ${entry.spelling} from the dictionary?`}
-          description="Words it already fixed stay as they are. New transcripts keep what the model heard."
-          keep="Keep it"
-          confirm="Remove"
-          pending="Removing…"
+          title={t("removeEntryTitle", { spelling: entry.spelling })}
+          description={t("removeEntryBody")}
+          keep={t("keep")}
+          confirm={t("remove")}
+          pending={t("removing")}
           busy={remove.isPending}
           error={remove.error?.message ?? null}
           onConfirm={() => remove.mutate(entry.id)}

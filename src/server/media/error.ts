@@ -1,3 +1,18 @@
+import { createInstance } from "i18next";
+import type { ErrorParameters } from "../../shared/contracts/media.ts";
+import errorMessages from "../../shared/contracts/error-messages.json" with { type: "json" };
+
+const diagnostics = createInstance();
+void diagnostics.init({
+  lng: "en",
+  fallbackLng: false,
+  defaultNS: "errors",
+  ns: ["errors"],
+  resources: { en: { errors: errorMessages } },
+  initAsync: false,
+  interpolation: { escapeValue: false },
+});
+
 export type MediaErrorReason =
   | "invalid"
   | "tooLarge"
@@ -9,10 +24,40 @@ export type MediaErrorReason =
 
 export class MediaError extends Error {
   readonly reason: MediaErrorReason;
+  readonly parameters: ErrorParameters | undefined;
 
-  constructor(reason: MediaErrorReason, message: string, cause?: unknown) {
+  readonly code: keyof typeof errorMessages | undefined;
+
+  static fromCode(reason: MediaErrorReason, code: keyof typeof errorMessages, cause?: unknown) {
+    return new MediaError(reason, errorMessages[code], cause, code);
+  }
+
+  static withParameters(
+    reason: MediaErrorReason,
+    code: keyof typeof errorMessages,
+    parameters: ErrorParameters,
+    cause?: unknown,
+  ) {
+    return new MediaError(
+      reason,
+      diagnostics.t(code, { ns: "errors", ...parameters }),
+      cause,
+      code,
+      parameters,
+    );
+  }
+
+  constructor(
+    reason: MediaErrorReason,
+    message: string,
+    cause?: unknown,
+    code?: keyof typeof errorMessages,
+    parameters?: ErrorParameters,
+  ) {
     super(message, { cause });
     this.name = "MediaError";
     this.reason = reason;
+    this.code = code;
+    this.parameters = parameters;
   }
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type ReactNode, useId } from "react";
 import { Download04Icon } from "@hugeicons/core-free-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +25,7 @@ import { isActiveDownload } from "../lib/download-view.ts";
 export const Route = createFileRoute("/downloads")({ component: Downloads });
 
 function ClearHistory() {
+  const { t } = useTranslation("downloads");
   const queryClient = useQueryClient();
   const clear = useMutation({
     mutationFn: clearDownloads,
@@ -39,13 +41,13 @@ function ClearHistory() {
         variant="ghost"
         size="sm"
         className="-my-1.5 -mr-2.5"
-        aria-label="Clear recent downloads"
+        aria-label={t("clearRecent")}
         aria-busy={clear.isPending}
         disabled={clear.isPending}
         onClick={() => clear.mutate()}
       >
         {clear.isPending ? <Spinner /> : null}
-        {clear.isPending ? "Clearing…" : "Clear"}
+        {clear.isPending ? t("clearing") : t("clear")}
       </Button>
       {clear.isError ? (
         <p role="alert" className="text-right text-xs text-destructive">
@@ -85,24 +87,22 @@ function DownloadSection({
 }
 
 function Downloads() {
+  const { t } = useTranslation("downloads");
   const jobs = useQuery(downloadsOptions);
   return (
     <main className="mx-auto max-w-[800px] px-5 pt-5 pb-16">
       <div className="mb-3 -ml-2.5">
         <BackToLibrary />
       </div>
-      <PageHeader
-        title="Downloads"
-        description="Downloads keep running while you browse. Keep Movo open until they finish."
-      >
+      <PageHeader title={t("title")} description={t("pageDescription")}>
         <DownloadLink />
       </PageHeader>
-      {jobs.isPending ? <ListSkeleton label="Loading downloads" /> : null}
+      {jobs.isPending ? <ListSkeleton label={t("loadingDownloads")} /> : null}
       {jobs.isError ? (
         <div role="alert" className="mt-8 space-y-4 rounded-lg border p-6">
           <p className="text-sm">{jobs.error.message}</p>
           <Button variant="outline" onClick={() => void jobs.refetch()}>
-            Try again
+            {t("tryAgain")}
           </Button>
         </div>
       ) : null}
@@ -113,19 +113,19 @@ function Downloads() {
               <AccentIcon icon={Download04Icon} size={30} />
             </EmptyMedia>
             <EmptyTitle className="mt-4 text-[17px]/6 font-semibold tracking-[-0.01em]">
-              No downloads yet
+              {t("empty")}
             </EmptyTitle>
             <EmptyDescription className="mt-1.5 text-[13.5px]/[21px] text-pretty">
-              Paste a video or podcast link and Movo saves the recording to your library.
+              {t("emptyHint")}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : null}
       {jobs.data ? (
         <>
-          <DownloadSection title="In progress" jobs={jobs.data.filter(isActiveDownload)} />
+          <DownloadSection title={t("inProgress")} jobs={jobs.data.filter(isActiveDownload)} />
           <DownloadSection
-            title="Recent"
+            title={t("recent")}
             jobs={jobs.data.filter((job) => !isActiveDownload(job))}
             action={<ClearHistory />}
           />

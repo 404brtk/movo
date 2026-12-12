@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useId, type ReactNode } from "react";
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { Schema } from "effect";
@@ -66,6 +67,8 @@ function SpeakerOption({
 }
 
 function SpeakerModelOption({ model }: { model: ModelStatus }) {
+  const { t } = useTranslation("settings");
+
   const installation = useModelInstallation(model);
   const title = speakerLabelsTitle(model);
   return (
@@ -76,8 +79,8 @@ function SpeakerModelOption({ model }: { model: ModelStatus }) {
         disabled={model.state !== "ready"}
         description={
           <>
-            <span className="font-medium text-foreground/80">{model.name}</span> ·{" "}
-            {model.description} · {formatBytes(model.bytes)}
+            <span className="font-medium text-foreground/80">{model.name}</span> · {t(model.id)} ·{" "}
+            {formatBytes(model.bytes)}
           </>
         }
       >
@@ -85,7 +88,7 @@ function SpeakerModelOption({ model }: { model: ModelStatus }) {
           model={model}
           title={title}
           installation={installation}
-          downloadLabel="Download"
+          downloadLabel={t("download")}
           subject={model.name}
         />
       </SpeakerOption>
@@ -93,11 +96,7 @@ function SpeakerModelOption({ model }: { model: ModelStatus }) {
         model={model}
         title={title}
         installation={installation}
-        note={
-          installation.busy
-            ? "New transcripts use it once the download is verified. You can keep using Movo."
-            : null
-        }
+        note={installation.busy ? t("speakerNote") : null}
         className="pl-[30px]"
       />
     </Collapsible>
@@ -105,6 +104,8 @@ function SpeakerModelOption({ model }: { model: ModelStatus }) {
 }
 
 export function SpeakerLabels({ catalog }: { catalog: ModelCatalog }) {
+  const { t } = useTranslation("settings");
+
   const headingId = useId();
   const queryClient = useQueryClient();
   const choice = useMutation({
@@ -133,9 +134,9 @@ export function SpeakerLabels({ catalog }: { catalog: ModelCatalog }) {
     <li aria-labelledby={headingId} className="ml-11 pt-1 pb-3 pl-4">
       <div className="relative flex flex-wrap items-baseline gap-x-1.5 before:absolute before:-top-2.5 before:bottom-1/2 before:-left-4 before:w-2.5 before:rounded-bl-[7px] before:border-b-[1.5px] before:border-l-[1.5px] before:border-input">
         <h3 id={headingId} className="text-[13.5px]/[normal] font-medium">
-          Speaker labels
+          {t("speakerLabels")}
         </h3>
-        <span className="text-[12.5px]/[normal] text-muted-foreground">Optional</span>
+        <span className="text-[12.5px]/[normal] text-muted-foreground">{t("optional")}</span>
       </div>
       <RadioGroup
         aria-labelledby={headingId}
@@ -145,12 +146,7 @@ export function SpeakerLabels({ catalog }: { catalog: ModelCatalog }) {
         }
         className="mt-3 gap-3.5"
       >
-        <SpeakerOption
-          value={off}
-          title="Off"
-          description="New transcripts don’t label speakers"
-          disabled={false}
-        />
+        <SpeakerOption value={off} title={t("off")} description={t("labelsOff")} disabled={false} />
         {speakerModels.map((model) => (
           <SpeakerModelOption key={model.id} model={model} />
         ))}

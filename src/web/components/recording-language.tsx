@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   createContext,
   type ReactNode,
@@ -10,7 +11,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import type { TranslationStatus, TranslationView } from "../../shared/contracts/translations.ts";
-import { languageName } from "../../shared/translation-languages.ts";
+import { languageName } from "../lib/language-name.ts";
 import { overviewOptions, translationOptions, translationsOptions } from "../lib/api.ts";
 
 const storageKey = (mediaId: string) => `movo.recording-language.${mediaId}`;
@@ -81,6 +82,7 @@ export function RecordingLanguageProvider({
   onChoose: (language: TranslationLanguage | null) => void;
   children: ReactNode;
 }) {
+  const { t } = useTranslation("recording");
   const list = useQuery(translationsOptions(mediaId));
   const translations = useMemo(() => list.data ?? [], [list.data]);
   const saved = useMemo(
@@ -124,7 +126,7 @@ export function RecordingLanguageProvider({
     },
     [mediaId, onChoose],
   );
-  const originalName = originalLanguage ? languageName(originalLanguage) : "Original";
+  const originalName = originalLanguage ? languageName(originalLanguage) : t("original");
   const value = useMemo<RecordingLanguage>(
     () => ({
       mediaId,

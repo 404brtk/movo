@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { ArrowDown01Icon, ArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import type { StepDirection } from "../lib/match-stepper.ts";
@@ -43,18 +44,19 @@ export function MatchStepper({
   steppable: boolean;
   onStep: (direction: StepDirection) => void;
 }) {
+  const { t } = useTranslation("transcript");
   return (
     <TooltipProvider>
       <div className="flex">
         <StepButton
-          label="Previous match"
+          label={t("previousMatch")}
           shortcut={previousMatchLabel}
           icon={ArrowUp01Icon}
           steppable={steppable}
           onStep={() => onStep(-1)}
         />
         <StepButton
-          label="Next match"
+          label={t("nextMatch")}
           shortcut={nextMatchLabel}
           icon={ArrowDown01Icon}
           steppable={steppable}

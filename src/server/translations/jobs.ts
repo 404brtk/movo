@@ -38,9 +38,8 @@ import { matchTranslation, passageWords, withSpans, translatedSources } from "./
 
 const activeStatuses = ["queued", "running"] as const;
 const translationPromptVersion = 2;
-const changed = () =>
-  new MediaError("conflict", "The original transcript changed. Translate the current transcript.");
-const notRunning = () => new MediaError("conflict", "The translation was stopped.");
+const changed = () => MediaError.fromCode("conflict", "translationOutdated");
+const notRunning = () => MediaError.fromCode("conflict", "translationStopped");
 const unexpectedFailure = "The translation stopped because of an unexpected error. Try again.";
 
 const storage = <A>(operation: () => A) =>
@@ -49,11 +48,7 @@ const storage = <A>(operation: () => A) =>
     catch: (cause) =>
       cause instanceof MediaError
         ? cause
-        : new MediaError(
-            "storage",
-            "Could not access translations. Check the database and disk space.",
-            cause,
-          ),
+        : MediaError.fromCode("storage", "translationStorage", cause),
   });
 
 type TranslationJob = typeof translations.$inferSelect;
@@ -175,11 +170,11 @@ export function createTranslations(database: AppDatabase, createModel = language
         .where(eq(mediaItems.id, mediaId))
         .get()
     )
-      throw new MediaError("notFound", "This recording no longer exists.");
+      throw MediaError.fromCode("notFound", "recordingMissing");
   };
   const statusOf = (mediaId: string, language: TranslationLanguage) => {
     const row = translationRow(database, mediaId, language);
-    if (!row) throw new MediaError("notFound", "This translation no longer exists.");
+    if (!row) throw MediaError.fromCode("notFound", "translationMissing");
     return describe(
       database,
       row,
@@ -509,8 +504,7 @@ export function createTranslations(database: AppDatabase, createModel = language
         if (!next) return yield* Queue.take(queue);
         const { report, unexpected } = yield* Effect.tryPromise({
           try: (signal) => perform(next, signal),
-          catch: (cause) =>
-            new MediaError("storage", "Could not save translation progress.", cause),
+          catch: (cause) => MediaError.fromCode("storage", "translationProgress", cause),
         });
         if (unexpected !== undefined)
           yield* Effect.logError("Translation job failed unexpectedly", unexpected);
@@ -525,7 +519,7 @@ export function createTranslations(database: AppDatabase, createModel = language
         const existing = translationRow(transaction, mediaId, request.language);
         const source = sourceTranscript(transaction, mediaId);
         if (!source?.transcript?.words.length)
-          throw new MediaError("invalid", "Complete a transcript before translating it.");
+          throw MediaError.fromCode("invalid", "translationNeedsTranscript");
         if (source.revision !== request.sourceRevision) throw changed();
         if (existing && translationActive(existing)) return false;
         const running = transaction
@@ -539,18 +533,11 @@ export function createTranslations(database: AppDatabase, createModel = language
             ),
           )
           .get();
-        if (running)
-          throw new MediaError(
-            "conflict",
-            "Wait for the current translation to finish or stop it first.",
-          );
+        if (running) throw MediaError.fromCode("conflict", "translationBusy");
         if (request.language === request.sourceLanguage)
-          throw new MediaError("invalid", "Choose a language different from the original.");
+          throw MediaError.fromCode("invalid", "sameLanguage");
         if (!findConnection(database, request.model.connectionId))
-          throw new MediaError(
-            "notFound",
-            "This model connection was removed. Choose another connection.",
-          );
+          throw MediaError.fromCode("notFound", "connectionMissing");
         if (
           !request.fresh &&
           existing?.status === "completed" &&
@@ -602,13 +589,9 @@ export function createTranslations(database: AppDatabase, createModel = language
     storage(() => {
       requireMedia(mediaId);
       const row = translationRow(database, mediaId, language);
-      if (!row?.transcript) throw new MediaError("notFound", "This translation is not ready.");
+      if (!row?.transcript) throw MediaError.fromCode("notFound", "translationNotReady");
       if (!translationActive(row)) {
-        if (!row.connectionId)
-          throw new MediaError(
-            "unavailable",
-            "The model connection was removed. Translate again with another model.",
-          );
+        if (!row.connectionId) throw MediaError.fromCode("unavailable", "translationDisconnected");
         if (queueSummary(database, mediaId, language, row.fresh)) wake();
       }
       return statusOf(mediaId, language);
@@ -641,16 +624,12 @@ export function createTranslations(database: AppDatabase, createModel = language
         storage(() => {
           requireMedia(mediaId);
           const row = translationRow(database, mediaId, language);
-          if (!row) throw new MediaError("notFound", "This translation no longer exists.");
+          if (!row) throw MediaError.fromCode("notFound", "translationMissing");
           if (!row.connectionId)
-            throw new MediaError(
-              "unavailable",
-              "The model connection was removed. Translate again with another model.",
-            );
+            throw MediaError.fromCode("unavailable", "translationDisconnected");
           if (row.scope === "overview" && row.status !== "completed") return null;
           const source = sourceTranscript(database, mediaId);
-          if (!source)
-            throw new MediaError("invalid", "Complete a transcript before translating it.");
+          if (!source) throw MediaError.fromCode("invalid", "translationNeedsTranscript");
           return {
             sourceRevision: source.revision,
             language,
@@ -684,17 +663,11 @@ export function createTranslations(database: AppDatabase, createModel = language
         database.transaction((transaction) => {
           const row = translationRow(transaction, mediaId, language);
           if (!row?.summary || !row.keyPoints)
-            throw new MediaError("notFound", "This summary has no translation to edit.");
+            throw MediaError.fromCode("notFound", "summaryNotTranslated");
           if (translationActive(row))
-            throw new MediaError(
-              "conflict",
-              "Wait for the translation to finish, or stop it, before editing the summary.",
-            );
+            throw MediaError.fromCode("conflict", "summaryTranslationBusy");
           if (edit.keyPoints.length !== row.keyPoints.length)
-            throw new MediaError(
-              "invalid",
-              "Key points follow the original summary. Change their number in the original.",
-            );
+            throw MediaError.fromCode("invalid", "keyPointCount");
           transaction
             .update(translations)
             .set({
@@ -737,7 +710,7 @@ export function createTranslations(database: AppDatabase, createModel = language
             .where(forTranslation(mediaId, language))
             .returning({ attempt: translations.attempt, revision: translations.revision })
             .get();
-          if (!row) throw new MediaError("notFound", "This translation no longer exists.");
+          if (!row) throw MediaError.fromCode("notFound", "translationMissing");
           transaction
             .insert(deletedTranslationRevisions)
             .values({ mediaId, language, revision: row.revision })
@@ -755,8 +728,7 @@ export function createTranslations(database: AppDatabase, createModel = language
     start: () =>
       Effect.gen(function* () {
         yield* storage(() => {
-          if (started)
-            throw new MediaError("conflict", "The translation worker is already running.");
+          if (started) throw MediaError.fromCode("conflict", "translationRunning");
           database
             .update(translations)
             .set({

@@ -12,10 +12,7 @@ export async function makeExecutable(path: string) {
 export function windowsSystemDirectory(environment: NodeJS.ProcessEnv = process.env) {
   const systemRoot = environment.SystemRoot;
   if (!systemRoot || !win32.isAbsolute(systemRoot)) {
-    throw new MediaError(
-      "unavailable",
-      "Windows SystemRoot is unavailable. Start Movo from a standard Windows environment.",
-    );
+    throw MediaError.fromCode("unavailable", "windowsRoot");
   }
   return win32.join(systemRoot, "System32");
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import * as React from "react";
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -58,9 +59,10 @@ function SheetContent({
 function SheetHeader({
   className,
   children,
-  closeLabel = "Close",
+  closeLabel,
   ...props
 }: React.ComponentProps<"div"> & { closeLabel?: string }) {
+  const { t } = useTranslation("common");
   return (
     <div
       data-slot="sheet-header"
@@ -70,7 +72,7 @@ function SheetHeader({
       {children}
       <SheetPrimitive.Close render={<Button variant="ghost" size="icon-sm" />}>
         <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
-        <span className="sr-only">{closeLabel}</span>
+        <span className="sr-only">{closeLabel ?? t("close")}</span>
       </SheetPrimitive.Close>
     </div>
   );

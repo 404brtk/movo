@@ -1,10 +1,10 @@
+import { useTranslation } from "react-i18next";
 import type { ReactNode, RefObject } from "react";
 import { Search01Icon, TextIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { maxSearchLength } from "../../shared/contracts/library.ts";
 import { maxReplaceCharacters } from "../../shared/contracts/transcriptions.ts";
 import {
-  counted,
   type MatchCount,
   matchCountLabel,
   type StepDirection,
@@ -25,11 +25,6 @@ export type FindTool = "search" | "replace";
 
 export const findBarSelector = "[data-find-bar]";
 
-const tools = [
-  ["search", "Search"],
-  ["replace", "Replace"],
-] as const;
-
 const barLayouts = {
   searchOnly: "grid-cols-[minmax(0,1fr)_auto_auto] [grid-template-areas:'field_step_close']",
   search:
@@ -41,9 +36,6 @@ const barClassName = "grid grid-cols-1 gap-y-2";
 const controlsClassName = "grid items-center gap-x-1.5 gap-y-2";
 const fieldInputClassName =
   "self-baseline pl-2.5 text-base md:text-sm [&::-webkit-search-cancel-button]:appearance-none";
-
-const passageUnit = { one: "passage", many: "passages" };
-const matchUnit = { one: "match", many: "matches" };
 
 function FindField({
   icon,
@@ -87,6 +79,11 @@ function BarControls({
   onToolChange: (tool: FindTool) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("transcript");
+  const tools = [
+    ["search", t("search")],
+    ["replace", t("replace")],
+  ] as const;
   return (
     <>
       <div className="[grid-area:step] max-sm:justify-self-end">
@@ -94,7 +91,7 @@ function BarControls({
       </div>
       {canReplace ? (
         <SegmentedChoice
-          label="Search or replace"
+          label={t("searchOrReplace")}
           options={tools}
           value={tool}
           onValueChange={onToolChange}
@@ -107,7 +104,7 @@ function BarControls({
         className="-mr-2.5 justify-self-end [grid-area:close]"
         onClick={onClose}
       >
-        Close
+        {t("close")}
       </Button>
     </>
   );
@@ -128,27 +125,28 @@ function SearchBar({
   onToolChange: (tool: FindTool) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("transcript");
   return (
-    <search aria-label="Search this transcript" className={barClassName} data-find-bar="">
+    <search aria-label={t("searchTranscript")} className={barClassName} data-find-bar="">
       <div
         className={cn(controlsClassName, canReplace ? barLayouts.search : barLayouts.searchOnly)}
       >
         <div className="[grid-area:field]">
           <FindField
             icon={Search01Icon}
-            count={{ id: "transcript-search-count", label: matchCountLabel(state, passageUnit) }}
+            count={{ id: "transcript-search-count", label: matchCountLabel(state, "passage") }}
           >
             <InputGroupInput
               ref={fieldRef}
               type="search"
-              aria-label="Search this transcript"
+              aria-label={t("searchTranscript")}
               aria-describedby="transcript-search-count"
               maxLength={maxSearchLength}
               autoComplete="off"
               placeholder={
                 filter.owner === undefined
-                  ? "Search words or speaker names"
-                  : `Search ${filter.owner} passages`
+                  ? t("searchWords")
+                  : t("searchOwner", { owner: filter.owner })
               }
               value={state.draft}
               className={fieldInputClassName}
@@ -187,11 +185,12 @@ function ReplaceBar({
   onToolChange: (tool: FindTool) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("transcript");
   const searching = state.find.trim().length > 0;
   const ready = state.changeCount > 0 && state.previewCurrent && !replace.pending;
   return (
     <form
-      aria-label="Find and replace"
+      aria-label={t("findReplace")}
       className={barClassName}
       data-find-bar=""
       onSubmit={(event) => {
@@ -205,10 +204,10 @@ function ReplaceBar({
             ...(state.chosen === undefined ? {} : { speakers: state.chosen }),
           },
           notice: {
-            title: `Replaced ${counted(state.changeCount, matchUnit)}`,
+            title: t("replacedMatches", { count: state.changeCount }),
             ...(filter.owner === undefined
               ? {}
-              : { description: `In passages by ${filter.names}` }),
+              : { description: t("passagesBy", { names: filter.names }) }),
           },
         });
       }}
@@ -219,16 +218,18 @@ function ReplaceBar({
             icon={Search01Icon}
             count={{
               id: "transcript-find-count",
-              label: matchCountLabel({ ...state, searching }, matchUnit),
+              label: matchCountLabel({ ...state, searching }, "match"),
             }}
           >
             <InputGroupInput
               ref={fieldRef}
-              aria-label="Find"
+              aria-label={t("find")}
               aria-describedby="transcript-find-count"
               maxLength={maxReplaceCharacters}
               autoComplete="off"
-              placeholder={filter.owner === undefined ? "Find" : `Find in ${filter.owner} passages`}
+              placeholder={
+                filter.owner === undefined ? t("find") : t("findOwner", { owner: filter.owner })
+              }
               value={state.find}
               disabled={replace.pending}
               className={fieldInputClassName}
@@ -248,10 +249,10 @@ function ReplaceBar({
         <div className="[grid-area:swap]">
           <FindField icon={TextIcon}>
             <InputGroupInput
-              aria-label="Replace with"
+              aria-label={t("replaceWith")}
               maxLength={maxReplaceCharacters}
               autoComplete="off"
-              placeholder="Replace with"
+              placeholder={t("replaceWith")}
               value={state.replacement}
               disabled={replace.pending}
               className={fieldInputClassName}
@@ -267,7 +268,7 @@ function ReplaceBar({
           className="justify-self-start [grid-area:act] max-sm:justify-self-end"
         >
           {replace.pending ? <Spinner /> : null}
-          {replace.pending ? "Replacing…" : "Replace all"}
+          {replace.pending ? t("replacing") : t("replaceAll")}
         </Button>
       </div>
     </form>

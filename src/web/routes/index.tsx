@@ -1,3 +1,5 @@
+import { jobError } from "../lib/errors.ts";
+import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type LibraryItem, LibraryQuery, librarySort } from "../../shared/contracts/library.ts";
@@ -26,6 +28,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Library() {
+  const { t } = useTranslation("library");
   const search = Route.useSearch();
   const library = useQuery(mediaListOptions(search));
   const items = library.data?.items;
@@ -37,7 +40,7 @@ function Library() {
     <main className="mx-auto flex max-w-[800px] flex-wrap items-end gap-x-4 px-5 pt-9 pb-16">
       <LibraryManagement items={items ?? []} scope={JSON.stringify(search)}>
         <h1 className="text-[28px]/[34px] font-semibold tracking-[-0.025em] text-balance">
-          Library
+          {t("title")}
         </h1>
         {firstRun ? <LibraryWelcome /> : null}
         <div
@@ -62,7 +65,7 @@ function Library() {
               <div role="alert" className="mt-8 space-y-4 rounded-lg border p-6">
                 <p className="text-sm">{library.error.message}</p>
                 <Button variant="outline" onClick={() => void library.refetch()}>
-                  Try again
+                  {t("tryAgain")}
                 </Button>
               </div>
             ) : null}
@@ -84,6 +87,7 @@ function Library() {
 }
 
 function MeaningIndexNote({ index }: { index: MeaningIndex }) {
+  const { t } = useTranslation("library");
   if (index.error === null && index.indexed === index.total) return null;
   return (
     <p
@@ -94,13 +98,13 @@ function MeaningIndexNote({ index }: { index: MeaningIndex }) {
       )}
     >
       {index.error
-        ? `Search by meaning stopped: ${index.error} `
-        : `Search by meaning covers ${index.indexed} of ${index.total} transcripts while it prepares the rest. `}
+        ? t("searchStopped", { error: jobError(index.error) })
+        : t("indexProgress", { indexed: index.indexed, total: index.total })}{" "}
       <Link
         to="/settings"
         className="font-medium text-primary-strong hover:underline focus-visible:outline-2 focus-visible:outline-ring"
       >
-        Settings
+        {t("settings")}
       </Link>
     </p>
   );
@@ -115,10 +119,11 @@ function LibraryControls({
   items: readonly LibraryItem[] | undefined;
   searching: boolean;
 }) {
+  const { t } = useTranslation("library");
   const selecting = useLibraryManagement().selected.size > 0;
   return (
     <>
-      <search aria-label="Library">
+      <search aria-label={t("title")}>
         <LibrarySearch search={search} />
         {items && !selecting ? (
           <LibraryFilters search={search}>

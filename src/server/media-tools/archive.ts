@@ -34,13 +34,7 @@ export async function extractMembers(
         });
         child.once("close", (code) => {
           if (failure || code !== 0) {
-            reject(
-              new MediaError(
-                "unavailable",
-                "Could not unpack the download. Check that tar is available and supports this archive.",
-                failure ?? new Error(diagnostic),
-              ),
-            );
+            reject(MediaError.fromCode("unavailable", "unpack", failure ?? new Error(diagnostic)));
           } else resolve();
         });
       });
@@ -49,7 +43,7 @@ export async function extractMembers(
     }
     const file = await stat(path);
     if (!file.isFile() || file.size === 0 || file.size > 1024 * 1024 * 1024) {
-      throw new MediaError("unavailable", "The downloaded archive contains an invalid file.");
+      throw MediaError.fromCode("unavailable", "archive");
     }
   }
 }

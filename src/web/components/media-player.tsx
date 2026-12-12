@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type RefObject, type SyntheticEvent, useCallback, useMemo, useRef, useState } from "react";
 import type { MediaItem } from "../../shared/contracts/media.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
@@ -32,6 +33,7 @@ function SubtitleTrack({
   language: string | null;
   onCaptionChange: (caption: string) => void;
 }) {
+  const { t } = useTranslation("common");
   const attachContent = useCallback(
     (track: HTMLTrackElement | null) => {
       if (!track) return undefined;
@@ -71,7 +73,7 @@ function SubtitleTrack({
     <track
       ref={attachContent}
       kind="subtitles"
-      label="Transcript"
+      label={t("transcript")}
       srcLang={language ?? undefined}
     />
   );
@@ -90,6 +92,7 @@ function CompactPlayer({
   onShowVideo: () => void;
   chapterContext: ChapterContext;
 }) {
+  const { t } = useTranslation("common");
   const [shown, setShown] = useState(false);
   const { currentTime, duration } = playback.state;
   const followFrame = useCallback(
@@ -130,7 +133,7 @@ function CompactPlayer({
       )}
     >
       <section
-        aria-label="Player"
+        aria-label={t("player")}
         className={cn("flex h-14 w-full items-center gap-3 py-2 pr-4 pl-2", dockedSurfaceClassName)}
       >
         <TooltipProvider>
@@ -139,7 +142,7 @@ function CompactPlayer({
               render={
                 <Button
                   variant="ghost"
-                  aria-label="Show the video"
+                  aria-label={t("showVideo")}
                   className="h-10 w-15 rounded-xl px-0"
                 />
               }
@@ -147,7 +150,7 @@ function CompactPlayer({
             >
               <MediaThumbnail item={item} />
             </TooltipTrigger>
-            <TooltipContent>Show the video</TooltipContent>
+            <TooltipContent>{t("showVideo")}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
         <PlayButton playback={playback} className="size-10 shrink-0 rounded-xl px-0" />
@@ -158,7 +161,10 @@ function CompactPlayer({
             <p className="truncate text-[12.5px]/[normal] font-medium">{item.title}</p>
           )}
           <p className="text-[11.5px]/[normal] text-muted-foreground tabular-nums">
-            {formatDuration(currentTime)} of {formatDuration(duration)}
+            {t("elapsed", {
+              time: formatDuration(currentTime),
+              duration: formatDuration(duration),
+            })}
           </p>
         </div>
         <SeekSlider playback={playback} className="max-sm:hidden" />
@@ -195,6 +201,7 @@ export function MediaPlayer({
   onSeeking?: () => void;
   onShowVideo: () => void;
 }) {
+  const { t } = useTranslation("common");
   const [failed, setFailed] = useState(false);
   const frame = useRef<HTMLElement>(null);
   const playback = useMediaPlayback(item.durationSeconds, playOnly?.segments, chapters);
@@ -233,13 +240,12 @@ export function MediaPlayer({
   const playOnlyNote = playOnly ? (
     <p className="mt-2.5 flex items-center gap-2 text-xs text-primary-strong">
       <span aria-hidden="true" className="h-1 w-2.5 shrink-0 rounded-[2px] bg-primary/30" />
-      <span className="min-w-0 truncate">Playing only {playOnly.names}</span>
+      <span className="min-w-0 truncate">{t("playingOnly", { names: playOnly.names })}</span>
     </p>
   ) : null;
   const failure = failed ? (
     <p role="alert" className="mt-3 text-[13px]/5 text-pretty text-destructive">
-      This file could not be played. Its codec may not be supported by your browser, or the saved
-      copy may be unavailable. You can save a copy and open it in another player.
+      {t("playFailed")}
     </p>
   ) : null;
   if (item.kind === "audio")
@@ -261,7 +267,7 @@ export function MediaPlayer({
     <>
       <section
         ref={frame}
-        aria-label="Video player"
+        aria-label={t("video")}
         tabIndex={-1}
         data-playing={playback.state.playing || undefined}
         className={cn(

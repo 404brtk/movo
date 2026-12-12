@@ -60,13 +60,7 @@ const storage = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
     catch: (cause) =>
-      cause instanceof MediaError
-        ? cause
-        : new MediaError(
-            "storage",
-            "Could not save the summary or chapters. Check the database and disk space.",
-            cause,
-          ),
+      cause instanceof MediaError ? cause : MediaError.fromCode("storage", "summaryStorage", cause),
   });
 
 const clearedWriting = {
@@ -109,7 +103,7 @@ const activeScope = (
 ) => (row && row.writingError === null ? row.writingScope : null);
 
 function requireChapterStart(startMs: number, durationMs: number) {
-  if (startMs >= durationMs) throw new MediaError("invalid", "Choose a time inside the recording.");
+  if (startMs >= durationMs) throw MediaError.fromCode("invalid", "invalidTime");
 }
 
 export function createOverviews(
@@ -305,7 +299,7 @@ export function createOverviews(
     try {
       const { item, job } = await Effect.runPromise(recording(mediaId), { signal });
       if (!job?.transcript?.words.length)
-        throw new MediaError("invalid", "Transcribe this recording before writing a summary.");
+        throw MediaError.fromCode("invalid", "summaryNeedsTranscript");
       const context = transcriptContext(item.title, job.revision, job.transcript);
       const model = boundaries.languageModel(connection, settings.modelId);
       const read = async (instructions: string, prompt: string) =>
@@ -425,12 +419,9 @@ export function createOverviews(
         const { job } = yield* recording(mediaId);
         yield* storage(() => {
           if (!job?.transcript?.words.length)
-            throw new MediaError("conflict", "Transcribe this recording before writing a summary.");
+            throw MediaError.fromCode("conflict", "summaryNeedsTranscript");
           if (!database.select().from(askSettings).get())
-            throw new MediaError(
-              "conflict",
-              "Connect a model to write a summary, key points and chapters for this recording.",
-            );
+            throw MediaError.fromCode("conflict", "summaryNeedsModel");
           if (live.has(mediaId) || activeScope(row(mediaId)))
             throw new MediaError("conflict", writingConflict);
           updateOverview(database, mediaId, {
@@ -461,7 +452,7 @@ export function createOverviews(
     editSummary: (mediaId: string, edit: SummaryEdit) =>
       change(mediaId, "summary", ({ durationMs, job }) => {
         if (edit.keyPoints.some((point) => point.startMs >= durationMs))
-          throw new MediaError("invalid", "Choose key point times inside the recording.");
+          throw MediaError.fromCode("invalid", "invalidPoint");
         const keyPoints = edit.keyPoints
           .map((point) => ({ startMs: point.startMs, text: point.text.trim() }))
           .toSorted((first, second) => first.startMs - second.startMs);
@@ -498,7 +489,7 @@ export function createOverviews(
         requireFreeStart(mediaId, chapter.startMs);
         const id = chapter.id ?? randomUUID();
         if (database.select().from(recordingChapters).where(eq(recordingChapters.id, id)).get())
-          throw new MediaError("conflict", "This chapter already exists.");
+          throw MediaError.fromCode("conflict", "chapterExists");
         ensureOverview(database, mediaId);
         database
           .insert(recordingChapters)
@@ -529,7 +520,7 @@ export function createOverviews(
           .from(recordingChapters)
           .where(and(eq(recordingChapters.mediaId, mediaId), eq(recordingChapters.id, chapterId)))
           .get();
-        if (!existing) throw new MediaError("notFound", "This chapter no longer exists.");
+        if (!existing) throw MediaError.fromCode("notFound", "chapterMissing");
         if (update.startMs !== undefined) {
           requireChapterStart(update.startMs, durationMs);
           requireFreeStart(mediaId, update.startMs, chapterId);
@@ -556,7 +547,7 @@ export function createOverviews(
             title: recordingChapters.title,
           })
           .get();
-        if (!chapter) throw new MediaError("notFound", "This chapter no longer exists.");
+        if (!chapter) throw MediaError.fromCode("notFound", "chapterMissing");
         if (chapters(mediaId).length === 0)
           updateOverview(database, mediaId, { chaptersSource: null });
         return { ...chapter, translations };

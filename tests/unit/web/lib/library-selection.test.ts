@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import i18n from "../../../../src/web/i18n.ts";
 import {
   describeBulkDeletion,
   recordingCount,
@@ -66,4 +67,20 @@ describe("recordingCount", () => {
     expect(recordingCount(1)).toBe("1 recording");
     expect(recordingCount(4)).toBe("4 recordings");
   });
+});
+
+it("inflects recording counts using Polish plural forms", async () => {
+  try {
+    await i18n.changeLanguage("pl");
+    expect([0, 1, 2, 5, 12, 22].map(recordingCount)).toEqual([
+      "0 nagrań",
+      "1 nagranie",
+      "2 nagrania",
+      "5 nagrań",
+      "12 nagrań",
+      "22 nagrania",
+    ]);
+  } finally {
+    await i18n.changeLanguage("en");
+  }
 });

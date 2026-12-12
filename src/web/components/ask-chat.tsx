@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { jobError } from "../lib/errors.ts";
 import {
   Fragment,
   useEffect,
@@ -96,6 +98,8 @@ function Answer({
   mediaId: string | null;
   recordings: ReadonlyMap<string, LibraryItem> | null;
 }) {
+  const { t } = useTranslation("ask");
+
   const answering = message.state === "answering";
   const moments = new Map(message.moments.map((moment) => [moment.startMs, moment.mediaId]));
   const liveMoments = {
@@ -115,7 +119,7 @@ function Answer({
   const runningLabel = live?.activity
     ? toolLabel(live.activity, "now", titles)
     : answering && !live?.text
-      ? "Thinking"
+      ? t("thinking")
       : null;
   return (
     <div className="grid grid-cols-1 gap-2" aria-busy={answering}>
@@ -129,9 +133,7 @@ function Answer({
           ))}
         </div>
       ) : null}
-      {scanFailed ? (
-        <StatusLine icon={Alert02Icon}>Could not read the whole transcript</StatusLine>
-      ) : null}
+      {scanFailed ? <StatusLine icon={Alert02Icon}>{t("couldNotRead")}</StatusLine> : null}
       {message.parts.map((part, index) =>
         part.type === "text" ? (
           <AskMarkdown key={index} text={part.text} moments={moments} />
@@ -144,16 +146,20 @@ function Answer({
         <AskSources parts={message.parts} recordings={recordings} moments={moments} />
       ) : null}
       {message.state === "stopped" ? (
-        <p className="ask-fade-in text-[12px] text-muted-foreground">Stopped</p>
+        <p className="ask-fade-in text-[12px] text-muted-foreground">{t("stopped")}</p>
       ) : null}
       {message.state === "failed" && !(latest && message.errorKind) ? (
-        <StatusLine icon={Alert02Icon}>{message.error}</StatusLine>
+        <StatusLine icon={Alert02Icon}>
+          {message.error ? jobError(message.error, message.errorKind) : null}
+        </StatusLine>
       ) : null}
     </div>
   );
 }
 
 function PassageChip({ passage, onClear }: { passage: Passage; onClear?: () => void }) {
+  const { t } = useTranslation("ask");
+
   return (
     <span className="flex min-w-0 items-center gap-2 rounded-lg bg-tint px-2.5 py-1.5 text-[12.5px]">
       <span className="shrink-0 font-medium text-primary-strong tabular-nums">
@@ -163,7 +169,7 @@ function PassageChip({ passage, onClear }: { passage: Passage; onClear?: () => v
       {onClear ? (
         <button
           type="button"
-          aria-label="Remove the passage"
+          aria-label={t("removePassage")}
           onClick={onClear}
           className="ml-auto shrink-0 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
@@ -185,6 +191,8 @@ export function AskConversation({
   recordings?: ReadonlyMap<string, LibraryItem> | null;
   transcript?: Transcript | null | undefined;
 }) {
+  const { t } = useTranslation("ask");
+
   const scroller = useRef<HTMLDivElement>(null);
   const [shownSince] = useState(() => Date.now());
   const [awayFromLatest, setAwayFromLatest] = useState(false);
@@ -222,16 +230,14 @@ export function AskConversation({
             const changedModel = changes.get(message.seq);
             return (
               <Fragment key={message.seq}>
-                {hiddenStart ? (
-                  <Divider>Older messages are no longer visible to the model</Divider>
-                ) : null}
+                {hiddenStart ? <Divider>{t("olderHidden")}</Divider> : null}
                 {changedModel ? (
                   <Divider
                     icon={
                       chatIsLocal && changedModel === detail.chat.modelName ? LaptopIcon : undefined
                     }
                   >
-                    {`${changedModel} answers from here`}
+                    {t("newModel", { changedModel })}
                   </Divider>
                 ) : null}
                 {message.role === "user" ? (
@@ -267,7 +273,7 @@ export function AskConversation({
           onClick={() => scroller.current?.scrollTo({ top: 0, behavior: "smooth" })}
         >
           <HugeiconsIcon icon={ArrowDown02Icon} data-icon="inline-start" aria-hidden="true" />
-          Jump to latest
+          {t("latest")}
         </Button>
       ) : null}
     </div>
@@ -301,6 +307,8 @@ export function AskComposer({
   leading?: ReactNode;
   footer?: ReactNode;
 }) {
+  const { t } = useTranslation("ask");
+
   const navigate = useNavigate();
   const ownField = useRef<HTMLTextAreaElement>(null);
   const field = composerRef ?? ownField;
@@ -360,7 +368,7 @@ export function AskComposer({
   };
   const failureAction = failure?.errorKind
     ? {
-        label: failureActions[failure.errorKind],
+        label: t(failureActions[failure.errorKind]),
         onClick:
           failure.errorKind === "key"
             ? () => void navigate({ to: "/settings" })
@@ -370,7 +378,7 @@ export function AskComposer({
       }
     : null;
   const error = send.error ?? stop.error ?? chooseModel.error;
-  const shownPlaceholder = block ? block.reason : hasMessages ? "Ask a follow-up…" : placeholder;
+  const shownPlaceholder = block ? block.reason : hasMessages ? t("followUp") : placeholder;
   const canSend = draft.trim().length > 0 && !blocked && model !== null && !send.isPending;
   return (
     <form
@@ -391,7 +399,9 @@ export function AskComposer({
             aria-hidden="true"
             className="shrink-0"
           />
-          <span className="min-w-0 flex-1 wrap-anywhere">{failure.error}</span>
+          <span className="min-w-0 flex-1 wrap-anywhere">
+            {failure.error ? jobError(failure.error, failure.errorKind) : null}
+          </span>
           <Button
             type="button"
             variant="ghost"
@@ -411,7 +421,7 @@ export function AskComposer({
       ) : null}
       {queued ? (
         <p className="mb-2 truncate px-1 text-xs text-muted-foreground">
-          “{queued.text}” is sent when this answer ends.
+          {t("queued", { question: queued.text })}
         </p>
       ) : null}
       <div
@@ -469,8 +479,8 @@ export function AskComposer({
               type="button"
               size="icon-sm"
               variant="outline"
-              aria-label="Stop answering"
-              title="Stop (Esc)"
+              aria-label={t("stopAnswer")}
+              title={t("stopShortcut")}
               disabled={stop.isPending}
               onClick={() => stop.mutate()}
               className="ask-swap size-8 rounded-[10px]"
@@ -482,7 +492,7 @@ export function AskComposer({
               key="send"
               type="submit"
               size="icon-sm"
-              aria-label="Send"
+              aria-label={t("send")}
               aria-busy={send.isPending}
               disabled={!canSend}
               className="ask-swap size-8 rounded-[10px]"

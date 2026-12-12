@@ -1,3 +1,5 @@
+import i18n from "../i18n.ts";
+import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { formatMoment } from "../../shared/chapters.ts";
 import type { ChangePlace } from "../../shared/contracts/transcriptions.ts";
@@ -9,12 +11,13 @@ import { Button } from "./ui/button.tsx";
 
 export type SpeakerLabel = (speaker: number) => string;
 
-const defaultSpeakerLabel: SpeakerLabel = (speaker) => `Speaker ${speaker}`;
+const defaultSpeakerLabel: SpeakerLabel = (speaker) => i18n.t("transcript:speaker", { speaker });
 
 function PlaceText({ place, speakerLabel }: { place: ChangePlace; speakerLabel: SpeakerLabel }) {
+  const { t } = useTranslation("transcript");
   const { speaker } = place;
   if (speaker) {
-    const label = (id: number | null) => (id === null ? "No speaker" : speakerLabel(id));
+    const label = (id: number | null) => (id === null ? t("noSpeaker") : speakerLabel(id));
     return (
       <span className="min-w-0 text-[12.5px]/[19px] wrap-anywhere">
         <del className="text-muted-foreground">{label(speaker.before)}</del>
@@ -32,7 +35,7 @@ function PlaceText({ place, speakerLabel }: { place: ChangePlace; speakerLabel: 
           {" → "}
         </>
       ) : null}
-      <ins className="no-underline">{place.after || "(removed)"}</ins>
+      <ins className="no-underline">{place.after || t("deletedText")}</ins>
     </span>
   );
 }
@@ -48,11 +51,12 @@ function PlaceTime({
   onSeek: ((milliseconds: number) => void) | undefined;
   mediaId: string | undefined;
 }) {
+  const { t } = useTranslation("transcript");
   if (onSeek)
     return (
       <button
         type="button"
-        aria-label={`Jump to ${formatMoment(startMs)}`}
+        aria-label={t("jumpToTime", { time: formatMoment(startMs) })}
         className={cn(
           timeClassName,
           "-mx-1 cursor-pointer rounded px-1 transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
@@ -109,12 +113,13 @@ export function ChangePlaces({
   speakerLabel?: SpeakerLabel | undefined;
   className?: string;
 }) {
+  const { t } = useTranslation("transcript");
   const places = useQuery(changePlacesOptions(version, revision));
   if (places.isPending)
     return (
       <output className={cn("flex items-center gap-2 text-xs text-muted-foreground", className)}>
         <Spinner />
-        Loading changes…
+        {t("loadingChanges")}
       </output>
     );
   if (places.isError)
@@ -122,12 +127,12 @@ export function ChangePlaces({
       <div role="alert" className={cn("space-y-2 text-xs", className)}>
         <p>{places.error.message}</p>
         <Button variant="outline" size="xs" onClick={() => void places.refetch()}>
-          Try again
+          {t("retry")}
         </Button>
       </div>
     );
   return (
-    <ul aria-label="Changed places" className={cn("space-y-0.5", className)}>
+    <ul aria-label={t("changedPlaces")} className={cn("space-y-0.5", className)}>
       {places.data.places.map((place, index) => (
         <li key={index}>
           <PlaceLine

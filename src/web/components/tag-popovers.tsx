@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type ReactElement, type ReactNode, type RefObject, useRef } from "react";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import type { MediaItem } from "../../shared/contracts/media.ts";
@@ -60,45 +61,48 @@ export function TagPopover({
   );
 }
 
-function LimitNote({ subject }: { subject: string }) {
+function LimitNote({ each = false }: { each?: boolean }) {
+  const { t } = useTranslation("library");
   return (
     <p className="px-2 pt-1 pb-1.5 text-xs/4 text-muted-foreground">
-      {subject} has {maxTagsPerRecording} tags, the most it can have. Remove one to add another.
+      {t(each ? "limitEach" : "limitOne", { limit: maxTagsPerRecording })}
     </p>
   );
 }
 
 export function RecordingTagsPanel({ item }: { item: MediaItem }) {
+  const { t } = useTranslation("library");
   const change = useRecordingTags([item]);
   const chosen = new Set(item.tags.map((tag) => tag.id));
   const full = item.tags.length >= maxTagsPerRecording;
   const add = (tag: Tag) => change.mutate({ add: [tagRef(tag)], remove: [] });
   return (
     <TagPanel
-      placeholder={full ? "Find a tag" : "Find or create a tag"}
+      placeholder={full ? t("findTag") : t("findOrCreate")}
       stateOf={(tag) => (chosen.has(tag.id) ? "all" : "none")}
       onToggle={(tag, state) =>
         state === "all" ? change.mutate({ add: [], remove: [tagRef(tag)] }) : add(tag)
       }
       onCreate={add}
       full={full}
-      footer={full ? <LimitNote subject="This recording" /> : null}
+      footer={full ? <LimitNote /> : null}
       manage
     />
   );
 }
 
 export function BulkTagsPanel({ items }: { items: readonly MediaItem[] }) {
+  const { t } = useTranslation("library");
   const change = useRecordingTags(items);
   const add = (tag: Tag) => change.mutate({ add: [tagRef(tag)], remove: [] });
   return (
     <TagPanel
-      placeholder="Find or create a tag"
-      label={`On ${items.length} selected ${items.length === 1 ? "recording" : "recordings"}`}
+      placeholder={t("findOrCreate")}
+      label={t("onSelected", { count: items.length })}
       stateOf={(tag) => bulkTagState(items, tag.id).state}
       detailOf={(tag) => {
         const { count } = bulkTagState(items, tag.id);
-        return count > 0 ? `${count} of ${items.length}` : null;
+        return count > 0 ? t("selectionSize", { count, total: items.length }) : null;
       }}
       onToggle={(tag, state) =>
         state === "all" ? change.mutate({ add: [], remove: [tagRef(tag)] }) : add(tag)
@@ -116,19 +120,20 @@ export function DraftTagsPanel({
   value: readonly string[];
   onChange: (tagIds: readonly string[]) => void;
 }) {
+  const { t } = useTranslation("library");
   const chosen = new Set(value);
   const full = value.length >= maxTagsPerRecording;
   const add = (tag: Tag) => onChange([...value, tag.id]);
   return (
     <TagPanel
-      placeholder={full ? "Find a tag" : "Find or create a tag"}
+      placeholder={full ? t("findTag") : t("findOrCreate")}
       stateOf={(tag) => (chosen.has(tag.id) ? "all" : "none")}
       onToggle={(tag, state) =>
         state === "all" ? onChange(value.filter((id) => id !== tag.id)) : add(tag)
       }
       onCreate={add}
       full={full}
-      footer={full ? <LimitNote subject="Each recording" /> : null}
+      footer={full ? <LimitNote each /> : null}
       manage
     />
   );

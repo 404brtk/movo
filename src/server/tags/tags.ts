@@ -25,18 +25,12 @@ const storage = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
     catch: (cause) =>
-      cause instanceof MediaError
-        ? cause
-        : new MediaError(
-            "storage",
-            "Could not access tags. Check the database and disk space.",
-            cause,
-          ),
+      cause instanceof MediaError ? cause : MediaError.fromCode("storage", "tagStorage", cause),
   });
 
-const missingTag = () => new MediaError("notFound", "This tag no longer exists.");
+const missingTag = () => MediaError.fromCode("notFound", "tagMissing");
 const duplicateName = (name: string) =>
-  new MediaError("conflict", `“${name}” already exists. Choose another name.`);
+  MediaError.withParameters("conflict", "duplicateTag", { name });
 
 export function readTagRefs(database: Pick<AppDatabase, "select">, mediaIds: readonly string[]) {
   const refs = new Map<string, TagRef[]>(mediaIds.map((id) => [id, []]));
@@ -170,8 +164,7 @@ export function createTags(database: AppDatabase, library: MediaReader) {
       .from(mediaItems)
       .where(inArray(mediaItems.id, [...mediaIds]))
       .all();
-    if (found.length !== mediaIds.length)
-      throw new MediaError("notFound", "A chosen recording no longer exists.");
+    if (found.length !== mediaIds.length) throw MediaError.fromCode("notFound", "selectionMissing");
     return new Map(found.map((row) => [row.id, row.title]));
   };
   const readItems = (mediaIds: readonly string[]) =>
@@ -212,10 +205,7 @@ export function createTags(database: AppDatabase, library: MediaReader) {
         const id = randomUUID();
         database.transaction((transaction) => {
           if ((transaction.select({ total: count() }).from(tags).get()?.total ?? 0) >= maxTags)
-            throw new MediaError(
-              "conflict",
-              `The library can have up to ${maxTags} tags. Delete one to add another.`,
-            );
+            throw MediaError.withParameters("conflict", "tagLimit", { limit: maxTags });
           assertNameFree(name, null);
           transaction
             .insert(tags)
@@ -301,10 +291,10 @@ export function createTags(database: AppDatabase, library: MediaReader) {
               for (const tagId of remove) ids.delete(tagId);
               for (const tagId of add) ids.add(tagId);
               if (ids.size > maxTagsPerRecording)
-                throw new MediaError(
-                  "conflict",
-                  `“${titles.get(mediaId)}” would have more than ${maxTagsPerRecording} tags. Remove some of its tags first.`,
-                );
+                throw MediaError.withParameters("conflict", "recordingTagLimit", {
+                  name: titles.get(mediaId) ?? mediaId,
+                  limit: maxTagsPerRecording,
+                });
             }
             if (remove.length > 0)
               transaction

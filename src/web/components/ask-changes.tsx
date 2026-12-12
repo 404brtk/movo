@@ -1,10 +1,11 @@
+import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { Alert02Icon, InformationCircleIcon, Undo02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { ChatPart } from "../../shared/contracts/ask.ts";
 import type { SpeakerRename } from "../../shared/contracts/transcriptions.ts";
-import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { transcriptSpeakers } from "../lib/speaker-labels.ts";
 import { renameSpeaker, transcriptionOptions } from "../lib/api.ts";
 import {
   changedRevision,
@@ -85,6 +86,8 @@ function ChangeCard({
 const placesClassName = "max-h-48 overflow-y-auto pt-1 pb-0.5";
 
 function UndoButton({ pending, onClick }: { pending: boolean; onClick: () => void }) {
+  const { t } = useTranslation("ask");
+
   return (
     <Button
       variant="ghost"
@@ -95,12 +98,14 @@ function UndoButton({ pending, onClick }: { pending: boolean; onClick: () => voi
       onClick={onClick}
     >
       <HugeiconsIcon icon={Undo02Icon} data-icon="inline-start" aria-hidden="true" />
-      Undo
+      {t("undo")}
     </Button>
   );
 }
 
 function useChangeControls(mediaId: string, changed: number | null) {
+  const { t } = useTranslation("ask");
+
   const transcription = useQuery(transcriptionOptions(mediaId));
   const undo = useUndoChange(mediaId);
   const transcript = transcription.data?.transcript;
@@ -113,11 +118,13 @@ function useChangeControls(mediaId: string, changed: number | null) {
   return {
     undo,
     undoButton,
-    speakerLabel: (speaker: number) => speakers?.label(speaker) ?? `Speaker ${speaker}`,
+    speakerLabel: (speaker: number) => speakers?.label(speaker) ?? t("speaker", { speaker }),
   };
 }
 
 function EditChange({ part, mediaId }: { part: ToolPart; mediaId: string }) {
+  const { t } = useTranslation("ask");
+
   const changed = changedRevision(part);
   const change = useChangeControls(mediaId, changed);
   const version = originalVersion(mediaId);
@@ -126,7 +133,7 @@ function EditChange({ part, mediaId }: { part: ToolPart; mediaId: string }) {
     enabled: changed !== null,
   });
   const effect = editEffect(part, change.speakerLabel);
-  if (change.undo.isSuccess) return <EffectLine effect={{ tone: "note", text: "Change undone" }} />;
+  if (change.undo.isSuccess) return <EffectLine effect={{ tone: "note", text: t("undone") }} />;
   if (effect.tone === "note" || effect.tone === "problem") return <EffectLine effect={effect} />;
   const changedPlaces = changed === null ? [] : (places.data?.places ?? []);
   const [onlyPlace] = changedPlaces.length === 1 ? changedPlaces : [];
@@ -156,12 +163,14 @@ function EditChange({ part, mediaId }: { part: ToolPart; mediaId: string }) {
 }
 
 function SpeakerNameChange({ part, mediaId }: { part: ToolPart; mediaId: string }) {
+  const { t } = useTranslation("ask");
+
   const transcription = useQuery(transcriptionOptions(mediaId));
   const undo = useTranscriptChange(originalVersion(mediaId), (request: SpeakerRename) =>
     renameSpeaker(mediaId, request),
   );
   const effect = editEffect(part);
-  if (undo.isSuccess) return <EffectLine effect={{ tone: "note", text: "Name change undone" }} />;
+  if (undo.isSuccess) return <EffectLine effect={{ tone: "note", text: t("undoneName") }} />;
   if (effect.tone === "note" || effect.tone === "problem") return <EffectLine effect={effect} />;
   const restore = speakerNameUndo(part, transcription.data);
   return (
@@ -179,6 +188,8 @@ function SpeakerNameChange({ part, mediaId }: { part: ToolPart; mediaId: string 
 }
 
 function CorrectionChange({ part, mediaId }: { part: ToolPart; mediaId: string }) {
+  const { t } = useTranslation("ask");
+
   const correction = useCorrectionAttempt(mediaId, part.state === "done" ? part.attempt : null);
   const status = correction.data;
   const changed =
@@ -187,7 +198,7 @@ function CorrectionChange({ part, mediaId }: { part: ToolPart; mediaId: string }
   if (correction.isError)
     return <EffectLine effect={{ tone: "problem", text: correction.error.message }} />;
   if (change.undo.isSuccess)
-    return <EffectLine effect={{ tone: "note", text: "Corrections undone" }} />;
+    return <EffectLine effect={{ tone: "note", text: t("undoneCorrections") }} />;
   const effect = correctionEffect(part, status);
   if (!effect) return null;
   if (effect.tone === "note" || effect.tone === "problem") return <EffectLine effect={effect} />;

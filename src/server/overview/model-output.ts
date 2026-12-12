@@ -55,12 +55,7 @@ export const notesInstruction =
 export const notesPrompt = (title: string, notes: string) =>
   `Notes taken in order from the whole transcript of "${title}". Each note ends with the startMs of its passage in square brackets.\n<notes>\n${notes}\n</notes>`;
 
-const formatFailure = (cause?: unknown) =>
-  new MediaError(
-    "invalid",
-    "The model's answer wasn't in the expected format. Try again, or choose another model in Ask.",
-    cause,
-  );
+const formatFailure = (cause?: unknown) => MediaError.fromCode("invalid", "modelFormat", cause);
 
 export function parseOverview(answer: string, scope: OverviewScope) {
   const start = answer.indexOf("{");

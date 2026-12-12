@@ -1,21 +1,23 @@
-import { ytdlpManualSetup } from "../../shared/contracts/media-tools.ts";
+import { useTranslation } from "react-i18next";
 import { installYtdlp, ytdlpOptions } from "../lib/api.ts";
 import { ToolSetup } from "./tool-setup.tsx";
 
 export function YtdlpSetup({ onClose, className }: { onClose: () => void; className?: string }) {
+  const { t } = useTranslation("settings");
+
   return (
     <ToolSetup
       id="ytdlp-setup"
-      title="yt-dlp is needed"
-      readyTitle="yt-dlp is ready"
+      title={t("downloaderRequired")}
+      readyTitle={t("downloaderReady")}
       name="yt-dlp"
-      description="yt-dlp reads video details and downloads from links. Movo can download a private copy of the official release."
+      description={t("downloaderIntro")}
       options={ytdlpOptions}
       install={installYtdlp}
       tools={(status) => ({ "yt-dlp": status.ytdlp })}
-      provider="the official project"
-      manualSetup={ytdlpManualSetup}
-      readyMessage="You can check the link."
+      provider={t("official")}
+      manualSetup={t("manualDownloader")}
+      readyMessage={t("checkLink")}
       onClose={onClose}
       className={className}
     />

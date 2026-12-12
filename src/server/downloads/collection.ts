@@ -107,9 +107,9 @@ type Video = CollectionPage["videos"][number];
 
 function collectionTitle(source: YouTubeCollection, metadata: typeof CollectionMetadata.Type) {
   if (!matchesCollection(source, metadata))
-    throw new MediaError("unsupported", "YouTube returned details for a different collection.");
+    throw MediaError.fromCode("unsupported", "collectionMismatch");
   if (!isPublic(metadata.availability))
-    throw new MediaError("unavailable", "This YouTube collection is private or unavailable.");
+    throw MediaError.fromCode("unavailable", "collectionPrivate");
   return source.kind === "channel"
     ? (cleanTitle(metadata.channel) ?? cleanTitle(metadata.title?.replace(/ - Videos$/u, "")))
     : cleanTitle(metadata.title);
@@ -140,7 +140,7 @@ function readVideo(value: unknown): Video | undefined {
 async function* readCollection(source: YouTubeCollection, lines: AsyncIterable<string>) {
   let ended = false;
   for await (const line of lines) {
-    if (ended) throw new MediaError("unsupported", "YouTube returned more than one collection.");
+    if (ended) throw MediaError.fromCode("unsupported", "multipleCollections");
     if (line.startsWith(collectionPrefix)) {
       const metadata = Schema.decodeUnknownSync(CollectionEnd)(
         JSON.parse(line.slice(collectionPrefix.length)),
@@ -161,22 +161,18 @@ async function* readCollection(source: YouTubeCollection, lines: AsyncIterable<s
         availability: undefined,
       });
       yield { title, video: readVideo(value), end: false } as const;
-    } else throw new MediaError("unsupported", "YouTube returned unexpected collection data.");
+    } else throw MediaError.fromCode("unsupported", "collectionData");
   }
-  if (!ended) throw new MediaError("unsupported", "YouTube returned an incomplete collection.");
+  if (!ended) throw MediaError.fromCode("unsupported", "collectionIncomplete");
 }
 
 function collectionError(cause: unknown) {
   if (!(cause instanceof MediaError))
-    return new MediaError("unsupported", "Could not read this YouTube collection.", cause);
+    return MediaError.fromCode("unsupported", "collectionRead", cause);
   if (/does not have a videos tab/iu.test(cause.message))
-    return new MediaError("notFound", "This YouTube channel has no Videos tab.", cause);
+    return MediaError.fromCode("notFound", "channelVideos", cause);
   if (/HTTP Error 404/iu.test(cause.message))
-    return new MediaError(
-      "notFound",
-      "YouTube could not find this playlist or channel. Check the link.",
-      cause,
-    );
+    return MediaError.fromCode("notFound", "collectionMissing", cause);
   return cause;
 }
 
@@ -258,8 +254,7 @@ export function createCollectionPreviews(
               if (video && !videos.has(video.url)) videos.set(video.url, video);
               waiting = await output.next();
             }
-            if (waiting.done)
-              throw new MediaError("unsupported", "YouTube returned an incomplete collection.");
+            if (waiting.done) throw MediaError.fromCode("unsupported", "collectionIncomplete");
             if (waiting.value.end) {
               title ??= waiting.value.title;
               await output.next();
@@ -274,10 +269,7 @@ export function createCollectionPreviews(
         }).pipe(
           Effect.timeoutOrElse({
             duration: pageTimeoutMs,
-            orElse: () =>
-              Effect.fail(
-                new MediaError("unavailable", "YouTube took too long to send these videos."),
-              ),
+            orElse: () => Effect.fail(MediaError.fromCode("unavailable", "collectionTimeout")),
           }),
         ),
         { signal: controller.signal },
@@ -312,24 +304,21 @@ export function createCollectionPreviews(
     preview: ({ url, cursor }: DownloadCollectionRequest) =>
       Effect.tryPromise({
         try: async (signal) => {
-          if (closed) throw new MediaError("unavailable", "The local app is shutting down.");
+          if (closed) throw MediaError.fromCode("unavailable", "appShutdown");
           const source = recognizeYouTubeCollection(url);
           if (!source || source.kind === "mix" || source.url !== url)
-            throw new MediaError("invalid", "Choose a public YouTube playlist or channel.");
+            throw MediaError.fromCode("invalid", "publicCollection");
           if (cursor) {
             const next = cursors.get(cursor);
-            if (next?.url !== url) throw new MediaError("conflict", "This list has expired.");
+            if (next?.url !== url) throw MediaError.fromCode("conflict", "expired");
             return next.read();
           }
           if (sessions.size >= maxCollectionSessions)
             await [...sessions].find((session) => session.idle)?.dispose();
           signal.throwIfAborted();
-          if (closed) throw new MediaError("unavailable", "The local app is shutting down.");
+          if (closed) throw MediaError.fromCode("unavailable", "appShutdown");
           if (sessions.size >= maxCollectionSessions)
-            throw new MediaError(
-              "unavailable",
-              "Too many collections are loading. Try again shortly.",
-            );
+            throw MediaError.fromCode("unavailable", "collectionBusy");
           const { dispose, read } = start(source);
           signal.addEventListener("abort", dispose, { once: true });
           try {

@@ -1,3 +1,4 @@
+import i18n from "../i18n.ts";
 import {
   type DownloadJob,
   type DownloadPreset,
@@ -29,9 +30,6 @@ export interface LinkRow {
 
 export type CollectionOffer = { source: YouTubeCollection; fromWatch: boolean };
 
-export const countLabel = (count: number, noun: string) =>
-  `${count} ${count === 1 ? noun : `${noun}s`}`;
-
 export function* downloadRequestBatches(request: DownloadRequest): Iterable<DownloadRequest> {
   const encoder = new TextEncoder();
   const emptyRequest = { ...request, links: [] };
@@ -41,7 +39,7 @@ export function* downloadRequestBatches(request: DownloadRequest): Iterable<Down
   for (const link of request.links) {
     const linkBytes = encoder.encode(JSON.stringify(link)).byteLength;
     if (overhead + linkBytes > maxDownloadRequestBytes)
-      throw new Error("A download link is too large to send.");
+      throw new Error(i18n.t("downloads:tooLarge"));
     if (bytes + 1 + linkBytes > maxDownloadRequestBytes && links.length > 0) {
       yield { ...emptyRequest, links };
       links = [];
@@ -86,18 +84,16 @@ export function addLinks(rows: readonly LinkRow[], text: string, kind: SaveKind)
   const collection = [...collections.values()][0];
   const note =
     notLinks.length > 0
-      ? "Paste full links that start with https://."
+      ? i18n.t("downloads:fullLink")
       : duplicates > 0 && added.length === 0
-        ? "Already in the list."
+        ? i18n.t("downloads:duplicate")
         : null;
   return {
     rows: [...rows, ...added],
     collections: [...collections.values()],
     openCollection: inputs.length === 1 && !collection?.fromWatch ? collection?.source : undefined,
     remaining: notLinks.join(" "),
-    note: standaloneMix
-      ? `This is a YouTube Mix. Paste a link to a specific video.${note ? ` ${note}` : ""}`
-      : note,
+    note: standaloneMix ? [i18n.t("downloads:mix"), note].filter(Boolean).join(" ") : note,
   };
 }
 
@@ -117,12 +113,16 @@ export function linkSkip(
   preview: { error: Error | null; data?: DownloadPreview | undefined },
   jobs: readonly DownloadJob[],
 ): LinkSkip | null {
-  if (!row.source)
+  if (!row.source) {
+    const host = formatSourceHost(row.input);
     return {
       reason: "unsupported",
       tone: "danger",
-      message: `${formatSourceHost(row.input) ?? "This site"} isn’t supported`,
+      message: host
+        ? i18n.t("downloads:unsupported", { host })
+        : i18n.t("downloads:unsupportedSite"),
     };
+  }
   if (preview.error)
     return { reason: "unavailable", tone: "warning", message: preview.error.message };
   const url = row.source.url;
@@ -134,11 +134,11 @@ export function linkSkip(
     return {
       reason: "saved",
       tone: "idle",
-      message: `Already saved as ${getDownloadPreset(preset).kind}`,
+      message: i18n.t(`downloads:saved.${getDownloadPreset(preset).kind}`),
       mediaId: savedId,
     };
   if (!existing || retryableDownloadStates.has(existing.status)) return null;
-  return { reason: "queued", tone: "idle", message: "Already in Downloads" };
+  return { reason: "queued", tone: "idle", message: i18n.t("downloads:alreadyQueued") };
 }
 
 export const linkTitle = (row: LinkRow, preview: DownloadPreview | undefined) =>
