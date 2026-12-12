@@ -37,6 +37,7 @@ const result = await build({
     "dist/server/server/transcriptions/worker.js",
   ],
   outdir: join(output, "dist/server/server"),
+  entryNames: "[name]",
   bundle: true,
   platform: "node",
   target: `node${pinned}`,

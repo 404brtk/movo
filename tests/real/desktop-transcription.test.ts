@@ -1,6 +1,6 @@
 import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Schema } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { huggingFaceCacheDirectory, modelCachePath } from "../../src/server/models/cache.ts";
@@ -20,7 +20,11 @@ it("interrupts a live transcription when the desktop pipe closes and can retry a
     await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
   const start = async () => {
-    current = backend(directory, port, { desktop: true });
+    current = backend(directory, port, {
+      desktop: true,
+      bundle: resolve(process.env.MOVO_TEST_RUNTIME ?? "dist/desktop"),
+      systemTools: true,
+    });
     await Promise.race([
       current.ready,
       current.finished.then(({ output }) => {

@@ -18,7 +18,7 @@ export async function freePort() {
 export function backend(
   directory: string,
   port: number,
-  options: { desktop?: boolean; bundle?: string } = {},
+  options: { desktop?: boolean; bundle?: string; systemTools?: boolean } = {},
 ) {
   const { desktop, bundle } = options;
   const child = spawn(
@@ -36,7 +36,8 @@ export function backend(
       env: {
         ...process.env,
         NODE_ENV: bundle ? "production" : "development",
-        ...(bundle ? { NODE_PATH: "", PATH: "" } : {}),
+        ...(bundle ? { NODE_PATH: "" } : {}),
+        ...(bundle && !options.systemTools ? { PATH: "" } : {}),
         MOVO_DATA_DIR: directory,
         PORT: String(port),
         HF_HUB_CACHE: join(directory, "hf-cache"),

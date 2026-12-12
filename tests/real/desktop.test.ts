@@ -19,8 +19,10 @@ it("runs the packaged server and native engines outside the checkout without mod
       timeout: 30000,
       env: { ...process.env, PATH: "", NODE_PATH: "", HF_HUB_CACHE: join(root, "cache") },
     });
-  const result = await run(["dist/server/server/models/validation-worker.js", "--probe"]);
+  const result = await run(["dist/server/server/validation-worker.js", "--probe"]);
   expect(result.stdout).toContain("MOVO_MODEL:");
+  await run(["--check", "dist/server/server/worker.js"]);
+  await run(["--check", "dist/server/server/encoder-worker.js"]);
   await run(["--input-type=module", "--eval", 'import "sherpa-onnx-node/addon.js";']);
   await run(["--input-type=module", "--eval", 'import "onnxruntime-node";']);
   const port = await freePort();
