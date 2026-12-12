@@ -1,23 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Schema } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { MediaItem } from "../../../src/shared/contracts/media.ts";
 import { Tag } from "../../../src/shared/contracts/tags.ts";
-import { backend, freePort } from "../../helpers/backend.ts";
+import { backend, backendDirectory, freePort } from "../../helpers/backend.ts";
 
 it("preserves Unicode line separators in native filenames across split UTF-8 writes", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-desktop-unicode-"));
+  const directory = await backendDirectory("movo-desktop-unicode-");
   const port = await freePort();
   const instance = backend(directory, port, { desktop: true });
-  onTestFinished(async () => {
-    if (instance.child.exitCode === null) instance.child.kill();
-    await instance.finished;
-    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
   await instance.ready;
   const name = "Próba\u2028a\u2029b.wav";
   const path = join(directory, name);
@@ -28,7 +22,7 @@ it("preserves Unicode line separators in native filenames across split UTF-8 wri
   );
   const split = command.indexOf("\u2028") + 1;
   let reply = "";
-  instance.child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+  instance.child.stdout.on("data", (chunk: string) => {
     reply += chunk;
     if (reply.includes("\n")) instance.child.stdin.end();
   });
@@ -43,22 +37,12 @@ it("preserves Unicode line separators in native filenames across split UTF-8 wri
 });
 
 it("imports selected paths over the desktop pipe and keeps cancelled or invalid media out of the library", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-desktop-import-"));
+  const directory = await backendDirectory("movo-desktop-import-");
   const port = await freePort();
   const instance = backend(directory, port, { desktop: true });
+  await instance.ready;
   const lines = createInterface({ input: instance.child.stdout });
-  onTestFinished(async () => {
-    lines.close();
-    if (instance.child.exitCode === null) instance.child.kill();
-    await instance.finished;
-    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
-  await Promise.race([
-    instance.ready,
-    instance.finished.then(({ output }) => {
-      throw new Error(output);
-    }),
-  ]);
+  onTestFinished(() => lines.close());
   const api = `http://127.0.0.1:${port}/api`;
   const fixture = new URL("../../fixtures/tone.wav", import.meta.url);
   const path = join(directory, "Próba 1.wav");

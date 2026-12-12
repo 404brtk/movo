@@ -1,19 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { access, chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { acquireDataDirectory } from "../../../src/server/instance.ts";
 import { openDatabase } from "../../../src/server/db/database.ts";
 import { mediaItems } from "../../../src/server/media/media.schema.ts";
-import { backend, freePort } from "../../helpers/backend.ts";
+import { backend, backendDirectory, freePort } from "../../helpers/backend.ts";
 
 it("holds ownership until scope exit and allows independent data directories", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-instance-scope-"));
-  onTestFinished(() =>
-    rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
-  );
+  const directory = await backendDirectory("movo-instance-scope-");
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -30,10 +26,7 @@ it("holds ownership until scope exit and allows independent data directories", a
 });
 
 it("keeps the data directory, which holds API keys, private to the user on Unix", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-instance-mode-"));
-  onTestFinished(() =>
-    rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
-  );
+  const directory = await backendDirectory("movo-instance-mode-");
   await chmod(directory, 0o755);
   const created = join(directory, "created");
   await Effect.runPromise(Effect.scoped(acquireDataDirectory(directory)));
@@ -44,10 +37,7 @@ it("keeps the data directory, which holds API keys, private to the user on Unix"
 });
 
 it("preserves storage errors and releases a failed lock connection for repair", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-instance-invalid-"));
-  onTestFinished(() =>
-    rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
-  );
+  const directory = await backendDirectory("movo-instance-invalid-");
   const path = join(directory, "instance.sqlite");
   await writeFile(path, "not a SQLite database");
   await expect(
@@ -60,20 +50,10 @@ it("preserves storage errors and releases a failed lock connection for repair", 
 });
 
 it("announces the desktop listener and releases the library when its owner disconnects", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-desktop-"));
+  const directory = await backendDirectory("movo-desktop-");
   const port = await freePort();
   const instance = backend(directory, port, { desktop: true });
-  onTestFinished(async () => {
-    if (instance.child.exitCode === null) instance.child.kill();
-    await instance.finished;
-    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
-  await Promise.race([
-    instance.ready,
-    instance.finished.then(({ output }) => {
-      throw new Error(output);
-    }),
-  ]);
+  await instance.ready;
   const response = await fetch(`http://127.0.0.1:${port}/api/health`);
   expect(await response.json()).toEqual({ status: "ok" });
   instance.child.stdin.end();
@@ -82,15 +62,7 @@ it("announces the desktop listener and releases the library when its owner disco
 });
 
 it("recovers interrupted deletions before serving media and cleans up committed deletions", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-deletion-recovery-"));
-  let instance: ReturnType<typeof backend> | undefined;
-  onTestFinished(async () => {
-    if (instance) {
-      if (instance.child.exitCode === null) instance.child.kill("SIGKILL");
-      await instance.finished;
-    }
-    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
+  const directory = await backendDirectory("movo-deletion-recovery-");
   const audio = await readFile(new URL("../../fixtures/tone.wav", import.meta.url));
   const id = randomUUID();
   const originalName = "recording.wav";
@@ -123,13 +95,8 @@ it("recovers interrupted deletions before serving media and cleans up committed 
   await writeFile(committed, audio);
   await writeFile(original, audio);
   const port = await freePort();
-  instance = backend(directory, port);
-  await Promise.race([
-    instance.ready,
-    instance.finished.then((exit) => {
-      throw new Error(exit.output);
-    }),
-  ]);
+  const instance = backend(directory, port);
+  await instance.ready;
   const response = await fetch(`http://127.0.0.1:${port}/api/media/${id}/file`);
   expect(response.status).toBe(200);
   expect(Buffer.from(await response.arrayBuffer())).toEqual(audio);
@@ -139,49 +106,22 @@ it("recovers interrupted deletions before serving media and cleans up committed 
 });
 
 it("rejects a second backend for the same data directory and releases ownership after a crash", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-instance-"));
-  const children: ReturnType<typeof backend>[] = [];
-  onTestFinished(async () => {
-    for (const instance of children) {
-      if (instance.child.exitCode === null) instance.child.kill("SIGKILL");
-      await instance.finished;
-    }
-    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
+  const directory = await backendDirectory("movo-instance-");
   const firstPort = await freePort();
   const first = backend(directory, firstPort);
-  children.push(first);
-  await Promise.race([
-    first.ready,
-    first.finished.then((result) => {
-      throw new Error(result.output);
-    }),
-  ]);
+  await first.ready;
   const second = backend(directory, await freePort(), { desktop: true });
-  children.push(second);
-  const result = await Promise.race([
-    second.finished.then((exit) => ({ started: false, ...exit })),
-    second.ready.then(() => ({ started: true, code: null, output: "" })),
-  ]);
-  expect(result.started).toBe(false);
+  await expect(second.ready).rejects.toThrow("MOVO_STARTUP_ERROR libraryBusy\n");
+  const result = await second.finished;
   expect(result.code).not.toBe(0);
-  expect(result.output).toContain("MOVO_STARTUP_ERROR libraryBusy\n");
   expect(result.output).toContain("Another Movo backend is already using this data directory");
   const conflict = backend(join(directory, "independent"), firstPort, { desktop: true });
-  children.push(conflict);
-  const failed = await conflict.finished;
-  expect(failed.code).not.toBe(0);
-  expect(failed.output).toContain("MOVO_STARTUP_ERROR portBusy\n");
+  await expect(conflict.ready).rejects.toThrow("MOVO_STARTUP_ERROR portBusy\n");
+  expect((await conflict.finished).code).not.toBe(0);
   first.child.kill("SIGKILL");
   await first.finished;
   const port = await freePort();
   const restarted = backend(directory, port);
-  children.push(restarted);
-  await Promise.race([
-    restarted.ready,
-    restarted.finished.then((exit) => {
-      throw new Error(exit.output);
-    }),
-  ]);
+  await restarted.ready;
   expect((await fetch(`http://127.0.0.1:${port}/api/health`)).status).toBe(200);
 });

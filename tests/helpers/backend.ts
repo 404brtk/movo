@@ -1,8 +1,19 @@
 import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { onTestFinished } from "vitest";
 import { executableName } from "../../src/server/process/platform.ts";
+
+export async function backendDirectory(prefix: string) {
+  const directory = await mkdtemp(join(tmpdir(), prefix));
+  onTestFinished(() =>
+    rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
+  );
+  return directory;
+}
 
 export async function freePort() {
   const server = createServer();
@@ -46,18 +57,28 @@ export function backend(
   );
   let stdout = "";
   let stderr = "";
-  const ready = new Promise<void>((resolve) => {
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout = (stdout + chunk.toString()).slice(-8192);
+  const listening = new Promise<void>((resolve) => {
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout = (stdout + chunk).slice(-8192);
       if (stdout.includes(desktop ? `MOVO_READY ${port}\n` : "Local service listening")) resolve();
     });
   });
-  child.stderr.on("data", (chunk: Buffer) => {
-    stderr = (stderr + chunk.toString()).slice(-8192);
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr = (stderr + chunk).slice(-8192);
   });
   const finished = new Promise<{ code: number | null; output: string }>((resolve, reject) => {
     child.once("error", reject);
     child.once("close", (code) => resolve({ code, output: stdout + stderr }));
+  });
+  const ready = Promise.race([
+    listening,
+    finished.then(({ output }) => {
+      throw new Error(output || "The backend stopped before startup.");
+    }),
+  ]);
+  onTestFinished(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await finished;
   });
   return { child, ready, finished };
 }

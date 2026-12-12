@@ -8,7 +8,7 @@ Under **Settings → Desktop**, **When closing the window** defaults to **Ask ev
 
 By default movo restores window size, position and maximization on startup. Turn off **Remember window size and position** to start with the default layout. Window preferences live in the app configuration directory, or under an explicit `MOVO_DATA_DIR` passed to the desktop process.
 
-The server uses the same library, model cache, port and MCP endpoint as browser mode. Stop a separately running backend before opening the same library in the desktop app. Environment overrides such as `MOVO_DATA_DIR` and `PORT` must be set in the launching environment. The installed app does not load a development `.env` file. Preferences stored in the browser's local storage stay in that browser.
+The server uses the same library, model cache, port and MCP endpoint as browser mode. If startup reports that the library is in use, stop the other backend before reopening it. If another application uses the same port, set `PORT` to a free port from 1024 to 65535. Environment overrides such as `MOVO_DATA_DIR` and `PORT` must be set in the launching environment. The installed app does not load a development `.env` file. Preferences stored in the browser's local storage stay in that browser.
 
 ## File import
 
@@ -16,7 +16,7 @@ Choose **Import files** on the Library page or drop files onto that page. The de
 
 ## Saving and locating files
 
-Use **Show in folder** in a recording's menu to locate its managed copy. Moving or deleting that file outside movo can break playback. **Save a copy** creates a separate file. Both actions use the recording ID to look up the saved media through the private pipe. They disappear after removing the saved copy.
+Use **Show in folder** in a recording's menu to locate its managed copy. Moving or deleting that file outside movo can break playback. Both the browser and desktop app reject a symbolic link substituted for the managed file. **Save a copy** creates a separate file. Both actions use the recording ID to look up the saved media through the private pipe. They disappear after removing the saved copy.
 
 The desktop app opens a system save dialog for recording copies and TXT, SRT and VTT exports. Transcript exports use the same language, speaker and timestamp options as browser downloads. A cancelled dialog leaves the destination unchanged. Saving writes a temporary file in the chosen directory and replaces the destination only after the write succeeds.
 

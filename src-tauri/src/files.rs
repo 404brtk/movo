@@ -32,7 +32,7 @@ struct Recording {
     size: u64,
 }
 
-async fn recording(service: &Service, media_id: String) -> Result<(PathBuf, String, u64), Value> {
+async fn lookup_recording(service: &Service, media_id: String) -> Result<Recording, Value> {
     let response = service
         .request(
             Uuid::new_v4().to_string(),
@@ -44,17 +44,17 @@ async fn recording(service: &Service, media_id: String) -> Result<(PathBuf, Stri
     if response.get("error").is_some() {
         return Err(response);
     }
-    let Recording { path, name, size } =
+    let recording: Recording =
         serde_json::from_value(response).map_err(|_| "Invalid recording details.")?;
-    if !path.is_absolute() {
+    if !recording.path.is_absolute() {
         return Err("Invalid recording path.".into());
     }
-    Ok((path, name, size))
+    Ok(recording)
 }
 
 #[tauri::command]
 pub async fn reveal_recording(service: State<'_, Service>, media_id: String) -> Result<(), Value> {
-    let (path, _, _) = recording(&service, media_id).await?;
+    let path = lookup_recording(&service, media_id).await?.path;
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| Value::String(error.to_string()))
 }
 
@@ -119,14 +119,15 @@ pub async fn save_recording(
     service: State<'_, Service>,
     media_id: String,
 ) -> Result<bool, Value> {
-    let (source, name, size) = recording(&service, media_id).await?;
-    let extension = source
+    let recording = lookup_recording(&service, media_id).await?;
+    let extension = recording
+        .path
         .extension()
         .and_then(|ext| ext.to_str())
         .ok_or("Missing recording format.")?
         .to_owned();
-    save(window, name, &extension, move |file| {
-        if io::copy(&mut File::open(source)?, file)? != size {
+    save(window, recording.name, &extension, move |file| {
+        if io::copy(&mut File::open(recording.path)?, file)? != recording.size {
             return Err(io::Error::other("The recording changed while saving."));
         }
         Ok(())

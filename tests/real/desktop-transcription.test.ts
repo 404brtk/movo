@@ -1,37 +1,25 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Schema } from "effect";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { huggingFaceCacheDirectory, modelCachePath } from "../../src/server/models/cache.ts";
 import { transcriptionModel } from "../../src/server/models/catalog.ts";
 import { MediaItem } from "../../src/shared/contracts/media.ts";
 import { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
-import { backend, freePort } from "../helpers/backend.ts";
+import { backend, backendDirectory, freePort } from "../helpers/backend.ts";
 
 it("interrupts a live transcription when the desktop pipe closes and can retry after restart", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "movo-desktop-transcription-"));
+  const directory = await backendDirectory("movo-desktop-transcription-");
   const port = await freePort();
   const url = `http://127.0.0.1:${port}/api/media`;
-  let current: ReturnType<typeof backend> | undefined;
-  onTestFinished(async () => {
-    if (current?.child.exitCode === null) current.child.kill();
-    await current?.finished;
-    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  });
   const start = async () => {
-    current = backend(directory, port, {
+    const current = backend(directory, port, {
       desktop: true,
       bundle: resolve(process.env.MOVO_TEST_RUNTIME ?? "dist/desktop"),
       systemTools: true,
     });
-    await Promise.race([
-      current.ready,
-      current.finished.then(({ output }) => {
-        throw new Error(output);
-      }),
-    ]);
+    await current.ready;
     return current;
   };
   const file = transcriptionModel.files.transcription;
