@@ -13,7 +13,7 @@ bun install --frozen-lockfile
 bun run desktop:dev
 ```
 
-The desktop command prepares the production web and server assets before starting the shell. Restart it after editing TypeScript. For live web changes, use `bun run dev` separately. To exercise a disposable library, set `MOVO_DATA_DIR` and `HF_HUB_CACHE` to separate absolute temporary paths before launching.
+The desktop command starts Vite on `127.0.0.1:5173` and runs the TypeScript service with the local Node installation. React and CSS updates appear in the open window. Tauri restarts the app for changes in Rust, `src/server` or `src/shared`, interrupting running jobs. Launch development builds through `bun run desktop:dev` so Vite is running. For a standalone executable use the release build. Set `PORT` in the environment or `.env` to change the API port. To exercise a disposable library, set `MOVO_DATA_DIR` and `HF_HUB_CACHE` to separate absolute temporary paths before launching.
 
 ## Packages
 

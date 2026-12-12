@@ -2,7 +2,9 @@ import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+
+const port = Number(loadEnv("development", import.meta.dirname, "PORT").PORT ?? "4310");
 
 export default defineConfig({
   plugins: [
@@ -21,6 +23,7 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
-    proxy: { "/api": { target: "http://127.0.0.1:4310", changeOrigin: false } },
+    watch: { ignored: ["**/src-tauri/**"] },
+    proxy: { "/api": { target: `http://127.0.0.1:${port}`, changeOrigin: false } },
   },
 });

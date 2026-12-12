@@ -42,13 +42,22 @@ fn service_error(app: &AppHandle, message: String) {
 fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     let root = app.path().resource_dir()?.join("runtime");
     let handle = app.clone();
-    let (backend, port) = Backend::start(&root, move || {
+    let dev_url = app
+        .config()
+        .build
+        .dev_url
+        .clone()
+        .filter(|_| cfg!(debug_assertions));
+    let (backend, port) = Backend::start(&root, dev_url.is_some(), move || {
         if let Some(window) = handle.get_webview_window("main") {
             let _ = window.hide();
         }
         service_error(&handle, "The local service stopped unexpectedly.".into());
     })?;
-    let url = tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?;
+    let url = match dev_url {
+        Some(url) => url,
+        None => tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?,
+    };
     let origin = url.origin();
     let handle = app.clone();
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))

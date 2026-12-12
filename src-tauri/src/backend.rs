@@ -38,17 +38,31 @@ fn read_port(reader: &mut impl BufRead) -> io::Result<u16> {
 }
 
 impl Backend {
-    pub fn start(root: &Path, on_exit: impl FnOnce() + Send + 'static) -> io::Result<(Self, u16)> {
-        let mut command = Command::new(root.join(if cfg!(windows) { "node.exe" } else { "node" }));
+    pub fn start(
+        root: &Path,
+        development: bool,
+        on_exit: impl FnOnce() + Send + 'static,
+    ) -> io::Result<(Self, u16)> {
+        let mut command = if development {
+            let mut node = Command::new("node");
+            node.current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
+                .args(["--env-file-if-exists=.env", "src/server/main.ts"])
+                .env("NODE_ENV", "development");
+            node
+        } else {
+            let mut node = Command::new(root.join(if cfg!(windows) { "node.exe" } else { "node" }));
+            node.current_dir(root)
+                .arg("dist/server/server/main.js")
+                .env("NODE_ENV", "production");
+            node
+        };
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
         let child = command
-            .current_dir(root)
-            .args(["dist/server/server/main.js", "--desktop"])
-            .env("NODE_ENV", "production")
+            .arg("--desktop")
             .env_remove("NODE_OPTIONS")
             .env_remove("NODE_PATH")
             .stdin(Stdio::piped())

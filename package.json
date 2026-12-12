@@ -13,7 +13,7 @@
     "build": "bun run routes:generate && tsc -p tsconfig.server.json && vite build",
     "start": "NODE_ENV=production node --env-file-if-exists=.env dist/server/server/main.js",
     "desktop:prepare": "bun run build && node tooling/desktop/prepare.ts",
-    "desktop:dev": "tauri dev",
+    "desktop:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "desktop:build": "tauri build",
     "test:desktop": "vitest run --config vitest.real.config.ts tests/real/desktop.test.ts",
     "lint": "node tooling/lint/run.ts",

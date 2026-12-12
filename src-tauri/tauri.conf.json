@@ -4,7 +4,6 @@
   "version": "../package.json",
   "identifier": "io.github.404brtk.movo",
   "build": {
-    "beforeDevCommand": "bun run desktop:prepare",
     "beforeBuildCommand": "bun run desktop:prepare"
   },
   "app": {
