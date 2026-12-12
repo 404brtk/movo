@@ -12,13 +12,10 @@ it("reports one destination per finished queue and never repeats a notice on idl
   transcriptions.idle();
   transcriptions.idle();
   expect(send).toHaveBeenCalledTimes(2);
-  expect(send).toHaveBeenNthCalledWith(
-    1,
-    expect.objectContaining({ title: "Download failed", target: "downloads" }),
-  );
+  expect(send).toHaveBeenNthCalledWith(1, { status: "failed", target: "downloads" });
   expect(send).toHaveBeenNthCalledWith(2, {
-    title: "Transcription complete",
-    body: "Meeting",
+    status: "completed",
+    name: "Meeting",
     target: "library",
     mediaId: "a",
   });
@@ -26,14 +23,15 @@ it("reports one destination per finished queue and never repeats a notice on idl
   transcriptions.completed("c", "Interview");
   transcriptions.idle();
   expect(send).toHaveBeenLastCalledWith({
-    title: "Transcription queue finished",
-    body: "1 completed, 1 failed.",
+    status: "finished",
+    completed: 1,
+    failed: 1,
     target: "library",
   });
   model("Speech", true);
   expect(send).toHaveBeenLastCalledWith({
-    title: "Model ready",
-    body: "Speech",
+    success: true,
+    name: "Speech",
     target: "settings",
   });
 });

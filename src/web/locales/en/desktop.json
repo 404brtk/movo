@@ -1,0 +1,25 @@
+{
+  "open": "Open movo",
+  "quitApp": "Quit movo",
+  "restart": "Restart movo",
+  "quit": "Quit",
+  "keepRunning": "Keep running",
+  "confirmQuit": "Quit movo? Running imports, downloads and transcriptions will stop.",
+  "startupFailed": "Could not start movo.",
+  "serviceStopped": "The local service stopped unexpectedly.",
+  "linkFailed": "Could not open the link.",
+  "transcription": {
+    "completed": "Transcription complete",
+    "failed": "Transcription failed",
+    "finished": "Transcription queue finished"
+  },
+  "download": {
+    "completed": "Download complete",
+    "failed": "Download failed",
+    "finished": "Download queue finished"
+  },
+  "retry": "Open movo to review the error and try again.",
+  "queueResult": "{{completed}} completed, {{failed}} failed.",
+  "modelReady": "Model ready",
+  "modelFailed": "Model download failed"
+}

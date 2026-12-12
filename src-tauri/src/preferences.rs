@@ -1,4 +1,4 @@
-use crate::files::write_atomic;
+use crate::{files::write_atomic, language::Language};
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager, State};
@@ -13,7 +13,7 @@ pub enum CloseAction {
     Quit,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Preferences {
     pub close_action: CloseAction,
@@ -29,9 +29,17 @@ impl Default for Preferences {
     }
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
+struct StoredPreferences {
+    #[serde(flatten)]
+    window: Preferences,
+    #[serde(default)]
+    language: Language,
+}
+
 pub struct Settings {
     directory: PathBuf,
-    preferences: Mutex<Preferences>,
+    preferences: Mutex<StoredPreferences>,
 }
 
 impl Settings {
@@ -39,7 +47,7 @@ impl Settings {
         fs::create_dir_all(&directory)?;
         let preferences = match fs::read(directory.join("desktop.json")) {
             Ok(data) => serde_json::from_slice(&data).map_err(io::Error::other)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Preferences::default(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => StoredPreferences::default(),
             Err(error) => return Err(error),
         };
         Ok(Self {
@@ -48,13 +56,30 @@ impl Settings {
         })
     }
 
-    fn save(&self, next: Preferences) -> io::Result<()> {
+    fn update(&self, change: impl FnOnce(&mut StoredPreferences)) -> io::Result<()> {
         let mut current = self.preferences.lock().unwrap();
+        let mut next = *current;
+        change(&mut next);
+        if next == *current {
+            return Ok(());
+        }
         write_atomic(&self.directory.join("desktop.json"), |file| {
             serde_json::to_writer(file, &next).map_err(io::Error::other)
         })?;
         *current = next;
         Ok(())
+    }
+
+    fn save(&self, next: Preferences) -> io::Result<()> {
+        self.update(|stored| stored.window = next)
+    }
+
+    pub fn language(&self) -> Language {
+        self.preferences.lock().unwrap().language
+    }
+
+    pub fn remember_language(&self, language: Language) -> io::Result<()> {
+        self.update(|stored| stored.language = language)
     }
 
     fn window_file(&self) -> PathBuf {
@@ -76,7 +101,7 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                 .ok_or("Invalid settings path")?,
         )
         .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
-    if !settings.preferences.lock().unwrap().remember_window {
+    if !settings.preferences.lock().unwrap().window.remember_window {
         plugin = plugin.skip_initial_state("main");
     }
     app.plugin(plugin.build())?;
@@ -86,7 +111,7 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
 pub fn finish(app: &AppHandle) {
     if let Some(settings) = app.try_state::<Settings>()
-        && !settings.preferences.lock().unwrap().remember_window
+        && !settings.preferences.lock().unwrap().window.remember_window
         && let Err(error) = fs::remove_file(settings.window_file())
         && error.kind() != io::ErrorKind::NotFound
     {
@@ -96,7 +121,7 @@ pub fn finish(app: &AppHandle) {
 
 #[tauri::command]
 pub fn window_preferences(settings: State<'_, Settings>) -> Preferences {
-    *settings.preferences.lock().unwrap()
+    settings.preferences.lock().unwrap().window
 }
 
 #[tauri::command]

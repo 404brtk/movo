@@ -1,0 +1,25 @@
+{
+  "open": "Otwórz movo",
+  "quitApp": "Zakończ movo",
+  "restart": "Uruchom movo ponownie",
+  "quit": "Zakończ",
+  "keepRunning": "Pozostaw w tle",
+  "confirmQuit": "Zakończyć movo? Trwające importy, pobieranie i transkrypcje zostaną przerwane.",
+  "startupFailed": "Nie udało się uruchomić movo.",
+  "serviceStopped": "Usługa lokalna nieoczekiwanie zakończyła działanie.",
+  "linkFailed": "Nie udało się otworzyć linku.",
+  "transcription": {
+    "completed": "Ukończono transkrypcję",
+    "failed": "Nie udało się wykonać transkrypcji",
+    "finished": "Zakończono kolejkę transkrypcji"
+  },
+  "download": {
+    "completed": "Ukończono pobieranie",
+    "failed": "Nie udało się pobrać pliku",
+    "finished": "Zakończono kolejkę pobierania"
+  },
+  "retry": "Otwórz movo, aby sprawdzić przyczynę błędu i spróbować ponownie.",
+  "queueResult": "Ukończono {{completed}}, z błędem {{failed}}.",
+  "modelReady": "Model jest gotowy",
+  "modelFailed": "Nie udało się pobrać modelu"
+}

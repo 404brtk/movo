@@ -72,6 +72,9 @@ it("interrupts a live transcription when the desktop pipe closes and can retry a
   const result = await second.finished;
   expect(result).toMatchObject({ code: 0 });
   expect(notices).toHaveLength(1);
-  expect(notices[0]).toContain("Transcription complete");
-  expect(notices[0]).toContain(item.id);
+  expect(JSON.parse(notices[0]?.slice("MOVO_NOTIFICATION ".length) ?? "")).toMatchObject({
+    status: "completed",
+    target: "library",
+    mediaId: item.id,
+  });
 });

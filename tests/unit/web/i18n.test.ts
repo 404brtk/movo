@@ -4,6 +4,8 @@ import { describeBulkDeletion } from "../../../src/web/lib/library-selection.ts"
 import { afterEach, expect, test } from "vitest";
 import i18n, { resources } from "../../../src/web/i18n.ts";
 import { jobError, requestError } from "../../../src/web/lib/errors.ts";
+import enDesktop from "../../../src/web/locales/en/desktop.json" with { type: "json" };
+import plDesktop from "../../../src/web/locales/pl/desktop.json" with { type: "json" };
 
 type Catalog = { readonly [name: string]: string | Catalog };
 
@@ -21,8 +23,12 @@ afterEach(async () => {
 });
 
 test("provides complete localized messages including all plural forms and interpolation variables", () => {
-  const source = new Map(entries(resources.en));
-  for (const [locale, catalog] of Object.entries(resources)) {
+  const catalogs = {
+    en: { ...resources.en, desktop: enDesktop },
+    pl: { ...resources.pl, desktop: plDesktop },
+  };
+  const source = new Map(entries(catalogs.en));
+  for (const [locale, catalog] of Object.entries(catalogs)) {
     const actual = new Map(entries(catalog));
     const forms = new Intl.PluralRules(locale).resolvedOptions().pluralCategories;
     const expected = new Map<string, string>();

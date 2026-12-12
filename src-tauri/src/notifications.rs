@@ -1,3 +1,4 @@
+use crate::language::{self, Messages, QueueText};
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -7,12 +8,77 @@ use tauri_plugin_notification::NotificationExt;
 pub struct Notifications(AtomicBool);
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Notice {
-    title: String,
+#[serde(tag = "target", rename_all = "camelCase")]
+enum Notice {
+    Library(QueueEvent),
+    Downloads(QueueEvent),
+    Settings { name: String, success: bool },
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "status",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum QueueEvent {
+    Completed { name: String, media_id: String },
+    Failed { media_id: Option<String> },
+    Finished { completed: u64, failed: u64 },
+}
+
+struct Banner {
+    title: &'static str,
     body: String,
-    target: String,
+    target: &'static str,
     media_id: Option<String>,
+}
+
+impl QueueEvent {
+    fn banner(
+        self,
+        target: &'static str,
+        text: &'static QueueText,
+        labels: &'static Messages,
+    ) -> Banner {
+        let (title, body, media_id) = match self {
+            Self::Completed { name, media_id } => (&text.completed, name, Some(media_id)),
+            Self::Failed { media_id } => (&text.failed, labels.retry.clone(), media_id),
+            Self::Finished { completed, failed } => (
+                &text.finished,
+                labels
+                    .queue_result
+                    .replace("{{completed}}", &completed.to_string())
+                    .replace("{{failed}}", &failed.to_string()),
+                None,
+            ),
+        };
+        Banner {
+            title,
+            body,
+            target,
+            media_id,
+        }
+    }
+}
+
+impl Notice {
+    fn banner(self, labels: &'static Messages) -> Banner {
+        match self {
+            Self::Library(event) => event.banner("library", &labels.transcription, labels),
+            Self::Downloads(event) => event.banner("downloads", &labels.download, labels),
+            Self::Settings { name, success } => Banner {
+                title: if success {
+                    &labels.model_ready
+                } else {
+                    &labels.model_failed
+                },
+                body: name,
+                target: "settings",
+                media_id: None,
+            },
+        }
+    }
 }
 
 #[tauri::command]
@@ -51,7 +117,7 @@ pub fn show(app: &AppHandle, message: &str) -> Result<(), Box<dyn std::error::Er
     ) {
         return Ok(());
     }
-    let notice: Notice = serde_json::from_str(message)?;
+    let notice = serde_json::from_str::<Notice>(message)?.banner(language::messages(app));
     app.notification()
         .builder()
         .title(notice.title)

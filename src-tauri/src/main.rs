@@ -3,6 +3,7 @@
 mod backend;
 mod files;
 mod imports;
+mod language;
 mod notifications;
 mod preferences;
 mod service;
@@ -10,8 +11,8 @@ mod service;
 use backend::Backend;
 use preferences::CloseAction;
 use tauri::{
-    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, menu::MenuBuilder,
-    tray::TrayIconBuilder, webview::NewWindowResponse,
+    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, tray::TrayIconBuilder,
+    webview::NewWindowResponse,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
@@ -41,13 +42,14 @@ fn keep_running(app: &AppHandle, can_hide: bool) {
 
 fn service_error(app: &AppHandle, message: String) {
     let handle = app.clone();
+    let labels = language::messages(app);
     app.dialog()
         .message(message)
         .title("movo")
         .kind(MessageDialogKind::Error)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "Restart movo".into(),
-            "Quit".into(),
+            labels.restart.clone(),
+            labels.quit.clone(),
         ))
         .show(move |restart| {
             if restart {
@@ -59,6 +61,7 @@ fn service_error(app: &AppHandle, message: String) {
 }
 
 fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
+    preferences::setup(app)?;
     let root = app.path().resource_dir()?.join("runtime");
     let handle = app.clone();
     let dev_url = app
@@ -80,14 +83,13 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             if let Some(window) = handle.get_webview_window("main") {
                 let _ = window.hide();
             }
-            service_error(&handle, "The local service stopped unexpectedly.".into());
+            service_error(&handle, language::messages(&handle).service_stopped.clone());
         },
     )?;
     let url = match dev_url {
         Some(url) => url,
         None => tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?,
     };
-    preferences::setup(app)?;
     let origin = url.origin();
     app.add_capability(
         tauri::ipc::CapabilityBuilder::new("desktop-media")
@@ -103,6 +105,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     app.manage(backend.service.clone());
     app.manage(imports::Imports::default());
     notifications::setup(app)?;
+    let menu = language::menu(app)?;
     let handle = app.clone();
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("movo")
@@ -121,18 +124,16 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             {
                 handle
                     .dialog()
-                    .message(format!("Could not open link: {error}"))
+                    .message(format!(
+                        "{}\n{error}",
+                        language::messages(&handle).link_failed
+                    ))
                     .show(|_| {});
             }
             NewWindowResponse::Deny
         })
         .build()?;
     window.show()?;
-    let menu = MenuBuilder::new(app)
-        .text("show", "Open movo")
-        .separator()
-        .text("quit", "Quit movo")
-        .build()?;
     let tray = TrayIconBuilder::new()
         .icon(
             app.default_window_icon()
@@ -164,12 +165,13 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
                 CloseAction::Ask => {}
             }
             let app = handle.clone();
+            let labels = language::messages(&app);
             handle
                 .dialog()
-                .message("Quit movo? Running imports, downloads and transcriptions will stop.")
+                .message(&labels.confirm_quit)
                 .buttons(MessageDialogButtons::OkCancelCustom(
-                    "Quit".into(),
-                    "Keep running".into(),
+                    labels.quit.clone(),
+                    labels.keep_running.clone(),
                 ))
                 .show(move |quit| {
                     if quit {
@@ -196,6 +198,7 @@ fn main() {
             files::save_recording,
             files::reveal_recording,
             notifications::enable_notifications,
+            language::set_desktop_language,
             preferences::window_preferences,
             preferences::set_window_preferences
         ])
@@ -208,7 +211,10 @@ fn main() {
         .run(move |app, event| match event {
             RunEvent::Ready => match launch(app) {
                 Ok(service) => backend = Some(service),
-                Err(error) => service_error(app, format!("Could not start movo.\n{error}")),
+                Err(error) => service_error(
+                    app,
+                    format!("{}\n{error}", language::messages(app).startup_failed),
+                ),
             },
             RunEvent::Exit => {
                 preferences::finish(app);

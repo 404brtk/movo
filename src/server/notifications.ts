@@ -1,9 +1,9 @@
-type Notification = {
-  title: string;
-  body: string;
-  target: "library" | "downloads" | "settings";
-  mediaId?: string;
-};
+type QueueTarget = "library" | "downloads";
+type Notification =
+  | { target: QueueTarget; status: "completed"; name: string; mediaId: string }
+  | { target: QueueTarget; status: "failed"; mediaId?: string }
+  | { target: QueueTarget; status: "finished"; completed: number; failed: number }
+  | { target: "settings"; name: string; success: boolean };
 
 type Send = (notice: Notification) => void;
 
@@ -13,36 +13,26 @@ export type QueueEvents = {
   idle: () => void;
 };
 
-function queue(kind: "Transcription" | "Download", send: Send): QueueEvents {
-  const target = kind === "Transcription" ? "library" : "downloads";
+function queue(target: QueueTarget, send: Send): QueueEvents {
   let completed = 0;
   let failed = 0;
   let last: Notification | undefined;
   return {
     completed(mediaId, title) {
       completed++;
-      last = { title: `${kind} complete`, body: title, target, mediaId };
+      last = { status: "completed", name: title, target, mediaId };
     },
     failed(mediaId) {
       failed++;
       last = {
-        title: `${kind} failed`,
-        body: "Open movo to review the error and try again.",
+        status: "failed",
         target,
         ...(mediaId ? { mediaId } : {}),
       };
     },
     idle() {
       if (!last) return;
-      send(
-        completed + failed === 1
-          ? last
-          : {
-              title: `${kind} queue finished`,
-              body: `${completed} completed, ${failed} failed.`,
-              target,
-            },
-      );
+      send(completed + failed === 1 ? last : { status: "finished", completed, failed, target });
       completed = 0;
       failed = 0;
       last = undefined;
@@ -52,13 +42,8 @@ function queue(kind: "Transcription" | "Download", send: Send): QueueEvents {
 
 export function createNotifications(send: Send) {
   return {
-    transcriptions: queue("Transcription", send),
-    downloads: queue("Download", send),
-    model: (name: string, success: boolean) =>
-      send({
-        title: success ? "Model ready" : "Model download failed",
-        body: name,
-        target: "settings",
-      }),
+    transcriptions: queue("library", send),
+    downloads: queue("downloads", send),
+    model: (name: string, success: boolean) => send({ target: "settings", name, success }),
   };
 }

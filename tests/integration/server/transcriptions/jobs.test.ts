@@ -97,8 +97,8 @@ it("reports committed transcriptions once when the worker becomes idle", async (
       yield* Effect.promise(() => expect.poll(() => notices.length, { timeout: 10000 }).toBe(1));
       expect(notices).toEqual([
         {
-          title: "Transcription complete",
-          body: media.title,
+          status: "completed",
+          name: media.title,
           target: "library",
           mediaId: media.id,
         },
