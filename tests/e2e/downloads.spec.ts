@@ -219,7 +219,9 @@ test("selects all loaded videos and queues a large collection in source order", 
   await expect(loadMore).toBeInViewport();
   await expect(selectedCount).toHaveText("0 of 49 selected");
   expect(await picker.evaluate(scrollingAreas)).toEqual(["Collection videos"]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
   await expect(videos.getByText("1:02").first()).toBeVisible();
   await checkbox(49).press("Space");
   await expect(checkbox(49)).toBeChecked();

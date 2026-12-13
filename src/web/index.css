@@ -323,6 +323,7 @@
   }
   html {
     @apply font-sans antialiased;
+    scrollbar-gutter: stable;
     scroll-padding-top: var(--pinned-transcript, 0px);
   }
 }
