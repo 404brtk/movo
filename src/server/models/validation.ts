@@ -7,10 +7,6 @@ const EngineValidation = Schema.Struct({
   engineVersion: Schema.String.check(Schema.isMinLength(1)),
 });
 export function validateModel(path: string | null, signal: AbortSignal) {
-  const runtimeHelp =
-    process.platform === "win32"
-      ? " On Windows, install Visual C++ 2015–2022 x64 runtime 14.40 or newer."
-      : "";
   const worker = new URL(
     import.meta.url.endsWith(".ts") ? "./validation-worker.ts" : "./validation-worker.js",
     import.meta.url,
@@ -31,13 +27,13 @@ export function validateModel(path: string | null, signal: AbortSignal) {
           catch: (cause) => MediaError.fromCode("unavailable", "modelValidation", cause),
         }),
       ),
-      Effect.mapError(
-        (cause) =>
-          new MediaError(
-            "unavailable",
-            `Could not validate the local transcription engine or model. Check free memory and native runtime prerequisites.${runtimeHelp} ${cause.message}`,
-            cause,
-          ),
+      Effect.mapError((cause) =>
+        MediaError.withParameters(
+          "unavailable",
+          process.platform === "win32" ? "engineValidationWindows" : "engineValidation",
+          { detail: cause.message },
+          cause,
+        ),
       ),
     ),
     { signal },

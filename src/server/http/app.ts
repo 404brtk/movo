@@ -520,10 +520,11 @@ export function createApp(
         const {
           speakers = defaultTranscriptExportOptions.speakers,
           timestamps = String(defaultTranscriptExportOptions.timestamps),
+          language,
+          labels,
         } = context.req.valid("query");
-        const options = { speakers, timestamps: timestamps === "true" };
+        const options = { speakers, timestamps: timestamps === "true", labels };
         const id = context.req.param("id");
-        const { language } = context.req.valid("query");
         const transcript = language
           ? (await runMedia(translations.view(id, language))).transcript
           : (await runMedia(transcriptions.get(id)))?.transcript;

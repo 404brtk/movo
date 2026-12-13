@@ -6,6 +6,7 @@ import type { TextRange } from "../../shared/contracts/library.ts";
 import { maxSpeakerNameCharacters } from "../../shared/contracts/transcriptions.ts";
 import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
 import type { TranscriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { speakerLabel } from "../lib/speaker-labels.ts";
 import { assignSpeaker, mergeSpeakers, renameSpeaker } from "../lib/api.ts";
 import { formatDuration } from "../lib/format.ts";
 import { useTranscriptChange } from "../lib/transcript-change.ts";
@@ -97,7 +98,7 @@ function SpeakerNameDialog({
               ref={input}
               maxLength={maxSpeakerNameCharacters}
               value={name}
-              placeholder={t("speaker", { speaker })}
+              placeholder={speakerLabel(speaker)}
               disabled={rename.isPending}
               onChange={(event) => setName(event.target.value)}
               aria-invalid={rename.isError || undefined}

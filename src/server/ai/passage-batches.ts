@@ -71,19 +71,29 @@ export async function streamResponse({
 export const jsonText = (text: string) =>
   text.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/iu, "$1");
 
-export function modelFailure(error: unknown, task: string) {
+const taskFailures = {
+  translation: { request: "translationRequest", batch: "translationBatch" },
+  correction: { request: "correctionRequest", batch: "correctionBatch" },
+} as const;
+
+export type PassageTask = keyof typeof taskFailures;
+
+function modelFailureCode(error: unknown, task: PassageTask) {
   switch (providerError(error)?.statusCode) {
     case 401:
     case 403:
-      return "The model provider rejected your key. Update the connection and try again.";
+      return "modelKeyRejected";
     case 404:
-      return "This model is no longer available. Choose another model.";
+      return "modelRemoved";
     case 429:
-      return "The model provider is busy. Try again in a moment.";
+      return "modelBusy";
     default:
-      return `The model did not finish the ${task}. Check the connection and try again.`;
+      return taskFailures[task].request;
   }
 }
+
+export const modelFailure = (cause: unknown, task: PassageTask) =>
+  MediaError.fromCode("unavailable", modelFailureCode(cause, task), cause);
 
 export function passageMetrics() {
   return {
@@ -146,7 +156,7 @@ export async function processPassages({
   retryInstructions: string;
   outputGrowth: number;
   readBatch: (text: string, batch: readonly PlannedPassage[]) => SavedPassage[];
-  task: string;
+  task: PassageTask;
   contextTokens: number | null;
   concurrency: number;
   signal: AbortSignal;
@@ -231,7 +241,7 @@ export async function processPassages({
       signal.throwIfAborted();
       if (cause instanceof MediaError) throw cause;
       if (isContextOverflow(cause)) return null;
-      throw new MediaError("unavailable", modelFailure(cause, task), cause);
+      throw modelFailure(cause, task);
     });
     if (response) {
       const { inputTokens, outputTokens } = response.usage;
@@ -252,10 +262,7 @@ export async function processPassages({
       throw MediaError.fromCode("unsupported", "passageLimit");
     }
     if (response.finishReason !== "stop")
-      throw new MediaError(
-        "unsupported",
-        `The model could not finish a ${task} batch. Try another model.`,
-      );
+      throw MediaError.fromCode("unsupported", taskFailures[task].batch);
     let results: SavedPassage[];
     try {
       results = readBatch(response.text, batch);

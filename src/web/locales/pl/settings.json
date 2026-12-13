@@ -240,7 +240,5 @@
   "preparing_other": "Przygotowywanie transkrypcji: {{indexed}} z {{count}}. Gotowe można już przeszukiwać.",
   "preparing_few": "Przygotowywanie transkrypcji: {{indexed}} z {{count}}. Gotowe można już przeszukiwać.",
   "preparing_many": "Przygotowywanie transkrypcji: {{indexed}} z {{count}}. Gotowe można już przeszukiwać.",
-  "storedLocally": "Pliki są przechowywane tylko w Movo.",
-  "manualTools": "Zainstaluj FFmpeg i FFprobe. Dodaj je do PATH lub ustaw FFPROBE_PATH i FFMPEG_PATH, a następnie uruchom Movo ponownie.",
-  "manualDownloader": "Zainstaluj oficjalny plik wykonywalny yt-dlp. Dodaj go do PATH lub ustaw YTDLP_PATH, a następnie uruchom Movo ponownie."
+  "storedLocally": "Pliki są przechowywane tylko w Movo."
 }

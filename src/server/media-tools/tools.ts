@@ -1,4 +1,5 @@
-import { MediaToolsStatus, mediaToolsManualSetup } from "../../shared/contracts/media-tools.ts";
+import { MediaToolsStatus } from "../../shared/contracts/media-tools.ts";
+import { errorMessage } from "../media/error.ts";
 import { createManagedTools, type ManagedToolsOptions } from "./managed.ts";
 import { mediaToolsCatalog } from "./packages.ts";
 import { selectPackage } from "./targets.ts";
@@ -15,9 +16,9 @@ export function createMediaTools(
 ) {
   return createManagedTools(
     {
-      name: "media tools",
+      name: errorMessage("mediaTools"),
       directory: "ffmpeg",
-      manualSetup: mediaToolsManualSetup,
+      manualSetup: errorMessage("manualTools"),
       status: MediaToolsStatus,
       executables: {
         ffprobe: {

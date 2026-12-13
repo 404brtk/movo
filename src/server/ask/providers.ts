@@ -10,7 +10,7 @@ import {
   type ConnectionKind,
   type LocalServer,
 } from "../../shared/contracts/ask.ts";
-import { MediaError } from "../media/error.ts";
+import { errorMessage, MediaError } from "../media/error.ts";
 
 export interface ConnectionSecret {
   kind: ConnectionKind;
@@ -88,6 +88,8 @@ const LmStudioModels = Schema.Struct({
   ),
 });
 
+export const unnamedServer = errorMessage("unnamedServer");
+
 const fetchWithoutRedirects: typeof fetch = (input, init) =>
   fetch(input, { ...init, redirect: "error" });
 
@@ -109,23 +111,23 @@ async function requestJson<S extends Schema.ConstraintDecoder<unknown>>(
     throw MediaError.withParameters(
       "unavailable",
       timeout.aborted ? "providerTimeout" : "providerUnreachable",
-      { name: source },
+      { source },
       cause,
     );
   }
   if (response.status === 401 || response.status === 403)
-    throw source === "The server"
+    throw source === unnamedServer
       ? MediaError.fromCode("invalid", "serverKey")
-      : MediaError.withParameters("invalid", "providerKey", { name: source });
+      : MediaError.withParameters("invalid", "providerKey", { source });
   if (!response.ok)
     throw MediaError.withParameters("unavailable", "providerHttp", {
-      name: source,
+      source,
       status: response.status,
     });
   try {
     return Schema.decodeUnknownSync(schema)(await response.json());
   } catch (cause) {
-    throw MediaError.withParameters("unavailable", "providerList", { name: source }, cause);
+    throw MediaError.withParameters("unavailable", "providerList", { source }, cause);
   }
 }
 
@@ -203,7 +205,7 @@ async function listOpenRouter(apiKey: string, signal?: AbortSignal) {
 async function ollamaToolSupport(baseUrl: string, apiKey: string | null, id: string) {
   try {
     const shown = await requestJson(
-      "The server",
+      unnamedServer,
       `${baseUrl}/api/show`,
       {
         method: "POST",
@@ -224,7 +226,7 @@ type ServerDetails = Map<string, Pick<AiModel, "tools" | "contextTokens">>;
 
 async function lmStudioDetails(baseUrl: string, apiKey: string | null): Promise<ServerDetails> {
   const listing = await requestJson(
-    "The server",
+    unnamedServer,
     `${baseUrl}/api/v1/models`,
     { headers: bearer(apiKey), timeoutMs: localProbeTimeoutMs * 2 },
     LmStudioModels,
@@ -251,7 +253,7 @@ async function ollamaDetails(
   ids: readonly string[],
 ): Promise<ServerDetails> {
   const running = await requestJson(
-    "The server",
+    unnamedServer,
     `${baseUrl}/api/ps`,
     { headers: bearer(apiKey), timeoutMs: localProbeTimeoutMs * 2 },
     OllamaRunning,
@@ -279,7 +281,7 @@ async function llamaCppDetails(
   ids: readonly string[],
 ): Promise<ServerDetails> {
   const props = await requestJson(
-    "The server",
+    unnamedServer,
     `${baseUrl}/props`,
     { headers: bearer(apiKey), timeoutMs: localProbeTimeoutMs * 2 },
     LlamaCppProps,
@@ -317,7 +319,7 @@ async function serverDetails(
 
 async function listServer(baseUrl: string, apiKey: string | null, signal?: AbortSignal) {
   const page = await requestJson(
-    "The server",
+    unnamedServer,
     `${baseUrl}/v1/models`,
     { headers: bearer(apiKey), signal, timeoutMs: listTimeoutMs },
     OpenAiModels,

@@ -350,7 +350,8 @@ it("edits, replaces, restores and undoes a transcript over HTTP and lists its ch
               headers: { "Content-Type": "application/json" },
               body: typeof body === "string" ? body : JSON.stringify(body),
             });
-          const text = async () => await (await app.request(`${base}/export/txt`)).text();
+          const text = async (query = "") =>
+            await (await app.request(`${base}/export/txt${query}`)).text();
           yield* transcriptions.enqueue(media.id);
           const worker = yield* transcriptions.start();
           yield* Effect.promise(async () => {
@@ -540,7 +541,8 @@ it("assigns, merges and names speakers over HTTP and labels the exports", async 
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(body),
             });
-          const text = async () => await (await app.request(`${base}/export/txt`)).text();
+          const text = async (query = "") =>
+            await (await app.request(`${base}/export/txt${query}`)).text();
           yield* transcriptions.enqueue(media.id);
           const worker = yield* transcriptions.start();
           yield* Effect.promise(async () => {
@@ -548,6 +550,10 @@ it("assigns, merges and names speakers over HTTP and labels the exports", async 
               .poll(async () => (await Effect.runPromise(transcriptions.get(media.id)))?.status)
               .toBe("completed");
             expect(await text()).toBe("Speaker 1: How are you?\n\nSpeaker 2: Fine, thanks.");
+            expect(await text("?labels=pl")).toBe(
+              "Mówca 1: How are you?\n\nMówca 2: Fine, thanks.",
+            );
+            expect((await app.request(`${base}/export/txt?labels=xx`)).status).toBe(400);
 
             const renamed = await post("speakers/rename", { speaker: 1, name: "Ann" });
             expect(renamed.status).toBe(200);

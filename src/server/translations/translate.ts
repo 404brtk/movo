@@ -208,7 +208,7 @@ export async function translateOverview({
       signal.throwIfAborted();
       if (cause instanceof MediaError) throw cause;
       if (isContextOverflow(cause)) return null;
-      throw new MediaError("unavailable", modelFailure(cause, "translation"), cause);
+      throw modelFailure(cause, "translation");
     });
     if (!response) return null;
     if (response.finishReason === "length") {

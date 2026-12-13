@@ -43,7 +43,7 @@ describe("media tools HTTP interface", () => {
                 { method: "POST" },
               );
               expect(unavailable.status).toBe(503);
-              expect(await unavailable.json()).toEqual({
+              expect(await unavailable.json()).toMatchObject({
                 error:
                   "Automatic media tools downloads are unavailable on this platform. Install FFmpeg and FFprobe, add them to PATH or set FFPROBE_PATH and FFMPEG_PATH, then restart Movo.",
               });
@@ -53,7 +53,7 @@ describe("media tools HTTP interface", () => {
                 body: "unread data",
               });
               expect(upload.status).toBe(503);
-              expect(await upload.json()).toEqual({
+              expect(await upload.json()).toMatchObject({
                 error: "FFprobe is unavailable. Download media tools in Movo or set FFPROBE_PATH.",
               });
               const ytdlpResponse = await app.request("http://localhost:4310/api/ytdlp");
@@ -75,7 +75,7 @@ describe("media tools HTTP interface", () => {
                 { method: "POST" },
               );
               expect(unavailableYtdlp.status).toBe(503);
-              expect(await unavailableYtdlp.json()).toEqual({
+              expect(await unavailableYtdlp.json()).toMatchObject({
                 error:
                   "Automatic yt-dlp downloads are unavailable on this platform. Install the official yt-dlp standalone executable, add it to PATH or set YTDLP_PATH, then restart Movo.",
               });

@@ -10,6 +10,9 @@ export interface TranscriptContext {
   moments: number[];
 }
 
+export const unnamedSpeakersInstruction =
+  "Labels such as Speaker 1 stand for unnamed speakers. Translate the word into the language you write in and keep the number.";
+
 const transcriptData = (text: string) => text.replaceAll("<", "&lt;");
 
 export function transcriptContext(

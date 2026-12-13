@@ -40,3 +40,7 @@ export const translationLanguages = [
 ] as const;
 export const TranslationLanguage = Schema.Literals(translationLanguages);
 export type TranslationLanguage = typeof TranslationLanguage.Type;
+
+export const interfaceLanguages = ["en", "pl"] as const;
+export const InterfaceLanguage = Schema.Literals(interfaceLanguages);
+export type InterfaceLanguage = typeof InterfaceLanguage.Type;

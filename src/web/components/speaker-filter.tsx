@@ -6,6 +6,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { interfaceLanguage } from "../i18n.ts";
 import { speakerNames, speakersInOrder } from "../lib/speaker-filter.ts";
 import { Button } from "./ui/button.tsx";
 import {
@@ -27,16 +28,17 @@ export function useSpeakerFilter(transcript: Transcript | null | undefined) {
   const navigate = useNavigate({ from: "/media/$mediaId" });
   const words = transcript?.words ?? noWords;
   const passages = useMemo(() => transcriptPassages(words), [words]);
+  const language = interfaceLanguage();
   const choices = useMemo(() => {
     if (!transcript) return [];
-    const speakers = transcriptSpeakers(transcript);
+    const speakers = transcriptSpeakers(transcript, language);
     return speakers.ids.length < 2
       ? []
       : speakersInOrder(passages).map((id) => ({
           id,
-          label: speakers.nameOf(id) ?? t("speaker", { speaker: id }),
+          label: speakers.label(id),
         }));
-  }, [transcript, passages, t]);
+  }, [transcript, passages, language]);
   const chosenChoices = useMemo(
     () => choices.filter(({ id }) => requested?.includes(id)),
     [choices, requested],

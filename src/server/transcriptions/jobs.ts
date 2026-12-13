@@ -382,12 +382,7 @@ export function createTranscriptions(
       const previous = job.transcript;
       const words = yield* storage(() => applyPatch(replacing?.words ?? previous.words, patch));
       if (words.length > maxTranscriptWords)
-        return yield* Effect.fail(
-          new MediaError(
-            "invalid",
-            `A transcript can have at most ${maxTranscriptWords.toLocaleString("en-US")} words. Replace fewer words or use a shorter replacement.`,
-          ),
-        );
+        return yield* Effect.fail(MediaError.fromCode("invalid", "transcriptLimit"));
       yield* storage(() => {
         const transcript = Schema.decodeUnknownSync(Transcript)({ ...previous, words });
         database.transaction((transaction) => {
@@ -588,10 +583,7 @@ export function createTranscriptions(
           return Effect.fail(MediaError.fromCode("invalid", "invalidWords"));
         if (!speakers.known(request.speaker) && request.speaker !== speakers.nextId)
           return Effect.fail(
-            new MediaError(
-              "invalid",
-              `Choose a speaker from the transcript, or ${speakers.nextId} for a new speaker.`,
-            ),
+            MediaError.withParameters("invalid", "speakerChoice", { speaker: speakers.nextId }),
           );
         return Effect.succeed({
           kind: "speaker",

@@ -90,6 +90,15 @@ describe("speaker labels", () => {
     speakers: [{ id: 2, name: "Ann & Co" }],
   };
 
+  it("labels unnamed speakers in the requested language and keeps given names", () => {
+    const options = { speakers: "turn", timestamps: false, labels: "pl" } as const;
+    expect(transcriptText(conversation, options)).toBe(
+      "Mówca 1: Hello.\nAgain.\n\nAnn & Co: <Hi>.",
+    );
+    expect(exportTranscript(conversation, "srt", options)).toContain("Mówca 1: Hello.");
+    expect(exportTranscript(conversation, "vtt", options)).toContain("<v Mówca 1>");
+  });
+
   it("names each turn once in plain text and separates turns with a blank line", () => {
     expect(transcriptText(conversation)).toBe("Speaker 1: Hello.\nAgain.\n\nAnn & Co: <Hi>.");
   });

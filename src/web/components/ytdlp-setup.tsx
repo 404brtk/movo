@@ -3,7 +3,7 @@ import { installYtdlp, ytdlpOptions } from "../lib/api.ts";
 import { ToolSetup } from "./tool-setup.tsx";
 
 export function YtdlpSetup({ onClose, className }: { onClose: () => void; className?: string }) {
-  const { t } = useTranslation("settings");
+  const { t } = useTranslation(["settings", "errors"]);
 
   return (
     <ToolSetup
@@ -16,7 +16,7 @@ export function YtdlpSetup({ onClose, className }: { onClose: () => void; classN
       install={installYtdlp}
       tools={(status) => ({ "yt-dlp": status.ytdlp })}
       provider={t("official")}
-      manualSetup={t("manualDownloader")}
+      manualSetup={t("errors:manualDownloader")}
       readyMessage={t("checkLink")}
       onClose={onClose}
       className={className}

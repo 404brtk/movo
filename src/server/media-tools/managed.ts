@@ -11,7 +11,7 @@ import type {
   ToolInstallation,
 } from "../../shared/contracts/media-tools.ts";
 import { downloadFile, type DownloadSource } from "../files/download.ts";
-import { MediaError } from "../media/error.ts";
+import { errorMessage, MediaError } from "../media/error.ts";
 import { executableName, makeExecutable } from "../process/platform.ts";
 import { extractMembers, tarExecutable } from "./archive.ts";
 
@@ -93,9 +93,10 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
   const toolsError = (cause: unknown) =>
     cause instanceof MediaError
       ? cause
-      : new MediaError(
+      : MediaError.withParameters(
           "unavailable",
-          `Could not prepare ${definition.name}. Check your connection, disk space and folder permissions, then try again.`,
+          "toolsPreparation",
+          { tools: definition.name },
           cause,
         );
 
@@ -117,8 +118,11 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
           source,
           message:
             source === "configured"
-              ? `${executable.label} could not run. Correct or remove ${executable.setting} and restart Movo.`
-              : `${executable.label} could not run. Download ${definition.name} to repair the managed installation.`,
+              ? errorMessage("toolMisconfigured", {
+                  name: executable.label,
+                  setting: executable.setting,
+                })
+              : errorMessage("toolBroken", { name: executable.label, tools: definition.name }),
         },
       };
     }
@@ -221,9 +225,10 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
             try {
               await runExecutable(tarExecutable(), ["--version"], signal);
             } catch (cause) {
-              throw new MediaError(
+              throw MediaError.withParameters(
                 "unavailable",
-                `Movo needs tar to unpack the ${definition.name} download. Install tar (and xz on Linux), then try again.`,
+                "toolsArchiver",
+                { tools: definition.name },
                 cause,
               );
             }
@@ -262,10 +267,9 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
             await makeExecutable(path);
             const inspected = await inspectExecutable(path, executable, "managed", signal);
             if (inspected.status.state !== "ready")
-              throw new MediaError(
-                "unavailable",
-                `The downloaded ${executable.label} could not run on this computer. No tools were activated.`,
-              );
+              throw MediaError.withParameters("unavailable", "toolUnusable", {
+                name: executable.label,
+              });
           }
           await rename(unpacked, destination);
           await writeFile(activeTemporary, JSON.stringify({ directory: directoryName }), {
@@ -297,12 +301,13 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
           const executable = definition.executables[name];
           const found = await locate(executable, signal);
           if (found.path) return found.path;
-          throw new MediaError(
-            "unavailable",
-            found.status.state === "broken"
-              ? found.status.message
-              : `${executable.label} is unavailable. Download ${definition.name} in Movo or set ${executable.setting}.`,
-          );
+          if (found.status.state === "broken")
+            throw new MediaError("unavailable", found.status.message);
+          throw MediaError.withParameters("unavailable", "toolUnavailable", {
+            name: executable.label,
+            tools: definition.name,
+            setting: executable.setting,
+          });
         },
         catch: toolsError,
       }),
@@ -318,17 +323,14 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
         if (current.tools.every((tool) => tool.state === "ready")) return current.status;
         if (!build)
           return yield* Effect.fail(
-            new MediaError(
-              "unavailable",
-              `Automatic ${definition.name} downloads are unavailable on this platform. ${definition.manualSetup}`,
-            ),
+            MediaError.withParameters("unavailable", "toolsUnsupported", {
+              tools: definition.name,
+              detail: definition.manualSetup,
+            }),
           );
         if (lifetime.signal.aborted)
           return yield* Effect.fail(
-            new MediaError(
-              "unavailable",
-              `Movo is shutting down. Restart it before installing ${definition.name}.`,
-            ),
+            MediaError.withParameters("unavailable", "toolsShutdown", { tools: definition.name }),
           );
         installation = { phase: "downloading", downloadedBytes: 0, error: null };
         running = Effect.runPromise(Effect.result(installBuild(build)))

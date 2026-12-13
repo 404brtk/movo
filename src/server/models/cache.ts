@@ -7,7 +7,7 @@ import { gguf } from "@huggingface/gguf";
 import { Schema } from "effect";
 import type { ModelStatus } from "../../shared/contracts/models.ts";
 import { downloadFile } from "../files/download.ts";
-import { MediaError } from "../media/error.ts";
+import { errorMessage, MediaError } from "../media/error.ts";
 import type { ModelFile } from "./catalog.ts";
 import { shareWork } from "./shared-work.ts";
 
@@ -47,9 +47,10 @@ async function verifyHeader(path: string, file: ModelFile) {
     if (architecture !== file.ggufArchitecture)
       throw new Error(`Expected ${file.ggufArchitecture}, found ${architecture}.`);
   } catch (cause) {
-    throw new MediaError(
+    throw MediaError.withParameters(
       "unsupported",
-      `${file.filename} is not a supported ${file.ggufArchitecture} GGUF file.`,
+      "cacheFormat",
+      { name: file.filename, format: file.ggufArchitecture },
       cause,
     );
   }
@@ -60,25 +61,16 @@ export function createModelCache(directory: string, file: ModelFile) {
   let verification: { fingerprint: string; work: ReturnType<typeof shareWork<void>> } | undefined;
   const verify = async (initial: Stats, signal: AbortSignal) => {
     if (!initial.isFile() || initial.size !== file.bytes)
-      throw new MediaError(
-        "unsupported",
-        `The cached file ${file.filename} has an unexpected type or size.`,
-      );
+      throw MediaError.withParameters("unsupported", "cacheSize", { name: file.filename });
     const hash = createHash("sha256");
     for await (const chunk of createReadStream(path, { signal })) hash.update(chunk);
     if (hash.digest("hex") !== file.sha256)
-      throw new MediaError(
-        "unsupported",
-        `The cached file ${file.filename} failed its SHA-256 integrity check.`,
-      );
+      throw MediaError.withParameters("unsupported", "cacheIntegrity", { name: file.filename });
     signal.throwIfAborted();
     await verifyHeader(path, file);
     signal.throwIfAborted();
     if (fingerprint(await stat(path)) !== fingerprint(initial))
-      throw new MediaError(
-        "unavailable",
-        `The cached file ${file.filename} changed during verification. Check again.`,
-      );
+      throw MediaError.withParameters("unavailable", "cacheChanged", { name: file.filename });
   };
   const inspect = async (signal: AbortSignal, retry = true): Promise<Availability> => {
     signal.throwIfAborted();
@@ -154,10 +146,7 @@ export function createModelCache(directory: string, file: ModelFile) {
           verification = undefined;
           const published = await inspect(signal);
           if (published.state !== "ready")
-            throw new MediaError(
-              "unavailable",
-              published.message ?? "The cached model disappeared.",
-            );
+            throw new MediaError("unavailable", published.message ?? errorMessage("cacheMissing"));
         }
       } finally {
         await cleanup();

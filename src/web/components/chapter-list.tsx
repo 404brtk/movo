@@ -502,7 +502,7 @@ export function ChapterList({
       </div>
       {chapterFailure ? (
         <div role="alert" className="mb-2 text-xs/4 text-muted-foreground">
-          <p>{jobError(chapterFailure.message, chapterFailure.kind)}</p>
+          <p>{jobError(chapterFailure.message)}</p>
           <Button
             variant="outline"
             size="sm"

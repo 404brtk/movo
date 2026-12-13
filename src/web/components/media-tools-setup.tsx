@@ -11,7 +11,7 @@ export function MediaToolsSetup({
   className?: string;
   readyMessage?: string;
 }) {
-  const { t } = useTranslation("settings");
+  const { t } = useTranslation(["settings", "errors"]);
 
   return (
     <ToolSetup
@@ -24,7 +24,7 @@ export function MediaToolsSetup({
       install={installMediaTools}
       tools={(status) => ({ FFprobe: status.ffprobe, FFmpeg: status.ffmpeg })}
       provider={t("independent")}
-      manualSetup={t("manualTools")}
+      manualSetup={t("errors:manualTools")}
       readyMessage={readyMessage ?? t("importReady")}
       onClose={onClose}
       className={className}

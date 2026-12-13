@@ -13,6 +13,11 @@ void diagnostics.init({
   interpolation: { escapeValue: false },
 });
 
+export type ErrorCode = keyof typeof errorMessages;
+
+export const errorMessage = (code: ErrorCode, parameters: ErrorParameters = {}) =>
+  diagnostics.t(code, { ns: "errors", ...parameters });
+
 export type MediaErrorReason =
   | "invalid"
   | "tooLarge"
@@ -26,36 +31,30 @@ export class MediaError extends Error {
   readonly reason: MediaErrorReason;
   readonly parameters: ErrorParameters | undefined;
 
-  readonly code: keyof typeof errorMessages | undefined;
+  readonly code: ErrorCode | undefined;
 
   get response() {
     return { error: this.message, code: this.code, parameters: this.parameters };
   }
 
-  static fromCode(reason: MediaErrorReason, code: keyof typeof errorMessages, cause?: unknown) {
+  static fromCode(reason: MediaErrorReason, code: ErrorCode, cause?: unknown) {
     return new MediaError(reason, errorMessages[code], cause, code);
   }
 
   static withParameters(
     reason: MediaErrorReason,
-    code: keyof typeof errorMessages,
+    code: ErrorCode,
     parameters: ErrorParameters,
     cause?: unknown,
   ) {
-    return new MediaError(
-      reason,
-      diagnostics.t(code, { ns: "errors", ...parameters }),
-      cause,
-      code,
-      parameters,
-    );
+    return new MediaError(reason, errorMessage(code, parameters), cause, code, parameters);
   }
 
   constructor(
     reason: MediaErrorReason,
     message: string,
     cause?: unknown,
-    code?: keyof typeof errorMessages,
+    code?: ErrorCode,
     parameters?: ErrorParameters,
   ) {
     super(message, { cause });
