@@ -9,7 +9,7 @@ import { timedWords } from "../helpers/timed-words.ts";
 const passageCount = 20;
 const passageStartMs = (index: number) => 50 + index * 95;
 
-function heldTranscript() {
+function heldResponse() {
   const held: { release?: () => void } = {};
   const promise = new Promise<void>((resolve) => {
     held.release = resolve;
@@ -22,9 +22,15 @@ async function openTranscribedVideo(
   request: APIRequestContext,
   {
     transcriptReady = Promise.resolve(),
+    mediaReady = Promise.resolve(),
     startMs,
     query,
-  }: { transcriptReady?: Promise<void>; startMs?: number; query?: string } = {},
+  }: {
+    transcriptReady?: Promise<void>;
+    mediaReady?: Promise<void>;
+    startMs?: number;
+    query?: string;
+  } = {},
 ) {
   const uploaded = await request.post("/api/media", {
     data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
@@ -66,6 +72,10 @@ async function openTranscribedVideo(
     expect(route.request().method()).toBe("GET");
     await transcriptReady;
     return route.fulfill({ json: served });
+  });
+  await page.route(`**/api/media/${media.id}/file`, async (route) => {
+    await mediaReady;
+    return route.continue();
   });
   const address = new URLSearchParams({
     ...(query === undefined ? {} : { q: query }),
@@ -193,13 +203,11 @@ test("follows playback from a match opened in the library while search stays ope
   request,
 }) => {
   const { video, passages, backToCurrent, playSlowly } = await openTranscribedVideo(page, request, {
-    query: "step",
+    query: "step 5",
     startMs: passageStartMs(4),
   });
   const search = page.getByRole("search", { name: "Search this transcript" });
-  await expect(search.getByText(`1 of ${passageCount} passages`, { exact: true })).toBeVisible();
   await expect(passages).toHaveCount(passageCount);
-  await search.getByRole("searchbox").fill("step 5");
   await expect(search.getByText("1 of 1 passage", { exact: true })).toBeVisible();
   await expect(passages.nth(4)).toHaveAttribute("aria-current", "time");
   await expect(passages.nth(4)).toBeInViewport();
@@ -283,6 +291,91 @@ test("resumes following when playback starts or search closes with the spoken pa
   await expect(backToCurrent).toBeVisible();
   await expect(passages.nth(0)).toBeInViewport();
   await search.getByRole("button", { name: "Close" }).click();
+  await expect(backToCurrent).toHaveCount(0);
+});
+
+test("keeps the match in place when search closes away from the spoken passage", async ({
+  page,
+  request,
+}) => {
+  const { passages, backToCurrent, seek } = await openTranscribedVideo(page, request);
+  await expect(passages).toHaveCount(passageCount);
+  await seek(0.06);
+  await expect(passages.nth(0)).toHaveAttribute("aria-current", "time");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: "Search this transcript" });
+  await field.fill("step 20");
+  await expect(passages.nth(passageCount - 1)).toBeInViewport({ ratio: 1 });
+  await expect(backToCurrent).toBeVisible();
+  const matchPosition = await page.evaluate(() => window.scrollY);
+
+  await field.press("Escape");
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeFocused();
+  await expect(backToCurrent).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(matchPosition);
+});
+
+test("stays on a chosen match when the recording finishes loading afterwards", async ({
+  page,
+  request,
+}) => {
+  const media = heldResponse();
+  const { video, passages, backToCurrent } = await openTranscribedVideo(page, request, {
+    mediaReady: media.promise,
+    query: "step",
+    startMs: passageStartMs(0),
+  });
+  const search = page.getByRole("search", { name: "Search this transcript" });
+  await expect(search.getByText(`1 of ${passageCount} passages`, { exact: true })).toBeVisible();
+  await search.getByRole("button", { name: "Previous match" }).click();
+  await expect(passages.nth(passageCount - 1)).toBeInViewport();
+  await expect(backToCurrent).toBeVisible();
+  media.release();
+
+  await expect
+    .poll(() => video.evaluate((element: HTMLMediaElement) => element.currentTime))
+    .toBeCloseTo(passageStartMs(0) / 1000);
+  await expect
+    .poll(() => video.evaluate((element: HTMLMediaElement) => element.seeking))
+    .toBe(false);
+  await expect(backToCurrent).toBeVisible();
+  await expect(passages.nth(passageCount - 1)).toBeInViewport();
+});
+
+test("follows the spoken passage when a searched transcript arrives after playback moved on", async ({
+  page,
+  request,
+}) => {
+  const transcript = heldResponse();
+  const { video, player, passages, backToCurrent, seek } = await openTranscribedVideo(
+    page,
+    request,
+    { transcriptReady: transcript.promise, query: "step 5", startMs: passageStartMs(4) },
+  );
+  await expect
+    .poll(() => video.evaluate((element: HTMLMediaElement) => element.currentTime))
+    .toBeCloseTo(passageStartMs(4) / 1000);
+  await seek(1.4);
+  await expect(player).toContainText("0:01");
+  transcript.release();
+
+  await expect(passages.nth(14)).toHaveAttribute("aria-current", "time");
+  await expect(passages.nth(14)).toBeInViewport();
+  await expect(page.getByText("1 of 1 passage", { exact: true })).toBeVisible();
+  await expect(backToCurrent).toHaveCount(0);
+});
+
+test("removes the way back when a taller window shows the spoken passage during replace", async ({
+  page,
+  request,
+}) => {
+  const { passages, backToCurrent, seek } = await openTranscribedVideo(page, request);
+  await expect(passages).toHaveCount(passageCount);
+  await page.getByRole("button", { name: "Replace", exact: true }).click();
+  await seek(1.4);
+  await expect(backToCurrent).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 2000 });
+  await expect(passages.nth(14)).toBeInViewport();
   await expect(backToCurrent).toHaveCount(0);
 });
 
@@ -403,7 +496,7 @@ test("brings the spoken passage into view when the transcript arrives after play
   page,
   request,
 }) => {
-  const transcript = heldTranscript();
+  const transcript = heldResponse();
   const { player, passages, backToCurrent, seek } = await openTranscribedVideo(page, request, {
     transcriptReady: transcript.promise,
   });

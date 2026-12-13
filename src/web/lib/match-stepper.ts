@@ -18,6 +18,7 @@ export function useMatchStepper(count: number) {
 }
 
 export const focusOnMount = (element: HTMLElement | null) => element?.focus();
+export const focusPinned = (element: HTMLElement | null) => element?.focus({ preventScroll: true });
 
 export const stepOnEnter =
   (step: (direction: StepDirection) => void) => (event: KeyboardEvent<HTMLInputElement>) => {

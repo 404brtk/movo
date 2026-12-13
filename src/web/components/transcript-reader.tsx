@@ -401,13 +401,19 @@ export function TranscriptReader({
   const editorOpen = Boolean(edited?.open);
   const replacing = findTool === "replace";
   const reveal = found?.reveal;
-  const showMatch = useEffectEvent((firstWord: number) => {
+  const [openingReveal] = useState(reveal);
+  const playbackMovedOn =
+    playback !== undefined &&
+    playback.following &&
+    (playback.playing || (currentPassage !== undefined && currentPassage !== openingPassage));
+  const showMatch = useEffectEvent(({ firstWord }: { firstWord: number }) => {
+    if (reveal === openingReveal && playbackMovedOn) return;
     if (firstWord !== currentPassage?.firstWord) playback?.onFollowingChange(false);
     revealIfHidden(list.current?.querySelector(`[data-first-word="${firstWord}"]`));
   });
   useEffect(() => {
     if (!reveal) return undefined;
-    const frame = requestAnimationFrame(() => showMatch(reveal.firstWord));
+    const frame = requestAnimationFrame(() => showMatch(reveal));
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
   const { currentPlace, returnToCurrent } = useTranscriptFollow({

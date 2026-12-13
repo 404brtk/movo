@@ -145,7 +145,11 @@ export function useTranscriptFollow({
     };
     locate();
     window.addEventListener("scroll", locate, { passive: true });
-    return () => window.removeEventListener("scroll", locate);
+    window.addEventListener("resize", locate);
+    return () => {
+      window.removeEventListener("scroll", locate);
+      window.removeEventListener("resize", locate);
+    };
   }, [list, following, suspended, passage]);
 
   const returnToCurrent = () => {
