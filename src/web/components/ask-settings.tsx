@@ -518,26 +518,6 @@ function ProviderRow({ kind, connection }: { kind: ProviderKind; connection?: Ai
   );
 }
 
-function WhatIsSent() {
-  const { t } = useTranslation("ask");
-
-  const rows = [
-    [t("sent"), t("sentData")],
-    [t("neverSent"), t("privateData")],
-    [t("localModel"), t("staysLocal")],
-  ] as const;
-  return (
-    <dl className="mt-8 grid grid-cols-[110px_1fr] gap-x-4 gap-y-1.5 rounded-xl bg-subtle px-4 py-3.5 text-[12.5px]/[18px] shadow-[inset_0_0_0_1px_var(--color-border)] max-sm:grid-cols-1">
-      {rows.map(([term, detail]) => (
-        <div key={term} className="contents">
-          <dt className="text-muted-foreground">{term}</dt>
-          <dd className="text-pretty max-sm:mb-1.5">{detail}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 export function AskSettings() {
   const { t } = useTranslation("ask");
 
@@ -563,7 +543,6 @@ export function AskSettings() {
           );
         })}
       </ul>
-      <WhatIsSent />
     </>
   );
 }
