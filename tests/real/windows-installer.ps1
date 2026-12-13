@@ -24,15 +24,19 @@ function Test-Installation([string]$Version) {
     if ($LASTEXITCODE -ne 0) { throw 'Installed runtime failed verification' }
 }
 
-function Start-Movo {
-    Start-Process -FilePath "$install/movo.exe"
+function Invoke-PackageWhileRunning([string]$Path, [string[]]$Options) {
+    $movo = Start-Process -FilePath "$install/movo.exe" -PassThru
     $deadline = (Get-Date).AddSeconds(90)
     while (!(Test-NetConnection 127.0.0.1 -Port 4310 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
         if ((Get-Date) -gt $deadline) { throw 'The installed application did not start' }
         Start-Sleep -Milliseconds 500
     }
-    $slowShutdown = @('-e', 'setTimeout(()=>{},5000)')
-    Start-Process -FilePath "$install/runtime/node.exe" -ArgumentList $slowShutdown -WindowStyle Hidden
+    $exitAfterMovo = "timer=setInterval(()=>{try{process.kill($($movo.Id),0)}catch{clearInterval(timer);setTimeout(()=>{},5000)}},50)"
+    $slowNode = Start-Process -FilePath "$install/runtime/node.exe" -ArgumentList @('-e', $exitAfterMovo) -WindowStyle Hidden -PassThru
+    $null = $slowNode.Handle
+    Invoke-Package $Path $Options
+    if (!$slowNode.HasExited) { throw 'The installer did not wait for Node to exit' }
+    if ($slowNode.ExitCode -ne 0) { throw "Node did not finish on its own. Exit code $($slowNode.ExitCode)" }
 }
 
 $packages = 'src-tauri/target/release/bundle/nsis'
@@ -54,12 +58,10 @@ New-Item -ItemType Directory -Path "$library/media" | Out-Null
 $recording = Join-Path $library 'media/tone.wav'
 Copy-Item -LiteralPath tests/fixtures/tone.wav -Destination $recording
 $hash = (Get-FileHash -LiteralPath $recording).Hash
-Start-Movo
-Invoke-Package $current @('/S', '/UPDATE')
+Invoke-PackageWhileRunning $current @('/S', '/UPDATE')
 Test-Installation $version
 if ((Get-FileHash -LiteralPath $recording).Hash -ne $hash) { throw 'Upgrade changed the recording' }
-Start-Movo
-Invoke-Package "$install/uninstall.exe" @('/S')
+Invoke-PackageWhileRunning "$install/uninstall.exe" @('/S')
 if ((Test-Path -LiteralPath $install) -or (Test-Path -LiteralPath $registry)) {
     throw 'Uninstall left the application registered or installed'
 }
