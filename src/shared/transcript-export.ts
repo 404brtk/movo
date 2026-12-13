@@ -1,3 +1,4 @@
+import type { InterfaceLanguage } from "./contracts/languages.ts";
 import {
   defaultTranscriptExportOptions,
   type SpeakerNamePlacement,
@@ -15,8 +16,16 @@ type LabeledPassage = {
   named: boolean;
 };
 
-export function labeledPassages(transcript: Transcript, placement: SpeakerNamePlacement = "turn") {
-  const speakers = transcriptSpeakers(transcript);
+interface TranscriptTextOptions extends TranscriptExportOptions {
+  labels?: InterfaceLanguage | undefined;
+}
+
+export function labeledPassages(
+  transcript: Transcript,
+  placement: SpeakerNamePlacement = "turn",
+  labels?: InterfaceLanguage,
+) {
+  const speakers = transcriptSpeakers(transcript, labels);
   return transcriptPassages(transcript.words).map((passage, index, passages): LabeledPassage => {
     const speaker =
       placement !== "off" && speakers.labeled && passage.speaker !== undefined
@@ -44,10 +53,10 @@ const cueTime = (milliseconds: number, separator: "," | ".") =>
 
 export function transcriptText(
   transcript: Transcript,
-  { speakers, timestamps }: TranscriptExportOptions = defaultTranscriptExportOptions,
+  { speakers, timestamps, labels }: TranscriptTextOptions = defaultTranscriptExportOptions,
   spokenBy?: readonly number[],
 ) {
-  return labeledPassages(transcript, speakers)
+  return labeledPassages(transcript, speakers, labels)
     .filter(
       ({ passage }) =>
         spokenBy === undefined ||
@@ -77,11 +86,11 @@ function cueText(
 export function exportTranscript(
   transcript: Transcript,
   format: TranscriptExportFormat,
-  options: TranscriptExportOptions = defaultTranscriptExportOptions,
+  options: TranscriptTextOptions = defaultTranscriptExportOptions,
 ) {
   if (format === "txt") return transcriptText(transcript, options);
   const separator = format === "srt" ? "," : ".";
-  const cues = labeledPassages(transcript, options.speakers).map((cue, index) => {
+  const cues = labeledPassages(transcript, options.speakers, options.labels).map((cue, index) => {
     const start = cueTime(cue.passage.startMs, separator);
     const end = cueTime(Math.max(cue.passage.endMs, cue.passage.startMs + 1), separator);
     return `${index + 1}\n${start} --> ${end}\n${cueText(format, cue)}\n\n`;

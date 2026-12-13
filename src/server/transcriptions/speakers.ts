@@ -4,6 +4,7 @@ import {
   type Transcript,
   type TranscriptWord,
 } from "../../shared/contracts/transcriptions.ts";
+import { MediaError } from "../media/error.ts";
 
 const Milliseconds = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0));
 export const SpeakerTurns = Schema.Array(
@@ -69,9 +70,7 @@ export function assignSpeakers(transcript: Transcript, turns: readonly SpeakerTu
       if (detected === undefined) return word;
       const speaker = order.get(detected) ?? order.size + 1;
       if (speaker > maxSpeakers)
-        throw new Error(
-          `The recording has more than ${maxSpeakers} speakers, the most a transcript can label.`,
-        );
+        throw MediaError.withParameters("unsupported", "speakerLimit", { limit: maxSpeakers });
       order.set(detected, speaker);
       return { ...word, speaker };
     }),

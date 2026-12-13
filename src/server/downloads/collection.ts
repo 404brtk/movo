@@ -293,7 +293,7 @@ export function createCollectionPreviews(
           await session.dispose();
           const error = collectionError(cause);
           if (!cursor) throw error;
-          throw new MediaError("conflict", error.message, error);
+          throw new MediaError("conflict", error.message, error, error.code, error.parameters);
         });
       return result;
     }

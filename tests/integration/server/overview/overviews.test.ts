@@ -221,6 +221,7 @@ it(
 
 it("reads a transcript that does not fit the model in parts and records the progress", async () => {
   const partsSeen: (number | null)[] = [];
+  const prompts: string[] = [];
   let database: AppDatabase | undefined;
   let mediaId = "";
   const longWords = Array.from({ length: 60 }, (_, index) =>
@@ -233,6 +234,7 @@ it("reads a transcript that does not fit the model in parts and records the prog
   await withOverviews(
     async (options) => {
       const prompt = promptText(options);
+      prompts.push(prompt);
       if (prompt.includes("Instruction:")) {
         partsSeen.push(
           database
@@ -254,9 +256,11 @@ it("reads a transcript that does not fit the model in parts and records the prog
       expect(written.summary?.text).toContain("hiring budget");
       expect(written.chapters).toEqual([]);
       expect(partsSeen.length).toBeGreaterThan(1);
+      expect(prompts[0]).toContain("Write the notes in the same language as the transcript");
+      expect(prompts.at(-1)).toContain("which is English");
       expect(partsSeen.every((parts) => parts !== null && parts > 1)).toBe(true);
     },
-    { contextTokens: 300, transcriptWords: longWords, durationSeconds: 4300 },
+    { contextTokens: 400, transcriptWords: longWords, durationSeconds: 4300 },
   )();
 });
 
@@ -538,7 +542,11 @@ it(
       expect(second.chapters.map(({ title }) => title)).toEqual(["Opening", "Budget"]);
       const duplicate = await create({ startMs: 1000, title: "Again" });
       expect(duplicate.status).toBe(409);
-      expect(await duplicate.json()).toEqual({ error: "Another chapter already starts at 0:01." });
+      expect(await duplicate.json()).toEqual({
+        error: "Another chapter already starts at 0:01.",
+        code: "chapterTaken",
+        parameters: { time: "0:01" },
+      });
       expect((await create({ startMs: 600_000, title: "Outside" })).status).toBe(400);
       expect((await create({ startMs: 100, title: "  " })).status).toBe(400);
       expect((await create({ startMs: 100, title: "Line\nbreak" })).status).toBe(400);

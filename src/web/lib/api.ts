@@ -1,5 +1,5 @@
 import { requestError } from "./errors.ts";
-import i18n from "../i18n.ts";
+import i18n, { interfaceLanguage } from "../i18n.ts";
 import { Result, Schema } from "effect";
 import { hc } from "hono/client";
 import {
@@ -297,6 +297,7 @@ export const transcriptionExportUrl = (
   `/api/media/${encodeURIComponent(id)}/transcription/export/${format}?${new URLSearchParams({
     speakers,
     timestamps: String(timestamps),
+    labels: interfaceLanguage(),
     ...(language ? { language } : {}),
   })}`;
 

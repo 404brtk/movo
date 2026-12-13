@@ -27,11 +27,9 @@ const WorkerReply = Schema.Union([
 ]);
 
 const workerFailure = (detail: string, cause?: unknown) =>
-  new MediaError(
-    "unavailable",
-    `The search by meaning model stopped working. Check free memory, then try again. ${detail}`.trim(),
-    cause,
-  );
+  detail
+    ? MediaError.withParameters("unavailable", "searchFailed", { detail }, cause)
+    : MediaError.fromCode("unavailable", "searchStopped", cause);
 
 interface Running {
   child: ChildProcess;

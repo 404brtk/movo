@@ -5,7 +5,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { ChatPart } from "../../shared/contracts/ask.ts";
 import type { SpeakerRename } from "../../shared/contracts/transcriptions.ts";
-import { transcriptSpeakers } from "../lib/speaker-labels.ts";
+import { speakerLabel, transcriptSpeakers } from "../lib/speaker-labels.ts";
 import { renameSpeaker, transcriptionOptions } from "../lib/api.ts";
 import {
   changedRevision,
@@ -104,8 +104,7 @@ function UndoButton({ pending, onClick }: { pending: boolean; onClick: () => voi
 }
 
 function useChangeControls(mediaId: string, changed: number | null) {
-  const { t } = useTranslation("ask");
-
+  useTranslation();
   const transcription = useQuery(transcriptionOptions(mediaId));
   const undo = useUndoChange(mediaId);
   const transcript = transcription.data?.transcript;
@@ -118,7 +117,7 @@ function useChangeControls(mediaId: string, changed: number | null) {
   return {
     undo,
     undoButton,
-    speakerLabel: (speaker: number) => speakers?.label(speaker) ?? t("speaker", { speaker }),
+    speakerLabel: speakers?.label ?? speakerLabel,
   };
 }
 

@@ -216,7 +216,5 @@
   "embeddinggemma-300m-q4": "Finds the same idea in other words or languages",
   "preparing_one": "Preparing {{indexed}} of {{count}} transcript. Search already finds the ready ones.",
   "preparing_other": "Preparing {{indexed}} of {{count}} transcripts. Search already finds the ready ones.",
-  "storedLocally": "Stored only inside Movo.",
-  "manualTools": "Install FFmpeg and FFprobe, add them to PATH or set FFPROBE_PATH and FFMPEG_PATH, then restart Movo.",
-  "manualDownloader": "Install the official yt-dlp standalone executable, add it to PATH or set YTDLP_PATH, then restart Movo."
+  "storedLocally": "Stored only inside Movo."
 }

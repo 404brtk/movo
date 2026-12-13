@@ -6,7 +6,7 @@ import {
   type ModelInstallation,
 } from "../../shared/contracts/models.ts";
 import type { AppDatabase } from "../db/database.ts";
-import { MediaError } from "../media/error.ts";
+import { errorMessage, MediaError } from "../media/error.ts";
 import { createModelCache, huggingFaceCacheDirectory, modelCachePath } from "./cache.ts";
 import { modelCatalog, type ModelDefinition, type ModelPaths } from "./catalog.ts";
 import {
@@ -94,8 +94,7 @@ function createModel(
     if (installed.state !== "ready")
       throw new MediaError(
         "unavailable",
-        installed.message ??
-          `A file of ${definition.name} was removed during the download. Download it again.`,
+        installed.message ?? errorMessage("modelFileRemoved", { name: definition.name }),
       );
   };
   const failure = (cause: unknown) => (closed ? shutdownError(cause) : modelError(cause));
@@ -158,7 +157,7 @@ function createModel(
                 error: cancelled
                   ? null
                   : closed && !cleanupFailed
-                    ? "Movo stopped before the model download finished. Retry to download it again."
+                    ? errorMessage("modelInterrupted")
                     : modelError(cause).message,
               };
               if (installation.phase === "failed") onFinished?.(definition.name, false);
@@ -248,7 +247,7 @@ export function createModels({
                 "invalid",
                 status.state === "broken"
                   ? (status.message ?? "The cached model needs repair.")
-                  : `Download ${chosen.definition.name} before using it for speaker labels.`,
+                  : errorMessage("speakerModelMissing", { name: chosen.definition.name }),
               ),
             );
         }

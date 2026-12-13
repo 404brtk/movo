@@ -63,11 +63,10 @@ export const MediaDeletion = Schema.Struct({
 });
 export type MediaDeletion = typeof MediaDeletion.Type;
 export const MediaList = Schema.Array(MediaItem);
-export const ErrorParameters = Schema.Struct({
-  name: Schema.optionalKey(Schema.String),
-  limit: Schema.optionalKey(Schema.Number),
-  status: Schema.optionalKey(Schema.Number),
-});
+export const ErrorParameters = Schema.Record(
+  Schema.String,
+  Schema.Union([Schema.String, Schema.Number]),
+);
 export type ErrorParameters = typeof ErrorParameters.Type;
 export const ApiErrorResponse = Schema.Struct({
   parameters: Schema.optional(ErrorParameters),

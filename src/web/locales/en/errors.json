@@ -42,10 +42,5 @@
   "localOnly": "Local requests only",
   "origin": "Origin is not allowed",
   "modelChoice": "Choose a model from a connected service.",
-  "questionLimit": "Write a question of up to 8,000 characters.",
-  "tools": "{{detail}}",
-  "key": "{{detail}}",
-  "busy": "{{detail}}",
-  "server": "{{detail}}",
-  "model": "{{detail}}"
+  "questionLimit": "Write a question of up to 8,000 characters."
 }

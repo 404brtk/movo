@@ -149,9 +149,7 @@ function Answer({
         <p className="ask-fade-in text-[12px] text-muted-foreground">{t("stopped")}</p>
       ) : null}
       {message.state === "failed" && !(latest && message.errorKind) ? (
-        <StatusLine icon={Alert02Icon}>
-          {message.error ? jobError(message.error, message.errorKind) : null}
-        </StatusLine>
+        <StatusLine icon={Alert02Icon}>{message.error ? jobError(message.error) : null}</StatusLine>
       ) : null}
     </div>
   );
@@ -400,7 +398,7 @@ export function AskComposer({
             className="shrink-0"
           />
           <span className="min-w-0 flex-1 wrap-anywhere">
-            {failure.error ? jobError(failure.error, failure.errorKind) : null}
+            {failure.error ? jobError(failure.error) : null}
           </span>
           <Button
             type="button"

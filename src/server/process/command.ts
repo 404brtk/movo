@@ -161,13 +161,10 @@ function startCommand(
           ?.slice(6)
           .trim()
           .slice(0, 600);
-        throw new MediaError(
-          "unavailable",
-          detail
-            ? `The media command failed: ${detail}`
-            : "The media command failed. Check the required tools and try again.",
-          failure ?? new Error(stderr),
-        );
+        const source = failure ?? new Error(stderr);
+        throw detail
+          ? MediaError.withParameters("unavailable", "commandReported", { detail }, source)
+          : MediaError.fromCode("unavailable", "commandFailed", source);
       }
       for (const stream of ["stdout", "stderr"] as const) {
         if (pending[stream]) receive(pending[stream].replace(/\r$/u, ""), stream);

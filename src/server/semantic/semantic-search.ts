@@ -5,7 +5,7 @@ import { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import type { SearchByMeaningStatus } from "../../shared/contracts/search-by-meaning.ts";
 import { Transcript } from "../../shared/contracts/transcriptions.ts";
 import type { AppDatabase } from "../db/database.ts";
-import { MediaError } from "../media/error.ts";
+import { errorMessage, MediaError } from "../media/error.ts";
 import { mediaItems } from "../media/media.schema.ts";
 import { searchModel } from "../models/catalog.ts";
 import type { Models } from "../models/models.ts";
@@ -286,10 +286,7 @@ export function createSemanticSearch(
             catch: (cause) => cause,
           }).pipe(Effect.result);
           if (Result.isSuccess(indexed) || controller.signal.aborted) return yield* Effect.void;
-          return yield* stop(
-            indexed.failure,
-            "Could not index a transcript for search by meaning.",
-          );
+          return yield* stop(indexed.failure, errorMessage("searchIndexFailed"));
         }).pipe(
           Effect.ensuring(
             Effect.sync(() => {
@@ -333,7 +330,7 @@ export function createSemanticSearch(
           catch: (cause) => cause,
         }).pipe(Effect.result);
         if (Result.isFailure(encoded)) {
-          yield* stop(encoded.failure, "Could not search by meaning.");
+          yield* stop(encoded.failure, errorMessage("searchQueryFailed"));
           return null;
         }
         const vector = encoded.success;

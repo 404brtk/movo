@@ -1,4 +1,6 @@
 import errorMessages from "../shared/contracts/error-messages.json" with { type: "json" };
+import { Schema } from "effect";
+import { InterfaceLanguage, interfaceLanguages } from "../shared/contracts/languages.ts";
 import { createInstance } from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import { initReactI18next } from "react-i18next";
@@ -40,9 +42,8 @@ export const resources = {
     ask: plAsk,
     errors: plErrors,
   },
-};
+} satisfies Record<InterfaceLanguage, unknown>;
 export const languageKey = "movo.language";
-const supportedLanguages = Object.keys(resources);
 
 const i18n = createInstance();
 void i18n
@@ -52,7 +53,7 @@ void i18n
     resources,
     defaultNS: "common",
     ns: Object.keys(resources.en),
-    supportedLngs: supportedLanguages,
+    supportedLngs: interfaceLanguages,
     fallbackLng: "en",
     load: "languageOnly",
     initAsync: false,
@@ -63,6 +64,9 @@ void i18n
     },
     interpolation: { escapeValue: false },
   });
+
+export const interfaceLanguage = (): InterfaceLanguage =>
+  Schema.is(InterfaceLanguage)(i18n.resolvedLanguage) ? i18n.resolvedLanguage : "en";
 
 declare module "i18next" {
   interface CustomTypeOptions {

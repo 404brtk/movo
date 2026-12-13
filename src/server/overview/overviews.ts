@@ -19,7 +19,7 @@ import { calibratedCharactersPerToken, trimThreshold } from "../ask/prompt.ts";
 import { languageModel } from "../ask/providers.ts";
 import { answerFromTranscriptParts } from "../ask/scan.ts";
 import { transcriptContext } from "../ask/transcript-context.ts";
-import { MediaError } from "../media/error.ts";
+import { errorMessage, MediaError } from "../media/error.ts";
 import type { createMediaLibrary } from "../media/library.ts";
 import { mediaItems } from "../media/media.schema.ts";
 import { setSearchSummary } from "../media/search.ts";
@@ -54,8 +54,6 @@ export interface OverviewServices {
 }
 
 const interruptedMessage = "Movo stopped before the summary was finished. Try again.";
-const writingConflict = "Wait for the summary to finish, or stop it.";
-
 const storage = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
@@ -246,7 +244,7 @@ export function createOverviews(
       return yield* storage(() => {
         const applied = database.transaction(() => {
           if (overlaps(activeScope(row(mediaId)), part))
-            throw new MediaError("conflict", writingConflict);
+            throw MediaError.fromCode("conflict", "summaryBusy");
           return apply({ durationMs: item.durationSeconds * 1000, job });
         });
         return { overview: describe(mediaId, stateOf(job)), applied };
@@ -272,10 +270,7 @@ export function createOverviews(
       )
       .get();
     if (taken)
-      throw new MediaError(
-        "conflict",
-        `Another chapter already starts at ${formatMoment(startMs)}.`,
-      );
+      throw MediaError.withParameters("conflict", "chapterTaken", { time: formatMoment(startMs) });
   };
 
   async function produce(mediaId: string, scope: OverviewScope, signal: AbortSignal) {
@@ -291,7 +286,7 @@ export function createOverviews(
       updateOverview(database, mediaId, {
         ...clearedWriting,
         writingScope: scope,
-        writingError: "Connect a model in Settings to write a summary.",
+        writingError: errorMessage("summaryNeedsModel"),
         writingErrorKind: "model",
       });
       return;
@@ -304,7 +299,7 @@ export function createOverviews(
       const model = boundaries.languageModel(connection, settings.modelId);
       const read = async (instructions: string, prompt: string) =>
         (await generateText({ model, instructions, prompt, abortSignal: signal })).text;
-      const instructions = overviewInstructions(scope);
+      const instructions = overviewInstructions(scope, job.transcript.language);
       const budget = Math.floor(
         (settings.contextTokens ?? fallbackContextTokens[connection.kind]) *
           trimThreshold *
@@ -423,7 +418,7 @@ export function createOverviews(
           if (!database.select().from(askSettings).get())
             throw MediaError.fromCode("conflict", "summaryNeedsModel");
           if (live.has(mediaId) || activeScope(row(mediaId)))
-            throw new MediaError("conflict", writingConflict);
+            throw MediaError.fromCode("conflict", "summaryBusy");
           updateOverview(database, mediaId, {
             ...clearedWriting,
             writingScope: scope,

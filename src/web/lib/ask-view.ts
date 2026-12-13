@@ -12,6 +12,7 @@ import {
 import type { CorrectionStatus } from "../../shared/contracts/corrections.ts";
 import type { SpeakerRename, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
 import { passageProgress } from "./correction.ts";
+import { speakerLabel } from "./speaker-labels.ts";
 
 export function connectionLabel(connection: AiConnection, short = false) {
   if (connection.kind !== "server") return providerNames[connection.kind];
@@ -174,13 +175,13 @@ function changedText(part: ToolPart, label: (speaker: number) => string) {
 
 export function editEffect(
   part: ToolPart,
-  label: (speaker: number) => string = (speaker) => i18n.t("ask:speaker", { speaker }),
+  label: (speaker: number) => string = speakerLabel,
 ): ChangeEffect {
   if (part.state === "running") return { tone: "working", text: i18n.t("ask:changingTranscript") };
   if (part.state === "failed") return { tone: "problem", text: i18n.t("ask:changeFailed") };
   if (part.toolName === "rename_speaker") {
     const name = textField(part.input, "name").trim();
-    const speaker = i18n.t("ask:speaker", { speaker: numberField(part.input, "speaker") ?? 0 });
+    const speaker = speakerLabel(numberField(part.input, "speaker") ?? 0);
     return {
       tone: "done",
       text: name

@@ -153,10 +153,7 @@ export function createDictionary(
       const { entries } = yield* entriesWith(id, draft);
       if (id === null && entries.length >= maxDictionaryEntries)
         return yield* Effect.fail(
-          new MediaError(
-            "invalid",
-            `The dictionary can hold at most ${maxDictionaryEntries} entries. Remove one first.`,
-          ),
+          MediaError.withParameters("invalid", "dictionaryLimit", { limit: maxDictionaryEntries }),
         );
       const now = Date.now();
       const savedId = id ?? randomUUID();

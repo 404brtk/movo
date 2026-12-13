@@ -18,6 +18,9 @@ function entries(catalog: Catalog, prefix = ""): [string, string][] {
 
 const parameters = (message: string) => new Set(message.match(/\{\{[^}]+\}\}/gu));
 
+const filled = (message: string) =>
+  message.replace(/\{\{(\w+)\}\}/gu, (_, name: string) => `<${name}>`);
+
 afterEach(async () => {
   await i18n.changeLanguage("en");
 });
@@ -59,6 +62,43 @@ test("translates error codes and saved diagnostics without losing unknown detail
   expect(jobError("FFmpeg EIO")).toContain("FFmpeg EIO");
   await i18n.changeLanguage("en");
   expect(jobError("The translation was stopped.")).toBe("The translation was stopped.");
+});
+
+test("recognizes every saved diagnostic by its English text and restores its parameters", async () => {
+  const { request: _request, job: _job, ...known } = resources.en.errors;
+  await i18n.changeLanguage("pl");
+  const translated = Object.entries(known).map(([code, message]) => [
+    code,
+    jobError(filled(message)),
+  ]);
+  const { request: _plRequest, job: _plJob, ...expected } = resources.pl.errors;
+  expect(Object.fromEntries(translated)).toEqual(
+    Object.fromEntries(Object.entries(expected).map(([code, message]) => [code, filled(message)])),
+  );
+});
+
+test("translates a saved diagnostic nested in another one and keeps technical details", async () => {
+  await i18n.changeLanguage("pl");
+  expect(
+    jobError(
+      "Local transcription failed. Check free memory and the native runtime prerequisites, then retry. The media operation timed out. Try again.",
+    ),
+  ).toBe(
+    `Lokalna transkrypcja nie powiodła się. Sprawdź wolną pamięć i wymagane składniki systemu, a następnie spróbuj ponownie. ${resources.pl.errors.timeout}`,
+  );
+  expect(requestError("untranslated", "providerTimeout", { source: "The server" })).toContain(
+    "(Serwer)",
+  );
+  expect(jobError("Anthropic didn't answer: overloaded")).toBe(
+    "Usługa nie odpowiedziała (Anthropic): overloaded",
+  );
+});
+
+test("leaves names chosen by the user alone even when they match a diagnostic", async () => {
+  await i18n.changeLanguage("pl");
+  expect(requestError("untranslated", "duplicateTag", { name: "media tools" })).toContain(
+    "media tools",
+  );
 });
 
 test("formats retained API failures and rejected bulk items in the active language", async () => {

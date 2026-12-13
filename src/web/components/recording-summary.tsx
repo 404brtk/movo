@@ -734,7 +734,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
       />
       <p className="text-[15px]/6 text-pretty text-muted-foreground">
         <strong className="font-semibold text-foreground">{t("writingError")}</strong>{" "}
-        {jobError(failure.message, failure.kind)}
+        {jobError(failure.message)}
       </p>
       <Button
         variant="outline"
@@ -781,7 +781,7 @@ export function RecordingSummary({ context }: { context: SummaryContext }) {
     ) : failure ? (
       <>
         <Prompt title={t("writingError")} alert>
-          {jobError(failure.message, failure.kind)}
+          {jobError(failure.message)}
         </Prompt>
         <Button
           variant="outline"

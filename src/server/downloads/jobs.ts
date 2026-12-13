@@ -59,7 +59,12 @@ const prepareLink = (link: DownloadLinkRequest, index: number, count: number) =>
     };
   } catch (cause) {
     if (count === 1 || !(cause instanceof MediaError)) throw cause;
-    throw new MediaError(cause.reason, `Link ${index + 1}: ${cause.message}`, cause);
+    throw MediaError.withParameters(
+      cause.reason,
+      "linkRejected",
+      { position: index + 1, detail: cause.message },
+      cause,
+    );
   }
 };
 type JobRow = typeof downloadJobs.$inferSelect;

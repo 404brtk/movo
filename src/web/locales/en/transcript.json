@@ -31,7 +31,6 @@
   "history": "History",
   "closeHistory": "Close history",
   "historyHint": "Every edit is saved. Restoring a version keeps the others, so you can switch back anytime.",
-  "speaker": "Speaker {{speaker}}",
   "noSpeaker": "No speaker",
   "jumpToTime": "Jump to {{time}}",
   "loadingChanges": "Loading changes…",

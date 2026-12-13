@@ -188,13 +188,18 @@ export function createMediaDownloader(
   const run = (
     args: string[],
     options: Parameters<typeof runCommand>[2],
-    unavailableMessage?: string,
+    unavailableSite?: string,
   ) =>
     Effect.flatMap(resolveYtdlp(), (executable) =>
       runCommand(executable, args, options).pipe(
         Effect.mapError((error) =>
-          unavailableMessage && error.reason === "unavailable"
-            ? new MediaError("unavailable", unavailableMessage, error)
+          unavailableSite && error.reason === "unavailable"
+            ? MediaError.withParameters(
+                "unavailable",
+                "linkUnavailable",
+                { name: unavailableSite },
+                error,
+              )
             : error,
         ),
       ),
@@ -220,9 +225,7 @@ export function createMediaDownloader(
           url,
         ],
         { timeoutMs: 45000 },
-        source.site === "youtube"
-          ? undefined
-          : `This ${profile.label} link is unavailable to Movo. Use a public link that opens without signing in, or try again later.`,
+        source.site === "youtube" ? undefined : profile.label,
       );
       const { preview, chapters } = yield* Effect.try({
         try: () => {

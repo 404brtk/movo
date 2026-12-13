@@ -50,7 +50,6 @@
   "assignedSpeaker": "Zmieniono mówcę na: {{speaker}}",
   "mergedSpeakers": "Połączono mówców: {{speaker}} → {{into}}",
   "changedPassage": "Zmieniono fragment",
-  "speaker": "Mówca {{speaker}}",
   "changingTranscript": "Zmienianie transkrypcji…",
   "changeFailed": "Nie udało się wprowadzić zmiany",
   "namedSpeaker": "Nadano nazwę „{{name}}” ({{speaker}})",
