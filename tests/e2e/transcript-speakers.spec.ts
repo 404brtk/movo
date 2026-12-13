@@ -126,6 +126,35 @@ test("names a speaker everywhere in the transcript and keeps the name after relo
   await expect(speakerHeadings(page)).toHaveText(["Speaker 1", "Speaker 2", "Speaker 1"]);
 });
 
+test("labels unnamed speakers in Polish on screen, in a copy and in an export", async ({
+  page,
+  request,
+  context,
+  recording,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+    origin: recording.origin,
+  });
+  await page.evaluate(() => localStorage.setItem("movo.language", "pl"));
+  await page.reload();
+  const expected =
+    "Mówca 1: Good morning everyone.\n\nMówca 2: Thanks for having me.\n\nMówca 1: Let us begin.";
+  await expect(page.getByRole("button", { name: /^Mówca 2/u })).toHaveText("Mówca 2");
+  await page.getByRole("button", { name: "Kopiuj transkrypcję", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        navigator.clipboard.readText().then((text) => text.replaceAll("\r\n", "\n")),
+      ),
+    )
+    .toBe(expected);
+  await page.getByRole("button", { name: "Eksportuj transkrypcję", exact: true }).click();
+  const url = await page
+    .getByRole("menuitem", { name: /TXT/u })
+    .evaluate((link: HTMLAnchorElement) => link.href);
+  expect(await (await request.get(url)).text()).toBe(expected);
+});
+
 test("remembers which details to include when copying and exporting the transcript", async ({
   page,
 }, testInfo) => {
@@ -185,7 +214,7 @@ test("remembers which details to include when copying and exporting the transcri
   const subtitles = await page
     .getByRole("menuitem", { name: /^Download SRT/u })
     .evaluate((link: HTMLAnchorElement) => link.href);
-  expect(new URL(subtitles).search).toBe("?speakers=line&timestamps=true");
+  expect(new URL(subtitles).search).toBe("?speakers=line&timestamps=true&labels=en");
 });
 
 test("keeps export choices from other open tabs when changing one in this tab", async ({
@@ -209,7 +238,7 @@ test("keeps export choices from other open tabs when changing one in this tab", 
   const subtitles = await page
     .getByRole("menuitem", { name: /^Download SRT/u })
     .evaluate((link: HTMLAnchorElement) => link.href);
-  expect(new URL(subtitles).search).toBe("?speakers=line&timestamps=true");
+  expect(new URL(subtitles).search).toBe("?speakers=line&timestamps=true&labels=en");
 });
 
 test("starts from the default export choices when the remembered ones are unreadable", async ({

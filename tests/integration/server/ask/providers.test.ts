@@ -74,7 +74,7 @@ describe("OpenRouter", () => {
         "OpenRouter didn't accept this key. Copy it again — OpenRouter shows a key only once.",
         undefined,
         "providerKey",
-        { name: "OpenRouter" },
+        { source: "OpenRouter" },
       ),
     );
   });

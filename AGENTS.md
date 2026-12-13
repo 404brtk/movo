@@ -17,7 +17,9 @@ A local browser application for managing media and optional local transcription.
 
 - Use react-i18next with the existing feature namespaces in `src/web/locales`. Add English and Polish messages together. Use complete messages, named interpolation variables and `count` for plurals.
 - Translate at render time. Keep stable IDs in state, query keys, persisted data and URLs. The interface language is independent of the selected transcript language.
-- For a new fixed media error use `MediaError.fromCode`, add its English diagnostic to `src/shared/contracts/error-messages.json` and the matching Polish entry to `src/web/locales/pl/errors.json`.
+- For a new fixed media error use `MediaError.fromCode`, add its English diagnostic to `src/shared/contracts/error-messages.json` and the matching Polish entry to `src/web/locales/pl/errors.json`. Use `MediaError.withParameters` when the message names a file, limit or other value.
+- Job failures are stored as their English diagnostic and recognized from it when displayed, so build stored messages with `errorMessage` or `MediaError` rather than inline text. The values of `detail`, `source` and `tools` are translated too when they are diagnostics themselves.
+- Generated content does not follow the interface language: summaries and chapters use the transcript's language, and Ask answers in the language of the question or the translation being read. Labels of unnamed speakers follow the interface language on screen, in copies and in exports.
 
 ## Verification
 

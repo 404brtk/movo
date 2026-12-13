@@ -50,7 +50,6 @@
   "assignedSpeaker": "Changed the speaker to {{speaker}}",
   "mergedSpeakers": "Merged {{speaker}} into {{into}}",
   "changedPassage": "Changed a passage",
-  "speaker": "Speaker {{speaker}}",
   "changingTranscript": "Changing the transcript…",
   "changeFailed": "The change couldn't be made",
   "namedSpeaker": "Named {{speaker}} “{{name}}”",

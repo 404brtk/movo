@@ -4,6 +4,8 @@ import {
   maxSummaryCharacters,
   type OverviewScope,
 } from "../../shared/contracts/overview.ts";
+import { detectedLanguage, languageName } from "../../shared/translation-languages.ts";
+import { unnamedSpeakersInstruction } from "../ask/transcript-context.ts";
 import { MediaError } from "../media/error.ts";
 import { chapterTitle, uniqueByStart } from "./chapters.ts";
 
@@ -29,10 +31,12 @@ const answerShape = (scope: OverviewScope) =>
     ...(writesChapters(scope) ? ['"chapters": [{ "startMs": 0, "title": "…" }]'] : []),
   ].join(", ");
 
-export function overviewInstructions(scope: OverviewScope) {
+export function overviewInstructions(scope: OverviewScope, transcriptLanguage: string | null) {
+  const language = detectedLanguage(transcriptLanguage);
   return [
     "You write an overview of one recording from its transcript, for the person who owns the recording.",
-    "Write in the same language as the transcript.",
+    `Write in the same language as the transcript${language ? `, which is ${languageName(language)}` : ""}.`,
+    unnamedSpeakersInstruction,
     ...(writesSummary(scope)
       ? [
           "summary: 2–4 sentences. The first sentence states the main point of the whole recording on its own; the rest adds who and what.",
@@ -53,7 +57,7 @@ export const notesInstruction =
   "Note the main topics in order with where each one starts, and the key claims, decisions and conclusions.";
 
 export const notesPrompt = (title: string, notes: string) =>
-  `Notes taken in order from the whole transcript of "${title}". Each note ends with the startMs of its passage in square brackets.\n<notes>\n${notes}\n</notes>`;
+  `Notes in the language of the transcript, taken in order from the whole transcript of "${title}". Each note ends with the startMs of its passage in square brackets.\n<notes>\n${notes}\n</notes>`;
 
 const formatFailure = (cause?: unknown) => MediaError.fromCode("invalid", "modelFormat", cause);
 

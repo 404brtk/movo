@@ -19,10 +19,7 @@ export async function downloadFile(
   const response = await fetch(source.url, { signal });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    throw new MediaError(
-      "unavailable",
-      `Could not download the file (HTTP ${response.status}). Try again.`,
-    );
+    throw MediaError.withParameters("unavailable", "fileHttp", { status: response.status });
   }
   const hash = createHash("sha256");
   let bytes = 0;

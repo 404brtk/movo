@@ -1,8 +1,8 @@
-import i18n from "../i18n.ts";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { formatMoment } from "../../shared/chapters.ts";
 import type { ChangePlace } from "../../shared/contracts/transcriptions.ts";
+import { speakerLabel as unnamedSpeakerLabel } from "../lib/speaker-labels.ts";
 import { changePlacesOptions, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { MomentLink } from "./ask-markdown.tsx";
@@ -10,8 +10,6 @@ import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 
 export type SpeakerLabel = (speaker: number) => string;
-
-const defaultSpeakerLabel: SpeakerLabel = (speaker) => i18n.t("transcript:speaker", { speaker });
 
 function PlaceText({ place, speakerLabel }: { place: ChangePlace; speakerLabel: SpeakerLabel }) {
   const { t } = useTranslation("transcript");
@@ -74,7 +72,7 @@ export function PlaceLine({
   place,
   mediaId,
   onSeek,
-  speakerLabel = defaultSpeakerLabel,
+  speakerLabel = unnamedSpeakerLabel,
   className,
 }: {
   place: ChangePlace;
@@ -104,7 +102,7 @@ export function ChangePlaces({
   version,
   revision,
   onSeek,
-  speakerLabel = defaultSpeakerLabel,
+  speakerLabel = unnamedSpeakerLabel,
   className,
 }: {
   version: TranscriptVersion;

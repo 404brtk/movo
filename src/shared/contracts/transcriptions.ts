@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { TranslationLanguage } from "./languages.ts";
+import { InterfaceLanguage, TranslationLanguage } from "./languages.ts";
 import { MediaId } from "./media.ts";
 import { ModelId, SpeakerModelId } from "./models.ts";
 
@@ -107,6 +107,7 @@ export const TranscriptExportQuery = Schema.Struct({
   speakers: Schema.optional(SpeakerNamePlacement),
   timestamps: Schema.optional(Schema.Literals(["true", "false"])),
   language: Schema.optional(TranslationLanguage),
+  labels: Schema.optional(InterfaceLanguage),
 });
 export const TranscriptionJob = Schema.Struct({
   mediaId: MediaId,

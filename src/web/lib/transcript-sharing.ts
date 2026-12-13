@@ -1,4 +1,4 @@
-import i18n from "../i18n.ts";
+import i18n, { interfaceLanguage } from "../i18n.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Schema } from "effect";
 import {
@@ -89,7 +89,9 @@ export function useCopyTranscript(
     const copied = transcript;
     setCopy({ state: "copying", transcript: copied });
     try {
-      await navigator.clipboard.writeText(transcriptText(copied, options, spokenBy));
+      await navigator.clipboard.writeText(
+        transcriptText(copied, { ...options, labels: interfaceLanguage() }, spokenBy),
+      );
       finishCopy(copied, "copied");
     } catch {
       finishCopy(copied, "failed");

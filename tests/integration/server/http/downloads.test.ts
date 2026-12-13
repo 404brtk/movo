@@ -137,7 +137,8 @@ it("validates HTTP input, queues independently of its request and exposes cancel
                 json({ links: [{ url: secondUrl }, { url: invalid }] }),
               );
               expect(rejected.status).toBe(400);
-              expect(await rejected.json()).toEqual({
+              expect(await rejected.json()).toMatchObject({
+                code: "linkRejected",
                 error: expect.stringMatching(/^Link 2: /u),
               });
             }

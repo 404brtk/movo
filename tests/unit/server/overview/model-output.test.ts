@@ -34,9 +34,15 @@ describe("model overview output", () => {
   });
 
   it("asks only for the parts being written", () => {
-    expect(overviewInstructions("summary")).not.toContain("chapters:");
-    expect(overviewInstructions("chapters")).not.toContain("keyPoints:");
-    expect(overviewInstructions("all")).toContain('"chapters"');
+    expect(overviewInstructions("summary", null)).not.toContain("chapters:");
+    expect(overviewInstructions("chapters", null)).not.toContain("keyPoints:");
+    expect(overviewInstructions("all", null)).toContain('"chapters"');
+  });
+
+  it("names the transcript's language when it is known", () => {
+    expect(overviewInstructions("all", "pl")).toContain("as the transcript, which is Polish.");
+    expect(overviewInstructions("all", null)).toContain("as the transcript.");
+    expect(overviewInstructions("all", "unknown")).toContain("as the transcript.");
   });
 
   it("snaps times to the nearest passage start", () => {

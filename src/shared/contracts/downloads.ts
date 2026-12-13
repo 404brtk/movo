@@ -14,7 +14,7 @@ export const DownloadPreset = Schema.Literals(downloadPresets.map((preset) => pr
 export type DownloadPreset = typeof DownloadPreset.Type;
 export const defaultDownloadPreset: DownloadPreset = "video-1080p";
 export const downloadSiteNames =
-  "YouTube, X, TikTok, Instagram, Facebook, Twitch, Apple Podcasts, Google Drive or Dropbox";
+  "YouTube, X, TikTok, Instagram, Facebook, Twitch, Apple Podcasts, Google Drive, Dropbox";
 
 export function getDownloadPreset(id: DownloadPreset) {
   const preset = downloadPresets.find((option) => option.id === id);

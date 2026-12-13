@@ -140,13 +140,13 @@ export function createTranscriptionEngine(
             },
           },
         ).pipe(
-          Effect.mapError(
-            (cause) =>
-              new MediaError(
-                "unavailable",
-                `Local transcription failed. Check free memory and the native runtime prerequisites, then retry. ${cause.message}`,
-                cause,
-              ),
+          Effect.mapError((cause) =>
+            MediaError.withParameters(
+              "unavailable",
+              "transcriptionFailed",
+              { detail: cause.message },
+              cause,
+            ),
           ),
         );
         return yield* Effect.tryPromise({

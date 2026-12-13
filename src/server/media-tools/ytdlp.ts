@@ -1,4 +1,5 @@
-import { YtdlpStatus, ytdlpManualSetup } from "../../shared/contracts/media-tools.ts";
+import { YtdlpStatus } from "../../shared/contracts/media-tools.ts";
+import { errorMessage } from "../media/error.ts";
 import { createManagedTools, type ManagedToolsOptions, type ToolPackage } from "./managed.ts";
 import { selectPackage, type ToolCatalog } from "./targets.ts";
 
@@ -61,7 +62,7 @@ export function createYtdlp(
     {
       name: "yt-dlp",
       directory: "yt-dlp",
-      manualSetup: ytdlpManualSetup,
+      manualSetup: errorMessage("manualDownloader"),
       status: YtdlpStatus,
       executables: {
         ytdlp: {

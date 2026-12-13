@@ -31,7 +31,6 @@
   "history": "Historia",
   "closeHistory": "Zamknij historię",
   "historyHint": "Każda zmiana jest zapisywana. Przywrócenie wersji zachowuje pozostałe, więc zawsze możesz do nich wrócić.",
-  "speaker": "Mówca {{speaker}}",
   "noSpeaker": "Bez mówcy",
   "jumpToTime": "Przejdź do {{time}}",
   "loadingChanges": "Wczytywanie zmian…",
