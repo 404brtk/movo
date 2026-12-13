@@ -24,6 +24,17 @@ function Test-Installation([string]$Version) {
     if ($LASTEXITCODE -ne 0) { throw 'Installed runtime failed verification' }
 }
 
+function Start-Movo {
+    Start-Process -FilePath "$install/movo.exe"
+    $deadline = (Get-Date).AddSeconds(90)
+    while (!(Test-NetConnection 127.0.0.1 -Port 4310 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+        if ((Get-Date) -gt $deadline) { throw 'The installed application did not start' }
+        Start-Sleep -Milliseconds 500
+    }
+    $slowShutdown = @('-e', 'setTimeout(()=>{},5000)')
+    Start-Process -FilePath "$install/runtime/node.exe" -ArgumentList $slowShutdown -WindowStyle Hidden
+}
+
 $packages = 'src-tauri/target/release/bundle/nsis'
 $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
 $current = (Get-Item "$packages/movo_${version}_x64-setup.exe").FullName
@@ -43,11 +54,13 @@ New-Item -ItemType Directory -Path "$library/media" | Out-Null
 $recording = Join-Path $library 'media/tone.wav'
 Copy-Item -LiteralPath tests/fixtures/tone.wav -Destination $recording
 $hash = (Get-FileHash -LiteralPath $recording).Hash
+Start-Movo
 Invoke-Package $current @('/S', '/UPDATE')
 Test-Installation $version
 if ((Get-FileHash -LiteralPath $recording).Hash -ne $hash) { throw 'Upgrade changed the recording' }
+Start-Movo
 Invoke-Package "$install/uninstall.exe" @('/S')
-if ((Test-Path -LiteralPath "$install/movo.exe") -or (Test-Path -LiteralPath $registry)) {
+if ((Test-Path -LiteralPath $install) -or (Test-Path -LiteralPath $registry)) {
     throw 'Uninstall left the application registered or installed'
 }
 if ((Get-FileHash -LiteralPath $recording).Hash -ne $hash) { throw 'Uninstall changed the recording' }

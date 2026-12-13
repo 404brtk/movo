@@ -11,6 +11,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "404brtk",
     "targets": ["nsis", "appimage", "dmg"],
     "resources": { "../dist/desktop/": "runtime/" },
     "icon": [
@@ -20,6 +21,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "nsis/hooks.nsh",
+        "customLanguageFiles": { "English": "nsis/English.nsh" }
+      }
+    },
     "linux": { "appimage": { "bundleMediaFramework": true } },
     "macOS": { "signingIdentity": "-" }
   }
