@@ -14,7 +14,11 @@ export function useTranscriptSearch(transcript: Transcript, chosen: readonly num
   const applyQuery = useCallback(
     (q: string | undefined) =>
       void navigate({
-        search: (previous) => ({ ...previous, q }),
+        search: (previous) => ({
+          ...previous,
+          q,
+          startMs: previous.q === undefined ? previous.startMs : undefined,
+        }),
         replace: true,
         resetScroll: false,
       }),

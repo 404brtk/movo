@@ -11,7 +11,7 @@ import type { TranslationView } from "../../shared/contracts/translations.ts";
 import { transcriptSpeakers } from "../lib/speaker-labels.ts";
 import { transcriptionOptions } from "../lib/api.ts";
 import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-version.ts";
-import { focusOnMount } from "../lib/match-stepper.ts";
+import { focusPinned } from "../lib/match-stepper.ts";
 import { useReplaceAll } from "../lib/replace-all.ts";
 import { pinTranscriptBelow } from "../lib/transcript-follow.ts";
 import { replaceShortcut, searchShortcut } from "../lib/transcript-shortcuts.ts";
@@ -159,14 +159,14 @@ function TranscriptView({
     event.preventDefault();
     if (wantsReplace && shown !== "replace") open("replace");
     else if (wantsSearch && shown !== "search") open("search");
-    else field.current?.focus();
+    else focusPinned(field.current);
   });
   useEffect(() => {
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, []);
   useEffect(() => {
-    if (shown) field.current?.focus();
+    if (shown) focusPinned(field.current);
   }, [shown]);
   const history = (withTrigger: boolean) =>
     editable && (hasWords || edited) ? (
@@ -222,7 +222,7 @@ function TranscriptView({
               <>
                 {hasWords ? (
                   <Button
-                    ref={returnFocus === "search" ? focusOnMount : undefined}
+                    ref={returnFocus === "search" ? focusPinned : undefined}
                     variant="toggle"
                     size="sm"
                     aria-keyshortcuts={searchShortcut.keys}
@@ -244,7 +244,7 @@ function TranscriptView({
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger
-                        ref={returnFocus === "replace" ? focusOnMount : undefined}
+                        ref={returnFocus === "replace" ? focusPinned : undefined}
                         render={
                           <Button variant="toggle" size="sm" className="max-sm:w-7 max-sm:px-0" />
                         }
@@ -297,7 +297,7 @@ function TranscriptView({
           playback={playback}
           revealMs={revealMs}
           editing={editing}
-          searching={shown !== null}
+          findTool={shown}
           chosenSpeakers={filter.chosen}
           skipping={filter.only}
           matches={shown === "replace" ? find.matches : undefined}

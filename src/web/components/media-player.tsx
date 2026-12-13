@@ -183,6 +183,7 @@ export function MediaPlayer({
   startMs,
   onPositionChange,
   onSeeking,
+  onPlayingChange,
   onShowVideo,
   playOnly,
   chapters,
@@ -199,11 +200,13 @@ export function MediaPlayer({
   startMs?: number | undefined;
   onPositionChange?: (milliseconds: number) => void;
   onSeeking?: () => void;
+  onPlayingChange?: (playing: boolean) => void;
   onShowVideo: () => void;
 }) {
   const { t } = useTranslation("common");
   const [failed, setFailed] = useState(false);
   const frame = useRef<HTMLElement>(null);
+  const cueing = useRef(false);
   const playback = useMediaPlayback(item.durationSeconds, playOnly?.segments, chapters);
   const { attach: attachPlayback, controls } = playback;
   const subtitles = useMemo(
@@ -228,12 +231,17 @@ export function MediaPlayer({
     src: mediaFileUrl(item.id),
     preload: "metadata",
     onLoadedMetadata: (event: SyntheticEvent<HTMLMediaElement>) => {
-      if (startMs !== undefined) event.currentTarget.currentTime = startMs / 1000;
+      if (startMs === undefined) return;
+      cueing.current = true;
+      event.currentTarget.currentTime = startMs / 1000;
     },
     onError: () => setFailed(true),
     onSeeking: () => {
-      if (!playback.skipping()) onSeeking?.();
+      if (!cueing.current && !playback.skipping()) onSeeking?.();
+      cueing.current = false;
     },
+    onPlay: () => onPlayingChange?.(true),
+    onPause: () => onPlayingChange?.(false),
     onTimeUpdate: (event: SyntheticEvent<HTMLMediaElement>) =>
       onPositionChange?.(event.currentTarget.currentTime * 1000),
   } as const;

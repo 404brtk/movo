@@ -17,6 +17,11 @@ describe("search text", () => {
     expect(foldSearchText("Йогурт Ελλάδα")).toBe("йогурт ελλάδα");
   });
 
+  it("matches a Greek word whichever form of sigma the query uses", () => {
+    expect(containsEveryTerm(["Ο λόγος"], searchTerms("λόγοσ"))).toBe(true);
+    expect(containsEveryTerm(["Ο λόγος"], searchTerms("λόγος"))).toBe(true);
+  });
+
   it("turns a query into unique word terms without search syntax", () => {
     expect(searchTerms('  "Łódź" OR title:Budżet* -(łódź) NEAR ')).toEqual([
       "lodz",

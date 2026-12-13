@@ -6,6 +6,7 @@ const plainLetters: Readonly<Record<string, string>> = {
   ħ: "h",
   ŧ: "t",
   ı: "i",
+  ς: "σ",
 };
 const lettersWithoutDecomposition = new RegExp(`[${Object.keys(plainLetters).join("")}]`, "gu");
 const searchToken = /[\p{L}\p{N}\p{Co}]+/gu;

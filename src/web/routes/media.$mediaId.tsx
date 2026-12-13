@@ -225,6 +225,7 @@ function usePlaybackSync(startMs: number | undefined, moment: number | undefined
   const player = useRef<HTMLMediaElement | null>(null);
   const [positionMs, setPositionMs] = useState(startMs ?? 0);
   const [following, setFollowing] = useState(true);
+  const [playing, setPlaying] = useState(false);
   const [jumps, setJumps] = useState(0);
   const [request, setRequest] = useState({ startMs, moment });
   if (request.startMs !== startMs || request.moment !== moment) {
@@ -256,6 +257,8 @@ function usePlaybackSync(startMs: number | undefined, moment: number | undefined
     setPositionMs,
     following,
     setFollowing,
+    playing,
+    setPlaying,
     jumps,
     seek,
     resumeFollowing,
@@ -368,6 +371,7 @@ function RecordingWorkspace({
             startMs={startMs}
             onPositionChange={sync.setPositionMs}
             onSeeking={sync.resumeFollowing}
+            onPlayingChange={sync.setPlaying}
             onShowVideo={sync.stopFollowing}
             playOnly={playOnly}
             chapters={ranges}
@@ -404,6 +408,7 @@ function RecordingWorkspace({
                   onSeek: sync.seek,
                   floatingPlayer,
                   following: sync.following,
+                  playing: sync.playing,
                   jumps: sync.jumps,
                   onFollowingChange: sync.setFollowing,
                 }

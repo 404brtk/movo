@@ -87,7 +87,7 @@ function SearchResult({ item, query }: { item: LibraryItem; query: string }) {
         <Link
           to="/media/$mediaId"
           params={{ mediaId: item.id }}
-          search={{ q: query, language: matchedLanguage }}
+          search={{ q: query, startMs: passages[0]?.startMs, language: matchedLanguage }}
           className="ml-12 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[12.5px] font-medium text-primary-strong hover:bg-tint focus-visible:outline-2 focus-visible:outline-ring"
         >
           {t("searchInRecording")}
