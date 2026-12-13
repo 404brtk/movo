@@ -34,6 +34,8 @@ import {
 import { createModels, type Models } from "../../../../src/server/models/models.ts";
 import { validateModel } from "../../../../src/server/models/validation.ts";
 import { openTestDatabase } from "../../../helpers/test-database.ts";
+import i18n, { resources } from "../../../../src/web/i18n.ts";
+import { jobError } from "../../../../src/web/lib/errors.ts";
 
 const execute = promisify(execFile);
 
@@ -628,10 +630,20 @@ describe("shared transcription model cache", () => {
       });
       const models = create();
       await Effect.runPromise(models.install(definition.id));
-      expect(await finished(models)).toMatchObject({
-        state: "broken",
-        installation: { phase: "failed" },
-      });
+      const broken = await finished(models);
+      expect(broken).toMatchObject({ state: "broken", installation: { phase: "failed" } });
+      const { cacheIntegrity, cacheRepair } = resources.pl.errors;
+      const repair = cacheRepair.replace(
+        "{{detail}}",
+        cacheIntegrity.replace("{{name}}", file.filename),
+      );
+      await i18n.changeLanguage("pl");
+      try {
+        expect(jobError(broken.message ?? "")).toBe(repair);
+        expect(jobError(broken.installation.error ?? "")).toBe(repair);
+      } finally {
+        await i18n.changeLanguage("en");
+      }
       expect(await readFile(path)).toEqual(foreign);
       expect(await readdir(dirname(path))).toEqual([file.filename]);
     });

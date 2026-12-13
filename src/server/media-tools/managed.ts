@@ -158,7 +158,7 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
           status: {
             state: "broken",
             source: "managed",
-            message: `The managed ${definition.name} installation is invalid. Download it again to repair it.`,
+            message: errorMessage("toolsInvalid", { tools: definition.name }),
           },
         };
       }

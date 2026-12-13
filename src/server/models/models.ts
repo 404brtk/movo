@@ -157,7 +157,7 @@ function createModel(
                 error: cancelled
                   ? null
                   : closed && !cleanupFailed
-                    ? "Movo stopped before the model download finished. Retry to download it again."
+                    ? errorMessage("modelInterrupted")
                     : modelError(cause).message,
               };
               if (installation.phase === "failed") onFinished?.(definition.name, false);

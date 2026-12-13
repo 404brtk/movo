@@ -104,7 +104,7 @@ export function createModelCache(directory: string, file: ModelFile) {
       }
       return {
         state: "broken",
-        message: `${cause.message} Movo will not overwrite shared weights. Repair or remove this file in your Hugging Face cache, then check again.`,
+        message: errorMessage("cacheRepair", { detail: cause.message }),
       };
     }
   };
