@@ -297,7 +297,7 @@ function TranscriptView({
           playback={playback}
           revealMs={revealMs}
           editing={editing}
-          searching={shown !== null}
+          findTool={shown}
           chosenSpeakers={filter.chosen}
           skipping={filter.only}
           matches={shown === "replace" ? find.matches : undefined}

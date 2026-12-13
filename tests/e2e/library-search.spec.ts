@@ -153,16 +153,27 @@ test("continues a library search inside the recording", async ({ page, request, 
   expect(rename.status()).toBe(200);
   await page.goto(`${library.origin}/?q=lucja`);
   await page.getByRole("link", { name: "Search in this recording" }).click();
-  await expect(page).toHaveURL(`${library.origin}/media/${library.meeting.id}?q=lucja`);
+  await expect(page).toHaveURL(
+    `${library.origin}/media/${library.meeting.id}?q=lucja&startMs=1000`,
+  );
   const search = page.getByRole("search", { name: "Search this transcript" });
   const field = search.getByRole("searchbox", { name: "Search this transcript" });
   await expect(field).toHaveValue("lucja");
   await expect(search.getByText("1 of 4 passages", { exact: true })).toBeVisible();
   const passages = page.getByRole("list", { name: "Timestamped passages" }).getByRole("listitem");
   await expect(passages.nth(1).locator("mark")).toHaveText(["Łucja"]);
+  await expect(passages.nth(1)).toHaveAttribute("aria-current", "time");
+  await expect
+    .poll(() =>
+      page
+        .getByLabel(library.meeting.title, { exact: true })
+        .and(page.locator("audio, video"))
+        .evaluate((element: HTMLMediaElement) => element.currentTime),
+    )
+    .toBe(1);
 
   await field.fill("lucja jutr");
-  await expect(page).toHaveURL(/\?q=lucja(\+|%20)jutr$/u);
+  await expect(page).toHaveURL(/\?q=lucja(\+|%20)jutr&startMs=1000$/u);
   await expect(search.getByText("1 of 3 passages", { exact: true })).toBeVisible();
   await expect(passages.nth(2)).toContainText("· Łucja Nowak");
   await expect(passages.nth(2).locator("mark")).toHaveText(["Łucja", "jutro"]);
@@ -174,7 +185,7 @@ test("continues a library search inside the recording", async ({ page, request, 
   await expect(search.getByText("1 of 3 passages", { exact: true })).toBeVisible();
   await search.getByRole("button", { name: "Close" }).click();
   await expect(search).toHaveCount(0);
-  await expect(page).toHaveURL(`${library.origin}/media/${library.meeting.id}`);
+  await expect(page).toHaveURL(`${library.origin}/media/${library.meeting.id}?startMs=1000`);
   await expect(passages.locator("mark", { hasText: "Łucja" })).toHaveCount(0);
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(field).toBeFocused();

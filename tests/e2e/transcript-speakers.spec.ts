@@ -378,13 +378,13 @@ test("shows only the chosen speakers, scopes search, replace and copy, and plays
     .poll(() => player.evaluate((element: HTMLMediaElement) => element.readyState))
     .toBeGreaterThanOrEqual(1);
   const backToCurrent = panel.getByRole("button", { name: /^Back to current/u });
-  await panel.hover();
-  await page.mouse.wheel(0, 200);
-  await expect(backToCurrent).toBeVisible();
   await player.evaluate(async (element: HTMLMediaElement) => {
     element.muted = true;
     await element.play();
   });
+  await panel.hover();
+  await page.mouse.wheel(0, 200);
+  await expect(backToCurrent).toBeVisible();
   await expect
     .poll(() => player.evaluate((element: HTMLMediaElement) => element.paused))
     .toBe(true);

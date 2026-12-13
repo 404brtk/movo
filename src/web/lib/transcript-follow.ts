@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 
 const scrollKeys = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 const middleButton = 1;
@@ -46,6 +46,9 @@ const isOffscreen = (element: Element | null) => {
   return !bounds || bounds.bottom < pinnedHeight() || bounds.top > window.innerHeight;
 };
 
+const scrollToCurrent = (list: RefObject<HTMLElement | null>) =>
+  currentPassageIn(list)?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+
 export const scrollBehavior = (): ScrollBehavior =>
   matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 
@@ -54,7 +57,9 @@ export function useTranscriptFollow({
   passage,
   openingPassage,
   following,
+  playing,
   jumps,
+  searching,
   suspended,
   onFollowingChange,
 }: {
@@ -62,13 +67,16 @@ export function useTranscriptFollow({
   passage: number | undefined;
   openingPassage: number | undefined;
   following: boolean;
+  playing: boolean;
   jumps: number;
+  searching: boolean;
   suspended: boolean;
   onFollowingChange: ((following: boolean) => void) | undefined;
 }) {
-  const [currentAbove, setCurrentAbove] = useState(false);
+  const [currentPlace, setCurrentPlace] = useState<"above" | "below" | "visible">("visible");
   const followed = useRef({ following, passage: openingPassage, jumps });
   const wasSuspended = useRef(suspended);
+  const previousActivity = useRef({ playing, searching });
 
   useEffect(() => {
     const previous = followed.current;
@@ -76,8 +84,23 @@ export function useTranscriptFollow({
     if (!following || passage === undefined) return;
     const jumped = previous.jumps !== jumps;
     if (!jumped && (suspended || (previous.following && previous.passage === passage))) return;
-    currentPassageIn(list)?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+    scrollToCurrent(list);
   }, [list, following, suspended, passage, jumps]);
+
+  const resumeIfVisible = useEffectEvent(() => {
+    const spokenNext = currentPassageIn(list) ?? list.current?.firstElementChild ?? null;
+    if (following || isOffscreen(spokenNext)) return;
+    followed.current = { following: true, passage, jumps };
+    onFollowingChange?.(true);
+  });
+
+  useEffect(() => {
+    const previous = previousActivity.current;
+    previousActivity.current = { playing, searching };
+    const started = playing && !previous.playing;
+    const closedSearch = previous.searching && !searching;
+    if (started || closedSearch) resumeIfVisible();
+  }, [playing, searching]);
 
   useEffect(() => {
     const resumed = wasSuspended.current && !suspended;
@@ -111,15 +134,25 @@ export function useTranscriptFollow({
   }, [following, onFollowingChange]);
 
   useEffect(() => {
-    if (following || passage === undefined) return undefined;
+    if ((following && !suspended) || passage === undefined) return undefined;
     const locate = () => {
-      const bounds = currentPassageIn(list)?.getBoundingClientRect();
-      setCurrentAbove(bounds !== undefined && bounds.bottom < pinnedHeight());
+      const current = currentPassageIn(list);
+      if (!current || !isOffscreen(current)) setCurrentPlace("visible");
+      else
+        setCurrentPlace(
+          current.getBoundingClientRect().bottom < pinnedHeight() ? "above" : "below",
+        );
     };
     locate();
     window.addEventListener("scroll", locate, { passive: true });
     return () => window.removeEventListener("scroll", locate);
-  }, [list, following, passage]);
+  }, [list, following, suspended, passage]);
 
-  return { currentAbove };
+  const returnToCurrent = () => {
+    followed.current = { following: true, passage, jumps };
+    onFollowingChange?.(true);
+    scrollToCurrent(list);
+  };
+
+  return { currentPlace, returnToCurrent };
 }

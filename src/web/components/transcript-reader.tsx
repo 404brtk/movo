@@ -6,7 +6,7 @@ import {
   Edit02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { formatMoment, type ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
 import {
@@ -29,6 +29,7 @@ import type { PassageHit, TranscriptFound } from "../lib/transcript-search.ts";
 import type { TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { HighlightedText } from "./highlighted-text.tsx";
+import type { FindTool } from "./transcript-find-bar.tsx";
 import { PassageEditor, type TranslationSource } from "./passage-editor.tsx";
 import { PassageSpeakerMenu, SpeakerHeading, type SpeakerEditing } from "./speaker-controls.tsx";
 import { Button } from "./ui/button.tsx";
@@ -47,6 +48,7 @@ export interface TranscriptPlayback {
   onSeek: (milliseconds: number) => void;
   floatingPlayer: boolean;
   following: boolean;
+  playing: boolean;
   jumps: number;
   onFollowingChange: (following: boolean) => void;
 }
@@ -78,6 +80,7 @@ const Passage = memo(function Passage({
   speakerSpacing,
   hit,
   searchCurrent,
+  finding,
   markCurrentWord,
 }: {
   passage: TranscriptPassage;
@@ -95,6 +98,7 @@ const Passage = memo(function Passage({
   speakerSpacing: "turn" | "continued" | undefined;
   hit: PassageHit | undefined;
   searchCurrent: boolean;
+  finding: boolean;
   markCurrentWord: boolean;
 }) {
   const { t } = useTranslation("transcript");
@@ -106,7 +110,7 @@ const Passage = memo(function Passage({
       ? hit.ranges.map((range) =>
           searchCurrent ? { ...range, emphasis: "current" as const } : range,
         )
-      : current && markCurrentWord
+      : current && markCurrentWord && !finding
         ? passageHighlights(passage.words, [
             { start: currentWord, end: currentWord + 1, current: false },
           ])
@@ -127,6 +131,7 @@ const Passage = memo(function Passage({
       className={cn(
         "group/passage relative scroll-mt-14 py-3",
         revealed &&
+          !finding &&
           (current || !onSeek) &&
           !editorOpen &&
           "ask-washed -mx-3.5 rounded-xl bg-tint px-3.5",
@@ -320,7 +325,7 @@ export function TranscriptReader({
   playback,
   revealMs,
   editing,
-  searching = false,
+  findTool = null,
   chosenSpeakers,
   skipping = false,
   matches,
@@ -333,7 +338,7 @@ export function TranscriptReader({
   playback?: TranscriptPlayback | undefined;
   revealMs?: number | undefined;
   editing?: TranscriptEditing | undefined;
-  searching?: boolean;
+  findTool?: FindTool | null;
   chosenSpeakers?: readonly number[] | undefined;
   skipping?: boolean;
   matches?: TranscriptMatches | undefined;
@@ -393,24 +398,31 @@ export function TranscriptReader({
   }
   const openingWord = currentTimedIndex(transcript.words, revealMs ?? 0);
   const openingPassage = passages.find((passage) => contains(passage, openingWord));
-  const suspended = searching || Boolean(edited?.open);
+  const editorOpen = Boolean(edited?.open);
+  const replacing = findTool === "replace";
   const reveal = found?.reveal;
+  const showMatch = useEffectEvent((firstWord: number) => {
+    if (firstWord !== currentPassage?.firstWord) playback?.onFollowingChange(false);
+    revealIfHidden(list.current?.querySelector(`[data-first-word="${firstWord}"]`));
+  });
   useEffect(() => {
     if (!reveal) return undefined;
-    const frame = requestAnimationFrame(() =>
-      revealIfHidden(list.current?.querySelector(`[data-first-word="${reveal.firstWord}"]`)),
-    );
+    const frame = requestAnimationFrame(() => showMatch(reveal.firstWord));
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
-  const { currentAbove } = useTranscriptFollow({
+  const { currentPlace, returnToCurrent } = useTranscriptFollow({
     list,
     passage: currentPassage?.firstWord,
     openingPassage: openingPassage?.firstWord,
     following: playback?.following ?? false,
+    playing: playback?.playing ?? false,
     jumps: playback?.jumps ?? 0,
-    suspended,
+    searching: findTool === "search",
+    suspended: replacing || editorOpen,
     onFollowingChange: playback?.onFollowingChange,
   });
+  const offersReturn =
+    !editorOpen && (replacing ? currentPlace !== "visible" : playback?.following === false);
   const passageAt = (index: number, afterHeading: boolean) => {
     const passage = passages[index];
     if (!passage) return null;
@@ -445,7 +457,8 @@ export function TranscriptReader({
         }
         hit={found?.hits.get(passage.firstWord)}
         searchCurrent={found?.current === passage.firstWord}
-        markCurrentWord={!searching && wordTiming}
+        finding={findTool !== null}
+        markCurrentWord={wordTiming}
       />
     );
   };
@@ -495,17 +508,17 @@ export function TranscriptReader({
           ];
         })}
       </ol>
-      {playback && !playback.following && !suspended && currentPassage ? (
+      {playback && currentPassage && offersReturn ? (
         <Button
           variant="ghost"
           className={cn(
             "sticky z-30 mx-auto mt-4 flex h-9 w-fit gap-2 rounded-full bg-background/82 pr-4 pl-3 text-foreground shadow-player backdrop-blur-[20px] backdrop-saturate-[1.8] hover:bg-background hover:text-foreground",
             playback.floatingPlayer ? "bottom-24" : "bottom-6",
           )}
-          onClick={() => playback.onFollowingChange(true)}
+          onClick={returnToCurrent}
         >
           <HugeiconsIcon
-            icon={currentAbove ? ArrowUp01Icon : ArrowDown01Icon}
+            icon={currentPlace === "above" ? ArrowUp01Icon : ArrowDown01Icon}
             aria-hidden="true"
             className="text-primary-strong"
           />

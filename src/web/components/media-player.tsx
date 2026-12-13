@@ -183,6 +183,7 @@ export function MediaPlayer({
   startMs,
   onPositionChange,
   onSeeking,
+  onPlayingChange,
   onShowVideo,
   playOnly,
   chapters,
@@ -199,6 +200,7 @@ export function MediaPlayer({
   startMs?: number | undefined;
   onPositionChange?: (milliseconds: number) => void;
   onSeeking?: () => void;
+  onPlayingChange?: (playing: boolean) => void;
   onShowVideo: () => void;
 }) {
   const { t } = useTranslation("common");
@@ -234,6 +236,8 @@ export function MediaPlayer({
     onSeeking: () => {
       if (!playback.skipping()) onSeeking?.();
     },
+    onPlay: () => onPlayingChange?.(true),
+    onPause: () => onPlayingChange?.(false),
     onTimeUpdate: (event: SyntheticEvent<HTMLMediaElement>) =>
       onPositionChange?.(event.currentTarget.currentTime * 1000),
   } as const;

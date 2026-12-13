@@ -23,7 +23,8 @@ async function openTranscribedVideo(
   {
     transcriptReady = Promise.resolve(),
     startMs,
-  }: { transcriptReady?: Promise<void>; startMs?: number } = {},
+    query,
+  }: { transcriptReady?: Promise<void>; startMs?: number; query?: string } = {},
 ) {
   const uploaded = await request.post("/api/media", {
     data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
@@ -66,7 +67,11 @@ async function openTranscribedVideo(
     await transcriptReady;
     return route.fulfill({ json: served });
   });
-  await page.goto(`/media/${media.id}${startMs === undefined ? "" : `?startMs=${startMs}`}`);
+  const address = new URLSearchParams({
+    ...(query === undefined ? {} : { q: query }),
+    ...(startMs === undefined ? {} : { startMs: String(startMs) }),
+  });
+  await page.goto(`/media/${media.id}?${address}`);
   const video = page.locator("video");
   const passages = page.getByRole("list", { name: "Timestamped passages" }).getByRole("listitem");
   return {
@@ -80,6 +85,13 @@ async function openTranscribedVideo(
       video.evaluate((element: HTMLMediaElement, position) => {
         element.currentTime = position;
       }, seconds),
+    playSlowly: () =>
+      video.evaluate(async (element: HTMLMediaElement) => {
+        element.muted = true;
+        element.playbackRate = 0.5;
+        await element.play();
+      }),
+    pause: () => video.evaluate((element: HTMLMediaElement) => element.pause()),
     serveSpeakerNames: async (speakers: { id: number; name: string }[]) => {
       if (!served.transcript) throw new Error("Expected a transcript.");
       served = {
@@ -125,13 +137,13 @@ test("keeps the video beside the transcript, follows the spoken passage and paus
   expect(await top(header)).toBe(0);
   const followedPosition = await scrollPosition();
 
-  await page.mouse.move(640, 600);
-  await page.mouse.wheel(0, -400);
-  await expect(backToCurrent).toBeVisible();
   await video.evaluate(async (element: HTMLMediaElement) => {
     element.muted = true;
     await element.play();
   });
+  await page.mouse.move(640, 600);
+  await page.mouse.wheel(0, -400);
+  await expect(backToCurrent).toBeVisible();
   await expect(passages.nth(passageCount - 1)).toHaveAttribute("aria-current", "time");
   expect(await scrollPosition()).toBeLessThan(followedPosition);
   await expect(passages.nth(passageCount - 1)).not.toBeInViewport();
@@ -145,7 +157,7 @@ test("keeps the video beside the transcript, follows the spoken passage and paus
   await expect(backToCurrent).toBeVisible();
 });
 
-test("keeps an open, empty find form in place and offers the way back after closing it", async ({
+test("holds the transcript still while replacing and offers the way back to the spoken passage", async ({
   page,
   request,
 }) => {
@@ -156,16 +168,122 @@ test("keeps an open, empty find form in place and offers the way back after clos
 
   await seek(1.4);
   await expect(passages.nth(14)).toHaveAttribute("aria-current", "time");
+  await expect(passages.nth(14)).not.toBeInViewport();
+  await backToCurrent.click();
+  await expect(passages.nth(14)).toBeInViewport();
   await expect(backToCurrent).toHaveCount(0);
+
+  await seek(0.06);
+  await expect(passages.nth(0)).toHaveAttribute("aria-current", "time");
+  await expect(passages.nth(0)).not.toBeInViewport();
+  await expect(backToCurrent).toBeVisible();
   await page
     .getByRole("form", { name: "Find and replace" })
     .getByRole("button", { name: "Close", exact: true })
     .click();
 
   await expect(backToCurrent).toBeVisible();
-  await expect(passages.nth(14)).not.toBeInViewport();
   await backToCurrent.click();
+  await expect(backToCurrent).toHaveCount(0);
+  await expect(passages.nth(0)).toBeInViewport({ ratio: 1 });
+});
+
+test("follows playback from a match opened in the library while search stays open", async ({
+  page,
+  request,
+}) => {
+  const { video, passages, backToCurrent, playSlowly } = await openTranscribedVideo(page, request, {
+    query: "step",
+    startMs: passageStartMs(4),
+  });
+  const search = page.getByRole("search", { name: "Search this transcript" });
+  await expect(search.getByText(`1 of ${passageCount} passages`, { exact: true })).toBeVisible();
+  await expect(passages).toHaveCount(passageCount);
+  await search.getByRole("searchbox").fill("step 5");
+  await expect(search.getByText("1 of 1 passage", { exact: true })).toBeVisible();
+  await expect(passages.nth(4)).toHaveAttribute("aria-current", "time");
+  await expect(passages.nth(4)).toBeInViewport();
+  expect(await video.evaluate((element: HTMLMediaElement) => element.paused)).toBe(true);
+
+  await playSlowly();
+  await expect(passages.nth(passageCount - 1)).toHaveAttribute("aria-current", "time");
+  await expect(passages.nth(passageCount - 1)).toBeInViewport();
+  await expect(passages.nth(4)).not.toBeInViewport();
+  await expect(search.getByRole("searchbox")).toHaveValue("step 5");
+  await expect(passages.nth(4).locator("mark")).toHaveText(["Step", "5"]);
+  await expect(backToCurrent).toHaveCount(0);
+});
+
+test("stays on a match chosen during playback until the listener returns or plays from it", async ({
+  page,
+  request,
+}) => {
+  const { video, passages, backToCurrent, seek, playSlowly, pause } = await openTranscribedVideo(
+    page,
+    request,
+  );
+  await expect(passages).toHaveCount(passageCount);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const search = page.getByRole("search", { name: "Search this transcript" });
+  await playSlowly();
+  await search.getByRole("searchbox").fill("step 20");
+  await expect(passages.nth(19)).toBeInViewport();
+  await expect(backToCurrent).toBeVisible();
+  expect(await video.evaluate((element: HTMLMediaElement) => element.paused)).toBe(false);
+  await pause();
+  await expect(passages.nth(19)).toBeInViewport();
+  await playSlowly();
+  await expect(backToCurrent).toBeVisible();
+  await pause();
+
+  await backToCurrent.click();
+  await expect(backToCurrent).toHaveCount(0);
+  await expect(passages.nth(19)).not.toBeInViewport();
+  await seek(1.4);
+  await expect(passages.nth(14)).toHaveAttribute("aria-current", "time");
   await expect(passages.nth(14)).toBeInViewport();
+
+  await search.getByRole("button", { name: "Next match" }).click();
+  await expect(passages.nth(19)).toBeInViewport();
+  await expect(backToCurrent).toBeVisible();
+  await passages
+    .nth(19)
+    .getByRole("button", { name: /^Go to/u })
+    .click();
+  await expect(passages.nth(19)).toHaveAttribute("aria-current", "time");
+  await expect(backToCurrent).toHaveCount(0);
+});
+
+test("resumes following when playback starts or search closes with the spoken passage in view", async ({
+  page,
+  request,
+}) => {
+  const { passages, backToCurrent, playSlowly, pause, seek } = await openTranscribedVideo(
+    page,
+    request,
+  );
+  await expect(passages).toHaveCount(passageCount);
+  await seek(0.06);
+  await expect(passages.nth(0)).toHaveAttribute("aria-current", "time");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const search = page.getByRole("search", { name: "Search this transcript" });
+  await search.getByRole("searchbox").fill("step 2");
+  await expect(backToCurrent).toBeVisible();
+  await expect(passages.nth(0)).toBeInViewport();
+  await playSlowly();
+  await expect(backToCurrent).toHaveCount(0);
+  await expect(passages.nth(passageCount - 1)).toHaveAttribute("aria-current", "time");
+  await expect(passages.nth(passageCount - 1)).toBeInViewport();
+  await pause();
+
+  await seek(0.06);
+  await expect(passages.nth(0)).toBeInViewport();
+  await search.getByRole("button", { name: "Next match" }).click();
+  await search.getByRole("button", { name: "Previous match" }).click();
+  await expect(backToCurrent).toBeVisible();
+  await expect(passages.nth(0)).toBeInViewport();
+  await search.getByRole("button", { name: "Close" }).click();
+  await expect(backToCurrent).toHaveCount(0);
 });
 
 test("keeps the find form pinned above the transcript while it reveals a match further down", async ({
