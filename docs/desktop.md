@@ -26,6 +26,24 @@ System notifications are on by default in the desktop app. Turn them off under *
 
 Clicking a live banner restores the running app and opens the recording, queue or settings when the operating system reports the click. On Windows, test the installed build for the correct app name and icon. The [Tauri notification plugin](https://v2.tauri.app/plugin/notification/) uses PowerShell in development. On Windows a click from notification history does not report the same event as a live banner.
 
+## Uninstalling
+
+Removing the app keeps the library, so reinstalling movo brings it back.
+
+- **Windows:** use **Settings → Apps → Installed apps**. The uninstaller closes movo if it is running. Its checkbox removes the app settings and web view data.
+- **macOS:** quit movo and move it from Applications to the Trash.
+- **Linux:** quit movo and delete the AppImage.
+
+To remove everything, delete these folders afterwards. This cannot be undone.
+
+| Data                                                     | Location                                                                                                                                                                |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Recordings, transcripts, chats, API keys and media tools | `.movo` in your home folder, or `MOVO_DATA_DIR` if you set it. Browser mode uses the same library.                                                                      |
+| App settings on Windows                                  | `%APPDATA%\io.github.404brtk.movo` and `%LOCALAPPDATA%\io.github.404brtk.movo`                                                                                          |
+| App settings on macOS                                    | `io.github.404brtk.movo` in `~/Library/Application Support`, `~/Library/Caches` and `~/Library/WebKit`                                                                  |
+| App settings on Linux                                    | `io.github.404brtk.movo` in `~/.config`, `~/.local/share` and `~/.cache`                                                                                                |
+| Models                                                   | `~/.cache/huggingface/hub`, unless `HF_HUB_CACHE`, `HF_HOME` or `XDG_CACHE_HOME` is set. Other apps can share this cache, so delete only the models you no longer need. |
+
 ## Local development
 
 Install the Node distribution pinned in `.node-version`, Bun, stable Rust with Cargo, and the [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the target system. Use the official Node archive layout with its LICENSE file. Build on a host matching the target CPU and operating system.
@@ -55,7 +73,7 @@ For a release, choose an unused numeric version such as `0.1.0` in `package.json
 
 Review the files and notes under **Releases**, then choose **Publish release** when ready. If an upload failed, inspect the draft for missing assets before publishing. The workflow never publishes automatically. Review the licenses of the actual shipped files, including [Linux media plugins](https://v2.tauri.app/distribute/appimage/), before public distribution.
 
-The workflow tests the runtime from the extracted AppImage, mounted DMG and installed Windows files. The Windows job uses a disposable hosted runner and packages the same binary with an earlier installer version to exercise upgrade and uninstall. It checks a recording in the default library after each operation. This covers installer behavior within a build. Test upgrades from an actual previous release separately when one exists.
+The workflow tests the runtime from the extracted AppImage, mounted DMG and installed Windows files. The Windows job uses a disposable hosted runner and packages the same binary with an earlier installer version to exercise upgrade and uninstall while movo is running. It checks a recording in the default library after each operation. This covers installer behavior within a build. Test upgrades from an actual previous release separately when one exists.
 
 ## Verification
 
