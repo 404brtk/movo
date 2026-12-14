@@ -132,12 +132,16 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         })
         .build()?;
     window.show()?;
-    let tray = TrayIconBuilder::new()
-        .icon(
+    let tray = if cfg!(target_os = "macos") {
+        TrayIconBuilder::new().icon_templated(tauri::include_image!("icons/tray-template.png"))
+    } else {
+        TrayIconBuilder::new().icon(
             app.default_window_icon()
                 .ok_or("Missing application icon")?
                 .clone(),
         )
+    };
+    let tray = tray
         .tooltip("movo")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {

@@ -23,6 +23,7 @@
     ],
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
         "installerHooks": "nsis/hooks.nsh",
         "customLanguageFiles": { "English": "nsis/English.nsh" }
       }

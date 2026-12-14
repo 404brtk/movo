@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Link, useMatchRoute } from "@tanstack/react-router";
+import logo from "../assets/logo.svg";
 import { cn } from "../lib/utils.ts";
 import { DownloadActivity } from "./download-activity.tsx";
 import { toggleVariants } from "./ui/toggle.tsx";
@@ -22,9 +23,10 @@ export function AppHeader() {
       <Link
         to="/"
         aria-label={t("home")}
-        className="justify-self-start rounded-sm text-[17px] font-[650] tracking-[-0.04em] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+        className="flex items-center gap-[7px] justify-self-start rounded-sm text-[17px] font-[650] tracking-[-0.04em] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
       >
-        movo
+        <img src={logo} alt={""} className="h-[22px]" />
+        <span className="max-[440px]:hidden">movo</span>
       </Link>
       <nav
         aria-label={t("main")}
