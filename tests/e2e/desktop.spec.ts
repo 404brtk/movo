@@ -310,6 +310,7 @@ test("replaces the browser menu with text commands in fields and selected text",
   const field = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(field).toBeFocused();
   await field.click({ button: "right" });
+  await expect(menu).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(field).toBeFocused();
