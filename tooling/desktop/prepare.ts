@@ -21,9 +21,11 @@ await mkdir(output, { recursive: true });
 const copy = (source: string, destination = source) =>
   cp(source, join(output, destination), { recursive: true, dereference: true });
 
-const bin = dirname(process.execPath);
-await copy(process.execPath, executableName("node"));
-await copy(join(bin, process.platform === "win32" ? "." : "..", "LICENSE"), "LICENSE-node.txt");
+if (!process.argv.includes("--without-node")) {
+  const bin = dirname(process.execPath);
+  await copy(process.execPath, executableName("node"));
+  await copy(join(bin, process.platform === "win32" ? "." : "..", "LICENSE"), "LICENSE-node.txt");
+}
 await copy("dist/web");
 await copy("migrations");
 await writeFile(join(output, "package.json"), JSON.stringify({ type: "module", private: true }));

@@ -67,3 +67,23 @@ fn preferences_saved_before_update_checks_existed_enable_them() {
     assert!(saved.check_updates);
     assert_eq!(settings.language(), Language::Pl);
 }
+
+#[test]
+fn a_remembered_close_choice_keeps_the_other_window_preferences() {
+    let temp = tempfile::tempdir().unwrap();
+    let settings = Settings::load(temp.path().to_owned()).unwrap();
+    settings
+        .save(Preferences {
+            close_action: CloseAction::Ask,
+            remember_window: false,
+            ..Preferences::default()
+        })
+        .unwrap();
+    settings
+        .remember_close_action(CloseAction::Minimize)
+        .unwrap();
+    let restored = Settings::load(temp.path().to_owned()).unwrap();
+    let saved = restored.preferences.lock().unwrap().window;
+    assert_eq!(saved.close_action, CloseAction::Minimize);
+    assert!(!saved.remember_window);
+}

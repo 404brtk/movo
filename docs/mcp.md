@@ -58,4 +58,6 @@ A failed operation returns a tool error with a readable message, for example `Me
 
 ## Security
 
-The endpoint follows the same rules as the HTTP API: Movo listens only on `127.0.0.1`, rejects requests addressed to other host names and rejects any request that carries an `Origin` header, so web pages cannot call it. There is no token; any local process that can reach the port can use the tools, as it can use the HTTP API. MCP requests are limited to 64 KiB.
+Desktop always listens on `127.0.0.1`. The standalone server uses the same default. The [Docker image](../README.md#docker) sets `MOVO_BIND_ADDRESS=0.0.0.0` inside the container for port forwarding. Compose publishes the port only on the host's `127.0.0.1`. Keep that binding and share the container network only with trusted services.
+
+The HTTP API and MCP accept only loopback host names. MCP also rejects any request carrying an `Origin` header. These checks do not authenticate clients. Any process that can reach the server and send the expected headers can use the tools without a token. In Docker, `import_file` reads paths inside the container. MCP requests are limited to 64 KiB.

@@ -1,0 +1,12 @@
+services:
+  movo:
+    image: ghcr.io/404brtk/movo:${MOVO_TAG:-latest}
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4310:4310"
+    volumes:
+      - movo-data:/data
+
+volumes:
+  movo-data:

@@ -80,6 +80,10 @@ impl Settings {
         self.preferences.lock().unwrap().language
     }
 
+    pub fn remember_close_action(&self, close_action: CloseAction) -> io::Result<()> {
+        self.update(|stored| stored.window.close_action = close_action)
+    }
+
     pub fn remember_language(&self, language: Language) -> io::Result<()> {
         self.update(|stored| stored.language = language)
     }

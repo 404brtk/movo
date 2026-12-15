@@ -456,7 +456,7 @@ function MediaDetail() {
     >
       <div
         className={cn(
-          "pr-(--ask-inset) transition-[padding] duration-260 ease-move [--app-header:0px] [--ask-inset:0px] [--back-row:3rem] [--compact-player:4.5rem] motion-reduce:transition-none sm:[--app-header:3.5rem]",
+          "pr-(--ask-inset) transition-[padding] duration-260 ease-move [--app-header:0px] [--ask-inset:0px] [--back-row:3rem] [--compact-player:4.5rem] motion-reduce:transition-none sm:[--app-header:3.5rem] framed:[--app-header:3.5rem]",
           askOpen && item && "min-[60rem]:[--ask-inset:clamp(0px,2040px_-_100%,424px)]",
         )}
       >

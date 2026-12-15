@@ -3,7 +3,11 @@ import { build } from "esbuild";
 
 type Handler = (args: Record<string, unknown>) => unknown;
 
-export async function desktop(page: Page, handlers: Record<string, Handler> = {}) {
+export async function desktop(
+  page: Page,
+  handlers: Record<string, Handler> = {},
+  windowFrame?: "controls" | "inset",
+) {
   const calls: { command: string; args: Record<string, unknown> }[] = [];
   await page.exposeFunction(
     "desktopInvoke",
@@ -12,7 +16,11 @@ export async function desktop(page: Page, handlers: Record<string, Handler> = {}
       const handle = handlers[command];
       if (handle) return handle(args);
       if (command === "pending_update") return null;
-      if (command === "set_desktop_language" || command === "enable_notifications")
+      if (
+        command === "set_desktop_language" ||
+        command === "enable_notifications" ||
+        command === "answer_close_requests"
+      )
         return undefined;
       throw new Error(`Unexpected desktop command: ${command}`);
     },
@@ -24,6 +32,8 @@ export async function desktop(page: Page, handlers: Record<string, Handler> = {}
   });
   const script = result.outputFiles[0];
   if (!script) throw new Error("Missing desktop test bridge");
+  if (windowFrame)
+    await page.addInitScript((frame) => Reflect.set(window, "movoWindowFrame", frame), windowFrame);
   await page.addInitScript({ content: script.text });
   return {
     callsFor: (command: string) =>

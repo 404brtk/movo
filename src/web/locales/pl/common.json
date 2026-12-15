@@ -56,5 +56,44 @@
   "second_few": "{{count}} sekundy",
   "second_many": "{{count}} sekund",
   "second_other": "{{count}} sekundy",
-  "notifications": "Powiadomienia"
+  "notifications": "Powiadomienia",
+  "window": {
+    "minimize": "Minimalizuj",
+    "maximize": "Maksymalizuj",
+    "restore": "Przywróć",
+    "close": "Zamknij"
+  },
+  "quit": {
+    "title": "Zakończyć movo?",
+    "running": "W toku: {{work}}. Zakończenie movo je przerwie. Pozostaw movo w tle, aby je dokończyło.",
+    "unknown": "Trwające zadania, takie jak pobierania i transkrypcje, zostaną przerwane po zakończeniu movo.",
+    "transcriptions_one": "{{count}} transkrypcja",
+    "transcriptions_few": "{{count}} transkrypcje",
+    "transcriptions_many": "{{count}} transkrypcji",
+    "transcriptions_other": "{{count}} transkrypcji",
+    "downloads_one": "{{count}} pobieranie",
+    "downloads_few": "{{count}} pobierania",
+    "downloads_many": "{{count}} pobierań",
+    "downloads_other": "{{count}} pobierania",
+    "translations_one": "{{count}} tłumaczenie",
+    "translations_few": "{{count}} tłumaczenia",
+    "translations_many": "{{count}} tłumaczeń",
+    "translations_other": "{{count}} tłumaczenia",
+    "corrections_one": "{{count}} korekta z użyciem AI",
+    "corrections_few": "{{count}} korekty z użyciem AI",
+    "corrections_many": "{{count}} korekt z użyciem AI",
+    "corrections_other": "{{count}} korekty z użyciem AI",
+    "remember": "Zapamiętaj wybór",
+    "keepRunning": "Pozostaw w tle",
+    "quit": "Zakończ",
+    "saveError": "Nie udało się zapisać wyboru. Spróbuj ponownie."
+  },
+  "text": {
+    "cut": "Wytnij",
+    "copy": "Kopiuj",
+    "paste": "Wklej",
+    "selectAll": "Zaznacz wszystko",
+    "failed": "Nie udało się użyć schowka",
+    "failedDescription": "Spróbuj ponownie lub użyj skrótu klawiszowego."
+  }
 }

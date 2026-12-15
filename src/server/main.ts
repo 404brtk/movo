@@ -33,7 +33,7 @@ function startupError(code: "configuration" | "libraryBusy" | "portBusy") {
 }
 
 const program = Effect.gen(function* () {
-  const config = yield* Effect.try(() => readServerConfig(process.env)).pipe(
+  const config = yield* Effect.try(() => readServerConfig(process.env, { desktop })).pipe(
     Effect.tapError(() => Effect.sync(() => startupError("configuration"))),
   );
   if (process.platform === "win32") yield* Effect.try(() => windowsSystemDirectory());
@@ -155,7 +155,7 @@ const program = Effect.gen(function* () {
     Effect.tryPromise(
       () =>
         new Promise<ReturnType<typeof serve>>((resolveServer, rejectServer) => {
-          const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: config.port });
+          const server = serve({ fetch: app.fetch, hostname: config.hostname, port: config.port });
           const failed = (error: NodeJS.ErrnoException) => {
             if (error.code === "EADDRINUSE") startupError("portBusy");
             rejectServer(error);
@@ -179,7 +179,7 @@ const program = Effect.gen(function* () {
       ),
   );
   if (desktop) process.stdout.write(`MOVO_READY ${config.port}\n`);
-  else yield* Effect.log(`Local service listening on http://127.0.0.1:${config.port}`);
+  else yield* Effect.log(`Local service listening on http://${config.hostname}:${config.port}`);
   const workers = Effect.all(
     [
       Fiber.join(downloadWorker),

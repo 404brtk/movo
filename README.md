@@ -2,7 +2,54 @@
 
 A local media workspace. Import audio and video or download public videos and podcast episodes from YouTube, X, TikTok, Instagram, Facebook, Twitch, Apple Podcasts, Google Drive and Dropbox into a persistent library, play saved copies and generate local transcripts with word-level timestamps, then correct them with a version history and ask questions about them with a model you connect. Downloads and transcription run in the background while you browse other recordings. Model installation is optional and explicit.
 
-## Requirements
+## Docker
+
+With Docker Compose on Linux AMD64 or Docker Desktop using Linux containers, save [compose.yaml](compose.yaml) in its own directory. From that directory run:
+
+```sh
+docker compose up -d --wait
+```
+
+Open [Movo](http://127.0.0.1:4310). The image includes FFmpeg, FFprobe and yt-dlp. Import files through the browser and download models in Settings when needed. Paths used by MCP and addresses used by Ask are relative to the container. A model server running on the host is not the container's localhost.
+
+Keep the port bound to `127.0.0.1`. The API and MCP have no login. Only trusted containers should share this network. The image sets `MOVO_BIND_ADDRESS=0.0.0.0` internally for Docker port forwarding. Outside Docker the default is `127.0.0.1`. Desktop always uses loopback.
+
+The Compose volume `movo-data` stores the library (including API keys) in `/data/library` and model files in `/data/models`. It is independent of your desktop library. Stop Movo with `docker compose down` before backing up the volume. Keep the same Compose project name and directory. **Adding `--volumes` deletes the data.**
+
+To update, run `docker compose pull` followed by `docker compose up -d --wait`. To pin a release, set `MOVO_TAG=X.Y.Z` in a `.env` file next to `compose.yaml` for the standard image. For NVIDIA, replace `:cuda` with `:X.Y.Z-cuda` in the override file below.
+
+### Optional GPU acceleration
+
+The default image (`latest`) includes CPU and Vulkan support. The larger `cuda` image adds CUDA 12 for NVIDIA GPUs. Both use the same library and models.
+
+**NVIDIA** — With [Docker Desktop and WSL 2](https://docs.docker.com/desktop/features/gpu/) or the [NVIDIA Container Toolkit on Linux](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/docker-specialized.html), save [compose.cuda.yaml](compose.cuda.yaml) as `compose.override.yaml` next to `compose.yaml`. Compose loads it automatically. It selects the CUDA image and requests GPU access together. Changing the image tag alone does not grant GPU access.
+
+**Intel or AMD on Linux** — Keep the default image and use this `compose.override.yaml` instead. Set `RENDER_GID` in the shell or `.env` to the output of `stat -c %g /dev/dri/renderD128`. Adjust the device path if needed.
+
+```yaml
+services:
+  movo:
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    group_add:
+      - "${RENDER_GID:?Set the render device group ID}"
+```
+
+Run `docker compose up -d --wait` again. Check available devices with:
+
+```sh
+docker compose exec movo node --input-type=module -e "import {getAvailableBackendsAsync} from 'transcribe-cpp'; console.log(await getAvailableBackendsAsync())"
+```
+
+If only CPU appears, the engine will use CPU. If Docker cannot grant GPU access, remove the GPU override and restart the service.
+
+### Building and publishing
+
+To build from source, run `docker build -t movo:local .` and set `image: movo:local` in `compose.yaml`. For NVIDIA, run `docker build --target cuda -t movo:local .` and set that image in `compose.override.yaml` instead. No model weights are included.
+
+The [Docker workflow](.github/workflows/docker.yml) tests both images without GPU hardware on pull requests, pushes to main and published releases. Publishing a stable GitHub release tagged `vX.Y.Z` matching `package.json` pushes both images to `ghcr.io/404brtk/movo` with tags `latest` and `X.Y.Z` for standard, `cuda` and `X.Y.Z-cuda` for CUDA. After the first push, [set the package visibility to public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) to allow anonymous pulls.
+
+## Requirements for running from source
 
 - Node **26.13.0**, pinned in `.node-version` and `.nvmrc`.
 - Bun for installing dependencies and running project scripts.

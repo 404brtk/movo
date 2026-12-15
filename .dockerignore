@@ -1,0 +1,12 @@
+**
+!package.json
+!bun.lock
+!.node-version
+!tsconfig*.json
+!tsr.config.json
+!vite.config.ts
+!index.html
+!src/
+!migrations/
+!tooling/desktop/prepare.ts
+!tooling/install-media-tools.ts

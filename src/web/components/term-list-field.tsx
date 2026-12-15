@@ -11,6 +11,7 @@ import type { DictionaryProblem } from "../../shared/transcript-dictionary.ts";
 import { DictionaryProblemMessage } from "./dictionary-problem.tsx";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
+import { focusMovesToTextMenu } from "../lib/text-commands.ts";
 
 export function TermListField({
   label,
@@ -110,7 +111,9 @@ export function TermListField({
                 event.preventDefault();
                 add();
               }}
-              onBlur={add}
+              onBlur={(event) => {
+                if (!focusMovesToTextMenu(event)) add();
+              }}
               className="h-8 w-[120px] rounded-[7px] px-2 md:h-[26px] md:text-[12.5px]"
             />
           </li>
