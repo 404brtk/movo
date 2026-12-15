@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, type Route, test } from "@playwright/test";
 import { desktop } from "../helpers/desktop.ts";
 
 test("changes native preferences, restores the previous choice on failure and translates it", async ({
@@ -234,7 +234,12 @@ test("asks in the app before quitting, names the running work and remembers the 
       if (!saving) throw new Error("Write failed");
     },
   });
-  await page.route("**/api/activity", (route) => route.fulfill({ json: activity }));
+  let stalled = false;
+  const held: Route[] = [];
+  await page.route("**/api/activity", async (route) => {
+    if (stalled) held.push(route);
+    else await route.fulfill({ json: activity });
+  });
   await page.goto("/");
   await expect.poll(() => bridge.callsFor("answer_close_requests")).toHaveLength(1);
   await bridge.emit("close-requested", null);
@@ -263,6 +268,15 @@ test("asks in the app before quitting, names the running work and remembers the 
   await expect(page.getByRole("alertdialog", { name: "Zakończyć movo?" })).toContainText(
     "W toku: 5 transkrypcji, 1 tłumaczenie i 2 korekty z użyciem AI.",
   );
+  await page.keyboard.press("Escape");
+  stalled = true;
+  await bridge.emit("close-requested", null);
+  const waiting = page.getByRole("alertdialog", { name: "Zakończyć movo?" });
+  await expect(waiting).toContainText(
+    "Trwające zadania, takie jak pobierania i transkrypcje, zostaną przerwane po zakończeniu movo.",
+  );
+  await Promise.all(held.map((route) => route.fulfill({ json: activity })));
+  await expect(waiting).toContainText("W toku: 5 transkrypcji");
 });
 
 test("replaces the browser menu with text commands in fields and selected text", async ({

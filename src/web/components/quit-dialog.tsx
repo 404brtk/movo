@@ -23,6 +23,13 @@ import {
 import { Button } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
 
+const activityWaitMs = 250;
+
+const delay = (milliseconds: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+
 const workKinds = [
   "transcriptions",
   "downloads",
@@ -47,6 +54,7 @@ export function QuitDialog() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [remember, setRemember] = useState(false);
+  const [requestedAt, setRequestedAt] = useState(0);
   const activity = useQuery({ ...activityOptions, enabled: open });
   const close = useMutation({
     mutationFn: (choice: CloseChoice) => closeWindow(choice, remember),
@@ -57,7 +65,8 @@ export function QuitDialog() {
   });
   useCloseRequests(async () => {
     if (open) return;
-    await queryClient.prefetchQuery(activityOptions);
+    setRequestedAt(Date.now());
+    await Promise.race([queryClient.prefetchQuery(activityOptions), delay(activityWaitMs)]);
     setRemember(false);
     close.reset();
     setOpen(true);
@@ -70,7 +79,9 @@ export function QuitDialog() {
             <AccentIcon icon={Logout03Icon} size={26} />
           </AlertDialogMedia>
           <AlertDialogTitle>{t("quit.title")}</AlertDialogTitle>
-          <RunningWork activity={activity.isError ? undefined : activity.data} />
+          <RunningWork
+            activity={activity.dataUpdatedAt >= requestedAt ? activity.data : undefined}
+          />
         </AlertDialogHeader>
         <div className="mt-4 flex items-center gap-2.5">
           <Checkbox
