@@ -61,13 +61,6 @@ fn service_error(app: &AppHandle, message: String) {
         });
 }
 
-pub fn service_lost(app: &AppHandle, message: String) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
-    }
-    service_error(app, message);
-}
-
 fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     preferences::setup(app)?;
     let root = app.path().resource_dir()?.join("runtime");
@@ -87,7 +80,12 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
                 eprintln!("Could not send notification: {error}");
             }
         },
-        move || service_lost(&handle, language::messages(&handle).service_stopped.clone()),
+        move || {
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.hide();
+            }
+            service_error(&handle, language::messages(&handle).service_stopped.clone());
+        },
     )?;
     let url = match dev_url {
         Some(url) => url,
@@ -109,7 +107,6 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     )?;
     app.manage(backend.service.clone());
     app.manage(imports::Imports::default());
-    app.manage(updates::Updates::default());
     notifications::setup(app)?;
     let menu = language::menu(app)?;
     let handle = app.clone();
@@ -217,6 +214,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(RunningBackend::default())
+        .manage(updates::Updates::default())
         .manage(notifications::Notifications::default())
         .build(tauri::generate_context!())
         .expect("Could not initialize movo")
@@ -234,6 +232,9 @@ fn main() {
                     service_error(app, message.into());
                 }
             },
+            RunEvent::ExitRequested { api, .. } if app.state::<updates::Updates>().installing() => {
+                api.prevent_exit();
+            }
             RunEvent::Exit => {
                 preferences::finish(app);
                 app.state::<RunningBackend>().stop();

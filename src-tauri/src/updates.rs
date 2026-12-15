@@ -1,6 +1,12 @@
-use crate::{backend::RunningBackend, language};
+use crate::{backend::RunningBackend, preferences};
 use serde::Serialize;
-use std::sync::Mutex;
+use std::{
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -43,12 +49,25 @@ impl Pending {
 }
 
 #[derive(Default)]
-pub struct Updates(Mutex<Option<Pending>>);
+pub struct Updates {
+    pending: Mutex<Option<Pending>>,
+    installing: AtomicBool,
+}
+
+impl Updates {
+    pub fn installing(&self) -> bool {
+        self.installing.load(Ordering::Acquire)
+    }
+}
 
 fn percent(received: usize, total: u64) -> u8 {
     (received as u128 * 100)
         .checked_div(u128::from(total))
         .map_or(0, |value| value.min(100) as u8)
+}
+
+fn keeps(download: &Download, version: &str, found: Option<&str>) -> bool {
+    !matches!(download, Download::Idle) || found == Some(version)
 }
 
 #[tauri::command]
@@ -59,18 +78,31 @@ pub async fn check_update(
     let handle = app.clone();
     let found = app
         .updater_builder()
-        .on_before_exit(move || handle.state::<RunningBackend>().stop())
+        .configure_client(|client| {
+            client
+                .connect_timeout(Duration::from_secs(30))
+                .read_timeout(Duration::from_secs(60))
+        })
+        .on_before_exit(move || {
+            handle.state::<RunningBackend>().stop();
+            preferences::finish(&handle);
+            handle.cleanup_before_exit();
+        })
         .build()
         .map_err(|error| error.to_string())?
         .check()
         .await
         .map_err(|error| format!("Could not check for updates. {error}"))?;
-    let mut pending = updates.0.lock().unwrap();
+    let mut pending = updates.pending.lock().unwrap();
+    let keep = pending.as_ref().is_some_and(|current| {
+        keeps(
+            &current.download,
+            &current.update.version,
+            found.as_ref().map(|update| update.version.as_str()),
+        )
+    });
     match found {
-        Some(update)
-            if pending
-                .as_ref()
-                .is_some_and(|current| current.update.version == update.version) => {}
+        _ if keep => {}
         Some(update) => {
             *pending = Some(Pending {
                 update,
@@ -88,7 +120,7 @@ pub async fn download_update(
     updates: State<'_, Updates>,
 ) -> Result<Option<AvailableUpdate>, String> {
     let update = {
-        let mut pending = updates.0.lock().unwrap();
+        let mut pending = updates.pending.lock().unwrap();
         let pending = pending.as_mut().ok_or("No update is available.")?;
         if !matches!(pending.download, Download::Idle) {
             return Err("The update is already downloading or downloaded.".into());
@@ -114,7 +146,7 @@ pub async fn download_update(
             || {},
         )
         .await;
-    let mut pending = updates.0.lock().unwrap();
+    let mut pending = updates.pending.lock().unwrap();
     let current = pending
         .as_mut()
         .filter(|current| current.update.version == update.version);
@@ -136,29 +168,29 @@ pub async fn download_update(
 
 #[tauri::command]
 pub async fn install_update(app: AppHandle, updates: State<'_, Updates>) -> Result<(), String> {
-    let result = {
-        let pending = updates.0.lock().unwrap();
-        let Some(Pending {
-            update,
-            download: Download::Done(bytes),
-        }) = pending.as_ref()
-        else {
-            return Err("The update has not been downloaded.".into());
-        };
-        update.install(bytes)
-    };
-    match result {
-        Ok(()) => {
-            app.request_restart();
-            Ok(())
-        }
-        Err(error) => {
-            if !app.state::<RunningBackend>().is_running() {
-                crate::service_lost(&app, language::messages(&app).update_failed.clone());
-            }
-            Err(format!("Could not install the update. {error}"))
-        }
+    if updates.installing.swap(true, Ordering::AcqRel) {
+        return Err("The update is already being installed.".into());
     }
+    let result = {
+        let pending = updates.pending.lock().unwrap();
+        match pending.as_ref() {
+            Some(Pending {
+                update,
+                download: Download::Done(bytes),
+            }) => update
+                .install(bytes)
+                .map_err(|error| format!("Could not install the update. {error}")),
+            _ => Err("The update has not been downloaded.".into()),
+        }
+    };
+    if result.is_ok() {
+        app.request_restart();
+    } else if !app.state::<RunningBackend>().is_running() {
+        tauri::process::restart(&app.env());
+    } else {
+        updates.installing.store(false, Ordering::Release);
+    }
+    result
 }
 
 #[cfg(test)]

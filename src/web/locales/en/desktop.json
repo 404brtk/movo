@@ -12,7 +12,6 @@
   "startupTimeout": "The local service took too long to start. Restart movo to try again.",
   "serviceStopped": "The local service stopped unexpectedly.",
   "linkFailed": "Could not open the link.",
-  "updateFailed": "Could not install the update. Restart movo to keep using the current version.",
   "transcription": {
     "completed": "Transcription complete",
     "failed": "Transcription failed",

@@ -21,7 +21,7 @@ export function WindowSettings() {
   const save = useSaveDesktopPreferences();
   if (settings.isError) return <p role="alert">{t("windowLoadError")}</p>;
   if (settings.isPending) return null;
-  const current = save.isPending ? save.variables : settings.data;
+  const current = save.isPending ? { ...settings.data, ...save.variables } : settings.data;
   return (
     <>
       <div className="flex flex-wrap items-center gap-3.5 py-3">
@@ -41,7 +41,7 @@ export function WindowSettings() {
           disabled={save.isPending}
           value={current.closeAction}
           onValueChange={(closeAction) => {
-            if (closeAction) save.mutate({ ...current, closeAction });
+            if (closeAction) save.mutate({ closeAction });
           }}
         >
           <SelectTrigger
@@ -68,7 +68,7 @@ export function WindowSettings() {
           id={rememberId}
           checked={current.rememberWindow}
           disabled={save.isPending}
-          onCheckedChange={(rememberWindow) => save.mutate({ ...current, rememberWindow })}
+          onCheckedChange={(rememberWindow) => save.mutate({ rememberWindow })}
         />
       </div>
       {save.isError ? (

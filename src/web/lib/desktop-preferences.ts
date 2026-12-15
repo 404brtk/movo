@@ -14,14 +14,22 @@ export const desktopPreferencesOptions = queryOptions({
   queryFn: async () =>
     Schema.decodeUnknownSync(DesktopPreferences)(await invoke("window_preferences")),
   staleTime: Infinity,
+  networkMode: "always",
 });
 
 export function useSaveDesktopPreferences() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (preferences: DesktopPreferences) =>
-      invoke<void>("set_window_preferences", { preferences }),
-    onSuccess: (_, preferences) =>
+    scope: { id: "desktop-preferences" },
+    networkMode: "always",
+    mutationFn: async (change: Partial<DesktopPreferences>) => {
+      const current = client.getQueryData(desktopPreferencesOptions.queryKey);
+      if (!current) throw new Error("Desktop preferences are not loaded.");
+      const preferences = { ...current, ...change };
+      await invoke<void>("set_window_preferences", { preferences });
+      return preferences;
+    },
+    onSuccess: (preferences) =>
       client.setQueryData(desktopPreferencesOptions.queryKey, preferences),
   });
 }

@@ -30,7 +30,6 @@ pub struct Messages {
     pub startup_timeout: String,
     pub service_stopped: String,
     pub link_failed: String,
-    pub update_failed: String,
     pub transcription: QueueText,
     pub download: QueueText,
     pub retry: String,

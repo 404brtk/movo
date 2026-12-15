@@ -136,7 +136,7 @@ function AutomaticChecks() {
   const preferences = useQuery(desktopPreferencesOptions);
   const save = useSaveDesktopPreferences();
   if (!preferences.data) return null;
-  const current = save.isPending ? save.variables : preferences.data;
+  const current = save.isPending ? { ...preferences.data, ...save.variables } : preferences.data;
   return (
     <div className="flex items-center gap-3.5 py-3">
       <div className="min-w-0 flex-1">
@@ -160,7 +160,7 @@ function AutomaticChecks() {
         checked={current.checkUpdates}
         disabled={save.isPending}
         aria-describedby={`${id}-description`}
-        onCheckedChange={(checkUpdates) => save.mutate({ ...current, checkUpdates })}
+        onCheckedChange={(checkUpdates) => save.mutate({ checkUpdates })}
       />
     </div>
   );

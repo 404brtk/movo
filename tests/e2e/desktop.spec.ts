@@ -154,23 +154,34 @@ test("opens notification destinations and reveals or saves the selected recordin
   await expect(page).toHaveURL("/");
 });
 
-test("announces an update, downloads it with progress and restarts only after confirmation", async ({
+test("announces an update, retries a failed download and restarts offline only after confirmation", async ({
   page,
 }) => {
   let finish: (() => void) | undefined;
   const finished = new Promise<void>((resolve) => {
     finish = resolve;
   });
+  let saved: (() => void) | undefined;
+  const firstSave = new Promise<void>((resolve) => {
+    saved = resolve;
+  });
+  let saves = 0;
+  let downloads = 0;
   const bridge = await desktop(page, {
     window_preferences: () => ({
       closeAction: "ask",
       rememberWindow: true,
       checkUpdates: true,
     }),
-    set_window_preferences: () => undefined,
+    set_window_preferences: () => {
+      saves += 1;
+      return saves === 1 ? firstSave : undefined;
+    },
     "plugin:app|version": () => "0.1.0",
     check_update: () => ({ version: "0.2.0", stage: "available" }),
     download_update: async () => {
+      downloads += 1;
+      if (downloads === 1) throw new Error("Network unreachable");
       await finished;
       return { version: "0.2.0", stage: "ready" };
     },
@@ -186,17 +197,17 @@ test("announces an update, downloads it with progress and restarts only after co
     "https://github.com/404brtk/movo/releases/tag/v0.2.0",
   );
   await page.getByRole("switch", { name: "Check for updates automatically" }).click();
+  await page.getByRole("combobox", { name: "When closing the window" }).click();
+  await page.getByRole("option", { name: "Minimize to tray" }).click();
+  saved?.();
   await expect
     .poll(() => bridge.callsFor("set_window_preferences"))
     .toEqual([
-      {
-        preferences: {
-          closeAction: "ask",
-          rememberWindow: true,
-          checkUpdates: false,
-        },
-      },
+      { preferences: { closeAction: "ask", rememberWindow: true, checkUpdates: false } },
+      { preferences: { closeAction: "minimize", rememberWindow: true, checkUpdates: false } },
     ]);
+  await page.getByRole("button", { name: "Download update" }).click();
+  await expect(page.getByText("Could not download the update. Try again.")).toBeVisible();
   await page.getByRole("button", { name: "Download update" }).click();
   await expect(page.getByRole("button", { name: "Downloading…" })).toBeDisabled();
   await bridge.emit("update-progress", 42);
@@ -213,6 +224,7 @@ test("announces an update, downloads it with progress and restarts only after co
   await expect(dialog).toBeHidden();
   expect(bridge.callsFor("install_update")).toEqual([]);
   await page.getByRole("button", { name: "Restart to update" }).click();
+  await page.context().setOffline(true);
   await dialog.getByRole("button", { name: "Restart to update" }).click();
   await expect.poll(() => bridge.callsFor("install_update")).toEqual([{}]);
   await expect(dialog.getByRole("button", { name: /Restarting…/u })).toBeDisabled();
