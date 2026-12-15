@@ -2,6 +2,8 @@
 
 movo uses a Tauri window and a private copy of Node to run the same server and web build as the browser application. The window opens the loopback address reported by its own server.
 
+On Windows the app header is the title bar: drag it to move the window, double-click it to maximize or restore, and right-click it for the window menu. The minimize, maximize and close buttons at its right behave like the system ones, including Snap Layouts when the pointer rests on maximize on Windows 11. On macOS the header sits under a transparent title bar beside the system window buttons and moves the window too. On Linux the desktop environment draws the title bar.
+
 The Desktop section appears only in the native window. Changing the interface language updates the tray menu, close dialog and subsequent system notifications. Recording titles and model names stay unchanged. Before the interface loads, native startup messages use the last resolved language or English on first launch. The operating system controls its own file dialog labels.
 
 Under **Settings → Desktop**, **When closing the window** defaults to **Ask every time**. **Minimize to tray** keeps jobs running and hides the window on Windows and macOS with a working tray. On Linux or without a tray it minimizes the window. Use **Open movo** in the tray or launch movo again to restore it. **Quit application** stops active jobs without another prompt. The tray's **Quit movo** always exits.
