@@ -14,6 +14,7 @@ fn preferences_survive_restarts_and_failed_writes_do_not_change_the_active_choic
             .save(Preferences {
                 close_action: action,
                 remember_window: false,
+                check_updates: false,
             })
             .unwrap();
         let restored = load();
@@ -21,6 +22,7 @@ fn preferences_survive_restarts_and_failed_writes_do_not_change_the_active_choic
         let saved = restored.preferences.lock().unwrap().window;
         assert_eq!(saved.close_action, action);
         assert!(!saved.remember_window);
+        assert!(!saved.check_updates);
     }
     temp.close().unwrap();
     assert!(settings.save(initial).is_err());
@@ -28,4 +30,20 @@ fn preferences_survive_restarts_and_failed_writes_do_not_change_the_active_choic
         settings.preferences.lock().unwrap().window.close_action,
         CloseAction::Quit
     );
+}
+
+#[test]
+fn preferences_saved_before_update_checks_existed_enable_them() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(
+        temp.path().join("desktop.json"),
+        r#"{"closeAction":"minimize","rememberWindow":false,"language":"pl"}"#,
+    )
+    .unwrap();
+    let settings = Settings::load(temp.path().to_owned()).unwrap();
+    let saved = settings.preferences.lock().unwrap().window;
+    assert_eq!(saved.close_action, CloseAction::Minimize);
+    assert!(!saved.remember_window);
+    assert!(saved.check_updates);
+    assert_eq!(settings.language(), Language::Pl);
 }

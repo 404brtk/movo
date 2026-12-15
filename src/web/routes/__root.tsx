@@ -4,6 +4,7 @@ import { AppHeader } from "../components/app-header.tsx";
 import { NotFound } from "../components/not-found.tsx";
 import { ToastProvider } from "../components/toaster.tsx";
 import { useDesktopNotifications } from "../lib/desktop-notifications.ts";
+import { useUpdateAnnouncement } from "../lib/desktop-updates.ts";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Root,
@@ -12,6 +13,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function Root() {
   useDesktopNotifications();
+  useUpdateAnnouncement();
   return (
     <ToastProvider>
       <div className="min-h-svh">

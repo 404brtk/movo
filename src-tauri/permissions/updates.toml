@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-updates"
+description = "Check for, download and install signed movo updates."
+commands.allow = ["check_update", "download_update", "install_update"]

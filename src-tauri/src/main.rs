@@ -7,8 +7,9 @@ mod language;
 mod notifications;
 mod preferences;
 mod service;
+mod updates;
 
-use backend::Backend;
+use backend::{Backend, RunningBackend};
 use preferences::CloseAction;
 use tauri::{
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, tray::TrayIconBuilder,
@@ -60,6 +61,13 @@ fn service_error(app: &AppHandle, message: String) {
         });
 }
 
+pub fn service_lost(app: &AppHandle, message: String) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    service_error(app, message);
+}
+
 fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     preferences::setup(app)?;
     let root = app.path().resource_dir()?.join("runtime");
@@ -79,12 +87,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
                 eprintln!("Could not send notification: {error}");
             }
         },
-        move || {
-            if let Some(window) = handle.get_webview_window("main") {
-                let _ = window.hide();
-            }
-            service_error(&handle, language::messages(&handle).service_stopped.clone());
-        },
+        move || service_lost(&handle, language::messages(&handle).service_stopped.clone()),
     )?;
     let url = match dev_url {
         Some(url) => url,
@@ -99,11 +102,14 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             .permission("allow-notification-preference")
             .permission("allow-window-preferences")
             .permission("allow-file-actions")
+            .permission("allow-updates")
+            .permission("core:app:allow-version")
             .permission("core:event:allow-listen")
             .permission("core:event:allow-unlisten"),
     )?;
     app.manage(backend.service.clone());
     app.manage(imports::Imports::default());
+    app.manage(updates::Updates::default());
     notifications::setup(app)?;
     let menu = language::menu(app)?;
     let handle = app.clone();
@@ -188,7 +194,6 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
 }
 
 fn main() {
-    let mut backend = None;
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             imports::choose_media,
@@ -202,17 +207,22 @@ fn main() {
             notifications::enable_notifications,
             language::set_desktop_language,
             preferences::window_preferences,
-            preferences::set_window_preferences
+            preferences::set_window_preferences,
+            updates::check_update,
+            updates::download_update,
+            updates::install_update
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| restore(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(RunningBackend::default())
         .manage(notifications::Notifications::default())
         .build(tauri::generate_context!())
         .expect("Could not initialize movo")
         .run(move |app, event| match event {
             RunEvent::Ready => match launch(app) {
-                Ok(service) => backend = Some(service),
+                Ok(backend) => app.state::<RunningBackend>().keep(backend),
                 Err(error) => {
                     eprintln!("Could not start movo: {error}");
                     let labels = language::messages(app);
@@ -226,7 +236,7 @@ fn main() {
             },
             RunEvent::Exit => {
                 preferences::finish(app);
-                drop(backend.take());
+                app.state::<RunningBackend>().stop();
             }
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => restore(app),

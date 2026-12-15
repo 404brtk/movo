@@ -14,10 +14,11 @@ pub enum CloseAction {
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
     pub close_action: CloseAction,
     remember_window: bool,
+    check_updates: bool,
 }
 
 impl Default for Preferences {
@@ -25,6 +26,7 @@ impl Default for Preferences {
         Self {
             close_action: CloseAction::Ask,
             remember_window: true,
+            check_updates: true,
         }
     }
 }

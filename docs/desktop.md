@@ -26,6 +26,14 @@ System notifications are on by default in the desktop app. Turn them off under *
 
 Clicking a live banner restores the running app and opens the recording, queue or settings when the operating system reports the click. On Windows, test the installed build for the correct app name and icon. The [Tauri notification plugin](https://v2.tauri.app/plugin/notification/) uses PowerShell in development. On Windows a click from notification history does not report the same event as a live banner.
 
+## Updates
+
+Under **Settings → Updates**, **Check for updates automatically** is on by default. movo then reads `latest.json` from the [latest GitHub release](https://github.com/404brtk/movo/releases/latest) at startup and every six hours, including while it runs in the tray. Turn it off to check only with **Check for updates**. A new version shows a notice and its release notes link. Nothing is downloaded without **Download update**.
+
+The [Tauri updater](https://v2.tauri.app/plugin/updater/) verifies the downloaded package against the public key in `src-tauri/tauri.conf.json` before installing it. **Restart to update** asks for confirmation because it stops running imports, downloads and transcriptions. On Windows movo stops its local service, starts the installer in passive mode and exits; the installer opens the new version. On macOS and Linux movo replaces the app bundle or AppImage and restarts. The library, models and app settings stay in place. If installation fails after the local service stopped, movo offers to restart the current version.
+
+Versions without the updater, such as 0.1.0, must install the first version with updates manually.
+
 ## Uninstalling
 
 Removing the app keeps the library, so reinstalling movo brings it back.
@@ -69,9 +77,11 @@ The packaging step rebuilds `dist/desktop`. It includes the current Node executa
 
 Run **Actions → Desktop packages → Run workflow** and choose **Windows**, **Linux** or **macOS** to test a single package. The default **All** builds all three in parallel. The [manual workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) must first exist on the default branch. For a test build, leave **Create a draft GitHub Release** unchecked. Each successful job uploads its package and SHA-256 checksum as an Actions artifact for three days. Check [Actions usage and limits](https://docs.github.com/en/actions/concepts/billing-and-usage) before running it.
 
-For a release, choose an unused numeric version such as `0.1.0` in `package.json`, merge the version change if needed and check CI for that commit. Run the same workflow on `main` with **All** selected and the draft option checked. Other branch or platform choices fail before packaging when the draft option is checked. After all three packages pass, a separate job checks their hashes and [creates a draft](https://cli.github.com/manual/gh_release_create) for the selected commit with the installers, a combined `SHA256SUMS` and generated notes. It refuses to reuse an existing tag or release. Only this job has write access to repository contents.
+Release drafts also contain the signed update packages and `latest.json`, which the installed apps read. Building them needs the updater's private key in the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the workflow refuses a draft without the key. Keep an offline backup of the key and password. Without them, existing installations cannot verify any later update. Generate a replacement pair only with `bun tauri signer generate` and update the `pubkey` in `src-tauri/tauri.conf.json`; installations with the old key then need a manual reinstall. Test packages are built without update packages and need no key.
 
-Review the files and notes under **Releases**, then choose **Publish release** when ready. If an upload failed, inspect the draft for missing assets before publishing. The workflow never publishes automatically. Review the licenses of the actual shipped files, including [Linux media plugins](https://v2.tauri.app/distribute/appimage/), before public distribution.
+For a release, choose an unused numeric version such as `0.1.0` in `package.json`, merge the version change if needed and check CI for that commit. Run the same workflow on `main` with **All** selected and the draft option checked. Other branch or platform choices fail before packaging when the draft option is checked. After all three packages pass, a separate job checks their hashes and [creates a draft](https://cli.github.com/manual/gh_release_create) for the selected commit with the installers, the macOS update archive, `latest.json`, a combined `SHA256SUMS` and generated notes. It refuses to reuse an existing tag or release. Only this job has write access to repository contents.
+
+Review the files and notes under **Releases**, then choose **Publish release** when ready. Installed apps see the update only after publication, because `releases/latest` ignores drafts. If an upload failed, inspect the draft for missing assets before publishing. The workflow never publishes automatically. Review the licenses of the actual shipped files, including [Linux media plugins](https://v2.tauri.app/distribute/appimage/), before public distribution.
 
 The workflow tests the runtime from the extracted AppImage, mounted DMG and installed Windows files. The Windows job uses a disposable hosted runner and packages the same binary with an earlier installer version to exercise upgrade and uninstall while movo is running. It checks a recording in the default library after each operation. This covers installer behavior within a build. Test upgrades from an actual previous release separately when one exists.
 

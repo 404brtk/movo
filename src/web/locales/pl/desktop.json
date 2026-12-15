@@ -12,6 +12,7 @@
   "startupTimeout": "Uruchamianie usługi lokalnej trwało zbyt długo. Uruchom movo ponownie.",
   "serviceStopped": "Usługa lokalna nieoczekiwanie zakończyła działanie.",
   "linkFailed": "Nie udało się otworzyć linku.",
+  "updateFailed": "Nie udało się zainstalować aktualizacji. Uruchom ponownie movo, aby dalej korzystać z obecnej wersji.",
   "transcription": {
     "completed": "Ukończono transkrypcję",
     "failed": "Nie udało się wykonać transkrypcji",

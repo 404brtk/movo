@@ -4,7 +4,7 @@ use std::{
     path::Path,
     process::{Child, Command, Stdio},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -16,6 +16,24 @@ pub struct Backend {
     child: Child,
     pub service: Service,
     stopping: Arc<AtomicBool>,
+}
+
+#[derive(Default)]
+pub struct RunningBackend(Mutex<Option<Backend>>);
+
+impl RunningBackend {
+    pub fn keep(&self, backend: Backend) {
+        *self.0.lock().unwrap() = Some(backend);
+    }
+
+    pub fn stop(&self) {
+        let backend = self.0.lock().unwrap().take();
+        drop(backend);
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.0.lock().unwrap().is_some()
+    }
 }
 
 #[derive(Debug, Default)]

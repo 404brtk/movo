@@ -30,5 +30,12 @@
     },
     "linux": { "appimage": { "bundleMediaFramework": true } },
     "macOS": { "signingIdentity": "-" }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzQkM3MkQwNkM2REYyNzQKUldSMDhtMXMwSEs4UStiQlNuaW1LZ3hoZGNjQ2svckVEUHhtOGZibFRoRHlQUnhTM3lBcDhSZjUK",
+      "endpoints": ["https://github.com/404brtk/movo/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }
