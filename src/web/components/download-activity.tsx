@@ -13,7 +13,7 @@ import { buttonVariants } from "./ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
 
 const slotClassName =
-  "inline-flex items-center gap-2 justify-self-end rounded-sm text-xs tabular-nums max-sm:order-last focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
+  "inline-flex items-center gap-2 rounded-sm text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
 
 const seenKey = "movo.downloads.seenAt";
 
@@ -45,7 +45,7 @@ function useDownloadsSeenAt(onDownloads: boolean) {
   return seenAt;
 }
 
-export function DownloadActivity() {
+export function DownloadActivity({ className }: { className?: string }) {
   const { t } = useTranslation("downloads");
   const jobs = useQuery(downloadsOptions);
   const queryClient = useQueryClient();
@@ -69,7 +69,7 @@ export function DownloadActivity() {
     return (
       <Link
         to="/downloads"
-        className={cn(slotClassName, "text-muted-foreground hover:text-foreground")}
+        className={cn(slotClassName, "text-muted-foreground hover:text-foreground", className)}
       >
         <span
           className={cn(
@@ -91,7 +91,7 @@ export function DownloadActivity() {
       <Link
         to="/downloads"
         aria-label={t("toRetry", { count: toRetry })}
-        className={cn(slotClassName, "text-destructive hover:underline")}
+        className={cn(slotClassName, "text-destructive hover:underline", className)}
       >
         <HugeiconsIcon icon={Download04Icon} size={16} aria-hidden="true" />
         {t("retryCount", { count: toRetry })}
@@ -106,7 +106,8 @@ export function DownloadActivity() {
               to="/downloads"
               className={cn(
                 buttonVariants({ variant: "ghost", size: "icon-sm" }),
-                "-mr-1.5 justify-self-end max-sm:order-last",
+                "-mr-1.5",
+                className,
               )}
             />
           }

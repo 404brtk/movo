@@ -29,3 +29,22 @@ fn preferences_survive_restarts_and_failed_writes_do_not_change_the_active_choic
         CloseAction::Quit
     );
 }
+
+#[test]
+fn a_remembered_close_choice_keeps_the_other_window_preferences() {
+    let temp = tempfile::tempdir().unwrap();
+    let settings = Settings::load(temp.path().to_owned()).unwrap();
+    settings
+        .save(Preferences {
+            close_action: CloseAction::Ask,
+            remember_window: false,
+        })
+        .unwrap();
+    settings
+        .remember_close_action(CloseAction::Minimize)
+        .unwrap();
+    let restored = Settings::load(temp.path().to_owned()).unwrap();
+    let saved = restored.preferences.lock().unwrap().window;
+    assert_eq!(saved.close_action, CloseAction::Minimize);
+    assert!(!saved.remember_window);
+}

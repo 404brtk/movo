@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 
 declare global {
@@ -11,3 +11,4 @@ declare global {
 
 Object.assign(window, { isTauri: true, desktopEmit: emit });
 mockIPC((command, args) => window.desktopInvoke(command, args), { shouldMockEvents: true });
+mockWindows("main");

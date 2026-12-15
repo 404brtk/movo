@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, type Route, test } from "@playwright/test";
 import { desktop } from "../helpers/desktop.ts";
 
 test("changes native preferences, restores the previous choice on failure and translates it", async ({
@@ -20,7 +20,9 @@ test("changes native preferences, restores the previous choice on failure and tr
   await close.click();
   await page.getByRole("option", { name: "Minimize to tray" }).click();
   await expect(close).toHaveText("Minimize to tray");
-  const remember = page.getByRole("switch", { name: "Remember window size and position" });
+  const remember = page.getByRole("switch", {
+    name: "Remember window size and position",
+  });
   await expect(remember).toBeEnabled();
   writable = false;
   await remember.click();
@@ -30,7 +32,9 @@ test("changes native preferences, restores the previous choice on failure and tr
     { preferences: { closeAction: "minimize", rememberWindow: true } },
     { preferences: { closeAction: "minimize", rememberWindow: false } },
   ]);
-  const notifications = page.getByRole("switch", { name: "System notifications" });
+  const notifications = page.getByRole("switch", {
+    name: "System notifications",
+  });
   await notifications.click();
   await expect(notifications).not.toBeChecked();
   await expect
@@ -45,7 +49,9 @@ test("changes native preferences, restores the previous choice on failure and tr
     .poll(() => bridge.callsFor("set_desktop_language").at(-1))
     .toEqual({ language: "pl" });
   await page.reload();
-  const restored = page.getByRole("switch", { name: "Powiadomienia systemowe" });
+  const restored = page.getByRole("switch", {
+    name: "Powiadomienia systemowe",
+  });
   await expect(restored).toBeVisible();
   await expect(restored).not.toBeChecked();
   await expect
@@ -62,7 +68,11 @@ test("queues dropped and picked files, releases tokens and shows native import e
     take_drop: () => [dropped],
     choose_media: () => [picked],
     release_media: () => undefined,
-    import_media: () => ({ error: "Unsupported file", code: "probeFailed", rejected: true }),
+    import_media: () => ({
+      error: "Unsupported file",
+      code: "probeFailed",
+      rejected: true,
+    }),
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Import files" })).toBeEnabled();
@@ -122,4 +132,252 @@ test("opens notification destinations and reveals or saves the selected recordin
   expect(bridge.callsFor("save_recording")).toEqual([{ mediaId: id }]);
   await click("library");
   await expect(page).toHaveURL("/");
+});
+
+test("draws Windows window buttons in the header and places the native maximize button over its own", async ({
+  page,
+}) => {
+  let maximized = false;
+  let focused = true;
+  const bridge = await desktop(
+    page,
+    {
+      "plugin:window|is_maximized": () => maximized,
+      "plugin:window|minimize": () => undefined,
+      "plugin:window|toggle_maximize": () => undefined,
+      "plugin:window|close": () => undefined,
+      place_maximize_button: () => undefined,
+    },
+    "controls",
+  );
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const controls = header;
+  const maximize = controls.getByRole("button", { name: "Maximize" });
+  await expect(header).toHaveCSS("app-region", "drag");
+  await expect(controls.getByRole("button", { name: "Minimize" })).toHaveCSS(
+    "app-region",
+    "no-drag",
+  );
+  await expect(page.getByRole("link", { name: "movo home" })).toHaveCSS("app-region", "no-drag");
+  const area = await maximize.boundingBox();
+  if (!area) throw new Error("Missing maximize button");
+  await expect
+    .poll(() => bridge.callsFor("place_maximize_button").at(-1))
+    .toEqual({
+      bounds: {
+        x: Math.round(area.x),
+        y: Math.round(area.y),
+        width: Math.round(area.x + area.width) - Math.round(area.x),
+        height: Math.round(area.y + area.height) - Math.round(area.y),
+      },
+    });
+  expect(area.y).toBe(0);
+  await bridge.emit("maximize-button", "over");
+  await expect(maximize).toHaveAttribute("data-pointer", "over");
+  await bridge.emit("maximize-button", "pressed");
+  await expect(maximize).toHaveAttribute("data-pointer", "pressed");
+  await bridge.emit("maximize-button", "away");
+  await maximize.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => bridge.callsFor("plugin:window|toggle_maximize")).toHaveLength(1);
+  maximized = true;
+  await bridge.emit("tauri://resize", { width: 1920, height: 1080 });
+  await expect(controls.getByRole("button", { name: "Restore" })).toBeVisible();
+  focused = false;
+  await bridge.emit("tauri://blur", focused);
+  await expect(controls.getByRole("button", { name: "Minimize" }).locator("svg")).toHaveCSS(
+    "opacity",
+    "0.55",
+  );
+  await controls.getByRole("button", { name: "Minimize" }).click();
+  await controls.getByRole("button", { name: "Close" }).click();
+  expect(bridge.callsFor("plugin:window|minimize")).toEqual([{ label: "main" }]);
+  expect(bridge.callsFor("plugin:window|close")).toEqual([{ label: "main" }]);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Polski" }).click();
+  await expect(header.getByRole("button", { name: "Przywróć" })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(header).toBeInViewport();
+});
+
+test("leaves room for the macOS window buttons and drags the window by its header", async ({
+  page,
+}) => {
+  let fullscreen = false;
+  const bridge = await desktop(
+    page,
+    {
+      "plugin:window|is_fullscreen": () => fullscreen,
+      "plugin:window|start_dragging": () => undefined,
+    },
+    "inset",
+  );
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  await expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
+  await expect(header).toHaveCSS("padding-left", "88px");
+  await expect(header.getByRole("button", { name: "Minimize" })).toHaveCount(0);
+  fullscreen = true;
+  await bridge.emit("tauri://resize", { width: 1440, height: 900 });
+  await expect(header).toHaveCSS("padding-left", "24px");
+  expect(bridge.callsFor("place_maximize_button")).toEqual([]);
+});
+
+test("asks in the app before quitting, names the running work and remembers the choice", async ({
+  page,
+}) => {
+  let saving = true;
+  let activity = { transcriptions: 1, downloads: 2, translations: 0, corrections: 0 };
+  const bridge = await desktop(page, {
+    close_window: () => {
+      if (!saving) throw new Error("Write failed");
+    },
+  });
+  let stalled = false;
+  const held: Route[] = [];
+  await page.route("**/api/activity", async (route) => {
+    if (stalled) held.push(route);
+    else await route.fulfill({ json: activity });
+  });
+  await page.goto("/");
+  await expect.poll(() => bridge.callsFor("answer_close_requests")).toHaveLength(1);
+  await bridge.emit("close-requested", null);
+  const dialog = page.getByRole("alertdialog", { name: "Quit movo?" });
+  await expect(dialog).toContainText("In progress: 1 transcription and 2 downloads.");
+  await dialog.getByRole("checkbox", { name: "Remember my choice" }).check();
+  await dialog.getByRole("button", { name: "Keep running" }).click();
+  await expect(dialog).toBeHidden();
+  saving = false;
+  activity = { transcriptions: 0, downloads: 0, translations: 0, corrections: 0 };
+  await bridge.emit("close-requested", null);
+  await expect(dialog.getByRole("checkbox", { name: "Remember my choice" })).not.toBeChecked();
+  await expect(dialog.getByText(/In progress/u)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Quit" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save your choice. Try again.");
+  expect(bridge.callsFor("close_window")).toEqual([
+    { choice: "keepRunning", remember: true },
+    { choice: "quit", remember: false },
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Polski" }).click();
+  activity = { transcriptions: 5, downloads: 0, translations: 1, corrections: 2 };
+  await bridge.emit("close-requested", null);
+  await expect(page.getByRole("alertdialog", { name: "Zakończyć movo?" })).toContainText(
+    "W toku: 5 transkrypcji, 1 tłumaczenie i 2 korekty z użyciem AI.",
+  );
+  await page.keyboard.press("Escape");
+  stalled = true;
+  await bridge.emit("close-requested", null);
+  const waiting = page.getByRole("alertdialog", { name: "Zakończyć movo?" });
+  await expect(waiting).toContainText(
+    "Trwające zadania, takie jak pobierania i transkrypcje, zostaną przerwane po zakończeniu movo.",
+  );
+  await Promise.all(held.map((route) => route.fulfill({ json: activity })));
+  await expect(waiting).toContainText("W toku: 5 transkrypcji");
+});
+
+test("replaces the browser menu with text commands in fields and selected text", async ({
+  page,
+  context,
+  request,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const title = "Context " + randomUUID();
+  const response = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+    headers: { "x-file-name": encodeURIComponent(title + ".wav") },
+  });
+  expect(response.status()).toBe(201);
+  await desktop(page);
+  await page.goto("/");
+  const menu = page.getByRole("menu");
+  const items = menu.getByRole("menuitem");
+  await page.getByRole("heading", { name: "Library" }).click({ button: "right" });
+  await expect(menu).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () =>
+        !document.body.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        ),
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: title }).click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Rename recording" }).click();
+  const field = page.getByRole("textbox", { name: "Title", exact: true });
+  await expect(field).toBeFocused();
+  await field.click({ button: "right" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(field).toBeFocused();
+  const renamed = "Pasted " + randomUUID();
+  await page.evaluate((text) => navigator.clipboard.writeText(text), renamed);
+  await field.selectText();
+  await field.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Paste" }).click();
+  await expect(field).toHaveValue(renamed);
+  await expect(field).toBeFocused();
+  await field.press("Enter");
+  await expect(page.getByRole("button", { name: renamed })).toBeVisible();
+  await page.getByRole("button", { name: "Download from link", exact: true }).click();
+  const links = page.getByRole("textbox", { name: "Add links" });
+  await links.fill("https://example.com/first");
+  await links.selectText();
+  await links.click({ button: "right" });
+  await expect(items).toHaveText(["CutCtrl+X", "CopyCtrl+C", "PasteCtrl+V", "Select allCtrl+A"]);
+  await menu.getByRole("menuitem", { name: "Copy" }).click();
+  await expect(menu).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "https://example.com/first",
+  );
+  await links.press("End");
+  await links.click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Cut" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await menu.getByRole("menuitem", { name: "Paste" }).click();
+  await expect(links).toHaveValue("https://example.com/firsthttps://example.com/first");
+  await links.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Select all" }).click();
+  await links.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Cut" }).click();
+  await expect(links).toHaveValue("");
+  await links.press("Control+z");
+  await expect(links).toHaveValue("https://example.com/firsthttps://example.com/first");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const secret = document.createElement("input");
+    secret.type = "password";
+    secret.ariaLabel = "Secret";
+    secret.value = "sk-secret";
+    document.body.append(secret);
+  });
+  const secret = page.getByLabel("Secret");
+  await secret.selectText();
+  await secret.click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Copy" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(menu.getByRole("menuitem", { name: "Cut" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(menu.getByRole("menuitem", { name: "Paste" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await secret.evaluate((element) => element.remove());
+  await page.getByRole("link", { name: "Ask" }).click();
+  const hint = page.getByText(/^Questions across everything/u);
+  await hint.evaluate((element) => getSelection()?.selectAllChildren(element));
+  await hint.click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Copy" })).toBeEnabled();
+  await expect(menu.getByRole("menuitem", { name: "Paste" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
 });

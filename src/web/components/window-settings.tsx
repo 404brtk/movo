@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Schema } from "effect";
+import { windowPreferencesKey } from "../lib/desktop-closing.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 import { Switch } from "./ui/switch.tsx";
 
@@ -10,7 +11,6 @@ const Preferences = Schema.Struct({
   closeAction: Schema.Literals(["ask", "minimize", "quit"]),
   rememberWindow: Schema.Boolean,
 });
-const queryKey = ["desktop", "window"];
 
 export function WindowSettings() {
   const { t } = useTranslation("settings");
@@ -23,14 +23,14 @@ export function WindowSettings() {
   const rememberId = useId();
   const client = useQueryClient();
   const settings = useQuery({
-    queryKey,
+    queryKey: windowPreferencesKey,
     queryFn: async () => Schema.decodeUnknownSync(Preferences)(await invoke("window_preferences")),
     staleTime: Infinity,
   });
   const save = useMutation({
     mutationFn: (preferences: typeof Preferences.Type) =>
       invoke<void>("set_window_preferences", { preferences }),
-    onSuccess: (_, preferences) => client.setQueryData(queryKey, preferences),
+    onSuccess: (_, preferences) => client.setQueryData(windowPreferencesKey, preferences),
   });
   if (settings.isError) return <p role="alert">{t("windowLoadError")}</p>;
   if (settings.isPending) return null;

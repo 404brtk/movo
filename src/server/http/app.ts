@@ -90,6 +90,7 @@ import {
 } from "../downloads/jobs.ts";
 import { createMediaDownloader, type MediaDownloader } from "../downloads/ytdlp.ts";
 import type { AppDatabase } from "../db/database.ts";
+import { readActivity } from "../activity.ts";
 import { MediaError, type MediaErrorReason } from "../media/error.ts";
 import { createMediaLibrary } from "../media/library.ts";
 import { createMediaTools, type MediaTools } from "../media-tools/tools.ts";
@@ -333,6 +334,10 @@ export function createApp(
     .get("/health", (context) => {
       database.get(sql`select 1`);
       return context.json({ status: "ok" } as const);
+    })
+    .get("/activity", (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(readActivity(database));
     })
     .get("/media-tools", async (context) => {
       context.header("Cache-Control", "no-store");
