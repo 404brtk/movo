@@ -7,3 +7,8 @@ commands.allow = ["window_preferences", "set_window_preferences", "set_desktop_l
 identifier = "allow-window-frame"
 description = "Place the native maximize button under the window controls drawn by the page."
 commands.allow = ["place_maximize_button"]
+
+[[permission]]
+identifier = "allow-close-requests"
+description = "Let the page ask whether to quit or keep running when the window is closed."
+commands.allow = ["answer_close_requests", "close_window"]

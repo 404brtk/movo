@@ -9,6 +9,7 @@ import {
   skipToken,
 } from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
+import { Activity } from "../../shared/contracts/activity.ts";
 import { importNative, type ImportFile } from "./desktop-media.ts";
 import { correctionActive, CorrectionView } from "../../shared/contracts/corrections.ts";
 import {
@@ -333,6 +334,14 @@ export const chooseCorrection = (choice: CorrectionSetting) =>
   readResponse(client.api.models.correction.$put({}, jsonBody(choice)), CorrectionSetting);
 export const chooseSpeakerLabels = (choice: SpeakerLabels) =>
   readResponse(client.api.models["speaker-labels"].$put({}, jsonBody(choice)), SpeakerLabels);
+
+export const activityOptions = queryOptions({
+  queryKey: ["activity"],
+  queryFn: ({ signal }) =>
+    readResponse(client.api.activity.$get({}, { init: { signal } }), Activity),
+  staleTime: 0,
+  retry: false,
+});
 
 export const downloadsOptions = queryOptions({
   queryKey: ["downloads"],

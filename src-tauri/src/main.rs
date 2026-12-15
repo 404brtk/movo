@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod closing;
 mod files;
 mod frame;
 mod imports;
@@ -10,7 +11,6 @@ mod preferences;
 mod service;
 
 use backend::Backend;
-use preferences::CloseAction;
 use tauri::{
     AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, tray::TrayIconBuilder,
     webview::NewWindowResponse,
@@ -25,19 +25,6 @@ fn restore(app: &AppHandle) {
             .and_then(|_| window.set_focus())
     {
         eprintln!("Could not restore movo: {error}");
-    }
-}
-
-fn keep_running(app: &AppHandle, can_hide: bool) {
-    if let Some(window) = app.get_webview_window("main") {
-        let result = if can_hide {
-            window.hide()
-        } else {
-            window.minimize()
-        };
-        if let Err(error) = result {
-            eprintln!("Could not minimize movo: {error}");
-        }
     }
 }
 
@@ -101,6 +88,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             .permission("allow-window-preferences")
             .permission("allow-file-actions")
             .permission("allow-window-frame")
+            .permission("allow-close-requests")
             .permission("core:window:allow-minimize")
             .permission("core:window:allow-toggle-maximize")
             .permission("core:window:allow-close")
@@ -113,6 +101,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     )?;
     app.manage(backend.service.clone());
     app.manage(imports::Imports::default());
+    app.manage(closing::Closing::default());
     notifications::setup(app)?;
     let menu = language::menu(app)?;
     let handle = app.clone();
@@ -128,6 +117,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     .on_page_load(|window, payload| {
         if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
             window.state::<imports::Imports>().clear();
+            window.state::<closing::Closing>().page_loading();
             frame::release(&window);
         }
     })
@@ -165,7 +155,8 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             _ => {}
         })
         .build(app);
-    let can_hide = tray.is_ok() && !cfg!(target_os = "linux");
+    app.state::<closing::Closing>()
+        .allow_hiding(tray.is_ok() && !cfg!(target_os = "linux"));
     if let Err(error) = tray {
         eprintln!("Could not create tray icon: {error}");
     }
@@ -176,27 +167,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         }
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
-            match preferences::window_preferences(handle.state()).close_action {
-                CloseAction::Quit => return handle.exit(0),
-                CloseAction::Minimize => return keep_running(&handle, can_hide),
-                CloseAction::Ask => {}
-            }
-            let app = handle.clone();
-            let labels = language::messages(&app);
-            handle
-                .dialog()
-                .message(&labels.confirm_quit)
-                .buttons(MessageDialogButtons::OkCancelCustom(
-                    labels.quit.clone(),
-                    labels.keep_running.clone(),
-                ))
-                .show(move |quit| {
-                    if quit {
-                        app.exit(0);
-                    } else {
-                        keep_running(&app, can_hide);
-                    }
-                });
+            closing::request(&handle);
         }
     });
     Ok(backend)
@@ -214,6 +185,8 @@ fn main() {
             files::save_transcript,
             files::save_recording,
             files::reveal_recording,
+            closing::answer_close_requests,
+            closing::close_window,
             frame::place_maximize_button,
             notifications::enable_notifications,
             language::set_desktop_language,

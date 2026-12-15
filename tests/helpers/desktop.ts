@@ -15,7 +15,11 @@ export async function desktop(
       calls.push({ command, args });
       const handle = handlers[command];
       if (handle) return handle(args);
-      if (command === "set_desktop_language" || command === "enable_notifications")
+      if (
+        command === "set_desktop_language" ||
+        command === "enable_notifications" ||
+        command === "answer_close_requests"
+      )
         return undefined;
       throw new Error(`Unexpected desktop command: ${command}`);
     },

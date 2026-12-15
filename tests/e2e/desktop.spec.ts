@@ -223,3 +223,44 @@ test("leaves room for the macOS window buttons and drags the window by its heade
   await expect(header).toHaveCSS("padding-left", "24px");
   expect(bridge.callsFor("place_maximize_button")).toEqual([]);
 });
+
+test("asks in the app before quitting, names the running work and remembers the choice", async ({
+  page,
+}) => {
+  let saving = true;
+  let activity = { transcriptions: 1, downloads: 2, translations: 0, corrections: 0 };
+  const bridge = await desktop(page, {
+    close_window: () => {
+      if (!saving) throw new Error("Write failed");
+    },
+  });
+  await page.route("**/api/activity", (route) => route.fulfill({ json: activity }));
+  await page.goto("/");
+  await expect.poll(() => bridge.callsFor("answer_close_requests")).toHaveLength(1);
+  await bridge.emit("close-requested", null);
+  const dialog = page.getByRole("alertdialog", { name: "Quit movo?" });
+  await expect(dialog).toContainText("In progress: 1 transcription and 2 downloads.");
+  await dialog.getByRole("checkbox", { name: "Remember my choice" }).check();
+  await dialog.getByRole("button", { name: "Keep running" }).click();
+  await expect(dialog).toBeHidden();
+  saving = false;
+  activity = { transcriptions: 0, downloads: 0, translations: 0, corrections: 0 };
+  await bridge.emit("close-requested", null);
+  await expect(dialog.getByRole("checkbox", { name: "Remember my choice" })).not.toBeChecked();
+  await expect(dialog.getByText(/In progress/u)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Quit" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save your choice. Try again.");
+  expect(bridge.callsFor("close_window")).toEqual([
+    { choice: "keepRunning", remember: true },
+    { choice: "quit", remember: false },
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Polski" }).click();
+  activity = { transcriptions: 5, downloads: 0, translations: 1, corrections: 2 };
+  await bridge.emit("close-requested", null);
+  await expect(page.getByRole("alertdialog", { name: "Zakończyć movo?" })).toContainText(
+    "W toku: 5 transkrypcji, 1 tłumaczenie i 2 korekty z użyciem AI.",
+  );
+});

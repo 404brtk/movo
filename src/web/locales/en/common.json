@@ -56,5 +56,22 @@
     "maximize": "Maximize",
     "restore": "Restore",
     "close": "Close"
+  },
+  "quit": {
+    "title": "Quit movo?",
+    "running": "In progress: {{work}}. Quitting stops this work. Keep movo running to let it finish.",
+    "unknown": "Work in progress, such as downloads and transcriptions, stops when you quit.",
+    "transcriptions_one": "{{count}} transcription",
+    "transcriptions_other": "{{count}} transcriptions",
+    "downloads_one": "{{count}} download",
+    "downloads_other": "{{count}} downloads",
+    "translations_one": "{{count}} translation",
+    "translations_other": "{{count}} translations",
+    "corrections_one": "{{count}} AI correction",
+    "corrections_other": "{{count}} AI corrections",
+    "remember": "Remember my choice",
+    "keepRunning": "Keep running",
+    "quit": "Quit",
+    "saveError": "Could not save your choice. Try again."
   }
 }
