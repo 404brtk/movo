@@ -1,12 +1,18 @@
 export type TextCommand = "cut" | "copy" | "paste" | "selectAll";
 
 export type TextTarget = {
+  element: HTMLElement | null;
   editable: boolean;
   selected: boolean;
   restore: () => void;
 };
 
 type TextField = HTMLInputElement | HTMLTextAreaElement;
+
+export const textMenuAttribute = "data-text-menu";
+
+export const focusMovesToTextMenu = ({ relatedTarget }: { relatedTarget: EventTarget | null }) =>
+  relatedTarget instanceof Element && relatedTarget.closest(`[${textMenuAttribute}]`) !== null;
 
 const isTextField = (element: Element): element is TextField =>
   (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
@@ -15,6 +21,7 @@ const isTextField = (element: Element): element is TextField =>
 function fieldTarget(field: TextField): TextTarget {
   const { selectionStart, selectionEnd, selectionDirection } = field;
   return {
+    element: field,
     editable: !field.readOnly && !field.disabled,
     selected: selectionStart !== selectionEnd,
     restore: () => {
@@ -27,6 +34,7 @@ function fieldTarget(field: TextField): TextTarget {
 function selectionTarget(selection: Selection, focus: HTMLElement | null, editable: boolean) {
   const range = selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
   return {
+    element: focus,
     editable,
     selected: Boolean(range && !range.collapsed),
     restore: () => {

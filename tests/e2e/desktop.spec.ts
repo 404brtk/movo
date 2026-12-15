@@ -306,8 +306,22 @@ test("replaces the browser menu with text commands in fields and selected text",
     ),
   ).toBe(true);
   await page.getByRole("button", { name: title }).click({ button: "right" });
-  await expect(menu.getByRole("menuitem", { name: "Rename recording" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Rename recording" }).click();
+  const field = page.getByRole("textbox", { name: "Title", exact: true });
+  await expect(field).toBeFocused();
+  await field.click({ button: "right" });
   await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(field).toBeFocused();
+  const renamed = "Pasted " + randomUUID();
+  await page.evaluate((text) => navigator.clipboard.writeText(text), renamed);
+  await field.selectText();
+  await field.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Paste" }).click();
+  await expect(field).toHaveValue(renamed);
+  await expect(field).toBeFocused();
+  await field.press("Enter");
+  await expect(page.getByRole("button", { name: renamed })).toBeVisible();
   await page.getByRole("button", { name: "Download from link", exact: true }).click();
   const links = page.getByRole("textbox", { name: "Add links" });
   await links.fill("https://example.com/first");

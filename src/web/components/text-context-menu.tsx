@@ -13,6 +13,7 @@ import {
   runTextCommand,
   type TextCommand,
   type TextTarget,
+  textMenuAttribute,
   textTargetAt,
 } from "../lib/text-commands.ts";
 import { MenuIcon } from "./menu-icon.tsx";
@@ -64,7 +65,12 @@ export function TextContextMenu() {
   return (
     <ContextMenu open={open} onOpenChange={setOpen}>
       {request ? (
-        <ContextMenuContent anchor={request.anchor} className="w-[212px]">
+        <ContextMenuContent
+          {...{ [textMenuAttribute]: "" }}
+          anchor={request.anchor}
+          finalFocus={() => request.target.element ?? true}
+          className="w-[212px]"
+        >
           {commands.map(({ command, icon, key, enabled }) => (
             <DropdownMenuItem
               key={command}

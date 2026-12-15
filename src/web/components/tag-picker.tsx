@@ -37,6 +37,7 @@ import {
 } from "./ui/dropdown-menu.tsx";
 import { Kbd } from "./ui/kbd.tsx";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { focusMovesToTextMenu } from "../lib/text-commands.ts";
 
 export const tagRowClassName =
   "group/tag relative flex h-[30px] cursor-default items-center gap-2 rounded-md pr-1 pl-1.5 outline-none select-none data-highlighted:bg-linear-to-b data-highlighted:from-primary-from data-highlighted:to-primary-to data-highlighted:text-primary-foreground data-highlighted:shadow-[inset_0_0_1px_1px_oklch(1_0_0/0.25)]";
@@ -218,7 +219,8 @@ function RenameField({ tag, onClose }: { tag: Tag; onClose: () => void }) {
               if (!update.isPending) close();
             }
           }}
-          onBlur={() => {
+          onBlur={(event) => {
+            if (focusMovesToTextMenu(event)) return;
             if (!closing.current && !update.isPending && !update.isError) save();
           }}
         />

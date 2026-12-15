@@ -30,6 +30,7 @@ import { Checkbox } from "./ui/checkbox.tsx";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./ui/context-menu.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu.tsx";
 import { Kbd } from "./ui/kbd.tsx";
+import { focusMovesToTextMenu } from "../lib/text-commands.ts";
 
 const withShift = (event: unknown) =>
   (event instanceof MouseEvent || event instanceof KeyboardEvent) && event.shiftKey;
@@ -104,7 +105,8 @@ function TitleField({
             event.stopPropagation();
             if (!rename.isPending) close(true);
           }}
-          onBlur={() => {
+          onBlur={(event) => {
+            if (focusMovesToTextMenu(event)) return;
             if (!closing.current && !rename.isPending && !rename.isError) save(false);
           }}
         />

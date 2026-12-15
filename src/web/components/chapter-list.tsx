@@ -49,6 +49,7 @@ import {
 } from "./ui/dropdown-menu.tsx";
 import { Input } from "./ui/input.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
+import { focusMovesToTextMenu } from "../lib/text-commands.ts";
 
 export interface ChapterContext {
   mediaId: string;
@@ -115,7 +116,11 @@ function ChapterEditor({
     }
   };
   const handleBlur = (event: FocusEvent<HTMLElement>) => {
-    if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) onSave();
+    if (
+      !focusMovesToTextMenu(event) &&
+      !event.currentTarget.parentElement?.contains(event.relatedTarget)
+    )
+      onSave();
   };
   return (
     <li>
