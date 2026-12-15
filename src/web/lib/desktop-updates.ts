@@ -85,24 +85,26 @@ export function useDownloadProgress(downloading: boolean) {
   return progress;
 }
 
-export function useUpdateAnnouncement() {
+const pendingUpdateOptions = queryOptions({
+  queryKey: ["desktop", "pending-update"],
+  queryFn: async () => decodeUpdate(await invoke("pending_update")),
+  networkMode: "always",
+  staleTime: Infinity,
+  refetchInterval: (query) => (query.state.data?.stage === "downloading" ? 1000 : false),
+});
+
+export function useRestorePendingUpdate() {
   const client = useQueryClient();
-  useQuery({
-    queryKey: ["desktop", "pending-update"],
-    enabled: isTauri(),
-    networkMode: "always",
-    staleTime: Infinity,
-    queryFn: async () => {
-      const pending = decodeUpdate(await invoke("pending_update"));
-      if (pending) {
-        client.setQueryData(updateOptions.queryKey, (current) =>
-          current === undefined || current?.stage === "downloading" ? pending : undefined,
-        );
-      }
-      return pending?.stage === "downloading";
-    },
-    refetchInterval: (query) => (query.state.data ? 1000 : false),
-  });
+  const pending = useQuery({ ...pendingUpdateOptions, enabled: isTauri() }).data;
+  useEffect(() => {
+    if (!pending) return;
+    client.setQueryData(updateOptions.queryKey, (current) =>
+      current === undefined || current?.stage === "downloading" ? pending : current,
+    );
+  }, [client, pending]);
+}
+
+export function useUpdateAnnouncement() {
   const { t } = useTranslation("settings");
   const navigate = useNavigate();
   const version = useUpdateChecks().data?.version;
