@@ -56,5 +56,11 @@
   "second_few": "{{count}} sekundy",
   "second_many": "{{count}} sekund",
   "second_other": "{{count}} sekundy",
-  "notifications": "Powiadomienia"
+  "notifications": "Powiadomienia",
+  "window": {
+    "minimize": "Minimalizuj",
+    "maximize": "Maksymalizuj",
+    "restore": "Przywróć",
+    "close": "Zamknij"
+  }
 }

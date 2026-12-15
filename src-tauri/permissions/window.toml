@@ -2,3 +2,8 @@
 identifier = "allow-window-preferences"
 description = "Sync the interface language and manage window preferences."
 commands.allow = ["window_preferences", "set_window_preferences", "set_desktop_language"]
+
+[[permission]]
+identifier = "allow-window-frame"
+description = "Place the native maximize button under the window controls drawn by the page."
+commands.allow = ["place_maximize_button"]

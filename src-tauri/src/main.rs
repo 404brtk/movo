@@ -2,6 +2,7 @@
 
 mod backend;
 mod files;
+mod frame;
 mod imports;
 mod language;
 mod notifications;
@@ -99,6 +100,14 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             .permission("allow-notification-preference")
             .permission("allow-window-preferences")
             .permission("allow-file-actions")
+            .permission("allow-window-frame")
+            .permission("core:window:allow-minimize")
+            .permission("core:window:allow-toggle-maximize")
+            .permission("core:window:allow-close")
+            .permission("core:window:allow-is-maximized")
+            .permission("core:window:allow-is-fullscreen")
+            .permission("core:window:allow-start-dragging")
+            .permission("core:window:allow-internal-toggle-maximize")
             .permission("core:event:allow-listen")
             .permission("core:event:allow-unlisten"),
     )?;
@@ -107,30 +116,36 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     notifications::setup(app)?;
     let menu = language::menu(app)?;
     let handle = app.clone();
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-        .title("movo")
-        .inner_size(1180.0, 800.0)
-        .visible(false)
-        .min_inner_size(420.0, 400.0)
-        .on_page_load(|window, payload| {
-            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
-                window.state::<imports::Imports>().clear();
-            }
-        })
-        .on_navigation(move |url| url.origin() == origin)
-        .on_new_window(move |url, _| {
-            if matches!(url.scheme(), "https" | "http")
-                && let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
-            {
-                eprintln!("Could not open link: {error}");
-                handle
-                    .dialog()
-                    .message(&language::messages(&handle).link_failed)
-                    .show(|_| {});
-            }
-            NewWindowResponse::Deny
-        })
-        .build()?;
+    let window = frame::style(WebviewWindowBuilder::new(
+        app,
+        "main",
+        WebviewUrl::External(url),
+    ))
+    .title("movo")
+    .inner_size(1180.0, 800.0)
+    .visible(false)
+    .min_inner_size(480.0, 400.0)
+    .on_page_load(|window, payload| {
+        if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+            window.state::<imports::Imports>().clear();
+            frame::release(&window);
+        }
+    })
+    .on_navigation(move |url| url.origin() == origin)
+    .on_new_window(move |url, _| {
+        if matches!(url.scheme(), "https" | "http")
+            && let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
+        {
+            eprintln!("Could not open link: {error}");
+            handle
+                .dialog()
+                .message(&language::messages(&handle).link_failed)
+                .show(|_| {});
+        }
+        NewWindowResponse::Deny
+    })
+    .build()?;
+    frame::attach(&window)?;
     window.show()?;
     let tray = if cfg!(target_os = "macos") {
         TrayIconBuilder::new().icon_templated(tauri::include_image!("icons/tray-template.png"))
@@ -199,6 +214,7 @@ fn main() {
             files::save_transcript,
             files::save_recording,
             files::reveal_recording,
+            frame::place_maximize_button,
             notifications::enable_notifications,
             language::set_desktop_language,
             preferences::window_preferences,

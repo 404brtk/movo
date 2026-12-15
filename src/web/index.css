@@ -4,6 +4,7 @@
 @import "@fontsource-variable/inter/opsz.css";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant framed (&:where([data-window-frame] *));
 @custom-variant selected (&:is([data-pressed], [aria-current="page"]));
 @custom-variant toggled (&:is([aria-expanded="true"], [data-active]:not([data-active="false"])));
 @custom-variant video-idle {
@@ -325,6 +326,9 @@
     @apply font-sans antialiased;
     scrollbar-gutter: stable;
     scroll-padding-top: var(--pinned-transcript, 0px);
+  }
+  html[data-window-frame] {
+    scroll-padding-top: var(--pinned-transcript, 3.5rem);
   }
 }
 

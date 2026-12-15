@@ -20,7 +20,9 @@ test("changes native preferences, restores the previous choice on failure and tr
   await close.click();
   await page.getByRole("option", { name: "Minimize to tray" }).click();
   await expect(close).toHaveText("Minimize to tray");
-  const remember = page.getByRole("switch", { name: "Remember window size and position" });
+  const remember = page.getByRole("switch", {
+    name: "Remember window size and position",
+  });
   await expect(remember).toBeEnabled();
   writable = false;
   await remember.click();
@@ -30,7 +32,9 @@ test("changes native preferences, restores the previous choice on failure and tr
     { preferences: { closeAction: "minimize", rememberWindow: true } },
     { preferences: { closeAction: "minimize", rememberWindow: false } },
   ]);
-  const notifications = page.getByRole("switch", { name: "System notifications" });
+  const notifications = page.getByRole("switch", {
+    name: "System notifications",
+  });
   await notifications.click();
   await expect(notifications).not.toBeChecked();
   await expect
@@ -45,7 +49,9 @@ test("changes native preferences, restores the previous choice on failure and tr
     .poll(() => bridge.callsFor("set_desktop_language").at(-1))
     .toEqual({ language: "pl" });
   await page.reload();
-  const restored = page.getByRole("switch", { name: "Powiadomienia systemowe" });
+  const restored = page.getByRole("switch", {
+    name: "Powiadomienia systemowe",
+  });
   await expect(restored).toBeVisible();
   await expect(restored).not.toBeChecked();
   await expect
@@ -62,7 +68,11 @@ test("queues dropped and picked files, releases tokens and shows native import e
     take_drop: () => [dropped],
     choose_media: () => [picked],
     release_media: () => undefined,
-    import_media: () => ({ error: "Unsupported file", code: "probeFailed", rejected: true }),
+    import_media: () => ({
+      error: "Unsupported file",
+      code: "probeFailed",
+      rejected: true,
+    }),
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Import files" })).toBeEnabled();
@@ -122,4 +132,94 @@ test("opens notification destinations and reveals or saves the selected recordin
   expect(bridge.callsFor("save_recording")).toEqual([{ mediaId: id }]);
   await click("library");
   await expect(page).toHaveURL("/");
+});
+
+test("draws Windows window buttons in the header and places the native maximize button over its own", async ({
+  page,
+}) => {
+  let maximized = false;
+  let focused = true;
+  const bridge = await desktop(
+    page,
+    {
+      "plugin:window|is_maximized": () => maximized,
+      "plugin:window|minimize": () => undefined,
+      "plugin:window|toggle_maximize": () => undefined,
+      "plugin:window|close": () => undefined,
+      place_maximize_button: () => undefined,
+    },
+    "controls",
+  );
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const controls = header;
+  const maximize = controls.getByRole("button", { name: "Maximize" });
+  await expect(header).toHaveCSS("app-region", "drag");
+  await expect(controls.getByRole("button", { name: "Minimize" })).toHaveCSS(
+    "app-region",
+    "no-drag",
+  );
+  await expect(page.getByRole("link", { name: "movo home" })).toHaveCSS("app-region", "no-drag");
+  const area = await maximize.boundingBox();
+  if (!area) throw new Error("Missing maximize button");
+  await expect
+    .poll(() => bridge.callsFor("place_maximize_button").at(-1))
+    .toEqual({
+      bounds: {
+        x: Math.round(area.x),
+        y: Math.round(area.y),
+        width: Math.round(area.x + area.width) - Math.round(area.x),
+        height: Math.round(area.y + area.height) - Math.round(area.y),
+      },
+    });
+  expect(area.y).toBe(0);
+  await bridge.emit("maximize-button", "over");
+  await expect(maximize).toHaveAttribute("data-pointer", "over");
+  await bridge.emit("maximize-button", "pressed");
+  await expect(maximize).toHaveAttribute("data-pointer", "pressed");
+  await bridge.emit("maximize-button", "away");
+  await maximize.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => bridge.callsFor("plugin:window|toggle_maximize")).toHaveLength(1);
+  maximized = true;
+  await bridge.emit("tauri://resize", { width: 1920, height: 1080 });
+  await expect(controls.getByRole("button", { name: "Restore" })).toBeVisible();
+  focused = false;
+  await bridge.emit("tauri://blur", focused);
+  await expect(controls.getByRole("button", { name: "Minimize" }).locator("svg")).toHaveCSS(
+    "opacity",
+    "0.55",
+  );
+  await controls.getByRole("button", { name: "Minimize" }).click();
+  await controls.getByRole("button", { name: "Close" }).click();
+  expect(bridge.callsFor("plugin:window|minimize")).toEqual([{ label: "main" }]);
+  expect(bridge.callsFor("plugin:window|close")).toEqual([{ label: "main" }]);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Polski" }).click();
+  await expect(header.getByRole("button", { name: "Przywróć" })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(header).toBeInViewport();
+});
+
+test("leaves room for the macOS window buttons and drags the window by its header", async ({
+  page,
+}) => {
+  let fullscreen = false;
+  const bridge = await desktop(
+    page,
+    {
+      "plugin:window|is_fullscreen": () => fullscreen,
+      "plugin:window|start_dragging": () => undefined,
+    },
+    "inset",
+  );
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  await expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
+  await expect(header).toHaveCSS("padding-left", "88px");
+  await expect(header.getByRole("button", { name: "Minimize" })).toHaveCount(0);
+  fullscreen = true;
+  await bridge.emit("tauri://resize", { width: 1440, height: 900 });
+  await expect(header).toHaveCSS("padding-left", "24px");
+  expect(bridge.callsFor("place_maximize_button")).toEqual([]);
 });

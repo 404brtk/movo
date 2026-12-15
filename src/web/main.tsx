@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen.ts";
+import { windowFrame } from "./lib/window-frame.ts";
 import "./index.css";
 
 function updateDocumentLanguage() {
@@ -16,6 +17,7 @@ function updateDocumentLanguage() {
     ?.setAttribute("content", i18n.t("description"));
 }
 updateDocumentLanguage();
+if (windowFrame) document.documentElement.dataset.windowFrame = windowFrame;
 i18n.on("languageChanged", updateDocumentLanguage);
 
 const queryClient = new QueryClient();
