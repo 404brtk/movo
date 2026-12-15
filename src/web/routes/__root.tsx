@@ -4,6 +4,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { AppHeader } from "../components/app-header.tsx";
 import { NotFound } from "../components/not-found.tsx";
 import { QuitDialog } from "../components/quit-dialog.tsx";
+import { TextContextMenu } from "../components/text-context-menu.tsx";
 import { ToastProvider } from "../components/toaster.tsx";
 import { useDesktopNotifications } from "../lib/desktop-notifications.ts";
 
@@ -20,7 +21,12 @@ function Root() {
         <AppHeader />
         <Outlet />
       </div>
-      {isTauri() ? <QuitDialog /> : null}
+      {isTauri() ? (
+        <>
+          <QuitDialog />
+          <TextContextMenu />
+        </>
+      ) : null}
     </ToastProvider>
   );
 }

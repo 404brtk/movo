@@ -73,5 +73,13 @@
     "keepRunning": "Keep running",
     "quit": "Quit",
     "saveError": "Could not save your choice. Try again."
+  },
+  "text": {
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "failed": "Could not use the clipboard",
+    "failedDescription": "Try again, or use the keyboard shortcut."
   }
 }

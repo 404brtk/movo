@@ -87,5 +87,13 @@
     "keepRunning": "Pozostaw w tle",
     "quit": "Zakończ",
     "saveError": "Nie udało się zapisać wyboru. Spróbuj ponownie."
+  },
+  "text": {
+    "cut": "Wytnij",
+    "copy": "Kopiuj",
+    "paste": "Wklej",
+    "selectAll": "Zaznacz wszystko",
+    "failed": "Nie udało się użyć schowka",
+    "failedDescription": "Spróbuj ponownie lub użyj skrótu klawiszowego."
   }
 }

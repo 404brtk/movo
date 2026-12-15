@@ -114,6 +114,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     .inner_size(1180.0, 800.0)
     .visible(false)
     .min_inner_size(480.0, 400.0)
+    .enable_clipboard_access()
     .on_page_load(|window, payload| {
         if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
             window.state::<imports::Imports>().clear();

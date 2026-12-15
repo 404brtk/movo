@@ -264,3 +264,70 @@ test("asks in the app before quitting, names the running work and remembers the 
     "W toku: 5 transkrypcji, 1 tłumaczenie i 2 korekty z użyciem AI.",
   );
 });
+
+test("replaces the browser menu with text commands in fields and selected text", async ({
+  page,
+  context,
+  request,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const title = "Context " + randomUUID();
+  const response = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+    headers: { "x-file-name": encodeURIComponent(title + ".wav") },
+  });
+  expect(response.status()).toBe(201);
+  await desktop(page);
+  await page.goto("/");
+  const menu = page.getByRole("menu");
+  const items = menu.getByRole("menuitem");
+  await page.getByRole("heading", { name: "Library" }).click({ button: "right" });
+  await expect(menu).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () =>
+        !document.body.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        ),
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: title }).click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Rename recording" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Download from link", exact: true }).click();
+  const links = page.getByRole("textbox", { name: "Add links" });
+  await links.fill("https://example.com/first");
+  await links.selectText();
+  await links.click({ button: "right" });
+  await expect(items).toHaveText(["CutCtrl+X", "CopyCtrl+C", "PasteCtrl+V", "Select allCtrl+A"]);
+  await menu.getByRole("menuitem", { name: "Copy" }).click();
+  await expect(menu).toHaveCount(0);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "https://example.com/first",
+  );
+  await links.press("End");
+  await links.click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Cut" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await menu.getByRole("menuitem", { name: "Paste" }).click();
+  await expect(links).toHaveValue("https://example.com/firsthttps://example.com/first");
+  await links.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Select all" }).click();
+  await links.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Cut" }).click();
+  await expect(links).toHaveValue("");
+  await links.press("Control+z");
+  await expect(links).toHaveValue("https://example.com/firsthttps://example.com/first");
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Ask" }).click();
+  const hint = page.getByText(/^Questions across everything/u);
+  await hint.evaluate((element) => getSelection()?.selectAllChildren(element));
+  await hint.click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Copy" })).toBeEnabled();
+  await expect(menu.getByRole("menuitem", { name: "Paste" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+});
