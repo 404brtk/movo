@@ -23,7 +23,7 @@ function fieldTarget(field: TextField): TextTarget {
   return {
     element: field,
     editable: !field.readOnly && !field.disabled,
-    selected: selectionStart !== selectionEnd,
+    selected: field.type !== "password" && selectionStart !== selectionEnd,
     restore: () => {
       field.focus({ preventScroll: true });
       field.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);

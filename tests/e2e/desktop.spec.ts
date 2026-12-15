@@ -349,6 +349,27 @@ test("replaces the browser menu with text commands in fields and selected text",
   await links.press("Control+z");
   await expect(links).toHaveValue("https://example.com/firsthttps://example.com/first");
   await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const secret = document.createElement("input");
+    secret.type = "password";
+    secret.ariaLabel = "Secret";
+    secret.value = "sk-secret";
+    document.body.append(secret);
+  });
+  const secret = page.getByLabel("Secret");
+  await secret.selectText();
+  await secret.click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Copy" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(menu.getByRole("menuitem", { name: "Cut" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(menu.getByRole("menuitem", { name: "Paste" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await secret.evaluate((element) => element.remove());
   await page.getByRole("link", { name: "Ask" }).click();
   const hint = page.getByText(/^Questions across everything/u);
   await hint.evaluate((element) => getSelection()?.selectAllChildren(element));
