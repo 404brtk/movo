@@ -44,6 +44,7 @@ pub fn request(app: &AppHandle) {
         CloseAction::Quit => finish(app, Choice::Quit),
         CloseAction::Minimize => finish(app, Choice::KeepRunning),
         CloseAction::Ask if app.state::<Closing>().page_answers.load(Ordering::Relaxed) => {
+            crate::restore(app);
             if let Err(error) = app.emit("close-requested", ()) {
                 eprintln!("Could not ask the page about closing: {error}");
                 ask_natively(app);
