@@ -53,7 +53,7 @@ function UpdateStatus() {
                 href={releaseNotesUrl(available.version)}
                 target="_blank"
                 rel="noreferrer"
-                className="font-medium text-foreground underline-offset-2 hover:underline"
+                className="text-foreground underline decoration-border-strong underline-offset-3"
               >
                 {t("updates.notes")}
               </a>
