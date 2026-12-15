@@ -175,6 +175,30 @@ test("reports a failed manual update check while offline", async ({ page }) => {
   expect(bridge.callsFor("check_update")).toEqual([{}]);
 });
 
+test("checks for a newer version when a pending offer loads before preferences", async ({
+  page,
+}) => {
+  let releasePreferences: (() => void) | undefined;
+  const preferencesReady = new Promise<void>((resolve) => {
+    releasePreferences = resolve;
+  });
+  const bridge = await desktop(page, {
+    window_preferences: async () => {
+      await preferencesReady;
+      return { closeAction: "ask", rememberWindow: true, checkUpdates: true };
+    },
+    "plugin:app|version": () => "0.1.0",
+    pending_update: () => ({ version: "0.2.0", stage: "available" }),
+    check_update: () => ({ version: "0.3.0", stage: "available" }),
+  });
+  await page.goto("/settings");
+  await expect(page.getByText("Version 0.2.0 is available.")).toBeVisible();
+  expect(bridge.callsFor("check_update")).toEqual([]);
+  releasePreferences?.();
+  await expect(page.getByText("Version 0.3.0 is available.")).toBeVisible();
+  expect(bridge.callsFor("check_update")).toEqual([{}]);
+});
+
 test("restores a downloaded update after reload without checking for updates", async ({ page }) => {
   let ready = false;
   const bridge = await desktop(page, {

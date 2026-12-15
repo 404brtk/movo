@@ -98,9 +98,11 @@ export function useRestorePendingUpdate() {
   const pending = useQuery({ ...pendingUpdateOptions, enabled: isTauri() }).data;
   useEffect(() => {
     if (!pending) return;
-    client.setQueryData(updateOptions.queryKey, (current) =>
-      current === undefined || current?.stage === "downloading" ? pending : current,
-    );
+    const current = client.getQueryState(updateOptions.queryKey);
+    if (current?.data !== undefined && current.data?.stage !== "downloading") return;
+    client.setQueryData(updateOptions.queryKey, pending, {
+      updatedAt: current?.dataUpdatedAt ?? 0,
+    });
   }, [client, pending]);
 }
 
