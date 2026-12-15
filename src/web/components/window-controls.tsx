@@ -88,7 +88,7 @@ export function WindowControls() {
           icon={Cancel01Icon}
           iconSize={16}
           danger
-          className="w-14 justify-start pl-1"
+          className="w-[47px] justify-start pl-1"
           onClick={() => run(appWindow.close())}
         />
       </div>
