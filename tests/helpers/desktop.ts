@@ -11,6 +11,7 @@ export async function desktop(page: Page, handlers: Record<string, Handler> = {}
       calls.push({ command, args });
       const handle = handlers[command];
       if (handle) return handle(args);
+      if (command === "pending_update") return null;
       if (command === "set_desktop_language" || command === "enable_notifications")
         return undefined;
       throw new Error(`Unexpected desktop command: ${command}`);

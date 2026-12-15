@@ -1,12 +1,6 @@
 use crate::{backend::RunningBackend, preferences};
 use serde::Serialize;
-use std::{
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
+use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -51,12 +45,42 @@ impl Pending {
 #[derive(Default)]
 pub struct Updates {
     pending: Mutex<Option<Pending>>,
-    installing: AtomicBool,
+    lifecycle: Mutex<Lifecycle>,
+}
+
+#[derive(Default)]
+struct Lifecycle {
+    installing: bool,
+    service_failed: bool,
 }
 
 impl Updates {
     pub fn installing(&self) -> bool {
-        self.installing.load(Ordering::Acquire)
+        self.lifecycle.lock().unwrap().installing
+    }
+
+    pub fn report_service_failure(&self) -> bool {
+        let mut lifecycle = self.lifecycle.lock().unwrap();
+        lifecycle.service_failed = true;
+        !lifecycle.installing
+    }
+
+    fn begin_install(&self) -> Result<(), String> {
+        let mut lifecycle = self.lifecycle.lock().unwrap();
+        if lifecycle.installing {
+            return Err("The update is already being installed.".into());
+        }
+        if lifecycle.service_failed {
+            return Err("The local service has stopped.".into());
+        }
+        lifecycle.installing = true;
+        Ok(())
+    }
+
+    fn restart_after_failure(&self) -> bool {
+        let mut lifecycle = self.lifecycle.lock().unwrap();
+        lifecycle.installing = lifecycle.service_failed;
+        lifecycle.installing
     }
 }
 
@@ -68,6 +92,16 @@ fn percent(received: usize, total: u64) -> u8 {
 
 fn keeps(download: &Download, version: &str, found: Option<&str>) -> bool {
     !matches!(download, Download::Idle) || found == Some(version)
+}
+
+#[tauri::command]
+pub async fn pending_update(app: AppHandle) -> Option<AvailableUpdate> {
+    app.state::<Updates>()
+        .pending
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(Pending::summary)
 }
 
 #[tauri::command]
@@ -85,7 +119,7 @@ pub async fn check_update(
         })
         .on_before_exit(move || {
             handle.state::<RunningBackend>().stop();
-            preferences::finish(&handle);
+            preferences::finish_update(&handle);
             handle.cleanup_before_exit();
         })
         .build()
@@ -168,9 +202,9 @@ pub async fn download_update(
 
 #[tauri::command]
 pub async fn install_update(app: AppHandle, updates: State<'_, Updates>) -> Result<(), String> {
-    if updates.installing.swap(true, Ordering::AcqRel) {
-        return Err("The update is already being installed.".into());
-    }
+    updates.begin_install()?;
+    let backend = app.state::<RunningBackend>();
+    let env = app.env();
     let result = {
         let pending = updates.pending.lock().unwrap();
         match pending.as_ref() {
@@ -185,10 +219,10 @@ pub async fn install_update(app: AppHandle, updates: State<'_, Updates>) -> Resu
     };
     if result.is_ok() {
         app.request_restart();
-    } else if !app.state::<RunningBackend>().is_running() {
-        tauri::process::restart(&app.env());
-    } else {
-        updates.installing.store(false, Ordering::Release);
+    } else if !backend.is_running() {
+        tauri::process::restart(&env);
+    } else if updates.restart_after_failure() {
+        app.request_restart();
     }
     result
 }

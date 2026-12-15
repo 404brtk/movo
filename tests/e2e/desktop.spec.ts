@@ -154,6 +154,54 @@ test("opens notification destinations and reveals or saves the selected recordin
   await expect(page).toHaveURL("/");
 });
 
+test("reports a failed manual update check while offline", async ({ page }) => {
+  const bridge = await desktop(page, {
+    window_preferences: () => ({
+      closeAction: "ask",
+      rememberWindow: true,
+      checkUpdates: false,
+    }),
+    "plugin:app|version": () => "0.1.0",
+    check_update: () => {
+      throw new Error("Network unreachable");
+    },
+  });
+  await page.goto("/settings");
+  await expect(page.getByRole("switch", { name: "Check for updates automatically" })).toBeEnabled();
+  await page.context().setOffline(true);
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await page.getByRole("button", { name: "Check for updates", exact: true }).click();
+  await expect(page.getByText("Could not check for updates. Try again later.")).toBeVisible();
+  expect(bridge.callsFor("check_update")).toEqual([{}]);
+});
+
+test("restores a downloaded update after reload without checking for updates", async ({ page }) => {
+  let ready = false;
+  const bridge = await desktop(page, {
+    window_preferences: () => ({
+      closeAction: "ask",
+      rememberWindow: true,
+      checkUpdates: false,
+    }),
+    "plugin:app|version": () => "0.1.0",
+    pending_update: () => (ready ? { version: "0.2.0", stage: "ready" } : null),
+    check_update: () => ({ version: "0.2.0", stage: "available" }),
+    download_update: () => {
+      ready = true;
+      return { version: "0.2.0", stage: "ready" };
+    },
+  });
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Check for updates", exact: true }).click();
+  await page.getByRole("button", { name: "Download update" }).click();
+  const restart = page.getByRole("button", { name: "Restart to update" });
+  await expect(restart).toBeEnabled();
+  await page.reload();
+  await expect(restart).toBeEnabled();
+  expect(bridge.callsFor("check_update")).toEqual([{}]);
+  expect(bridge.callsFor("download_update")).toEqual([{}]);
+});
+
 test("announces an update, retries a failed download and restarts offline only after confirmation", async ({
   page,
 }) => {

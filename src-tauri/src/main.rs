@@ -42,6 +42,12 @@ fn keep_running(app: &AppHandle, can_hide: bool) {
 }
 
 fn service_error(app: &AppHandle, message: String) {
+    if !app.state::<updates::Updates>().report_service_failure() {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
     let handle = app.clone();
     let labels = language::messages(app);
     app.dialog()
@@ -81,9 +87,6 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             }
         },
         move || {
-            if let Some(window) = handle.get_webview_window("main") {
-                let _ = window.hide();
-            }
             service_error(&handle, language::messages(&handle).service_stopped.clone());
         },
     )?;
@@ -205,6 +208,7 @@ fn main() {
             language::set_desktop_language,
             preferences::window_preferences,
             preferences::set_window_preferences,
+            updates::pending_update,
             updates::check_update,
             updates::download_update,
             updates::install_update

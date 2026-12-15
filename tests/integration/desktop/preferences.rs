@@ -1,6 +1,26 @@
 use super::*;
 
 #[test]
+fn update_exit_saves_geometry_only_while_remembering_the_window() {
+    let temp = tempfile::tempdir().unwrap();
+    let settings = Settings::load(temp.path().to_owned()).unwrap();
+    let file = settings.window_file();
+    settings.finish_window(|flags| {
+        assert!(flags.contains(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED));
+        fs::write(&file, "{}").unwrap();
+    });
+    assert!(file.exists());
+    settings
+        .save(Preferences {
+            remember_window: false,
+            ..Preferences::default()
+        })
+        .unwrap();
+    settings.finish_window(|_| panic!("Window state should not be saved"));
+    assert!(!file.exists());
+}
+
+#[test]
 fn preferences_survive_restarts_and_failed_writes_do_not_change_the_active_choice() {
     let temp = tempfile::tempdir().unwrap();
     let load = || Settings::load(temp.path().to_owned()).unwrap();
