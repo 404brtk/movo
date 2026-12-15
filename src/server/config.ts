@@ -11,15 +11,18 @@ export function readPort(value: string | undefined) {
   return Schema.decodeUnknownSync(Port)(Number(value ?? "4310"));
 }
 
+const loopback = "127.0.0.1";
 const ServerConfig = Schema.Struct({
+  hostname: Schema.Literals([loopback, "0.0.0.0"]),
   dataDirectory: Schema.String.check(Schema.isMinLength(1)),
   ffprobePath: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
   ffmpegPath: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
   ytdlpPath: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
 });
 
-export function readServerConfig(environment: NodeJS.ProcessEnv) {
+export function readServerConfig(environment: NodeJS.ProcessEnv, { desktop = false } = {}) {
   const config = Schema.decodeUnknownSync(ServerConfig)({
+    hostname: desktop ? loopback : (environment.MOVO_BIND_ADDRESS ?? loopback),
     dataDirectory: environment.MOVO_DATA_DIR ?? join(homedir(), ".movo"),
     ffprobePath: environment.FFPROBE_PATH,
     ffmpegPath: environment.FFMPEG_PATH,

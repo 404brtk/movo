@@ -1,0 +1,4 @@
+services:
+  movo:
+    image: ghcr.io/404brtk/movo:cuda
+    gpus: all

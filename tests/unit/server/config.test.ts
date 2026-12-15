@@ -6,6 +6,7 @@ import { readPort, readServerConfig } from "../../../src/server/config.ts";
 describe("server configuration", () => {
   it("uses a local data directory and a nonprivileged default port", () => {
     expect(readServerConfig({})).toEqual({
+      hostname: "127.0.0.1",
       port: 4310,
       dataDirectory: join(homedir(), ".movo"),
       databasePath: join(homedir(), ".movo", "app.sqlite"),
@@ -24,9 +25,25 @@ describe("server configuration", () => {
     expect(() => readServerConfig({ MOVO_DATA_DIR: "./data" })).toThrow("must be an absolute path");
   });
 
-  it("honors MOVO_DATA_DIR and PORT overrides", () => {
+  it.each(["0.0.0.0", "example.com"])("keeps desktop on loopback despite %s", (address) => {
+    const config = readServerConfig({ MOVO_BIND_ADDRESS: address }, { desktop: true });
+    expect(config.hostname).toBe("127.0.0.1");
+  });
+
+  it("rejects an unsupported bind address", () => {
+    expect(() => readServerConfig({ MOVO_BIND_ADDRESS: "example.com" })).toThrow(/Expected/u);
+  });
+
+  it("honors data directory, bind address and port overrides", () => {
     const dataDirectory = join(homedir(), "custom-movo-data");
-    expect(readServerConfig({ MOVO_DATA_DIR: dataDirectory, PORT: "4500" })).toEqual({
+    expect(
+      readServerConfig({
+        MOVO_DATA_DIR: dataDirectory,
+        MOVO_BIND_ADDRESS: "0.0.0.0",
+        PORT: "4500",
+      }),
+    ).toEqual({
+      hostname: "0.0.0.0",
       port: 4500,
       dataDirectory,
       databasePath: join(dataDirectory, "app.sqlite"),
