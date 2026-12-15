@@ -1,10 +1,10 @@
 #[cfg(windows)]
 mod maximize_button;
 
-use serde::Deserialize;
 use tauri::{Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 
-#[derive(Deserialize)]
+#[cfg(windows)]
+#[derive(serde::Deserialize)]
 pub struct Bounds {
     x: i32,
     y: i32,
@@ -12,20 +12,31 @@ pub struct Bounds {
     height: i32,
 }
 
+#[cfg(windows)]
 pub fn style<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
-    #[cfg(windows)]
-    let builder = builder
+    builder
         .decorations(false)
         .scroll_bar_style(tauri::webview::ScrollBarStyle::FluentOverlay)
-        .initialization_script(r#"window.movoWindowFrame = "controls";"#);
-    #[cfg(target_os = "macos")]
-    let builder = builder
+        .initialization_script(r#"window.movoWindowFrame = "controls";"#)
+}
+
+#[cfg(target_os = "macos")]
+pub fn style<'a, R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         .traffic_light_position(tauri::LogicalPosition::new(20.0, 22.0))
-        .initialization_script(r#"window.movoWindowFrame = "inset";"#);
+        .initialization_script(r#"window.movoWindowFrame = "inset";"#)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn style<'a, R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
     builder
 }
 
@@ -50,6 +61,7 @@ pub fn release(_window: &WebviewWindow) {
     }
 }
 
+#[cfg(windows)]
 #[tauri::command]
 pub fn place_maximize_button(window: WebviewWindow, bounds: Option<Bounds>) -> Result<(), String> {
     if bounds
@@ -66,9 +78,4 @@ fn place(window: &WebviewWindow, bounds: Option<Bounds>) -> Result<(), String> {
     let parent = window.hwnd().map_err(|error| error.to_string())?;
     maximize_button::place(parent, bounds)
         .map_err(|error| format!("Could not place the maximize button. {error}"))
-}
-
-#[cfg(not(windows))]
-fn place(_window: &WebviewWindow, _bounds: Option<Bounds>) -> Result<(), String> {
-    Err("The system draws the window buttons on this platform.".into())
 }

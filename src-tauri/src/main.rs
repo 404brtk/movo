@@ -188,6 +188,7 @@ fn main() {
             files::reveal_recording,
             closing::answer_close_requests,
             closing::close_window,
+            #[cfg(windows)]
             frame::place_maximize_button,
             notifications::enable_notifications,
             language::set_desktop_language,
