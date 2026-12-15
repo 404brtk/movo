@@ -33,7 +33,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzQkM3MkQwNkM2REYyNzQKUldSMDhtMXMwSEs4UStiQlNuaW1LZ3hoZGNjQ2svckVEUHhtOGZibFRoRHlQUnhTM3lBcDhSZjUK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdBMUI2RDcwNTk1NDZDQTkKUldTcGJGUlpjRzBiZWc4WUtSWTBQK2N2dmFXZElXK1VBdnkvOUp6T3RrcnVOb2pMa0h4aEY3VUYK",
       "endpoints": ["https://github.com/404brtk/movo/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
