@@ -31,7 +31,7 @@ type DesktopServices = {
   tools: Pick<MediaTools, "resolve">;
 };
 
-export function desktopOperation(
+function desktopOperation(
   command: Exclude<typeof DesktopCommand.Type, { type: "cancel" }>,
   { library, transcriptions, tools }: DesktopServices,
   signal: AbortSignal,

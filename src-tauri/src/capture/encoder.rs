@@ -208,3 +208,7 @@ fn write(input: ChildStdin, messages: Receiver<Message>, format: Format) -> io::
     }
     output.flush()
 }
+
+#[cfg(test)]
+#[path = "../../../tests/integration/desktop/capture/encoder.rs"]
+mod tests;

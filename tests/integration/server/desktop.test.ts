@@ -88,9 +88,22 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
   await expect(send({ tagIds: ["invalid"] })).resolves.toMatchObject({ rejected: false });
   await expect(send({ transcribe: true })).resolves.toMatchObject({ error: expect.any(String) });
   await expect(send({}, true)).resolves.toMatchObject({ error: "Import cancelled." });
+  await expect(send({ type: "prepareCapture", transcribe: true })).resolves.toMatchObject({
+    error: expect.any(String),
+  });
+  await expect(send({ type: "prepareCapture" })).resolves.toEqual({
+    ffmpeg: expect.stringMatching(/ffmpeg(\.exe)?$/u),
+  });
   expect(await (await fetch(api + "/media")).json()).toMatchObject({ items: [] });
-  const { item } = Schema.decodeUnknownSync(Schema.Struct({ item: MediaItem }))(await send({}));
-  expect(item).toMatchObject({ originalName: "Próba 1.wav", tags: [{ id: tag.id }] });
+  const name = "Spotify, 16 Dec 2026, 21.40.wav";
+  const { item } = Schema.decodeUnknownSync(Schema.Struct({ item: MediaItem }))(
+    await send({ name }),
+  );
+  expect(item).toMatchObject({
+    title: "Spotify, 16 Dec 2026, 21.40",
+    originalName: name,
+    tags: [{ id: tag.id }],
+  });
   expect(await readdir(join(directory, "media"))).toHaveLength(1);
   expect(await readFile(path)).toEqual(await readFile(fixture));
   const stored = await fetch(`${api}/media/${item.id}/file`);
