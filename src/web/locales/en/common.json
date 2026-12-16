@@ -69,6 +69,7 @@
     "translations_other": "{{count}} translations",
     "corrections_one": "{{count}} AI correction",
     "corrections_other": "{{count}} AI corrections",
+    "capture": "an audio capture",
     "remember": "Remember my choice",
     "keepRunning": "Keep running",
     "quit": "Quit",
@@ -81,5 +82,23 @@
     "selectAll": "Select all",
     "failed": "Could not use the clipboard",
     "failedDescription": "Try again, or use the keyboard shortcut."
+  },
+  "capture": {
+    "title": "Audio capture",
+    "capturing": "Capturing",
+    "starting": "Starting capture…",
+    "saving": "Saving capture…",
+    "failed": "Capture not saved",
+    "system": "Whole system",
+    "level": "Sound level",
+    "noSound": "No sound yet. Make sure {{source}} is playing.",
+    "noSoundSystem": "No sound yet. Make sure something is playing.",
+    "macPermission": "If it stays silent, allow movo to record system audio in System Settings → Privacy & Security.",
+    "stop": "Stop and save",
+    "discard": "Discard",
+    "retry": "Save again",
+    "saved": "Saved “{{title}}”",
+    "open": "Open",
+    "playerPaused": "Playback is paused while movo captures audio."
   }
 }

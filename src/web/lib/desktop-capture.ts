@@ -1,0 +1,138 @@
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InvokeArgs, invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { Schema } from "effect";
+import { useEffect, useState } from "react";
+import { ApiErrorResponse, MediaItem } from "../../shared/contracts/media.ts";
+import { ApiError, mediaItemOptions, mediaListKey, tagsOptions } from "./api.ts";
+
+export const CaptureApplication = Schema.Struct({ id: Schema.String, name: Schema.String });
+export type CaptureApplication = typeof CaptureApplication.Type;
+
+const CaptureSupport = Schema.NullOr(Schema.Literals(["windows", "macos", "pipewire"]));
+export const CaptureStatus = Schema.Union([
+  Schema.Struct({ state: Schema.Literals(["idle", "starting"]) }),
+  Schema.Struct({
+    state: Schema.Literal("recording"),
+    title: Schema.String,
+    source: Schema.NullOr(Schema.String),
+    startedAt: Schema.Number,
+  }),
+  Schema.Struct({ state: Schema.Literal("saving"), title: Schema.String }),
+  Schema.Struct({ state: Schema.Literal("failed"), title: Schema.String, error: ApiErrorResponse }),
+]);
+export type CaptureStatus = typeof CaptureStatus.Type;
+const Level = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
+const silentLevel = 0.001;
+
+const desktop = isTauri();
+const decodeStatus = Schema.decodeUnknownSync(CaptureStatus);
+
+async function command<T>(name: string, decode: (value: unknown) => T, args?: InvokeArgs) {
+  try {
+    return decode(await invoke(name, args));
+  } catch (cause) {
+    if (Schema.is(ApiErrorResponse)(cause)) throw new ApiError(500, cause, cause);
+    throw cause;
+  }
+}
+
+export const captureSupportOptions = queryOptions({
+  queryKey: ["desktop", "capture", "support"],
+  queryFn: () => command("capture_support", Schema.decodeUnknownSync(CaptureSupport)),
+  enabled: desktop,
+  staleTime: Infinity,
+  networkMode: "always",
+});
+
+export const captureSourcesOptions = queryOptions({
+  queryKey: ["desktop", "capture", "sources"],
+  queryFn: () =>
+    command("capture_sources", Schema.decodeUnknownSync(Schema.Array(CaptureApplication))),
+  networkMode: "always",
+  refetchInterval: 2000,
+});
+
+export const captureStatusOptions = queryOptions({
+  queryKey: ["desktop", "capture", "status"],
+  queryFn: () => command("capture_status", decodeStatus),
+  enabled: desktop,
+  staleTime: Infinity,
+  networkMode: "always",
+});
+
+export function useCaptureStatusEvents() {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!desktop) return undefined;
+    const listener = listen("capture-status", ({ payload }) =>
+      client.setQueryData(captureStatusOptions.queryKey, decodeStatus(payload)),
+    );
+    void listener.catch(reportError);
+    return () => {
+      void listener.then((unlisten) => unlisten()).catch(reportError);
+    };
+  }, [client]);
+}
+
+export function useCaptureStatus() {
+  return useQuery(captureStatusOptions).data ?? { state: "idle" as const };
+}
+
+export function useCapturing() {
+  const { state } = useCaptureStatus();
+  return state === "starting" || state === "recording";
+}
+
+export function useCaptureLevel() {
+  const [level, setLevel] = useState({ level: 0, heard: false });
+  useEffect(() => {
+    const listener = listen("capture-level", ({ payload }) => {
+      const next = Schema.decodeUnknownSync(Level)(payload);
+      setLevel((current) => ({ level: next, heard: current.heard || next > silentLevel }));
+    });
+    void listener.catch(reportError);
+    return () => {
+      void listener.then((unlisten) => unlisten()).catch(reportError);
+    };
+  }, []);
+  return level;
+}
+
+export type CaptureRequest = {
+  application: CaptureApplication | null;
+  title: string;
+  transcribe: boolean;
+  tagIds: readonly string[];
+};
+
+export function useStartCapture() {
+  return useMutation({
+    networkMode: "always",
+    mutationFn: (request: CaptureRequest) =>
+      command("start_capture", () => undefined, { ...request, tagIds: [...request.tagIds] }),
+  });
+}
+
+function useSavedCapture(name: "stop_capture" | "retry_capture") {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: () => command(name, Schema.decodeUnknownSync(MediaItem)),
+    onSuccess: (item) => {
+      client.setQueryData(mediaItemOptions(item.id).queryKey, item);
+      void client.invalidateQueries({ queryKey: mediaListKey });
+      if (item.tags.length > 0) void client.invalidateQueries({ queryKey: tagsOptions.queryKey });
+    },
+  });
+}
+
+export const useStopCapture = () => useSavedCapture("stop_capture");
+export const useRetryCapture = () => useSavedCapture("retry_capture");
+
+export function useDiscardCapture() {
+  return useMutation({
+    networkMode: "always",
+    mutationFn: () => command("discard_capture", () => undefined),
+  });
+}

@@ -83,6 +83,7 @@
     "corrections_few": "{{count}} korekty z użyciem AI",
     "corrections_many": "{{count}} korekt z użyciem AI",
     "corrections_other": "{{count}} korekty z użyciem AI",
+    "capture": "przechwytywanie dźwięku",
     "remember": "Zapamiętaj wybór",
     "keepRunning": "Pozostaw w tle",
     "quit": "Zakończ",
@@ -95,5 +96,23 @@
     "selectAll": "Zaznacz wszystko",
     "failed": "Nie udało się użyć schowka",
     "failedDescription": "Spróbuj ponownie lub użyj skrótu klawiszowego."
+  },
+  "capture": {
+    "title": "Przechwytywanie dźwięku",
+    "capturing": "Przechwytywanie",
+    "starting": "Rozpoczynanie przechwytywania…",
+    "saving": "Zapisywanie przechwycenia…",
+    "failed": "Nie zapisano przechwycenia",
+    "system": "Cały system",
+    "level": "Poziom dźwięku",
+    "noSound": "Jeszcze nic nie słychać. Upewnij się, że {{source}} odtwarza dźwięk.",
+    "noSoundSystem": "Jeszcze nic nie słychać. Upewnij się, że coś jest odtwarzane.",
+    "macPermission": "Jeśli nadal jest cisza, pozwól movo nagrywać dźwięk systemu w Ustawieniach systemowych → Prywatność i ochrona.",
+    "stop": "Zatrzymaj i zapisz",
+    "discard": "Odrzuć",
+    "retry": "Zapisz ponownie",
+    "saved": "Zapisano „{{title}}”",
+    "open": "Otwórz",
+    "playerPaused": "Odtwarzanie jest wstrzymane, gdy movo przechwytuje dźwięk."
   }
 }

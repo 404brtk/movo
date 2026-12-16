@@ -10,9 +10,10 @@ use encoder::{Encoder, Format, Sink};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -157,7 +158,13 @@ fn remove(path: &Path) {
 }
 
 fn failure(code: &str) -> Value {
-    json!({ "code": code })
+    static MESSAGES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+        serde_json::from_str(include_str!(
+            "../../src/shared/contracts/error-messages.json"
+        ))
+        .expect("Invalid error messages")
+    });
+    json!({ "code": code, "error": MESSAGES.get(code).expect("Unknown error code") })
 }
 
 fn failed(detail: impl std::fmt::Display) -> Value {

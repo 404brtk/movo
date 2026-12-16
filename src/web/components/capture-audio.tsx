@@ -1,0 +1,226 @@
+import { useTranslation } from "react-i18next";
+import { useId, useState } from "react";
+import { Mic01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { useQuery } from "@tanstack/react-query";
+import { mediaToolsOptions } from "../lib/api.ts";
+import {
+  type CaptureApplication,
+  captureSourcesOptions,
+  captureSupportOptions,
+  useCaptureStatus,
+  useStartCapture,
+} from "../lib/desktop-capture.ts";
+import { MediaToolsSetup } from "./media-tools-setup.tsx";
+import { Spinner } from "./spinner.tsx";
+import { TagsField } from "./tags-field.tsx";
+import { Button } from "./ui/button.tsx";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./ui/dialog.tsx";
+import { RadioGroup, RadioGroupItem } from "./ui/radio-group.tsx";
+import { Switch } from "./ui/switch.tsx";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
+
+const system = "system";
+const maxSourceChars = 120;
+
+const fileSafe = (name: string) =>
+  name
+    .replace(/[\p{Cc}/\\]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, maxSourceChars)
+    .trim();
+
+function SourceRow({
+  value,
+  label,
+  description,
+}: {
+  value: string;
+  label: string;
+  description?: string;
+}) {
+  const id = useId();
+  return (
+    <label
+      htmlFor={id}
+      className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 hover:bg-muted/60"
+    >
+      <RadioGroupItem id={id} value={value} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium">{label}</span>
+        {description ? (
+          <span className="block truncate text-xs text-muted-foreground">{description}</span>
+        ) : null}
+      </span>
+    </label>
+  );
+}
+
+function CaptureDialog({ onClose }: { onClose: () => void }) {
+  const { t, i18n } = useTranslation("library");
+  const [chosen, setChosen] = useState<CaptureApplication | null>(null);
+  const [transcribe, setTranscribe] = useState(false);
+  const [tagIds, setTagIds] = useState<readonly string[]>([]);
+  const tools = useQuery(mediaToolsOptions);
+  const toolsReady = tools.data?.ffmpeg.state === "ready" && tools.data.ffprobe.state === "ready";
+  const sources = useQuery(captureSourcesOptions);
+  const start = useStartCapture();
+  const applications = [
+    ...(sources.data ?? []),
+    ...(chosen && !sources.data?.some(({ id }) => id === chosen.id) ? [chosen] : []),
+  ];
+  const begin = () => {
+    const source = chosen ? fileSafe(chosen.name) || t("capture.system") : t("capture.system");
+    const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date());
+    start.mutate(
+      {
+        application: chosen,
+        title: fileSafe(t("capture.fileTitle", { source, date })),
+        transcribe,
+        tagIds,
+      },
+      { onSuccess: onClose },
+    );
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("capture.title")}</DialogTitle>
+        <p className="text-[13px] text-muted-foreground">{t("capture.description")}</p>
+      </DialogHeader>
+      <div className="px-5 pt-3.5">
+        <RadioGroup
+          aria-label={t("capture.source")}
+          value={chosen?.id ?? system}
+          onValueChange={(value) => setChosen(applications.find(({ id }) => id === value) ?? null)}
+          className="max-h-64 gap-0.5 overflow-y-auto rounded-[10px] bg-subtle p-1 shadow-[inset_0_0_0_1px_var(--color-border)]"
+        >
+          <SourceRow
+            value={system}
+            label={t("capture.system")}
+            description={t("capture.systemDescription")}
+          />
+          {applications.map((application) => (
+            <SourceRow key={application.id} value={application.id} label={application.name} />
+          ))}
+          {applications.length === 0 ? (
+            <p
+              role={sources.isError ? "alert" : undefined}
+              className="flex min-h-10 items-center gap-2 px-3 text-xs text-muted-foreground"
+            >
+              {sources.isPending ? <Spinner /> : null}
+              {sources.isPending
+                ? t("capture.loadingSources")
+                : sources.isError
+                  ? t("capture.sourcesFailed")
+                  : t("capture.noApps")}
+            </p>
+          ) : null}
+        </RadioGroup>
+        <div className="mt-4 grid grid-cols-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[auto_1fr] sm:gap-y-3">
+          <span className="text-[12.5px] font-medium text-muted-foreground">{t("transcript")}</span>
+          <div className="flex items-center gap-2.5 text-[13px]">
+            <Switch
+              id="capture-transcribe"
+              checked={transcribe}
+              disabled={start.isPending}
+              onCheckedChange={setTranscribe}
+            />
+            <label htmlFor="capture-transcribe">{t("capture.transcribe")}</label>
+          </div>
+          <span className="text-[12.5px] font-medium text-muted-foreground">{t("tags")}</span>
+          <TagsField
+            id="capture-tags"
+            value={tagIds}
+            disabled={start.isPending}
+            onChange={setTagIds}
+          />
+        </div>
+        {tools.isSuccess && !toolsReady ? (
+          <MediaToolsSetup
+            className="mt-4 rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]"
+            onClose={onClose}
+          />
+        ) : null}
+        {start.error ? (
+          <p role="alert" className="mt-3 text-[13px]/5 wrap-anywhere text-destructive">
+            {start.error.message}
+          </p>
+        ) : null}
+      </div>
+      <DialogFooter className="sm:justify-between">
+        <p className="text-xs text-muted-foreground">{t("capture.playerPaused")}</p>
+        <div className="flex justify-end gap-2">
+          <DialogClose render={<Button variant="ghost" />}>{t("cancel")}</DialogClose>
+          <Button
+            aria-busy={start.isPending}
+            disabled={start.isPending || !toolsReady}
+            onClick={begin}
+          >
+            {start.isPending ? (
+              <Spinner />
+            ) : (
+              <HugeiconsIcon icon={Mic01Icon} data-icon="inline-start" aria-hidden="true" />
+            )}
+            {t("capture.start")}
+          </Button>
+        </div>
+      </DialogFooter>
+    </>
+  );
+}
+
+export function CaptureAudio() {
+  const { t } = useTranslation("library");
+  const [open, setOpen] = useState(false);
+  const support = useQuery(captureSupportOptions);
+  const status = useCaptureStatus();
+  const label = (
+    <>
+      <HugeiconsIcon icon={Mic01Icon} data-icon="inline-start" aria-hidden="true" />
+      {t("capture.button")}
+    </>
+  );
+  if (support.data) {
+    const reason = t(`capture.unavailable.${support.data}`);
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger
+            render={<Button variant="outline" disabled focusableWhenDisabled />}
+            aria-description={reason}
+          >
+            {label}
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{reason}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={<Button variant="outline" />}
+        disabled={!support.isSuccess || status.state !== "idle"}
+      >
+        {label}
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[520px]">
+        <CaptureDialog onClose={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}

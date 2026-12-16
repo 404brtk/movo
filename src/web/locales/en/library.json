@@ -175,5 +175,25 @@
   "onSelected_one": "On {{count}} selected recording",
   "onSelected_other": "On {{count}} selected recordings",
   "failedDeletions_one": "{{count}} recording was not deleted.",
-  "failedDeletions_other": "{{count}} recordings were not deleted."
+  "failedDeletions_other": "{{count}} recordings were not deleted.",
+  "capture": {
+    "button": "Capture audio",
+    "title": "Capture audio",
+    "description": "Record what an app plays, then save it to your library.",
+    "source": "Source",
+    "system": "Whole system",
+    "systemDescription": "Everything you hear, except movo",
+    "loadingSources": "Looking for apps playing sound…",
+    "noApps": "Apps appear here while they play sound.",
+    "sourcesFailed": "Could not list the apps playing sound.",
+    "transcribe": "Transcribe when saved",
+    "playerPaused": "movo pauses its own player while it captures.",
+    "start": "Start capturing",
+    "fileTitle": "{{source}}, {{date}}",
+    "unavailable": {
+      "windows": "Capturing audio needs a newer version of Windows 10 or Windows 11.",
+      "macos": "Capturing audio needs macOS 14.2 or newer.",
+      "pipewire": "Capturing audio needs PipeWire."
+    }
+  }
 }

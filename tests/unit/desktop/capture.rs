@@ -24,13 +24,32 @@ fn reports_each_phase_as_a_tagged_status() {
     assert_eq!(
         serde_json::to_value(Status::Failed {
             title: "Call".into(),
-            error: json!({"code": "captureFailed"}),
+            error: failure("captureFailed"),
         })
         .unwrap(),
-        json!({"state": "failed", "title": "Call", "error": {"code": "captureFailed"}})
+        json!({"state": "failed", "title": "Call", "error": {
+            "code": "captureFailed",
+            "error": "Could not capture the audio. Try again."
+        }})
     );
     assert_eq!(
         serde_json::to_value(Status::Idle).unwrap(),
         json!({"state": "idle"})
     );
+}
+
+#[test]
+fn every_capture_failure_carries_its_shared_diagnostic() {
+    for code in [
+        "captureFailed",
+        "captureBusy",
+        "captureTitle",
+        "captureMissing",
+    ] {
+        assert!(
+            failure(code)["error"]
+                .as_str()
+                .is_some_and(|text| !text.is_empty())
+        );
+    }
 }

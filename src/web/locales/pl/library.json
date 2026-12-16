@@ -187,5 +187,25 @@
   "failedDeletions_one": "Nie udało się usunąć {{count}} nagrania.",
   "failedDeletions_few": "Nie udało się usunąć {{count}} nagrań.",
   "failedDeletions_many": "Nie udało się usunąć {{count}} nagrań.",
-  "failedDeletions_other": "Nie udało się usunąć {{count}} nagrań."
+  "failedDeletions_other": "Nie udało się usunąć {{count}} nagrań.",
+  "capture": {
+    "button": "Przechwyć dźwięk",
+    "title": "Przechwyć dźwięk",
+    "description": "Nagraj to, co odtwarza aplikacja, i zapisz w bibliotece.",
+    "source": "Źródło",
+    "system": "Cały system",
+    "systemDescription": "Wszystko, co słychać, oprócz movo",
+    "loadingSources": "Szukanie aplikacji odtwarzających dźwięk…",
+    "noApps": "Aplikacje pojawiają się tutaj, gdy odtwarzają dźwięk.",
+    "sourcesFailed": "Nie udało się wyświetlić aplikacji odtwarzających dźwięk.",
+    "transcribe": "Transkrybuj po zapisaniu",
+    "playerPaused": "Na czas przechwytywania movo wstrzymuje własny odtwarzacz.",
+    "start": "Rozpocznij przechwytywanie",
+    "fileTitle": "{{source}}, {{date}}",
+    "unavailable": {
+      "windows": "Przechwytywanie dźwięku wymaga nowszej wersji Windows 10 lub Windows 11.",
+      "macos": "Przechwytywanie dźwięku wymaga systemu macOS 14.2 lub nowszego.",
+      "pipewire": "Przechwytywanie dźwięku wymaga PipeWire."
+    }
+  }
 }

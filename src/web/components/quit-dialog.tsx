@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Activity } from "../../shared/contracts/activity.ts";
 import { activityOptions } from "../lib/api.ts";
+import { useCaptureStatus } from "../lib/desktop-capture.ts";
 import { type CloseChoice, closeWindow, useCloseRequests } from "../lib/desktop-closing.ts";
 import { desktopPreferencesOptions } from "../lib/desktop-preferences.ts";
 import { AccentIcon } from "./accent-icon.tsx";
@@ -35,10 +36,14 @@ const workKinds = [
 
 function RunningWork({ activity }: { activity: Activity | undefined }) {
   const { t, i18n } = useTranslation("common");
+  const capturing = useCaptureStatus().state !== "idle";
   if (!activity) return <AlertDialogDescription>{t("quit.unknown")}</AlertDialogDescription>;
-  const work = workKinds
-    .filter((kind) => activity[kind] > 0)
-    .map((kind) => t(`quit.${kind}`, { count: activity[kind] }));
+  const work = [
+    ...(capturing ? [t("quit.capture")] : []),
+    ...workKinds
+      .filter((kind) => activity[kind] > 0)
+      .map((kind) => t(`quit.${kind}`, { count: activity[kind] })),
+  ];
   if (work.length === 0) return null;
   const list = new Intl.ListFormat(i18n.resolvedLanguage, { type: "conjunction" }).format(work);
   return <AlertDialogDescription>{t("quit.running", { work: list })}</AlertDialogDescription>;

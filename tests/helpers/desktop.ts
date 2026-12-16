@@ -3,6 +3,8 @@ import { build } from "esbuild";
 
 type Handler = (args: Record<string, unknown>) => unknown;
 
+export const rejection = (value: unknown) => ({ desktopRejection: value });
+
 export async function desktop(
   page: Page,
   handlers: Record<string, Handler> = {},
@@ -15,7 +17,8 @@ export async function desktop(
       calls.push({ command, args });
       const handle = handlers[command];
       if (handle) return handle(args);
-      if (command === "pending_update") return null;
+      if (command === "pending_update" || command === "capture_support") return null;
+      if (command === "capture_status") return { state: "idle" };
       if (
         command === "set_desktop_language" ||
         command === "enable_notifications" ||
