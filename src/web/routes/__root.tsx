@@ -7,6 +7,7 @@ import { QuitDialog } from "../components/quit-dialog.tsx";
 import { TextContextMenu } from "../components/text-context-menu.tsx";
 import { ToastProvider } from "../components/toaster.tsx";
 import { useDesktopNotifications } from "../lib/desktop-notifications.ts";
+import { useRestorePendingUpdate, useUpdateAnnouncement } from "../lib/desktop-updates.ts";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Root,
@@ -15,6 +16,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function Root() {
   useDesktopNotifications();
+  useRestorePendingUpdate();
+  useUpdateAnnouncement();
   return (
     <ToastProvider>
       <div className="min-h-svh">

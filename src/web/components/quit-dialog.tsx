@@ -4,12 +4,8 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Activity } from "../../shared/contracts/activity.ts";
 import { activityOptions } from "../lib/api.ts";
-import {
-  type CloseChoice,
-  closeWindow,
-  useCloseRequests,
-  windowPreferencesKey,
-} from "../lib/desktop-closing.ts";
+import { type CloseChoice, closeWindow, useCloseRequests } from "../lib/desktop-closing.ts";
+import { desktopPreferencesOptions } from "../lib/desktop-preferences.ts";
 import { AccentIcon } from "./accent-icon.tsx";
 import {
   AlertDialog,
@@ -60,7 +56,8 @@ export function QuitDialog() {
     mutationFn: (choice: CloseChoice) => closeWindow(choice, remember),
     onSuccess: () => {
       setOpen(false);
-      if (remember) void queryClient.invalidateQueries({ queryKey: windowPreferencesKey });
+      if (remember)
+        void queryClient.invalidateQueries({ queryKey: desktopPreferencesOptions.queryKey });
     },
   });
   useCloseRequests(async () => {

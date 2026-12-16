@@ -1,16 +1,12 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
-import { Schema } from "effect";
-import { windowPreferencesKey } from "../lib/desktop-closing.ts";
+import { useQuery } from "@tanstack/react-query";
+import {
+  desktopPreferencesOptions,
+  useSaveDesktopPreferences,
+} from "../lib/desktop-preferences.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 import { Switch } from "./ui/switch.tsx";
-
-const Preferences = Schema.Struct({
-  closeAction: Schema.Literals(["ask", "minimize", "quit"]),
-  rememberWindow: Schema.Boolean,
-});
 
 export function WindowSettings() {
   const { t } = useTranslation("settings");
@@ -21,20 +17,11 @@ export function WindowSettings() {
   };
   const closeId = useId();
   const rememberId = useId();
-  const client = useQueryClient();
-  const settings = useQuery({
-    queryKey: windowPreferencesKey,
-    queryFn: async () => Schema.decodeUnknownSync(Preferences)(await invoke("window_preferences")),
-    staleTime: Infinity,
-  });
-  const save = useMutation({
-    mutationFn: (preferences: typeof Preferences.Type) =>
-      invoke<void>("set_window_preferences", { preferences }),
-    onSuccess: (_, preferences) => client.setQueryData(windowPreferencesKey, preferences),
-  });
+  const settings = useQuery(desktopPreferencesOptions);
+  const save = useSaveDesktopPreferences();
   if (settings.isError) return <p role="alert">{t("windowLoadError")}</p>;
   if (settings.isPending) return null;
-  const current = save.isPending ? save.variables : settings.data;
+  const current = save.isPending ? { ...settings.data, ...save.variables } : settings.data;
   return (
     <>
       <div className="flex flex-wrap items-center gap-3.5 py-3">
@@ -54,7 +41,7 @@ export function WindowSettings() {
           disabled={save.isPending}
           value={current.closeAction}
           onValueChange={(closeAction) => {
-            if (closeAction) save.mutate({ ...current, closeAction });
+            if (closeAction) save.mutate({ closeAction });
           }}
         >
           <SelectTrigger
@@ -81,7 +68,7 @@ export function WindowSettings() {
           id={rememberId}
           checked={current.rememberWindow}
           disabled={save.isPending}
-          onCheckedChange={(rememberWindow) => save.mutate({ ...current, rememberWindow })}
+          onCheckedChange={(rememberWindow) => save.mutate({ rememberWindow })}
         />
       </div>
       {save.isError ? (

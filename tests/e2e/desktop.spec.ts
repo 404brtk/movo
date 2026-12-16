@@ -8,7 +8,11 @@ test("changes native preferences, restores the previous choice on failure and tr
 }) => {
   let writable = true;
   const bridge = await desktop(page, {
-    window_preferences: () => ({ closeAction: "ask", rememberWindow: true }),
+    window_preferences: () => ({
+      closeAction: "ask",
+      rememberWindow: true,
+      checkUpdates: false,
+    }),
     set_window_preferences: () => {
       if (!writable) throw new Error("Write failed");
     },
@@ -29,8 +33,20 @@ test("changes native preferences, restores the previous choice on failure and tr
   await expect(page.getByText("Could not save window preferences.")).toBeVisible();
   await expect(remember).toBeChecked();
   expect(bridge.callsFor("set_window_preferences")).toEqual([
-    { preferences: { closeAction: "minimize", rememberWindow: true } },
-    { preferences: { closeAction: "minimize", rememberWindow: false } },
+    {
+      preferences: {
+        closeAction: "minimize",
+        rememberWindow: true,
+        checkUpdates: false,
+      },
+    },
+    {
+      preferences: {
+        closeAction: "minimize",
+        rememberWindow: false,
+        checkUpdates: false,
+      },
+    },
   ]);
   const notifications = page.getByRole("switch", {
     name: "System notifications",
@@ -108,7 +124,11 @@ test("opens notification destinations and reveals or saves the selected recordin
   const bridge = await desktop(page, {
     reveal_recording: () => undefined,
     save_recording: () => true,
-    window_preferences: () => ({ closeAction: "ask", rememberWindow: true }),
+    window_preferences: () => ({
+      closeAction: "ask",
+      rememberWindow: true,
+      checkUpdates: false,
+    }),
   });
   const click = (target: string, mediaId: string | null = null) =>
     bridge.emit("notification-click", { target, mediaId });
@@ -132,6 +152,154 @@ test("opens notification destinations and reveals or saves the selected recordin
   expect(bridge.callsFor("save_recording")).toEqual([{ mediaId: id }]);
   await click("library");
   await expect(page).toHaveURL("/");
+});
+
+test("reports a failed manual update check while offline", async ({ page }) => {
+  const bridge = await desktop(page, {
+    window_preferences: () => ({
+      closeAction: "ask",
+      rememberWindow: true,
+      checkUpdates: false,
+    }),
+    "plugin:app|version": () => "0.1.0",
+    check_update: () => {
+      throw new Error("Network unreachable");
+    },
+  });
+  await page.goto("/settings");
+  await expect(page.getByRole("switch", { name: "Check for updates automatically" })).toBeEnabled();
+  await page.context().setOffline(true);
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await page.getByRole("button", { name: "Check for updates", exact: true }).click();
+  await expect(page.getByText("Could not check for updates. Try again later.")).toBeVisible();
+  expect(bridge.callsFor("check_update")).toEqual([{}]);
+});
+
+test("checks for a newer version when a pending offer loads before preferences", async ({
+  page,
+}) => {
+  let releasePreferences: (() => void) | undefined;
+  const preferencesReady = new Promise<void>((resolve) => {
+    releasePreferences = resolve;
+  });
+  const bridge = await desktop(page, {
+    window_preferences: async () => {
+      await preferencesReady;
+      return { closeAction: "ask", rememberWindow: true, checkUpdates: true };
+    },
+    "plugin:app|version": () => "0.1.0",
+    pending_update: () => ({ version: "0.2.0", stage: "available" }),
+    check_update: () => ({ version: "0.3.0", stage: "available" }),
+  });
+  await page.goto("/settings");
+  await expect(page.getByText("Version 0.2.0 is available.")).toBeVisible();
+  expect(bridge.callsFor("check_update")).toEqual([]);
+  releasePreferences?.();
+  await expect(page.getByText("Version 0.3.0 is available.")).toBeVisible();
+  expect(bridge.callsFor("check_update")).toEqual([{}]);
+});
+
+test("restores a downloaded update after reload without checking for updates", async ({ page }) => {
+  let ready = false;
+  const bridge = await desktop(page, {
+    window_preferences: () => ({
+      closeAction: "ask",
+      rememberWindow: true,
+      checkUpdates: false,
+    }),
+    "plugin:app|version": () => "0.1.0",
+    pending_update: () => (ready ? { version: "0.2.0", stage: "ready" } : null),
+    check_update: () => ({ version: "0.2.0", stage: "available" }),
+    download_update: () => {
+      ready = true;
+      return { version: "0.2.0", stage: "ready" };
+    },
+  });
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Check for updates", exact: true }).click();
+  await page.getByRole("button", { name: "Download update" }).click();
+  const restart = page.getByRole("button", { name: "Restart to update" });
+  await expect(restart).toBeEnabled();
+  await page.reload();
+  await expect(restart).toBeEnabled();
+  expect(bridge.callsFor("check_update")).toEqual([{}]);
+  expect(bridge.callsFor("download_update")).toEqual([{}]);
+});
+
+test("announces an update, retries a failed download and restarts offline only after confirmation", async ({
+  page,
+}) => {
+  let finish: (() => void) | undefined;
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let saved: (() => void) | undefined;
+  const firstSave = new Promise<void>((resolve) => {
+    saved = resolve;
+  });
+  let saves = 0;
+  let downloads = 0;
+  const bridge = await desktop(page, {
+    window_preferences: () => ({
+      closeAction: "ask",
+      rememberWindow: true,
+      checkUpdates: true,
+    }),
+    set_window_preferences: () => {
+      saves += 1;
+      return saves === 1 ? firstSave : undefined;
+    },
+    "plugin:app|version": () => "0.1.0",
+    check_update: () => ({ version: "0.2.0", stage: "available" }),
+    download_update: async () => {
+      downloads += 1;
+      if (downloads === 1) throw new Error("Network unreachable");
+      await finished;
+      return { version: "0.2.0", stage: "ready" };
+    },
+    install_update: () => undefined,
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "View" }).click();
+  await expect(page).toHaveURL(/\/settings#updates$/u);
+  await expect(page.getByText("movo 0.1.0")).toBeVisible();
+  await expect(page.getByText("Version 0.2.0 is available.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "What's new" })).toHaveAttribute(
+    "href",
+    "https://github.com/404brtk/movo/releases/tag/v0.2.0",
+  );
+  await page.getByRole("switch", { name: "Check for updates automatically" }).click();
+  await page.getByRole("combobox", { name: "When closing the window" }).click();
+  await page.getByRole("option", { name: "Minimize to tray" }).click();
+  saved?.();
+  await expect
+    .poll(() => bridge.callsFor("set_window_preferences"))
+    .toEqual([
+      { preferences: { closeAction: "ask", rememberWindow: true, checkUpdates: false } },
+      { preferences: { closeAction: "minimize", rememberWindow: true, checkUpdates: false } },
+    ]);
+  await page.getByRole("button", { name: "Download update" }).click();
+  await expect(page.getByText("Could not download the update. Try again.")).toBeVisible();
+  await page.getByRole("button", { name: "Download update" }).click();
+  await expect(page.getByRole("button", { name: "Downloading…" })).toBeDisabled();
+  await bridge.emit("update-progress", 42);
+  await expect(page.getByRole("progressbar", { name: "Downloading movo 0.2.0" })).toHaveAttribute(
+    "aria-valuenow",
+    "42",
+  );
+  finish?.();
+  await page.getByRole("button", { name: "Restart to update" }).click();
+  const dialog = page.getByRole("alertdialog", {
+    name: "Restart movo to update?",
+  });
+  await dialog.getByRole("button", { name: "Not now" }).click();
+  await expect(dialog).toBeHidden();
+  expect(bridge.callsFor("install_update")).toEqual([]);
+  await page.getByRole("button", { name: "Restart to update" }).click();
+  await page.context().setOffline(true);
+  await dialog.getByRole("button", { name: "Restart to update" }).click();
+  await expect.poll(() => bridge.callsFor("install_update")).toEqual([{}]);
+  await expect(dialog.getByRole("button", { name: /Restarting…/u })).toBeDisabled();
 });
 
 test("draws Windows window buttons in the header and places the native maximize button over its own", async ({

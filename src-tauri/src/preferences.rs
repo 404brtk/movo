@@ -2,7 +2,7 @@ use crate::{files::write_atomic, language::Language};
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_window_state::{Builder, StateFlags};
+use tauri_plugin_window_state::{AppHandleExt, Builder, StateFlags};
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -14,10 +14,11 @@ pub enum CloseAction {
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
     pub close_action: CloseAction,
     remember_window: bool,
+    check_updates: bool,
 }
 
 impl Default for Preferences {
@@ -25,6 +26,7 @@ impl Default for Preferences {
         Self {
             close_action: CloseAction::Ask,
             remember_window: true,
+            check_updates: true,
         }
     }
 }
@@ -89,6 +91,20 @@ impl Settings {
     fn window_file(&self) -> PathBuf {
         self.directory.join("window.json")
     }
+
+    fn finish_window(&self, save: impl FnOnce(StateFlags)) {
+        if self.preferences.lock().unwrap().window.remember_window {
+            save(window_flags());
+        } else if let Err(error) = fs::remove_file(self.window_file())
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            eprintln!("Could not clear window state: {error}");
+        }
+    }
+}
+
+fn window_flags() -> StateFlags {
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED
 }
 
 pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -104,7 +120,7 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                 .to_str()
                 .ok_or("Invalid settings path")?,
         )
-        .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
+        .with_state_flags(window_flags());
     if !settings.preferences.lock().unwrap().window.remember_window {
         plugin = plugin.skip_initial_state("main");
     }
@@ -113,13 +129,17 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+pub fn finish_update(app: &AppHandle) {
+    app.state::<Settings>().finish_window(|flags| {
+        if let Err(error) = app.save_window_state(flags) {
+            eprintln!("Could not save window state: {error}");
+        }
+    });
+}
+
 pub fn finish(app: &AppHandle) {
-    if let Some(settings) = app.try_state::<Settings>()
-        && !settings.preferences.lock().unwrap().window.remember_window
-        && let Err(error) = fs::remove_file(settings.window_file())
-        && error.kind() != io::ErrorKind::NotFound
-    {
-        eprintln!("Could not clear window state: {error}");
+    if let Some(settings) = app.try_state::<Settings>() {
+        settings.finish_window(|_| {});
     }
 }
 

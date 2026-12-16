@@ -33,15 +33,24 @@ jobs:
         run: |
           echo "::error::Select main and All platforms to create a release draft."
           exit 1
+      - name: Require the update signing key for release drafts
+        if: inputs.draft
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$SIGNING_KEY" ]]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret to create a release draft."
+            exit 1
+          fi
       - id: targets
         env:
           PLATFORM: ${{ inputs.platform }}
         run: |
           matrix=$(jq -cen --arg platform "$PLATFORM" '
             [
-              {platform: "Windows", os: "windows-latest", target: "win32-x64", bundle: "nsis", extension: "exe"},
-              {platform: "Linux", os: "ubuntu-24.04", target: "linux-x64", bundle: "appimage", extension: "AppImage"},
-              {platform: "macOS", os: "macos-15", target: "darwin-arm64", bundle: "dmg", extension: "dmg"}
+              {platform: "Windows", os: "windows-latest", target: "win32-x64", bundle: "nsis", extension: "exe", update: "*.exe.sig"},
+              {platform: "Linux", os: "ubuntu-24.04", target: "linux-x64", bundle: "appimage", extension: "AppImage", update: "*.AppImage.sig"},
+              {platform: "macOS", os: "macos-15", target: "darwin-arm64", bundle: "dmg", extension: "dmg", update: "*.app.tar.gz*"}
             ] | map(select($platform == "All" or .platform == $platform))
               | if length == 0 then error("Unknown platform") else {include: .} end
           ')
@@ -66,7 +75,13 @@ jobs:
         with:
           desktop: "true"
       - run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
-      - run: bun run desktop:build ${{ runner.os == 'Linux' && '--verbose' || '' }} --bundles ${{ matrix.bundle }}
+      - run: bun run desktop:build ${{ runner.os == 'Linux' && '--verbose' || '' }} --bundles ${{ matrix.bundle }} ${{ inputs.draft && '--config src-tauri/tauri.release.conf.json' || '' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.draft && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.draft && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      - name: Place the macOS update package next to the disk image
+        if: inputs.draft && runner.os == 'macOS'
+        run: mv src-tauri/target/release/bundle/macos/*.app.tar.gz* src-tauri/target/release/bundle/dmg/
       - name: Verify install, upgrade and removal on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -103,6 +118,7 @@ jobs:
           path: |
             src-tauri/target/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
             src-tauri/target/release/bundle/${{ matrix.bundle }}/SHA256SUMS
+            src-tauri/target/release/bundle/${{ matrix.bundle }}/${{ matrix.update }}
           if-no-files-found: error
           overwrite: true
           compression-level: 0
@@ -142,6 +158,28 @@ jobs:
             (cd "$(dirname "$file")" && sha256sum --check SHA256SUMS)
             mv "$file" .
           done
-          sha256sum *.exe *.AppImage *.dmg > SHA256SUMS
+          mv movo-win32-x64/*.exe.sig movo-linux-x64/*.AppImage.sig .
+          macos_update="movo_${version}_aarch64.app.tar.gz"
+          mv movo-darwin-arm64/*.app.tar.gz "$macos_update"
+          mv movo-darwin-arm64/*.app.tar.gz.sig "$macos_update.sig"
+          windows=(*.exe)
+          linux=(*.AppImage)
+          jq -n \
+            --arg version "$version" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg base "https://github.com/$GH_REPO/releases/download/$tag" \
+            --arg windows "${windows[0]}" --arg windows_signature "$(<"${windows[0]}.sig")" \
+            --arg linux "${linux[0]}" --arg linux_signature "$(<"${linux[0]}.sig")" \
+            --arg macos "$macos_update" --arg macos_signature "$(<"$macos_update.sig")" '
+            {
+              version: $version,
+              pub_date: $date,
+              platforms: {
+                "windows-x86_64": {url: "\($base)/\($windows)", signature: $windows_signature},
+                "linux-x86_64": {url: "\($base)/\($linux)", signature: $linux_signature},
+                "darwin-aarch64": {url: "\($base)/\($macos)", signature: $macos_signature}
+              }
+            }' > latest.json
+          sha256sum *.exe *.AppImage *.dmg "$macos_update" > SHA256SUMS
           gh release create "$tag" --target "$GITHUB_SHA" --draft --generate-notes \
-            --title "movo $version" *.exe *.AppImage *.dmg SHA256SUMS
+            --title "movo $version" *.exe *.AppImage *.dmg "$macos_update" latest.json SHA256SUMS

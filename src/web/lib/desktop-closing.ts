@@ -2,8 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useEffectEvent } from "react";
 
-export const windowPreferencesKey = ["desktop", "window"] as const;
-
 export type CloseChoice = "quit" | "keepRunning";
 
 export const closeWindow = (choice: CloseChoice, remember: boolean) =>

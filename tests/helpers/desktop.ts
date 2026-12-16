@@ -15,6 +15,7 @@ export async function desktop(
       calls.push({ command, args });
       const handle = handlers[command];
       if (handle) return handle(args);
+      if (command === "pending_update") return null;
       if (
         command === "set_desktop_language" ||
         command === "enable_notifications" ||
