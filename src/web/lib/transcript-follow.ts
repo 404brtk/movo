@@ -1,7 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
-import { contentViewport, scrollsPage } from "./content-scroll.ts";
-
-const middleButton = 1;
+import { contentViewport, onManualContentScroll } from "./content-scroll.ts";
 
 export function pinnedHeight() {
   const viewport = contentViewport();
@@ -110,30 +108,7 @@ export function useTranscriptFollow({
 
   useEffect(() => {
     if (!following || !onFollowingChange) return undefined;
-    const stop = () => onFollowingChange(false);
-    const stopOnWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) stop();
-    };
-    const stopOnKey = (event: KeyboardEvent) => {
-      if (scrollsPage(event)) stop();
-    };
-    const stopOnScrollGesture = (event: PointerEvent) => {
-      if (
-        event.button === middleButton ||
-        (event.target instanceof Element && event.target.closest(".content-scrollbar"))
-      )
-        stop();
-    };
-    window.addEventListener("wheel", stopOnWheel, { passive: true });
-    window.addEventListener("touchmove", stop, { passive: true });
-    window.addEventListener("keydown", stopOnKey);
-    window.addEventListener("pointerdown", stopOnScrollGesture);
-    return () => {
-      window.removeEventListener("wheel", stopOnWheel);
-      window.removeEventListener("touchmove", stop);
-      window.removeEventListener("keydown", stopOnKey);
-      window.removeEventListener("pointerdown", stopOnScrollGesture);
-    };
+    return onManualContentScroll(() => onFollowingChange(false));
   }, [following, onFollowingChange]);
 
   useEffect(() => {

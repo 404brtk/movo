@@ -6,32 +6,79 @@ export function contentViewport() {
   return viewport;
 }
 
+const scrollbarIdleMs = 850;
+const middleButton = 1;
 const scrollKeys = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 const editableTargets = "input, textarea, select, [contenteditable]";
 
-export const scrollsPage = (event: KeyboardEvent) =>
+const scrollsPage = (event: KeyboardEvent) =>
   !event.defaultPrevented &&
   scrollKeys.has(event.key) &&
   !(event.target instanceof Element && event.target.closest(editableTargets)) &&
   !(event.key === " " && event.target instanceof HTMLButtonElement);
 
-export function enableKeyboardScroll(viewport: HTMLDivElement | null) {
-  if (!viewport) return undefined;
+const isContentScrollbar = (target: EventTarget | null) =>
+  target instanceof Element && Boolean(target.closest("[data-content-scrollbar]"));
+
+export function bindContentScroll(area: HTMLDivElement | null) {
+  if (!area) return undefined;
+  const viewport = contentViewport();
+  let hideTimer: number | undefined;
+  const showScrollbar = () => {
+    area.toggleAttribute("data-scroll-active", true);
+    window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(
+      () => area.removeAttribute("data-scroll-active"),
+      scrollbarIdleMs,
+    );
+  };
+  const finishDrag = (event: PointerEvent) => {
+    if (isContentScrollbar(event.target)) showScrollbar();
+  };
   const focusOnScroll = (event: KeyboardEvent) => {
-    if (
-      event.target === document.body &&
-      scrollsPage(event) &&
-      viewport.scrollHeight > viewport.clientHeight
-    ) {
-      viewport.focus({ preventScroll: true });
-      if (document.activeElement === viewport) {
-        viewport.dataset.scrollFocus = "";
-        viewport.addEventListener("blur", () => delete viewport.dataset.scrollFocus, {
-          once: true,
-        });
-      }
-    }
+    if (!scrollsPage(event) || viewport.scrollHeight <= viewport.clientHeight) return;
+    const target = event.target;
+    const fromHeader =
+      target instanceof HTMLAnchorElement && target.closest("header") && !area.contains(target);
+    if (target !== document.body && !fromHeader) return;
+    viewport.focus({ preventScroll: true });
+    if (document.activeElement !== viewport) return;
+    viewport.dataset.scrollFocus = "";
+    viewport.addEventListener("blur", () => delete viewport.dataset.scrollFocus, { once: true });
   };
   document.addEventListener("keydown", focusOnScroll);
-  return () => document.removeEventListener("keydown", focusOnScroll);
+  viewport.addEventListener("scroll", showScrollbar, { passive: true });
+  area.addEventListener("lostpointercapture", finishDrag);
+  return () => {
+    document.removeEventListener("keydown", focusOnScroll);
+    viewport.removeEventListener("scroll", showScrollbar);
+    area.removeEventListener("lostpointercapture", finishDrag);
+    window.clearTimeout(hideTimer);
+  };
+}
+
+export function onManualContentScroll(stop: () => void) {
+  const viewport = contentViewport();
+  const area = viewport.parentElement;
+  if (!area) throw new Error("Missing scroll area");
+  const stopOnWheel = (event: WheelEvent) => {
+    if (!event.ctrlKey) stop();
+  };
+  const stopOnKey = (event: KeyboardEvent) => {
+    if (viewport.contains(document.activeElement) && scrollsPage(event)) stop();
+  };
+  const stopOnScrollGesture = (event: PointerEvent) => {
+    if (event.button === middleButton || (event.button === 0 && isContentScrollbar(event.target)))
+      stop();
+  };
+  area.addEventListener("wheel", stopOnWheel, { passive: true });
+  area.addEventListener("touchmove", stop, { passive: true });
+  window.addEventListener("keydown", stopOnKey);
+  area.addEventListener("pointerdown", stopOnScrollGesture);
+  return () => {
+    area.removeEventListener("wheel", stopOnWheel);
+    area.removeEventListener("touchmove", stop);
+    window.removeEventListener("keydown", stopOnKey);
+    area.removeEventListener("pointerdown", stopOnScrollGesture);
+  };
 }

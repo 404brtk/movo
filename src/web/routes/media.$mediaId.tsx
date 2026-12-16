@@ -338,7 +338,9 @@ function RecordingWorkspace({
     >
       <div
         className={
-          split ? "sticky top-5 mt-5 flex max-h-[calc(100dvh-4.75rem)] flex-col" : "contents"
+          split
+            ? "sticky top-5 mt-5 flex max-h-[calc(100dvh-var(--app-header-height)-1.25rem)] flex-col"
+            : "contents"
         }
       >
         <BackRow

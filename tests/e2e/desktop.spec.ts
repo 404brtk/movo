@@ -367,17 +367,34 @@ test("draws Windows window buttons in the header and places the native maximize 
   await page.getByRole("button", { name: "Polski" }).click();
   await expect(header.getByRole("button", { name: "Przywróć" })).toBeVisible();
   const viewport = contentViewport(page);
+  const track = page.locator("[data-content-scrollbar]");
+  await expect(track).toBeVisible();
+  const headerBottom = await header.evaluate((element) => element.getBoundingClientRect().bottom);
+  expect(
+    await track.evaluate((element) => element.getBoundingClientRect().top),
+  ).toBeGreaterThanOrEqual(headerBottom);
   await viewport.evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await expect.poll(() => scrollPosition(page)).toBeGreaterThan(0);
   await expect(header).toBeInViewport();
 });
 
+test("scrolls from a focused navigation link without an extra click", async ({ page }) => {
+  await page.goto("/");
+  const settings = page.getByRole("banner").getByRole("link", { name: "Settings" });
+  await settings.press("Enter");
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+  await expect(settings).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => scrollPosition(page)).toBeGreaterThan(0);
+});
+
 test("scrolls below the header by keyboard and by dragging the thumb", async ({ page }) => {
+  await page.clock.install();
   await page.setViewportSize({ width: 1000, height: 480 });
   await page.goto("/settings");
   const viewport = contentViewport(page);
   const position = () => scrollPosition(page);
-  const scrollbar = page.locator(".content-scrollbar");
+  const scrollbar = page.locator("[data-content-scrollbar]");
   const thumb = scrollbar.locator("> div");
   await expect(thumb).toBeVisible();
   const header = page.getByRole("banner");
@@ -388,6 +405,7 @@ test("scrolls below the header by keyboard and by dragging the thumb", async ({ 
   for (const key of ["PageDown", "Space"]) {
     await page.keyboard.press(key);
     await expect.poll(position).toBeGreaterThan(0);
+    await expect(scrollbar).toHaveCSS("opacity", "1");
     await page.keyboard.press("Home");
     await expect.poll(position).toBe(0);
     await expect(viewport).toHaveCSS("outline-style", "none");
@@ -404,8 +422,12 @@ test("scrolls below the header by keyboard and by dragging the thumb", async ({ 
   await page.mouse.down();
   await page.mouse.move(box.x - 50, box.y + 100, { steps: 6 });
   await expect(scrollbar).toHaveCSS("opacity", "1");
+  await page.clock.fastForward(1000);
   await page.mouse.up();
+  await page.clock.fastForward(500);
+  await expect(scrollbar).toHaveCSS("opacity", "1");
   await expect.poll(position).toBeGreaterThan(0);
+  await expect(scrollbar).toHaveCSS("opacity", "0");
   await expect(header).toBeInViewport({ ratio: 1 });
   await header.getByRole("link", { name: "Library" }).click();
   await expect.poll(position).toBe(0);

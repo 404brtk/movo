@@ -167,6 +167,34 @@ test("keeps the video beside the transcript, follows the spoken passage and paus
   await expect(backToCurrent).toBeVisible();
 });
 
+test("keeps following over the header and pauses on a scrollbar drag", async ({
+  page,
+  request,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { header, passages, backToCurrent, seek } = await openTranscribedVideo(page, request);
+  await expect(passages).toHaveCount(passageCount);
+  await seek(0.76);
+  await expect(passages.nth(7)).toHaveAttribute("aria-current", "time");
+  await expect.poll(() => scrollPosition(page)).toBeGreaterThan(0);
+  await header.hover();
+  await page.mouse.wheel(0, 300);
+  const thumb = page.locator("[data-content-scrollbar] > div");
+  await thumb.hover();
+  await expect(backToCurrent).toHaveCount(0);
+  await thumb.click({ button: "right" });
+  await expect(backToCurrent).toHaveCount(0);
+  const before = await scrollPosition(page);
+  const box = await thumb.boundingBox();
+  if (!box) throw new Error("Missing scroll thumb");
+  await page.mouse.move(box.x + box.width / 2, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x, box.y - 80, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => scrollPosition(page)).toBeLessThan(before);
+  await expect(backToCurrent).toBeVisible();
+});
+
 test("holds the transcript still while replacing and offers the way back to the spoken passage", async ({
   page,
   request,
