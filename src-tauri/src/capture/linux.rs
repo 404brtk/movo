@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
-    io::Read,
+    io::{ErrorKind, Read},
     process::{Child, Command, Stdio},
     sync::{
         Arc,
@@ -225,22 +225,32 @@ fn link(capture: &str, application: &str, running: &AtomicBool) {
 
 pub struct Stream {
     recorder: Child,
-    reader: JoinHandle<()>,
+    reader: JoinHandle<Result<(), String>>,
     linker: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
 
 impl Stream {
-    pub fn stop(mut self) {
+    pub fn stop(mut self) -> Result<(), String> {
         if let Some((running, linker)) = self.linker.take() {
             running.store(false, Ordering::Relaxed);
             let _ = linker.join();
         }
-        if let Err(error) = self.recorder.kill() {
+        let exited = self
+            .recorder
+            .try_wait()
+            .map_err(|error| format!("Could not check pw-cat. {error}"))?;
+        if exited.is_none()
+            && let Err(error) = self.recorder.kill()
+        {
             eprintln!("Could not stop pw-cat: {error}");
         }
         let _ = self.recorder.wait();
-        if self.reader.join().is_err() {
-            eprintln!("The audio capture reader panicked.");
+        self.reader
+            .join()
+            .map_err(|_| "The audio capture reader panicked.".to_string())??;
+        match exited {
+            Some(status) if !status.success() => Err(format!("pw-cat stopped with {status}.")),
+            _ => Ok(()),
         }
     }
 
@@ -286,11 +296,13 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
     let reader = thread::spawn(move || {
         let mut buffer = vec![0u8; CHUNK_FRAMES * frame_bytes];
         let mut filled = 0;
-        while let Ok(read) = output.read(&mut buffer[filled..]) {
-            if read == 0 {
-                break;
-            }
-            filled += read;
+        loop {
+            filled += match output.read(&mut buffer[filled..]) {
+                Ok(0) => return Ok(()),
+                Ok(read) => read,
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                Err(error) => return Err(format!("Could not read the PipeWire stream. {error}")),
+            };
             let complete = filled - filled % frame_bytes;
             if complete == 0 {
                 continue;
@@ -301,9 +313,7 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
                 .iter()
                 .map(|bytes| f32::from_le_bytes(*bytes))
                 .collect();
-            if sink.push_arrived(samples).is_err() {
-                break;
-            }
+            sink.push_arrived(samples)?;
             buffer.copy_within(complete..filled, 0);
             filled -= complete;
         }

@@ -683,13 +683,13 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
 
-  await announce({
-    state: "failed",
-    title: "Spotify, now",
-    error: { code: "captureFailed", error: "Could not capture the audio. Try again." },
-  });
+  const failure = { code: "captureFailed", error: "Could not capture the audio. Try again." };
+  await announce({ state: "failed", title: "Spotify, now", error: failure, retryable: true });
   await page.getByRole("button", { name: "Capture not saved" }).click();
   await expect(page.getByRole("alert")).toHaveText("Could not capture the audio. Try again.");
+  await expect(page.getByRole("button", { name: "Save again" })).toBeEnabled();
+  await announce({ state: "failed", title: "Spotify, now", error: failure, retryable: false });
+  await expect(page.getByRole("button", { name: "Save again" })).toHaveCount(0);
   await page.getByRole("button", { name: "Discard" }).click();
   await expect.poll(() => bridge.callsFor("discard_capture")).toHaveLength(1);
 });

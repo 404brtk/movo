@@ -345,15 +345,15 @@ fn run(opened: &Opened, running: &AtomicBool) -> Result<(), String> {
 
 pub struct Stream {
     running: Arc<AtomicBool>,
-    thread: JoinHandle<()>,
+    thread: JoinHandle<Result<(), String>>,
 }
 
 impl Stream {
-    pub fn stop(self) {
+    pub fn stop(self) -> Result<(), String> {
         self.running.store(false, Ordering::Relaxed);
-        if self.thread.join().is_err() {
-            eprintln!("The audio capture thread panicked.");
-        }
+        self.thread
+            .join()
+            .map_err(|_| "The audio capture thread panicked.".to_string())?
     }
 
     pub fn ended(&self) -> bool {
@@ -375,20 +375,20 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
     let (ready, started) = mpsc::channel();
     let thread = thread::spawn(move || {
         let initialized = initialize_mta().is_ok();
-        match open(process, include, connect) {
+        let captured = match open(process, include, connect) {
             Ok(opened) => {
                 let _ = ready.send(Ok(()));
-                if let Err(error) = run(&opened, &flag) {
-                    eprintln!("Audio capture stopped: {error}");
-                }
+                run(&opened, &flag)
             }
             Err(error) => {
                 let _ = ready.send(Err(error));
+                Ok(())
             }
-        }
+        };
         if initialized {
             unsafe { CoUninitialize() };
         }
+        captured
     });
     started
         .recv()

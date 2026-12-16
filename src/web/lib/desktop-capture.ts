@@ -19,7 +19,12 @@ export const CaptureStatus = Schema.Union([
     startedAt: Schema.Number,
   }),
   Schema.Struct({ state: Schema.Literal("saving"), title: Schema.String }),
-  Schema.Struct({ state: Schema.Literal("failed"), title: Schema.String, error: ApiErrorResponse }),
+  Schema.Struct({
+    state: Schema.Literal("failed"),
+    title: Schema.String,
+    error: ApiErrorResponse,
+    retryable: Schema.Boolean,
+  }),
 ]);
 export type CaptureStatus = typeof CaptureStatus.Type;
 const Level = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));

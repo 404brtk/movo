@@ -131,14 +131,16 @@ function Failed({ status }: { status: Extract<CaptureStatus, { state: "failed" }
           <Button variant="ghost" disabled={busy} onClick={() => discard.mutate()}>
             {t("capture.discard")}
           </Button>
-          <Button
-            aria-busy={retry.isPending}
-            disabled={busy}
-            onClick={() => retry.mutate(undefined, { onSuccess: showSaved })}
-          >
-            {retry.isPending ? <Spinner /> : null}
-            {t("capture.retry")}
-          </Button>
+          {status.retryable ? (
+            <Button
+              aria-busy={retry.isPending}
+              disabled={busy}
+              onClick={() => retry.mutate(undefined, { onSuccess: showSaved })}
+            >
+              {retry.isPending ? <Spinner /> : null}
+              {t("capture.retry")}
+            </Button>
+          ) : null}
         </div>
       </PopoverContent>
     </Popover>

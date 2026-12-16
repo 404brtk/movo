@@ -448,11 +448,15 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub fn stop(self) {
+    pub fn stop(self) -> Result<(), String> {
         let _ = self.stop.send(());
-        if self.thread.join().is_err() {
-            eprintln!("The audio capture thread panicked.");
+        self.thread
+            .join()
+            .map_err(|_| "The audio capture thread panicked.".to_string())?;
+        if self.failed.load(Ordering::Relaxed) {
+            return Err("The audio encoder stopped.".into());
         }
+        Ok(())
     }
 
     pub fn ended(&self) -> bool {

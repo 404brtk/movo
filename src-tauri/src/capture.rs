@@ -54,14 +54,10 @@ struct Recording {
 }
 
 impl Recording {
-    fn finish(self) -> (Details, PathBuf, Result<(), String>) {
-        self.stream.stop();
-        let encoded = self.encoder.finish();
-        (self.details, self.path, encoded)
-    }
-
     fn discard(self) {
-        self.stream.stop();
+        if let Err(error) = self.stream.stop() {
+            eprintln!("The discarded audio capture had failed: {error}");
+        }
         self.encoder.abort();
         remove(&self.path);
     }
@@ -74,7 +70,7 @@ enum Phase {
     Saving(Details),
     Failed {
         details: Details,
-        path: PathBuf,
+        path: Option<PathBuf>,
         error: Value,
     },
 }
@@ -99,6 +95,7 @@ pub enum Status {
     Failed {
         title: String,
         error: Value,
+        retryable: bool,
     },
 }
 
@@ -115,11 +112,62 @@ impl Phase {
             Self::Saving(details) => Status::Saving {
                 title: details.title.clone(),
             },
-            Self::Failed { details, error, .. } => Status::Failed {
+            Self::Failed {
+                details,
+                path,
+                error,
+            } => Status::Failed {
                 title: details.title.clone(),
                 error: error.clone(),
+                retryable: path.is_some(),
             },
         }
+    }
+
+    fn discard(self) {
+        match self {
+            Self::Recording(recording) => recording.discard(),
+            Self::Failed {
+                path: Some(path), ..
+            } => remove(&path),
+            _ => {}
+        }
+    }
+}
+
+enum Step<T> {
+    Taken(T, Phase),
+    Kept(Phase),
+}
+
+fn saving_recording(phase: Phase) -> Step<Recording> {
+    match phase {
+        Phase::Recording(recording) => {
+            let saving = Phase::Saving(recording.details.clone());
+            Step::Taken(recording, saving)
+        }
+        other => Step::Kept(other),
+    }
+}
+
+fn saving_failed(phase: Phase) -> Step<(Details, PathBuf)> {
+    match phase {
+        Phase::Failed {
+            details,
+            path: Some(path),
+            ..
+        } => {
+            let saving = Phase::Saving(details.clone());
+            Step::Taken((details, path), saving)
+        }
+        other => Step::Kept(other),
+    }
+}
+
+fn discarding(phase: Phase) -> Step<Phase> {
+    match phase {
+        Phase::Recording(_) | Phase::Failed { .. } => Step::Taken(phase, Phase::Idle),
+        other => Step::Kept(other),
     }
 }
 
@@ -141,10 +189,21 @@ impl Captures {
     }
 
     pub fn discard_all(&self) {
-        match std::mem::replace(&mut *self.phase.lock().unwrap(), Phase::Idle) {
-            Phase::Recording(recording) => recording.discard(),
-            Phase::Failed { path, .. } => remove(&path),
-            _ => {}
+        std::mem::replace(&mut *self.phase.lock().unwrap(), Phase::Idle).discard();
+    }
+
+    fn advance<T>(&self, step: impl FnOnce(Phase) -> Step<T>) -> Result<(T, Status), Value> {
+        let mut phase = self.phase.lock().unwrap();
+        match step(std::mem::replace(&mut *phase, Phase::Idle)) {
+            Step::Taken(taken, next) => {
+                let status = next.status();
+                *phase = next;
+                Ok((taken, status))
+            }
+            Step::Kept(unchanged) => {
+                *phase = unchanged;
+                Err(failure("captureMissing"))
+            }
         }
     }
 }
@@ -300,7 +359,7 @@ async fn begin(
         match (stream, started) {
             (Ok(stream), Some(encoder)) => Ok((stream, encoder)),
             (Ok(stream), None) => {
-                stream.stop();
+                stream.stop()?;
                 Err("The audio source did not start.".to_string())
             }
             (Err(error), encoder) => {
@@ -350,24 +409,40 @@ fn watch(app: AppHandle, id: String) {
     });
 }
 
+fn fail(
+    app: &AppHandle,
+    details: Details,
+    path: Option<PathBuf>,
+    error: Value,
+) -> Result<Value, Value> {
+    change(
+        app,
+        Phase::Failed {
+            details,
+            path,
+            error: error.clone(),
+        },
+    );
+    Err(error)
+}
+
 async fn stop(app: &AppHandle) -> Result<Value, Value> {
-    let recording = {
-        let captures = app.state::<Captures>();
-        let mut phase = captures.phase.lock().unwrap();
-        let Phase::Recording(recording) = std::mem::replace(&mut *phase, Phase::Idle) else {
-            return Err(failure("captureMissing"));
-        };
-        *phase = Phase::Saving(recording.details.clone());
-        recording
-    };
-    announce(app, app.state::<Captures>().phase.lock().unwrap().status());
-    let (details, path, encoded) = blocking(move || recording.finish()).await;
-    if let Err(error) = encoded {
-        remove(&path);
-        change(app, Phase::Idle);
-        return Err(failed(error));
+    let (recording, status) = app.state::<Captures>().advance(saving_recording)?;
+    announce(app, status);
+    let Recording {
+        details,
+        path,
+        stream,
+        encoder,
+    } = recording;
+    match blocking(move || (stream.stop(), encoder.finish())).await {
+        (_, Err(error)) => {
+            remove(&path);
+            fail(app, details, None, failed(error))
+        }
+        (Err(error), Ok(())) => fail(app, details, Some(path), failed(error)),
+        (Ok(()), Ok(())) => save(app, details, path).await,
     }
-    save(app, details, path).await
 }
 
 async fn save(app: &AppHandle, details: Details, path: PathBuf) -> Result<Value, Value> {
@@ -391,17 +466,7 @@ async fn save(app: &AppHandle, details: Details, path: PathBuf) -> Result<Value,
             change(app, Phase::Idle);
             Ok(reply.remove("item").unwrap_or_default())
         }
-        Ok(error) | Err(error) => {
-            change(
-                app,
-                Phase::Failed {
-                    details,
-                    path,
-                    error: error.clone(),
-                },
-            );
-            Err(error)
-        }
+        Ok(error) | Err(error) => fail(app, details, Some(path), error),
     }
 }
 
@@ -412,39 +477,16 @@ pub async fn stop_capture(app: AppHandle) -> Result<Value, Value> {
 
 #[tauri::command]
 pub async fn retry_capture(app: AppHandle) -> Result<Value, Value> {
-    let (details, path) = {
-        let captures = app.state::<Captures>();
-        let mut phase = captures.phase.lock().unwrap();
-        let Phase::Failed { details, path, .. } = std::mem::replace(&mut *phase, Phase::Idle)
-        else {
-            return Err(failure("captureMissing"));
-        };
-        *phase = Phase::Saving(details.clone());
-        (details, path)
-    };
-    announce(&app, app.state::<Captures>().phase.lock().unwrap().status());
+    let ((details, path), status) = app.state::<Captures>().advance(saving_failed)?;
+    announce(&app, status);
     save(&app, details, path).await
 }
 
 #[tauri::command]
 pub async fn discard_capture(app: AppHandle) -> Result<(), Value> {
-    let phase = {
-        let captures = app.state::<Captures>();
-        let mut phase = captures.phase.lock().unwrap();
-        match *phase {
-            Phase::Recording(_) | Phase::Failed { .. } => {
-                std::mem::replace(&mut *phase, Phase::Idle)
-            }
-            _ => return Err(failure("captureMissing")),
-        }
-    };
-    blocking(move || match phase {
-        Phase::Recording(recording) => recording.discard(),
-        Phase::Failed { path, .. } => remove(&path),
-        _ => {}
-    })
-    .await;
-    announce(&app, Status::Idle);
+    let (previous, status) = app.state::<Captures>().advance(discarding)?;
+    blocking(move || previous.discard()).await;
+    announce(&app, status);
     Ok(())
 }
 
