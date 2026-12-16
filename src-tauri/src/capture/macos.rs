@@ -1,13 +1,17 @@
-use super::{Application, Connect, Target, encoder::Format};
+use super::{
+    Application, Connect, Target,
+    encoder::{Format, Sink},
+};
 use block2::RcBlock;
 use objc2::{AnyThread, rc::Retained, runtime::AnyObject};
 use objc2_core_audio::{
     AudioDeviceCreateIOProcIDWithBlock, AudioDeviceDestroyIOProcID, AudioDeviceIOProcID,
     AudioDeviceStart, AudioDeviceStop, AudioHardwareCreateAggregateDevice,
     AudioHardwareCreateProcessTap, AudioHardwareDestroyAggregateDevice,
-    AudioHardwareDestroyProcessTap, AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize,
-    AudioObjectID, AudioObjectPropertyAddress, CATapDescription, CATapMuteBehavior,
-    kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceIsStackedKey,
+    AudioHardwareDestroyProcessTap, AudioObjectAddPropertyListenerBlock,
+    AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize, AudioObjectID,
+    AudioObjectPropertyAddress, AudioObjectRemovePropertyListenerBlock, CATapDescription,
+    CATapMuteBehavior, kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceIsStackedKey,
     kAudioAggregateDeviceMainSubDeviceKey, kAudioAggregateDeviceNameKey,
     kAudioAggregateDeviceSubDeviceListKey, kAudioAggregateDeviceTapAutoStartKey,
     kAudioAggregateDeviceTapListKey, kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceUID,
@@ -33,7 +37,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc,
+        mpsc::{self, Receiver, Sender},
     },
     thread::{self, JoinHandle},
 };
@@ -237,32 +241,7 @@ type IoBlock = RcBlock<
     ),
 >;
 
-struct Resources {
-    tap: AudioObjectID,
-    device: AudioObjectID,
-    procedure: AudioDeviceIOProcID,
-    block: Option<IoBlock>,
-    running: bool,
-}
-
-impl Drop for Resources {
-    fn drop(&mut self) {
-        unsafe {
-            if self.running {
-                AudioDeviceStop(self.device, self.procedure);
-            }
-            if self.procedure.is_some() {
-                AudioDeviceDestroyIOProcID(self.device, self.procedure);
-            }
-            if self.device != 0 {
-                AudioHardwareDestroyAggregateDevice(self.device);
-            }
-            if self.tap != 0 {
-                AudioHardwareDestroyProcessTap(self.tap);
-            }
-        }
-    }
-}
+type ListenerBlock = RcBlock<dyn Fn(u32, NonNull<AudioObjectPropertyAddress>)>;
 
 fn tap_description(target: &Target) -> Result<Retained<CATapDescription>, String> {
     let description = match target {
@@ -307,6 +286,53 @@ fn tap_description(target: &Target) -> Result<Retained<CATapDescription>, String
     Ok(description)
 }
 
+struct ProcessTap(AudioObjectID);
+
+impl ProcessTap {
+    fn create(description: &CATapDescription) -> Result<Self, String> {
+        let mut id = 0;
+        checked(
+            unsafe { AudioHardwareCreateProcessTap(Some(description), &mut id) },
+            "create the audio tap",
+        )?;
+        Ok(Self(id))
+    }
+}
+
+impl Drop for ProcessTap {
+    fn drop(&mut self) {
+        unsafe { AudioHardwareDestroyProcessTap(self.0) };
+    }
+}
+
+struct Tap {
+    _process: ProcessTap,
+    uid: Retained<NSString>,
+    format: Format,
+    interleaved: bool,
+}
+
+fn create_tap(target: &Target) -> Result<Tap, String> {
+    let description = tap_description(target)?;
+    let process = ProcessTap::create(&description)?;
+    let stream: AudioStreamBasicDescription = read(process.0, kAudioTapPropertyFormat, None)?;
+    if stream.mFormatID != kAudioFormatLinearPCM
+        || stream.mFormatFlags & kAudioFormatFlagIsFloat == 0
+        || stream.mBitsPerChannel != 32
+    {
+        return Err("The audio tap does not deliver 32-bit float samples.".into());
+    }
+    Ok(Tap {
+        _process: process,
+        uid: unsafe { description.UUID() }.UUIDString(),
+        format: Format {
+            rate: stream.mSampleRate.round() as u32,
+            channels: stream.mChannelsPerFrame as u16,
+        },
+        interleaved: stream.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0,
+    })
+}
+
 fn interleave(list: &AudioBufferList, interleaved: bool, channels: usize) -> Vec<f32> {
     let buffers: &[AudioBuffer] =
         unsafe { std::slice::from_raw_parts(list.mBuffers.as_ptr(), list.mNumberBuffers as usize) };
@@ -331,33 +357,31 @@ fn interleave(list: &AudioBufferList, interleaved: bool, channels: usize) -> Vec
         .collect()
 }
 
-fn open(target: &Target, connect: Connect, failed: Arc<AtomicBool>) -> Result<Resources, String> {
-    let description = tap_description(target)?;
-    let mut resources = Resources {
-        tap: 0,
-        device: 0,
-        procedure: None,
-        block: None,
-        running: false,
-    };
-    checked(
-        unsafe { AudioHardwareCreateProcessTap(Some(&description), &mut resources.tap) },
-        "create the audio tap",
-    )?;
-    let stream: AudioStreamBasicDescription = read(resources.tap, kAudioTapPropertyFormat, None)?;
-    if stream.mFormatID != kAudioFormatLinearPCM
-        || stream.mFormatFlags & kAudioFormatFlagIsFloat == 0
-        || stream.mBitsPerChannel != 32
-    {
-        return Err("The audio tap does not deliver 32-bit float samples.".into());
+struct Device {
+    id: AudioObjectID,
+    procedure: AudioDeviceIOProcID,
+    block: Option<IoBlock>,
+    running: bool,
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        unsafe {
+            if self.running {
+                AudioDeviceStop(self.id, self.procedure);
+            }
+            if self.procedure.is_some() {
+                AudioDeviceDestroyIOProcID(self.id, self.procedure);
+            }
+            if self.id != 0 {
+                AudioHardwareDestroyAggregateDevice(self.id);
+            }
+        }
     }
-    let format = Format {
-        rate: stream.mSampleRate.round() as u32,
-        channels: stream.mChannelsPerFrame as u16,
-    };
-    let interleaved = stream.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0;
+}
+
+fn open_device(tap: &Tap, sink: Sink, failed: Arc<AtomicBool>) -> Result<Device, String> {
     let output = output_device_uid()?;
-    let tap_uid = unsafe { description.UUID() }.UUIDString();
     let settings = dictionary(vec![
         (
             kAudioAggregateDeviceNameKey,
@@ -397,20 +421,23 @@ fn open(target: &Target, connect: Connect, failed: Arc<AtomicBool>) -> Result<Re
                     kAudioSubTapDriftCompensationKey,
                     object(NSNumber::new_bool(true)),
                 ),
-                (kAudioSubTapUIDKey, object(tap_uid)),
+                (kAudioSubTapUIDKey, object(tap.uid.clone())),
             ])])),
         ),
     ]);
     let settings: &CFDictionary = unsafe { &*Retained::as_ptr(&settings).cast::<CFDictionary>() };
+    let mut device = Device {
+        id: 0,
+        procedure: None,
+        block: None,
+        running: false,
+    };
     checked(
-        unsafe {
-            AudioHardwareCreateAggregateDevice(settings, NonNull::from(&mut resources.device))
-        },
+        unsafe { AudioHardwareCreateAggregateDevice(settings, NonNull::from(&mut device.id)) },
         "create the capture device",
     )?;
-    let sink = connect(format)?;
-    let channels = usize::from(format.channels);
-    let block = resources.block.insert(RcBlock::new(
+    let (interleaved, channels) = (tap.interleaved, usize::from(tap.format.channels));
+    let block = device.block.insert(RcBlock::new(
         move |_: NonNull<AudioTimeStamp>,
               input: NonNull<AudioBufferList>,
               _: NonNull<AudioTimeStamp>,
@@ -425,8 +452,8 @@ fn open(target: &Target, connect: Connect, failed: Arc<AtomicBool>) -> Result<Re
     checked(
         unsafe {
             AudioDeviceCreateIOProcIDWithBlock(
-                NonNull::from(&mut resources.procedure),
-                resources.device,
+                NonNull::from(&mut device.procedure),
+                device.id,
                 None,
                 RcBlock::as_ptr(block),
             )
@@ -434,25 +461,119 @@ fn open(target: &Target, connect: Connect, failed: Arc<AtomicBool>) -> Result<Re
         "read the capture device",
     )?;
     checked(
-        unsafe { AudioDeviceStart(resources.device, resources.procedure) },
+        unsafe { AudioDeviceStart(device.id, device.procedure) },
         "start the capture device",
     )?;
-    resources.running = true;
-    Ok(resources)
+    device.running = true;
+    Ok(device)
+}
+
+enum Event {
+    OutputChanged,
+    Stop,
+}
+
+struct OutputListener {
+    block: ListenerBlock,
+}
+
+impl OutputListener {
+    fn register(events: Sender<Event>) -> Result<Self, String> {
+        let listener = Self {
+            block: RcBlock::new(move |_: u32, _: NonNull<AudioObjectPropertyAddress>| {
+                let _ = events.send(Event::OutputChanged);
+            }),
+        };
+        checked(
+            unsafe {
+                AudioObjectAddPropertyListenerBlock(
+                    kAudioObjectSystemObject as AudioObjectID,
+                    NonNull::from(&address(kAudioHardwarePropertyDefaultOutputDevice)),
+                    None,
+                    RcBlock::as_ptr(&listener.block),
+                )
+            },
+            "follow the output device",
+        )?;
+        Ok(listener)
+    }
+}
+
+impl Drop for OutputListener {
+    fn drop(&mut self) {
+        unsafe {
+            AudioObjectRemovePropertyListenerBlock(
+                kAudioObjectSystemObject as AudioObjectID,
+                NonNull::from(&address(kAudioHardwarePropertyDefaultOutputDevice)),
+                None,
+                RcBlock::as_ptr(&self.block),
+            );
+        }
+    }
+}
+
+struct Capture {
+    listener: Option<OutputListener>,
+    device: Option<Device>,
+    sink: Sink,
+    failed: Arc<AtomicBool>,
+    tap: Tap,
+}
+
+impl Capture {
+    fn open(
+        target: &Target,
+        connect: Connect,
+        failed: Arc<AtomicBool>,
+        events: Sender<Event>,
+    ) -> Result<Self, String> {
+        let tap = create_tap(target)?;
+        let sink = connect(tap.format)?;
+        let mut capture = Self {
+            listener: None,
+            device: None,
+            sink,
+            failed,
+            tap,
+        };
+        capture.listener = Some(OutputListener::register(events)?);
+        capture.reopen()?;
+        Ok(capture)
+    }
+
+    fn reopen(&mut self) -> Result<(), String> {
+        self.device = None;
+        self.device = Some(open_device(
+            &self.tap,
+            self.sink.clone(),
+            self.failed.clone(),
+        )?);
+        Ok(())
+    }
+
+    fn follow(&mut self, events: &Receiver<Event>) -> Result<(), String> {
+        for event in events {
+            match event {
+                Event::OutputChanged => self.reopen()?,
+                Event::Stop => break,
+            }
+        }
+        Ok(())
+    }
 }
 
 pub struct Stream {
-    stop: mpsc::Sender<()>,
+    events: Sender<Event>,
     failed: Arc<AtomicBool>,
-    thread: JoinHandle<()>,
+    thread: JoinHandle<Result<(), String>>,
 }
 
 impl Stream {
     pub fn stop(self) -> Result<(), String> {
-        let _ = self.stop.send(());
+        let _ = self.events.send(Event::Stop);
         self.thread
             .join()
-            .map_err(|_| "The audio capture thread panicked.".to_string())?;
+            .map_err(|_| "The audio capture thread panicked.".to_string())??;
         if self.failed.load(Ordering::Relaxed) {
             return Err("The audio encoder stopped.".into());
         }
@@ -468,22 +589,25 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
     let failed = Arc::new(AtomicBool::new(false));
     let flag = failed.clone();
     let (ready, started) = mpsc::channel();
-    let (stop, stopped) = mpsc::channel::<()>();
-    let thread = thread::spawn(move || match open(&target, connect, flag) {
-        Ok(resources) => {
-            let _ = ready.send(Ok(()));
-            let _ = stopped.recv();
-            drop(resources);
-        }
-        Err(error) => {
-            let _ = ready.send(Err(error));
-        }
-    });
+    let (events, received) = mpsc::channel();
+    let listened = events.clone();
+    let thread = thread::spawn(
+        move || match Capture::open(&target, connect, flag, listened) {
+            Ok(mut capture) => {
+                let _ = ready.send(Ok(()));
+                capture.follow(&received)
+            }
+            Err(error) => {
+                let _ = ready.send(Err(error));
+                Ok(())
+            }
+        },
+    );
     started
         .recv()
         .map_err(|_| "The audio capture thread stopped.".to_string())??;
     Ok(Stream {
-        stop,
+        events,
         failed,
         thread,
     })
