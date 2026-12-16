@@ -1306,9 +1306,7 @@ test("keeps long recording titles inside the Choose recordings dialog", async ({
   }
 });
 
-test("connects a detected local server with its first model that can use tools", async ({
-  page,
-}) => {
+test("connects a detected local server with a model confirmed to use tools", async ({ page }) => {
   const server: AiConnection = {
     id: randomUUID(),
     kind: "server",
@@ -1318,7 +1316,7 @@ test("connects a detected local server with its first model that can use tools",
     createdAt: Date.now(),
   };
   const served: AiModel[] = [
-    { id: "gemma-small", name: "gemma-small", contextTokens: 131_072, tools: "no" },
+    { id: "gemma-small", name: "gemma-small", contextTokens: 131_072, tools: "unknown" },
     { id: "gemma-large", name: "gemma-large", contextTokens: 131_072, tools: "yes" },
   ];
   let connected = false;

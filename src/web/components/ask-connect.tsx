@@ -18,7 +18,12 @@ export function AskConnect({ purpose = "ask" }: { purpose?: "ask" | "translation
       <p className="mt-1 text-[13px]/5 text-pretty text-muted-foreground">
         {purpose === "translation" ? t("connectForTranslation") : t("connectForAsk")}
       </p>
-      <GroupHeading className="mt-6" title={t("localModels")} description={t("localBenefit")} />
+      <GroupHeading
+        as="h4"
+        className="mt-6"
+        title={t("localModels")}
+        description={t("localBenefit")}
+      />
       {local.isPending ? (
         <p className="flex items-center gap-2 py-3 text-xs text-muted-foreground">
           <Spinner /> {t("findingModels")}
@@ -32,7 +37,12 @@ export function AskConnect({ purpose = "ask" }: { purpose?: "ask" | "translation
           )}
         </ul>
       )}
-      <GroupHeading className="mt-6" title={t("withKey")} description={t("cloudDescription")} />
+      <GroupHeading
+        as="h4"
+        className="mt-6"
+        title={t("withKey")}
+        description={t("cloudDescription")}
+      />
       <ul>
         {providerKinds.map((kind) => (
           <ProviderRow key={kind} kind={kind} />

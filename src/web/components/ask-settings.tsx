@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { jobError } from "../lib/errors.ts";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
   BubbleChatIcon,
   ComputerIcon,
@@ -91,15 +91,17 @@ function Row({
 export function GroupHeading({
   title,
   description,
+  as: Heading = "h3",
   className,
 }: {
   title: string;
   description: string;
+  as?: "h3" | "h4";
   className?: string;
 }) {
   return (
     <div className={cn("mt-8 mb-1.5", className)}>
-      <h3 className="text-xs/[normal] font-medium text-muted-foreground">{title}</h3>
+      <Heading className="text-xs/[normal] font-medium text-muted-foreground">{title}</Heading>
       <p className="mt-0.5 text-xs/[18px] text-pretty text-muted-foreground">{description}</p>
     </div>
   );
@@ -288,6 +290,7 @@ export function DetectedRow({ server }: { server: LocalServer }) {
         names ? (
           <Button
             size="sm"
+            aria-label={t("useServer", { name: server.name })}
             aria-busy={connect.isPending}
             disabled={connect.isPending}
             onClick={() => connect.mutate({ request: { kind: "server", baseUrl: server.baseUrl } })}
@@ -483,6 +486,7 @@ export function ProviderRow({
 
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const addKey = useRef<HTMLButtonElement>(null);
   const models = useQuery({
     ...connectionModelsOptions(connection?.id ?? "", kind),
     enabled: connection !== undefined,
@@ -524,7 +528,13 @@ export function ProviderRow({
             <RemoveDialog connection={connection} open={removing} onOpenChange={setRemoving} />
           </>
         ) : editing ? null : (
-          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+          <Button
+            ref={addKey}
+            variant="outline"
+            size="sm"
+            aria-label={t("addKeyFor", { name })}
+            onClick={() => setEditing(true)}
+          >
             {t("addKey")}
           </Button>
         )
@@ -534,8 +544,10 @@ export function ProviderRow({
         <div className="mt-3">
           <ProviderKeyForm
             kind={kind}
-            linkText={t("createKeyOn")}
-            onDone={() => setEditing(false)}
+            onDone={() => {
+              setEditing(false);
+              requestAnimationFrame(() => addKey.current?.focus());
+            }}
           />
         </div>
       ) : null}

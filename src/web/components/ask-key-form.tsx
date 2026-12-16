@@ -70,15 +70,7 @@ export function KeyField({
   );
 }
 
-export function ProviderKeyForm({
-  kind,
-  onDone,
-  linkText,
-}: {
-  kind: ProviderKind;
-  onDone?: (() => void) | undefined;
-  linkText?: string | undefined;
-}) {
+export function ProviderKeyForm({ kind, onDone }: { kind: ProviderKind; onDone: () => void }) {
   const { t } = useTranslation("ask");
 
   const id = useId();
@@ -96,7 +88,7 @@ export function ProviderKeyForm({
           {
             onSuccess: () => {
               setApiKey("");
-              onDone?.();
+              onDone();
             },
           },
         );
@@ -131,22 +123,20 @@ export function ProviderKeyForm({
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-[12.5px] font-medium hover:underline"
           >
-            {linkText ? `${linkText} ${keyPages[kind].label}` : t("getKey")}
+            {t("createKeyOn", { domain: keyPages[kind].label })}
             <HugeiconsIcon icon={ArrowUpRight01Icon} size={12} aria-hidden="true" />
           </a>
         )}
         <span className="flex-1" />
-        {onDone ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={connect.isPending}
-            onClick={onDone}
-          >
-            {t("cancel")}
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={connect.isPending}
+          onClick={onDone}
+        >
+          {t("cancel")}
+        </Button>
         <Button
           type="submit"
           size="sm"
