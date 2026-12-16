@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { contentViewport } from "../lib/content-scroll.ts";
 import i18n from "../i18n.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -165,10 +166,11 @@ function useTranscriptSelection() {
   useEffect(() => {
     const update = () => setSelection(readSelection());
     document.addEventListener("selectionchange", update);
-    window.addEventListener("scroll", update, { passive: true });
+    const viewport = contentViewport();
+    viewport.addEventListener("scroll", update, { passive: true });
     return () => {
       document.removeEventListener("selectionchange", update);
-      window.removeEventListener("scroll", update);
+      viewport.removeEventListener("scroll", update);
     };
   }, []);
   return selection;

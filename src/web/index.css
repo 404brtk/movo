@@ -4,7 +4,6 @@
 @import "@fontsource-variable/inter/opsz.css";
 
 @custom-variant dark (&:is(.dark *));
-@custom-variant framed (&:where([data-window-frame] *));
 @custom-variant selected (&:is([data-pressed], [aria-current="page"]));
 @custom-variant toggled (&:is([aria-expanded="true"], [data-active]:not([data-active="false"])));
 @custom-variant video-idle {
@@ -324,11 +323,71 @@
   }
   html {
     @apply font-sans antialiased;
-    scrollbar-gutter: stable;
-    scroll-padding-top: var(--pinned-transcript, 0px);
   }
-  html[data-window-frame] {
-    scroll-padding-top: var(--pinned-transcript, 3.5rem);
+}
+
+[data-content-scrollbar] {
+  z-index: 31;
+  width: 24px;
+  margin-block: 5px;
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+
+  [data-scroll-active] > &,
+  &:active {
+    opacity: 1;
+  }
+
+  & > div::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 4px;
+    width: 8px;
+    border-radius: 999px;
+    background: var(--foreground);
+    opacity: 0.5;
+    scale: 0.5 1;
+    transition:
+      scale 150ms var(--ease-snappy),
+      opacity 120ms ease-out;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      opacity: 1;
+    }
+
+    &:hover > div::after {
+      scale: 1;
+      opacity: 0.6;
+    }
+  }
+
+  &:active > div::after {
+    scale: 1;
+    opacity: 0.8;
+  }
+
+  @media (pointer: coarse) {
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    & > div::after {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    &,
+    & > div::after {
+      opacity: 1;
+    }
+    & > div::after {
+      background: CanvasText;
+    }
   }
 }
 
