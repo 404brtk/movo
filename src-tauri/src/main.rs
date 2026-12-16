@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod capture;
 mod closing;
 mod files;
 mod frame;
@@ -88,6 +89,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             .window("main")
             .remote(format!("{}/*", origin.ascii_serialization()))
             .permission("allow-media-import")
+            .permission("allow-audio-capture")
             .permission("allow-notification-preference")
             .permission("allow-window-preferences")
             .permission("allow-file-actions")
@@ -107,6 +109,9 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     )?;
     app.manage(backend.service.clone());
     app.manage(imports::Imports::default());
+    app.manage(capture::Captures::new(
+        app.path().app_cache_dir()?.join("captures"),
+    )?);
     app.manage(closing::Closing::default());
     notifications::setup(app)?;
     let menu = language::menu(app)?;
@@ -188,6 +193,13 @@ fn main() {
             imports::release_media,
             imports::import_media,
             imports::cancel_import,
+            capture::capture_support,
+            capture::capture_sources,
+            capture::capture_status,
+            capture::start_capture,
+            capture::stop_capture,
+            capture::retry_capture,
+            capture::discard_capture,
             files::save_transcript,
             files::save_recording,
             files::reveal_recording,
@@ -231,6 +243,9 @@ fn main() {
                 api.prevent_exit();
             }
             RunEvent::Exit => {
+                if let Some(captures) = app.try_state::<capture::Captures>() {
+                    captures.discard_all();
+                }
                 preferences::finish(app);
                 app.state::<RunningBackend>().stop();
             }

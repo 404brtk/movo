@@ -7,3 +7,16 @@ commands.allow = ["choose_media", "take_drop", "release_media", "import_media", 
 identifier = "allow-file-actions"
 description = "Save through a native dialog or reveal a recording from the library."
 commands.allow = ["save_transcript", "save_recording", "reveal_recording"]
+
+[[permission]]
+identifier = "allow-audio-capture"
+description = "Capture audio played by another application or the whole system and import it."
+commands.allow = [
+  "capture_support",
+  "capture_sources",
+  "capture_status",
+  "start_capture",
+  "stop_capture",
+  "retry_capture",
+  "discard_capture",
+]

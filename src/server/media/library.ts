@@ -678,6 +678,7 @@ export function createMediaLibrary(
       tagIds: readonly string[] = [],
       transcribe = false,
       signal?: AbortSignal,
+      name = basename(path),
     ) =>
       Effect.gen(function* () {
         if (!isAbsolute(path))
@@ -695,7 +696,7 @@ export function createMediaLibrary(
           (handle) =>
             importMedia(
               handle.createReadStream({ autoClose: false }),
-              basename(path),
+              name,
               file.size,
               transcribe,
               tagIds,

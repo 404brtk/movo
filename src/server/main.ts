@@ -193,7 +193,7 @@ const program = Effect.gen(function* () {
     },
   );
   return yield* desktop
-    ? Effect.raceFirst(workers, desktopSession(library, transcriptions))
+    ? Effect.raceFirst(workers, desktopSession({ library, transcriptions, tools }))
     : workers;
 });
 

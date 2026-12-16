@@ -1,0 +1,446 @@
+mod encoder;
+#[cfg_attr(target_os = "linux", path = "capture/linux.rs")]
+#[cfg_attr(target_os = "macos", path = "capture/macos.rs")]
+#[cfg_attr(windows, path = "capture/windows.rs")]
+mod platform;
+mod timeline;
+
+use crate::service::Service;
+use encoder::{Encoder, Format, Sink};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tauri::{AppHandle, Emitter, Manager, State};
+use uuid::Uuid;
+
+const LEVEL_INTERVAL: Duration = Duration::from_millis(100);
+const MAX_TITLE_CHARS: usize = 200;
+
+type Connect = Box<dyn FnOnce(Format) -> Result<Sink, String> + Send>;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct Application {
+    id: String,
+    name: String,
+}
+
+enum Target {
+    System,
+    Application(String),
+}
+
+#[derive(Clone)]
+struct Details {
+    id: String,
+    title: String,
+    source: Option<String>,
+    started_at: u64,
+    transcribe: bool,
+    tag_ids: Vec<String>,
+}
+
+struct Recording {
+    details: Details,
+    path: PathBuf,
+    stream: platform::Stream,
+    encoder: Encoder,
+}
+
+impl Recording {
+    fn finish(self) -> (Details, PathBuf, Result<(), String>) {
+        self.stream.stop();
+        let encoded = self.encoder.finish();
+        (self.details, self.path, encoded)
+    }
+
+    fn discard(self) {
+        self.stream.stop();
+        self.encoder.abort();
+        remove(&self.path);
+    }
+}
+
+enum Phase {
+    Idle,
+    Starting,
+    Recording(Recording),
+    Saving(Details),
+    Failed {
+        details: Details,
+        path: PathBuf,
+        error: Value,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(
+    tag = "state",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Status {
+    Idle,
+    Starting,
+    Recording {
+        title: String,
+        source: Option<String>,
+        started_at: u64,
+    },
+    Saving {
+        title: String,
+    },
+    Failed {
+        title: String,
+        error: Value,
+    },
+}
+
+impl Phase {
+    fn status(&self) -> Status {
+        match self {
+            Self::Idle => Status::Idle,
+            Self::Starting => Status::Starting,
+            Self::Recording(Recording { details, .. }) => Status::Recording {
+                title: details.title.clone(),
+                source: details.source.clone(),
+                started_at: details.started_at,
+            },
+            Self::Saving(details) => Status::Saving {
+                title: details.title.clone(),
+            },
+            Self::Failed { details, error, .. } => Status::Failed {
+                title: details.title.clone(),
+                error: error.clone(),
+            },
+        }
+    }
+}
+
+pub struct Captures {
+    directory: PathBuf,
+    phase: Mutex<Phase>,
+}
+
+impl Captures {
+    pub fn new(directory: PathBuf) -> std::io::Result<Self> {
+        if directory.exists() {
+            fs::remove_dir_all(&directory)?;
+        }
+        fs::create_dir_all(&directory)?;
+        Ok(Self {
+            directory,
+            phase: Mutex::new(Phase::Idle),
+        })
+    }
+
+    pub fn discard_all(&self) {
+        match std::mem::replace(&mut *self.phase.lock().unwrap(), Phase::Idle) {
+            Phase::Recording(recording) => recording.discard(),
+            Phase::Failed { path, .. } => remove(&path),
+            _ => {}
+        }
+    }
+}
+
+fn remove(path: &Path) {
+    if let Err(error) = fs::remove_file(path)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        eprintln!("Could not remove the audio capture: {error}");
+    }
+}
+
+fn failure(code: &str) -> Value {
+    json!({ "code": code })
+}
+
+fn failed(detail: impl std::fmt::Display) -> Value {
+    eprintln!("Audio capture failed: {detail}");
+    failure("captureFailed")
+}
+
+fn valid_title(title: &str) -> bool {
+    let length = title.chars().count();
+    (1..=MAX_TITLE_CHARS).contains(&length)
+        && title.trim() == title
+        && !title
+            .chars()
+            .any(|character| character.is_control() || matches!(character, '/' | '\\'))
+}
+
+fn announce(app: &AppHandle, status: Status) {
+    if let Err(error) = app.emit("capture-status", status) {
+        eprintln!("Could not report the audio capture status: {error}");
+    }
+}
+
+fn change(app: &AppHandle, phase: Phase) {
+    let status = phase.status();
+    *app.state::<Captures>().phase.lock().unwrap() = phase;
+    announce(app, status);
+}
+
+fn unix_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .expect("Audio capture work panicked")
+}
+
+#[tauri::command]
+pub async fn capture_support() -> Option<&'static str> {
+    blocking(platform::unsupported).await
+}
+
+#[tauri::command]
+pub async fn capture_sources() -> Result<Vec<Application>, Value> {
+    blocking(platform::applications).await.map_err(failed)
+}
+
+#[tauri::command]
+pub fn capture_status(captures: State<'_, Captures>) -> Status {
+    captures.phase.lock().unwrap().status()
+}
+
+#[tauri::command]
+pub async fn start_capture(
+    app: AppHandle,
+    service: State<'_, Service>,
+    application: Option<Application>,
+    title: String,
+    transcribe: bool,
+    tag_ids: Vec<String>,
+) -> Result<(), Value> {
+    if !valid_title(&title) {
+        return Err(failure("captureTitle"));
+    }
+    {
+        let captures = app.state::<Captures>();
+        let mut phase = captures.phase.lock().unwrap();
+        if !matches!(*phase, Phase::Idle) {
+            return Err(failure("captureBusy"));
+        }
+        *phase = Phase::Starting;
+    }
+    announce(&app, Status::Starting);
+    let details = Details {
+        id: Uuid::new_v4().to_string(),
+        title,
+        source: application
+            .as_ref()
+            .map(|application| application.name.clone()),
+        started_at: 0,
+        transcribe,
+        tag_ids,
+    };
+    let target = application.map_or(Target::System, |application| {
+        Target::Application(application.id)
+    });
+    match begin(&app, &service, details, target).await {
+        Ok(recording) => {
+            let id = recording.details.id.clone();
+            change(&app, Phase::Recording(recording));
+            watch(app, id);
+            Ok(())
+        }
+        Err(error) => {
+            change(&app, Phase::Idle);
+            Err(error)
+        }
+    }
+}
+
+async fn begin(
+    app: &AppHandle,
+    service: &Service,
+    mut details: Details,
+    target: Target,
+) -> Result<Recording, Value> {
+    let prepared = service
+        .request(
+            details.id.clone(),
+            json!({ "type": "prepareCapture", "transcribe": details.transcribe }),
+        )
+        .await
+        .map_err(failed)?;
+    let ffmpeg = PathBuf::from(prepared["ffmpeg"].as_str().ok_or(prepared.clone())?);
+    let path = app
+        .state::<Captures>()
+        .directory
+        .join(format!("{}.m4a", details.id));
+    let output = path.clone();
+    let (stream, encoder) = blocking(move || {
+        let slot = Arc::new(Mutex::new(None));
+        let connected = slot.clone();
+        let connect: Connect = Box::new(move |format| {
+            let (encoder, sink) = Encoder::start(&ffmpeg, &output, format)?;
+            *connected.lock().unwrap() = Some(encoder);
+            Ok(sink)
+        });
+        let stream = platform::start(target, connect);
+        let started = slot.lock().unwrap().take();
+        match (stream, started) {
+            (Ok(stream), Some(encoder)) => Ok((stream, encoder)),
+            (Ok(stream), None) => {
+                stream.stop();
+                Err("The audio source did not start.".to_string())
+            }
+            (Err(error), encoder) => {
+                if let Some(encoder) = encoder {
+                    encoder.abort();
+                }
+                Err(error)
+            }
+        }
+    })
+    .await
+    .map_err(|error| {
+        remove(&path);
+        failed(error)
+    })?;
+    details.started_at = unix_millis();
+    Ok(Recording {
+        details,
+        path,
+        stream,
+        encoder,
+    })
+}
+
+fn watch(app: AppHandle, id: String) {
+    thread::spawn(move || {
+        loop {
+            thread::sleep(LEVEL_INTERVAL);
+            let (peak, ended) = match &*app.state::<Captures>().phase.lock().unwrap() {
+                Phase::Recording(recording) if recording.details.id == id => (
+                    recording.encoder.take_peak(),
+                    recording.stream.ended() || recording.encoder.failed(),
+                ),
+                _ => return,
+            };
+            if let Err(error) = app.emit("capture-level", peak) {
+                eprintln!("Could not report the audio level: {error}");
+            }
+            if ended {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = stop(&app).await;
+                });
+                return;
+            }
+        }
+    });
+}
+
+async fn stop(app: &AppHandle) -> Result<Value, Value> {
+    let recording = {
+        let captures = app.state::<Captures>();
+        let mut phase = captures.phase.lock().unwrap();
+        let Phase::Recording(recording) = std::mem::replace(&mut *phase, Phase::Idle) else {
+            return Err(failure("captureMissing"));
+        };
+        *phase = Phase::Saving(recording.details.clone());
+        recording
+    };
+    announce(app, app.state::<Captures>().phase.lock().unwrap().status());
+    let (details, path, encoded) = blocking(move || recording.finish()).await;
+    if let Err(error) = encoded {
+        remove(&path);
+        change(app, Phase::Idle);
+        return Err(failed(error));
+    }
+    save(app, details, path).await
+}
+
+async fn save(app: &AppHandle, details: Details, path: PathBuf) -> Result<Value, Value> {
+    let reply = app
+        .state::<Service>()
+        .request(
+            Uuid::new_v4().to_string(),
+            json!({
+                "type": "import",
+                "path": path,
+                "name": format!("{}.m4a", details.title),
+                "transcribe": details.transcribe,
+                "tagIds": details.tag_ids,
+            }),
+        )
+        .await
+        .map_err(failed);
+    match reply {
+        Ok(Value::Object(mut reply)) if reply.contains_key("item") => {
+            remove(&path);
+            change(app, Phase::Idle);
+            Ok(reply.remove("item").unwrap_or_default())
+        }
+        Ok(error) | Err(error) => {
+            change(
+                app,
+                Phase::Failed {
+                    details,
+                    path,
+                    error: error.clone(),
+                },
+            );
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn stop_capture(app: AppHandle) -> Result<Value, Value> {
+    stop(&app).await
+}
+
+#[tauri::command]
+pub async fn retry_capture(app: AppHandle) -> Result<Value, Value> {
+    let (details, path) = {
+        let captures = app.state::<Captures>();
+        let mut phase = captures.phase.lock().unwrap();
+        let Phase::Failed { details, path, .. } = std::mem::replace(&mut *phase, Phase::Idle)
+        else {
+            return Err(failure("captureMissing"));
+        };
+        *phase = Phase::Saving(details.clone());
+        (details, path)
+    };
+    announce(&app, app.state::<Captures>().phase.lock().unwrap().status());
+    save(&app, details, path).await
+}
+
+#[tauri::command]
+pub async fn discard_capture(app: AppHandle) -> Result<(), Value> {
+    let phase = {
+        let captures = app.state::<Captures>();
+        let mut phase = captures.phase.lock().unwrap();
+        match *phase {
+            Phase::Recording(_) | Phase::Failed { .. } => {
+                std::mem::replace(&mut *phase, Phase::Idle)
+            }
+            _ => return Err(failure("captureMissing")),
+        }
+    };
+    blocking(move || match phase {
+        Phase::Recording(recording) => recording.discard(),
+        Phase::Failed { path, .. } => remove(&path),
+        _ => {}
+    })
+    .await;
+    announce(&app, Status::Idle);
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/desktop/capture.rs"]
+mod tests;
