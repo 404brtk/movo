@@ -1,4 +1,7 @@
-use super::{Application, Connect, Target, encoder::Format};
+use super::{
+    Application, Connect, Target,
+    encoder::{Format, samples_from_le_bytes},
+};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -307,13 +310,7 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
             if complete == 0 {
                 continue;
             }
-            let samples = buffer[..complete]
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|bytes| f32::from_le_bytes(*bytes))
-                .collect();
-            sink.push_arrived(samples)?;
+            sink.push_arrived(samples_from_le_bytes(&buffer[..complete]))?;
             buffer.copy_within(complete..filled, 0);
             filled -= complete;
         }

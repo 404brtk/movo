@@ -56,6 +56,15 @@ impl Sink {
     }
 }
 
+pub fn samples_from_le_bytes(bytes: &[u8]) -> Vec<f32> {
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|sample| f32::from_le_bytes(*sample))
+        .collect()
+}
+
 pub struct Encoder {
     sender: SyncSender<Message>,
     writer: JoinHandle<io::Result<()>>,

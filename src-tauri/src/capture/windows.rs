@@ -1,4 +1,7 @@
-use super::{Application, Connect, Target, encoder::Format, encoder::Sink};
+use super::{
+    Application, Connect, Target,
+    encoder::{Format, Sink, samples_from_le_bytes},
+};
 use std::{
     collections::HashMap,
     path::Path,
@@ -324,12 +327,7 @@ fn run(opened: &Opened, running: &AtomicBool) -> Result<(), String> {
                 .capture
                 .read_from_device(&mut buffer)
                 .map_err(|error| error.to_string())?;
-            let samples = buffer[..read as usize * frame_bytes]
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|bytes| f32::from_le_bytes(*bytes))
-                .collect();
+            let samples = samples_from_le_bytes(&buffer[..read as usize * frame_bytes]);
             if info.flags.timestamp_error {
                 opened.sink.push_arrived(samples)?;
             } else {
