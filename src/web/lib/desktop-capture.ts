@@ -66,18 +66,25 @@ export const captureStatusOptions = queryOptions({
   networkMode: "always",
 });
 
+function subscribe(event: string, handle: (payload: unknown) => void) {
+  const listener = listen(event, ({ payload }) => handle(payload));
+  void listener.catch(reportError);
+  return () => {
+    void listener.then((unlisten) => unlisten()).catch(reportError);
+  };
+}
+
 export function useCaptureStatusEvents() {
   const client = useQueryClient();
-  useEffect(() => {
-    if (!desktop) return undefined;
-    const listener = listen("capture-status", ({ payload }) =>
-      client.setQueryData(captureStatusOptions.queryKey, decodeStatus(payload)),
-    );
-    void listener.catch(reportError);
-    return () => {
-      void listener.then((unlisten) => unlisten()).catch(reportError);
-    };
-  }, [client]);
+  useEffect(
+    () =>
+      desktop
+        ? subscribe("capture-status", (payload) =>
+            client.setQueryData(captureStatusOptions.queryKey, decodeStatus(payload)),
+          )
+        : undefined,
+    [client],
+  );
 }
 
 const idle: CaptureStatus = { state: "idle" };
@@ -97,19 +104,17 @@ export function useCaptureLevel() {
     level: 0,
     quietSince: null,
   });
-  useEffect(() => {
-    const listener = listen("capture-level", ({ payload }) => {
-      const next = Schema.decodeUnknownSync(Level)(payload);
-      setLevel((current) => ({
-        level: next,
-        quietSince: next > silentLevel ? null : (current.quietSince ?? Date.now()),
-      }));
-    });
-    void listener.catch(reportError);
-    return () => {
-      void listener.then((unlisten) => unlisten()).catch(reportError);
-    };
-  }, []);
+  useEffect(
+    () =>
+      subscribe("capture-level", (payload) => {
+        const next = Schema.decodeUnknownSync(Level)(payload);
+        setLevel((current) => ({
+          level: next,
+          quietSince: next > silentLevel ? null : (current.quietSince ?? Date.now()),
+        }));
+      }),
+    [],
+  );
   return level;
 }
 

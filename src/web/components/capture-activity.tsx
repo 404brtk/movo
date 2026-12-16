@@ -1,6 +1,6 @@
 import { Meter } from "@base-ui/react/meter";
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   type CaptureStatus,
@@ -45,17 +45,66 @@ function useSavedToast() {
     });
 }
 
+function CaptureActions({
+  save,
+  saveLabel,
+  heading,
+  failure,
+}: {
+  save: ReturnType<typeof useStopCapture> | null;
+  saveLabel: string;
+  heading?: ReactNode;
+  failure?: string;
+}) {
+  const { t } = useTranslation("common");
+  const discard = useDiscardCapture();
+  const showSaved = useSavedToast();
+  const busy = save?.isPending === true || discard.isPending;
+  const error = save?.error?.message ?? discard.error?.message ?? failure;
+  const alert = error ? (
+    <p
+      role="alert"
+      className={cn("text-[13px]/5 wrap-anywhere text-destructive", heading && "mt-1")}
+    >
+      {error}
+    </p>
+  ) : null;
+  return (
+    <>
+      {heading ? (
+        <div className="min-w-0">
+          {heading}
+          {alert}
+        </div>
+      ) : (
+        alert
+      )}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" disabled={busy} onClick={() => discard.mutate()}>
+          {t("capture.discard")}
+        </Button>
+        {save ? (
+          <Button
+            aria-busy={save.isPending}
+            disabled={busy}
+            onClick={() => save.mutate(undefined, { onSuccess: showSaved })}
+          >
+            {save.isPending ? <Spinner /> : null}
+            {saveLabel}
+          </Button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 function Recording({ status }: { status: Extract<CaptureStatus, { state: "recording" }> }) {
   const { t } = useTranslation("common");
   const now = useNow();
   const { level, quietSince } = useCaptureLevel();
   const stop = useStopCapture();
-  const discard = useDiscardCapture();
-  const showSaved = useSavedToast();
   const elapsed = formatDuration(Math.max(0, (now - status.startedAt) / 1000));
   const source = status.source ?? t("capture.system");
-  const busy = stop.isPending || discard.isPending;
-  const error = stop.error ?? discard.error;
   return (
     <Popover>
       <PopoverTrigger className={cn(slotClassName, "text-foreground")}>
@@ -84,24 +133,7 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
             {isMac ? ` ${t("capture.macPermission")}` : ""}
           </p>
         ) : null}
-        {error ? (
-          <p role="alert" className="text-[13px]/5 wrap-anywhere text-destructive">
-            {error.message}
-          </p>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" disabled={busy} onClick={() => discard.mutate()}>
-            {t("capture.discard")}
-          </Button>
-          <Button
-            aria-busy={stop.isPending}
-            disabled={busy}
-            onClick={() => stop.mutate(undefined, { onSuccess: showSaved })}
-          >
-            {stop.isPending ? <Spinner /> : null}
-            {t("capture.stop")}
-          </Button>
-        </div>
+        <CaptureActions save={stop} saveLabel={t("capture.stop")} />
       </PopoverContent>
     </Popover>
   );
@@ -110,38 +142,18 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
 function Failed({ status }: { status: Extract<CaptureStatus, { state: "failed" }> }) {
   const { t } = useTranslation("common");
   const retry = useRetryCapture();
-  const discard = useDiscardCapture();
-  const showSaved = useSavedToast();
-  const busy = retry.isPending || discard.isPending;
-  const error = retry.error ?? discard.error;
   return (
     <Popover>
       <PopoverTrigger className={cn(slotClassName, "text-destructive hover:underline")}>
         {t("capture.failed")}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
-        <div className="min-w-0">
-          <p className="truncate font-medium">{status.title}</p>
-          <p role="alert" className="mt-1 text-[13px]/5 wrap-anywhere text-destructive">
-            {error?.message ??
-              requestError(status.error.error, status.error.code, status.error.parameters)}
-          </p>
-        </div>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" disabled={busy} onClick={() => discard.mutate()}>
-            {t("capture.discard")}
-          </Button>
-          {status.retryable ? (
-            <Button
-              aria-busy={retry.isPending}
-              disabled={busy}
-              onClick={() => retry.mutate(undefined, { onSuccess: showSaved })}
-            >
-              {retry.isPending ? <Spinner /> : null}
-              {t("capture.retry")}
-            </Button>
-          ) : null}
-        </div>
+        <CaptureActions
+          save={status.retryable ? retry : null}
+          saveLabel={t("capture.retry")}
+          heading={<p className="truncate font-medium">{status.title}</p>}
+          failure={requestError(status.error.error, status.error.code, status.error.parameters)}
+        />
       </PopoverContent>
     </Popover>
   );
