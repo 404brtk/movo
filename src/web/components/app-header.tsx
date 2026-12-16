@@ -10,7 +10,7 @@ import { WindowControls } from "./window-controls.tsx";
 
 const tabClassName = cn(toggleVariants({ variant: "segmented" }), "max-sm:px-2");
 const titleBarClassName =
-  "sticky top-0 z-30 grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-x-4 bg-background select-none";
+  "z-30 grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-x-4 bg-background select-none";
 
 export function AppHeader() {
   const matchRoute = useMatchRoute();
@@ -32,12 +32,7 @@ export function AppHeader() {
     );
   if (windowFrame === "inset") return <InsetHeader onRecording={onRecording} />;
   return (
-    <header
-      className={cn(
-        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-background px-4 py-3 sm:grid sm:h-14 sm:grid-cols-[1fr_auto_1fr] sm:px-6 sm:py-0",
-        onRecording && "sm:sticky sm:top-0 sm:z-30",
-      )}
-    >
+    <header className="z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-background px-4 py-3 sm:grid sm:h-14 sm:grid-cols-[1fr_auto_1fr] sm:px-6 sm:py-0">
       <HeaderContent onRecording={onRecording} wraps />
       <DownloadActivity className="justify-self-end max-sm:order-last" />
     </header>

@@ -1,3 +1,4 @@
+import { scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
@@ -959,7 +960,7 @@ test("moves the open recording to each chosen moment, again on a repeated choice
   await expect
     .poll(
       async () => {
-        const scroll = await page.evaluate(() => scrollY);
+        const scroll = await scrollPosition(page);
         const settled = scroll === lastScroll;
         lastScroll = scroll;
         return settled;

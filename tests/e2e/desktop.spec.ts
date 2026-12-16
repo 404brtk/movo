@@ -1,3 +1,4 @@
+import { contentViewport, scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, type Route, test } from "@playwright/test";
@@ -365,8 +366,49 @@ test("draws Windows window buttons in the header and places the native maximize 
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Polski" }).click();
   await expect(header.getByRole("button", { name: "Przywróć" })).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const viewport = contentViewport(page);
+  await viewport.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => scrollPosition(page)).toBeGreaterThan(0);
   await expect(header).toBeInViewport();
+});
+
+test("scrolls below the header by keyboard and by dragging the thumb", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 480 });
+  await page.goto("/settings");
+  const viewport = contentViewport(page);
+  const position = () => scrollPosition(page);
+  const scrollbar = page.locator(".content-scrollbar");
+  const thumb = scrollbar.locator("> div");
+  await expect(thumb).toBeVisible();
+  const header = page.getByRole("banner");
+  const bottom = await header.evaluate((element) => element.getBoundingClientRect().bottom);
+  const box = await thumb.boundingBox();
+  if (!box) throw new Error("Missing scroll thumb");
+  expect(box.y).toBeGreaterThanOrEqual(bottom);
+  for (const key of ["PageDown", "Space"]) {
+    await page.keyboard.press(key);
+    await expect.poll(position).toBeGreaterThan(0);
+    await page.keyboard.press("Home");
+    await expect.poll(position).toBe(0);
+    await expect(viewport).toHaveCSS("outline-style", "none");
+    await viewport.blur();
+  }
+  await page.mouse.move(400, 200);
+  await page.mouse.wheel(0, 100);
+  await expect(scrollbar).toHaveCSS("opacity", "1");
+  await expect(scrollbar).toHaveCSS("opacity", "0");
+  await page.keyboard.press("Home");
+  await expect.poll(position).toBe(0);
+  await page.mouse.move(box.x + box.width - 6, box.y + 8);
+  await expect(scrollbar).toHaveCSS("opacity", "1");
+  await page.mouse.down();
+  await page.mouse.move(box.x - 50, box.y + 100, { steps: 6 });
+  await expect(scrollbar).toHaveCSS("opacity", "1");
+  await page.mouse.up();
+  await expect.poll(position).toBeGreaterThan(0);
+  await expect(header).toBeInViewport({ ratio: 1 });
+  await header.getByRole("link", { name: "Library" }).click();
+  await expect.poll(position).toBe(0);
 });
 
 test("leaves room for the macOS window buttons and drags the window by its header", async ({

@@ -1,3 +1,4 @@
+import { contentViewport } from "../lib/content-scroll.ts";
 import { useTranslation } from "react-i18next";
 import { type RefObject, type SyntheticEvent, useCallback, useMemo, useRef, useState } from "react";
 import type { MediaItem } from "../../shared/contracts/media.ts";
@@ -103,10 +104,11 @@ function CompactPlayer({
         setShown(video !== undefined && video.bottom < slot.getBoundingClientRect().bottom - 1);
       };
       update();
-      window.addEventListener("scroll", update, { passive: true });
+      const viewport = contentViewport();
+      viewport.addEventListener("scroll", update, { passive: true });
       window.addEventListener("resize", update);
       return () => {
-        window.removeEventListener("scroll", update);
+        viewport.removeEventListener("scroll", update);
         window.removeEventListener("resize", update);
       };
     },
@@ -118,8 +120,13 @@ function CompactPlayer({
     onShowVideo();
     video.focus({ preventScroll: true });
     const margin = Number.parseFloat(getComputedStyle(video).scrollMarginTop) || 0;
-    window.scrollTo({
-      top: window.scrollY + video.getBoundingClientRect().top - margin,
+    const viewport = contentViewport();
+    viewport.scrollTo({
+      top:
+        viewport.scrollTop +
+        video.getBoundingClientRect().top -
+        viewport.getBoundingClientRect().top -
+        margin,
       behavior: scrollBehavior(),
     });
   };
@@ -128,7 +135,7 @@ function CompactPlayer({
       ref={followFrame}
       aria-hidden={!shown || undefined}
       className={cn(
-        "sticky top-[calc(var(--app-header)+var(--back-row))] z-30 -mx-5 -mt-(--compact-player) flex h-(--compact-player) items-center bg-background px-5 transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none",
+        "sticky top-(--back-row) z-30 -mx-5 -mt-(--compact-player) flex h-(--compact-player) items-center bg-background px-5 transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none",
         shown ? "visible opacity-100" : "invisible opacity-0",
       )}
     >
@@ -279,7 +286,7 @@ export function MediaPlayer({
         tabIndex={-1}
         data-playing={playback.state.playing || undefined}
         className={cn(
-          "@container relative scroll-mt-[calc(var(--app-header)+var(--back-row))] overflow-hidden rounded-[14px] bg-black shadow-[0_0_0_1px_oklch(0.2_0.01_262/0.06),0_8px_24px_-10px_oklch(0.2_0.01_262/0.25)] outline-none [&:fullscreen]:rounded-none",
+          "@container relative scroll-mt-(--back-row) overflow-hidden rounded-[14px] bg-black shadow-[0_0_0_1px_oklch(0.2_0.01_262/0.06),0_8px_24px_-10px_oklch(0.2_0.01_262/0.25)] outline-none [&:fullscreen]:rounded-none",
           className,
         )}
       >

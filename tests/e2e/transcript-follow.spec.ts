@@ -1,3 +1,4 @@
+import { contentViewport, scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
@@ -126,7 +127,6 @@ test("keeps the video beside the transcript, follows the spoken passage and paus
   const { player, toolbar, header, video, passages, backToCurrent, seek } =
     await openTranscribedVideo(page, request);
   await expect(passages).toHaveCount(passageCount);
-  const scrollPosition = () => page.evaluate(() => window.scrollY);
   const top = async (locator: typeof player) => (await locator.boundingBox())?.y ?? Number.NaN;
   const gapBelowToolbar = async (index: number) => {
     const toolbarBounds = await toolbar.boundingBox();
@@ -141,11 +141,11 @@ test("keeps the video beside the transcript, follows the spoken passage and paus
   await seek(0.76);
   await expect(passages.nth(7)).toHaveAttribute("aria-current", "time");
   await expect.poll(async () => Math.abs((await gapBelowToolbar(7)) - 72)).toBeLessThanOrEqual(1);
-  expect(await scrollPosition()).toBeGreaterThan(0);
+  expect(await scrollPosition(page)).toBeGreaterThan(0);
   expect(await top(player)).toBe(playerTop);
   expect(await top(toolbar)).toBe(toolbarTop);
   expect(await top(header)).toBe(0);
-  const followedPosition = await scrollPosition();
+  const followedPosition = await scrollPosition(page);
 
   await video.evaluate(async (element: HTMLMediaElement) => {
     element.muted = true;
@@ -155,7 +155,7 @@ test("keeps the video beside the transcript, follows the spoken passage and paus
   await page.mouse.wheel(0, -400);
   await expect(backToCurrent).toBeVisible();
   await expect(passages.nth(passageCount - 1)).toHaveAttribute("aria-current", "time");
-  expect(await scrollPosition()).toBeLessThan(followedPosition);
+  expect(await scrollPosition(page)).toBeLessThan(followedPosition);
   await expect(passages.nth(passageCount - 1)).not.toBeInViewport();
 
   await backToCurrent.click();
@@ -307,12 +307,12 @@ test("keeps the match in place when search closes away from the spoken passage",
   await field.fill("step 20");
   await expect(passages.nth(passageCount - 1)).toBeInViewport({ ratio: 1 });
   await expect(backToCurrent).toBeVisible();
-  const matchPosition = await page.evaluate(() => window.scrollY);
+  const matchPosition = await scrollPosition(page);
 
   await field.press("Escape");
   await expect(page.getByRole("button", { name: "Search", exact: true })).toBeFocused();
   await expect(backToCurrent).toBeVisible();
-  expect(await page.evaluate(() => window.scrollY)).toBe(matchPosition);
+  expect(await scrollPosition(page)).toBe(matchPosition);
 });
 
 test("stays on a chosen match when the recording finishes loading afterwards", async ({
@@ -442,7 +442,7 @@ test("reveals the current search match below the pinned search when the search o
     }).toPass();
   await expectBelowSearch();
 
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await contentViewport(page).evaluate((element) => element.scrollTo(0, 0));
   await expect(match).not.toBeInViewport();
   await field.pressSequentially(" of");
   await expect(search.getByText("1 of 1 passage", { exact: true })).toBeVisible();
@@ -450,7 +450,7 @@ test("reveals the current search match below the pinned search when the search o
   await expect(page).toHaveURL(/\?q=step(\+|%20)20(\+|%20)of$/u);
   await expectBelowSearch();
 
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await contentViewport(page).evaluate((element) => element.scrollTo(0, 0));
   await serveSpeakerNames([{ id: 1, name: "Neil" }]);
   await expect(page.getByText("Neil", { exact: true })).toBeVisible();
   await page.evaluate(
@@ -519,12 +519,12 @@ test("keeps a passage opened from search where it was revealed", async ({ page, 
   await expect(passages.nth(14)).toHaveAttribute("aria-current", "time");
   await expect(passages.nth(14)).toBeInViewport();
   await expect(player).toBeInViewport();
-  const revealedPosition = await page.evaluate(() => window.scrollY);
+  const revealedPosition = await scrollPosition(page);
   const toolbarBounds = await toolbar.boundingBox();
   const passageBounds = await passages.nth(14).boundingBox();
   if (!toolbarBounds || !passageBounds) throw new Error("Expected the toolbar and passage.");
   expect(passageBounds.y - (toolbarBounds.y + toolbarBounds.height)).toBeGreaterThan(100);
-  expect(await page.evaluate(() => window.scrollY)).toBe(revealedPosition);
+  expect(await scrollPosition(page)).toBe(revealedPosition);
   await expect(backToCurrent).toHaveCount(0);
 });
 

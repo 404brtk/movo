@@ -1,26 +1,25 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { contentViewport, scrollsPage } from "./content-scroll.ts";
 
-const scrollKeys = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 const middleButton = 1;
-const editableTargets = "input, textarea, select, [contenteditable]";
 
-const scrollsPage = (event: KeyboardEvent) =>
-  !event.defaultPrevented &&
-  scrollKeys.has(event.key) &&
-  !(event.target instanceof Element && event.target.closest(editableTargets)) &&
-  !(event.key === " " && event.target instanceof HTMLButtonElement);
-
-export const pinnedHeight = () =>
-  Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+export function pinnedHeight() {
+  const viewport = contentViewport();
+  return (
+    viewport.getBoundingClientRect().top +
+    (Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0)
+  );
+}
 
 export const pinTranscriptBelow = (element: HTMLElement | null) => {
   if (!element) return undefined;
-  const root = document.documentElement;
+  const root = contentViewport();
   const stuckTop = () => Number.parseFloat(getComputedStyle(element).top) || 0;
   const markCovering = () =>
     element.toggleAttribute(
       "data-covering",
-      window.scrollY > 0 && element.getBoundingClientRect().top <= stuckTop() + 0.5,
+      root.scrollTop > 0 &&
+        element.getBoundingClientRect().top <= root.getBoundingClientRect().top + stuckTop() + 0.5,
     );
   const update = () => {
     root.style.setProperty("--pinned-transcript", `${stuckTop() + element.offsetHeight}px`);
@@ -29,11 +28,11 @@ export const pinTranscriptBelow = (element: HTMLElement | null) => {
   const observer = new ResizeObserver(update);
   observer.observe(element);
   window.addEventListener("resize", update);
-  window.addEventListener("scroll", markCovering, { passive: true });
+  root.addEventListener("scroll", markCovering, { passive: true });
   return () => {
     observer.disconnect();
     window.removeEventListener("resize", update);
-    window.removeEventListener("scroll", markCovering);
+    root.removeEventListener("scroll", markCovering);
     root.style.removeProperty("--pinned-transcript");
   };
 };
@@ -119,7 +118,11 @@ export function useTranscriptFollow({
       if (scrollsPage(event)) stop();
     };
     const stopOnScrollGesture = (event: PointerEvent) => {
-      if (event.button === middleButton || event.target === document.documentElement) stop();
+      if (
+        event.button === middleButton ||
+        (event.target instanceof Element && event.target.closest(".content-scrollbar"))
+      )
+        stop();
     };
     window.addEventListener("wheel", stopOnWheel, { passive: true });
     window.addEventListener("touchmove", stop, { passive: true });
@@ -144,10 +147,11 @@ export function useTranscriptFollow({
         );
     };
     locate();
-    window.addEventListener("scroll", locate, { passive: true });
+    const viewport = contentViewport();
+    viewport.addEventListener("scroll", locate, { passive: true });
     window.addEventListener("resize", locate);
     return () => {
-      window.removeEventListener("scroll", locate);
+      viewport.removeEventListener("scroll", locate);
       window.removeEventListener("resize", locate);
     };
   }, [list, following, suspended, passage]);
