@@ -1306,7 +1306,7 @@ test("keeps long recording titles inside the Choose recordings dialog", async ({
   }
 });
 
-test("connects a detected local server with the model chosen in its card", async ({ page }) => {
+test("connects a detected local server with a model confirmed to use tools", async ({ page }) => {
   const server: AiConnection = {
     id: randomUUID(),
     kind: "server",
@@ -1316,7 +1316,7 @@ test("connects a detected local server with the model chosen in its card", async
     createdAt: Date.now(),
   };
   const served: AiModel[] = [
-    { id: "gemma-small", name: "gemma-small", contextTokens: 131_072, tools: "yes" },
+    { id: "gemma-small", name: "gemma-small", contextTokens: 131_072, tools: "unknown" },
     { id: "gemma-large", name: "gemma-large", contextTokens: 131_072, tools: "yes" },
   ];
   let connected = false;
@@ -1353,10 +1353,9 @@ test("connects a detected local server with the model chosen in its card", async
   );
 
   await page.goto("/ask");
-  const card = page.getByRole("region", { name: "llama-server on this computer" });
-  await card.getByRole("button", { name: "Model: gemma-small" }).click();
-  await page.getByRole("menuitemradio", { name: "gemma-large" }).click();
-  await card.getByRole("button", { name: "Use it" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: "llama-server" });
+  await expect(row).toContainText("gemma-small, gemma-large");
+  await row.getByRole("button", { name: "Use it" }).click();
   await expect.poll(() => saved?.modelId).toBe("gemma-large");
   await expect(page.getByRole("textbox", { name: "Ask across your library…" })).toBeVisible();
 });

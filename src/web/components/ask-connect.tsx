@@ -1,231 +1,64 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
-import {
-  ArrowDown01Icon,
-  InformationCircleIcon,
-  Key01Icon,
-  LaptopIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { InformationCircleIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  providerKinds,
-  providerNames,
-  type LocalServer,
-  type ProviderKind,
-} from "../../shared/contracts/ask.ts";
+import { providerKinds } from "../../shared/contracts/ask.ts";
 import { localServersOptions } from "../lib/api.ts";
-import { useConnectService } from "../lib/ask-models.ts";
-import { cn } from "../lib/utils.ts";
-import { ProviderKeyForm } from "./ask-key-form.tsx";
-import { SegmentedChoice } from "./segmented-choice.tsx";
+import { DetectedRow, GroupHeading, NoServerFound, ProviderRow } from "./ask-settings.tsx";
 import { Spinner } from "./spinner.tsx";
-import { StatusIndicator } from "./status-indicator.tsx";
-import { Button, buttonVariants } from "./ui/button.tsx";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu.tsx";
-
-function CardTitle({
-  icon,
-  title,
-  description,
-}: {
-  icon: IconSvgElement;
-  title: string;
-  description: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-background text-muted-foreground shadow-raised">
-        <HugeiconsIcon icon={icon} size={17} aria-hidden="true" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-[13.5px] font-semibold">{title}</p>
-        <div className="text-xs text-muted-foreground">{description}</div>
-      </div>
-    </div>
-  );
-}
-
-const cardClassName = (first: boolean) =>
-  cn(
-    "rounded-[14px] p-3.5",
-    first
-      ? "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-ring)_35%,transparent),0_0_0_3px_color-mix(in_oklab,var(--color-ring)_8%,transparent)]"
-      : "shadow-[inset_0_0_0_1px_var(--color-border)]",
-  );
-
-function LocalServerCard({ server, first }: { server: LocalServer; first: boolean }) {
-  const { t } = useTranslation("ask");
-
-  const [modelId, setModelId] = useState(server.modelIds[0] ?? "");
-  const connect = useConnectService();
-  const count = server.modelIds.length;
-  return (
-    <section aria-label={t("modelLocal", { name: server.name })} className={cardClassName(first)}>
-      <CardTitle
-        icon={LaptopIcon}
-        title={t("modelLocal", { name: server.name })}
-        description={
-          count === 0 ? (
-            <StatusIndicator tone="idle">{t("runningEmpty")}</StatusIndicator>
-          ) : (
-            <StatusIndicator tone="success">{t("runningModels", { count })}</StatusIndicator>
-          )
-        }
-      />
-      {count > 0 ? (
-        <div className="mt-3 flex gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={t("modelId", { modelId })}
-              className={cn(
-                buttonVariants({ variant: "outline" }),
-                "min-w-0 flex-1 justify-start font-normal",
-              )}
-            >
-              <span className="min-w-0 truncate">{modelId}</span>
-              <HugeiconsIcon
-                icon={ArrowDown01Icon}
-                size={14}
-                aria-hidden="true"
-                className="ml-auto text-muted-foreground"
-              />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-(--anchor-width)">
-              <DropdownMenuRadioGroup value={modelId} onValueChange={setModelId}>
-                {server.modelIds.map((model) => (
-                  <DropdownMenuRadioItem key={model} value={model} closeOnClick>
-                    <span className="truncate">{model}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            aria-busy={connect.isPending}
-            disabled={connect.isPending}
-            onClick={() =>
-              connect.mutate({ request: { kind: "server", baseUrl: server.baseUrl }, modelId })
-            }
-          >
-            {connect.isPending ? <Spinner /> : null}
-            {t("useModel")}
-          </Button>
-        </div>
-      ) : (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t("loadModel", { name: server.name })}
-        </p>
-      )}
-      {connect.error ? (
-        <p role="alert" className="mt-2 text-xs wrap-anywhere text-destructive">
-          {connect.error.message}
-        </p>
-      ) : (
-        <p className="mt-2.5 text-xs/[18px] text-pretty text-muted-foreground">{t("private")}</p>
-      )}
-    </section>
-  );
-}
-
-function NothingLocalCard() {
-  const { t } = useTranslation("ask");
-
-  const local = useQuery(localServersOptions);
-  return (
-    <section aria-label={t("runLocal")} className={cardClassName(false)}>
-      <CardTitle icon={LaptopIcon} title={t("runLocal")} description={t("localServices")} />
-      <div className="mt-3 flex gap-2">
-        <a
-          href="https://ollama.com/download"
-          target="_blank"
-          rel="noreferrer"
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          {t("getOllama")}
-        </a>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-busy={local.isFetching}
-          disabled={local.isFetching}
-          onClick={() => void local.refetch()}
-        >
-          {local.isFetching ? <Spinner /> : null}
-          {local.isFetching ? t("checking") : t("checkAgain")}
-        </Button>
-      </div>
-      <p className="mt-2.5 text-xs/[18px] text-pretty text-muted-foreground">{t("noneRunning")}</p>
-    </section>
-  );
-}
-
-function KeyCard({ first }: { first: boolean }) {
-  const { t } = useTranslation("ask");
-
-  const [kind, setKind] = useState<ProviderKind>("anthropic");
-  return (
-    <section aria-label={t("useKey")} className={cardClassName(first)}>
-      <CardTitle icon={Key01Icon} title={t("useKey")} description={t("cloudDescription")} />
-      <div className="mt-3 grid gap-2.5 [&_[role=group]]:w-full [&_[role=group]>*]:flex-1">
-        <SegmentedChoice
-          label={t("service")}
-          options={providerKinds.map((value) => [value, providerNames[value]] as const)}
-          value={kind}
-          onValueChange={setKind}
-        />
-        <ProviderKeyForm key={kind} kind={kind} linkText={first ? t("getKeyOn") : undefined} />
-      </div>
-    </section>
-  );
-}
 
 export function AskConnect({ purpose = "ask" }: { purpose?: "ask" | "translation" }) {
   const { t } = useTranslation("ask");
 
   const local = useQuery(localServersOptions);
   const servers = local.data ?? [];
-  const localFirst = servers.length > 0;
   return (
-    <div className="flex min-h-full flex-col gap-4">
-      <div>
-        <h3 className="text-[17px]/6 font-semibold tracking-[-0.01em]">{t("connectModel")}</h3>
-        <p className="mt-1 text-[13px]/5 text-pretty text-muted-foreground">
-          {purpose === "translation" ? t("connectForTranslation") : t("connectForAsk")}
-        </p>
-      </div>
+    <div className="flex min-h-full flex-col">
+      <h3 className="text-[17px]/6 font-semibold tracking-[-0.01em]">{t("connectModel")}</h3>
+      <p className="mt-1 text-[13px]/5 text-pretty text-muted-foreground">
+        {purpose === "translation" ? t("connectForTranslation") : t("connectForAsk")}
+      </p>
+      <GroupHeading
+        as="h4"
+        className="mt-6"
+        title={t("localModels")}
+        description={t("localBenefit")}
+      />
       {local.isPending ? (
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <p className="flex items-center gap-2 py-3 text-xs text-muted-foreground">
           <Spinner /> {t("findingModels")}
         </p>
-      ) : localFirst ? (
-        <>
-          {servers.map((server, index) => (
-            <LocalServerCard key={server.baseUrl} server={server} first={index === 0} />
-          ))}
-          <KeyCard first={false} />
-        </>
       ) : (
-        <>
-          <KeyCard first />
-          <NothingLocalCard />
-        </>
+        <ul>
+          {servers.length === 0 ? (
+            <NoServerFound />
+          ) : (
+            servers.map((server) => <DetectedRow key={server.baseUrl} server={server} />)
+          )}
+        </ul>
       )}
-      <p className="mt-auto flex gap-2.5 rounded-xl bg-subtle px-3.5 py-3 text-xs/[18px] text-muted-foreground">
-        <HugeiconsIcon
-          icon={InformationCircleIcon}
-          size={15}
-          aria-hidden="true"
-          className="mt-px shrink-0"
-        />
-        {purpose === "translation" ? t("translationPrivacy") : t("askPrivacy")}
-      </p>
+      <GroupHeading
+        as="h4"
+        className="mt-6"
+        title={t("withKey")}
+        description={t("cloudDescription")}
+      />
+      <ul>
+        {providerKinds.map((kind) => (
+          <ProviderRow key={kind} kind={kind} />
+        ))}
+      </ul>
+      <div className="mt-auto pt-4">
+        <p className="flex gap-2.5 rounded-xl bg-subtle px-3.5 py-3 text-xs/[18px] text-muted-foreground">
+          <HugeiconsIcon
+            icon={InformationCircleIcon}
+            size={15}
+            aria-hidden="true"
+            className="mt-px shrink-0"
+          />
+          {purpose === "translation" ? t("translationPrivacy") : t("askPrivacy")}
+        </p>
+      </div>
     </div>
   );
 }

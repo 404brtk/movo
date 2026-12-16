@@ -46,12 +46,14 @@ export function LibraryFacts() {
   ] as const;
 
   return (
-    <ul className="mt-[72px] grid w-full gap-6 border-t pt-7 sm:grid-cols-3">
+    <ul className="mt-[72px] grid w-full gap-6 text-center sm:grid-cols-3">
       {facts.map((fact) => (
-        <li key={fact.id}>
+        <li key={fact.id} className="flex flex-col items-center">
           <AccentIcon icon={fact.icon} size={20} />
           <h3 className="mt-3 text-[13px]/[normal] font-semibold">{fact.title}</h3>
-          <p className="mt-1 text-[12.5px]/[19px] text-muted-foreground">{fact.description}</p>
+          <p className="mt-1 text-[12.5px]/[19px] text-balance text-muted-foreground">
+            {fact.description}
+          </p>
         </li>
       ))}
     </ul>

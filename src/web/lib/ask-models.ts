@@ -52,7 +52,10 @@ export function useConnectService() {
       const current = await queryClient.fetchQuery(defaultModelOptions);
       const chosen =
         models.find((model) => model.id === modelId) ??
-        (current ? undefined : models.find((model) => model.tools !== "no"));
+        (current
+          ? undefined
+          : (models.find((model) => model.tools === "yes") ??
+            models.find((model) => model.tools === "unknown")));
       if (chosen) await setDefaultModel(modelChoice(connection, chosen));
       return connection;
     },

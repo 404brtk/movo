@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { providerNames, type ProviderKind } from "../../shared/contracts/ask.ts";
@@ -33,6 +33,7 @@ export function KeyField({
   const { t } = useTranslation("ask");
 
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
   return (
     <div className="flex h-9 items-center rounded-lg border border-input bg-background pr-1 pl-3 shadow-field focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 has-disabled:opacity-60 has-aria-invalid:border-destructive">
       <label htmlFor={id} className="sr-only">
@@ -69,15 +70,7 @@ export function KeyField({
   );
 }
 
-export function ProviderKeyForm({
-  kind,
-  onDone,
-  linkText,
-}: {
-  kind: ProviderKind;
-  onDone?: (() => void) | undefined;
-  linkText?: string | undefined;
-}) {
+export function ProviderKeyForm({ kind, onDone }: { kind: ProviderKind; onDone: () => void }) {
   const { t } = useTranslation("ask");
 
   const id = useId();
@@ -95,7 +88,7 @@ export function ProviderKeyForm({
           {
             onSuccess: () => {
               setApiKey("");
-              onDone?.();
+              onDone();
             },
           },
         );
@@ -130,22 +123,20 @@ export function ProviderKeyForm({
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-[12.5px] font-medium hover:underline"
           >
-            {linkText ? `${linkText} ${keyPages[kind].label}` : t("getKey")}
+            {t("createKeyOn", { domain: keyPages[kind].label })}
             <HugeiconsIcon icon={ArrowUpRight01Icon} size={12} aria-hidden="true" />
           </a>
         )}
         <span className="flex-1" />
-        {onDone ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={connect.isPending}
-            onClick={onDone}
-          >
-            {t("cancel")}
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={connect.isPending}
+          onClick={onDone}
+        >
+          {t("cancel")}
+        </Button>
         <Button
           type="submit"
           size="sm"
