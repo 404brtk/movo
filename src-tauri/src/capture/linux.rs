@@ -1,0 +1,331 @@
+use super::{Application, Connect, Target, encoder::Format};
+use serde::Deserialize;
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fs,
+    io::Read,
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::{self, JoinHandle},
+    time::Duration,
+};
+use uuid::Uuid;
+
+const FORMAT: Format = Format {
+    rate: 48_000,
+    channels: 2,
+};
+const CHUNK_FRAMES: usize = 960;
+const LINK_INTERVAL: Duration = Duration::from_millis(500);
+
+#[derive(Deserialize)]
+struct Object {
+    id: u32,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    info: Option<Info>,
+}
+
+#[derive(Default, Deserialize)]
+struct Info {
+    #[serde(default)]
+    props: HashMap<String, Value>,
+    state: Option<String>,
+    direction: Option<String>,
+    #[serde(rename = "output-port-id")]
+    output_port: Option<u32>,
+    #[serde(rename = "input-port-id")]
+    input_port: Option<u32>,
+}
+
+impl Object {
+    fn is(&self, kind: &str) -> bool {
+        self.kind == format!("PipeWire:Interface:{kind}")
+    }
+
+    fn property(&self, key: &str) -> Option<String> {
+        match self.info.as_ref()?.props.get(key)? {
+            Value::String(text) if !text.is_empty() => Some(text.clone()),
+            Value::Number(number) => Some(number.to_string()),
+            Value::Bool(flag) => Some(flag.to_string()),
+            _ => None,
+        }
+    }
+}
+
+struct Playback {
+    node: u32,
+    process: Option<u32>,
+    application: Application,
+    running: bool,
+}
+
+fn playbacks(objects: &[Object]) -> impl Iterator<Item = Playback> + '_ {
+    objects
+        .iter()
+        .filter(|object| {
+            object.is("Node")
+                && object.property("media.class").as_deref() == Some("Stream/Output/Audio")
+        })
+        .filter_map(|object| {
+            let binary = object.property("application.process.binary");
+            let name = object.property("application.name");
+            let id = binary.clone().or_else(|| name.clone())?;
+            Some(Playback {
+                node: object.id,
+                process: object
+                    .property("application.process.id")
+                    .and_then(|id| id.parse().ok()),
+                application: Application {
+                    id,
+                    name: name.or(binary)?,
+                },
+                running: object.info.as_ref().and_then(|info| info.state.as_deref())
+                    == Some("running"),
+            })
+        })
+}
+
+fn listed(objects: &[Object], excluded: impl Fn(u32) -> bool) -> Vec<Application> {
+    let mut found: BTreeMap<String, Application> = BTreeMap::new();
+    for playback in playbacks(objects) {
+        if playback.running && !playback.process.is_some_and(&excluded) {
+            found
+                .entry(playback.application.id.clone())
+                .or_insert(playback.application);
+        }
+    }
+    let mut applications: Vec<Application> = found.into_values().collect();
+    applications.sort_by_key(|application| application.name.to_lowercase());
+    applications
+}
+
+fn ports(objects: &[Object], node: u32, direction: &str) -> Vec<(u32, String)> {
+    objects
+        .iter()
+        .filter(|object| object.is("Port"))
+        .filter(|object| {
+            object
+                .info
+                .as_ref()
+                .and_then(|info| info.direction.as_deref())
+                == Some(direction)
+                && object.property("node.id") == Some(node.to_string())
+                && object.property("port.monitor").as_deref() != Some("true")
+        })
+        .filter_map(|object| Some((object.id, object.property("audio.channel")?)))
+        .collect()
+}
+
+fn missing_links(objects: &[Object], capture: &str, application: &str) -> Vec<(u32, u32)> {
+    let Some(capture) = objects.iter().find(|object| {
+        object.is("Node") && object.property("node.name").as_deref() == Some(capture)
+    }) else {
+        return Vec::new();
+    };
+    let inputs = ports(objects, capture.id, "input");
+    let linked: HashSet<(u32, u32)> = objects
+        .iter()
+        .filter(|object| object.is("Link"))
+        .filter_map(|object| {
+            let info = object.info.as_ref()?;
+            Some((info.output_port?, info.input_port?))
+        })
+        .collect();
+    playbacks(objects)
+        .filter(|playback| playback.application.id == application)
+        .flat_map(|playback| ports(objects, playback.node, "output"))
+        .flat_map(|(output, channel)| {
+            inputs
+                .iter()
+                .filter(move |(_, input)| *input == channel || channel == "MONO")
+                .map(move |(input, _)| (output, *input))
+        })
+        .filter(|pair| !linked.contains(pair))
+        .collect()
+}
+
+fn graph() -> Result<Vec<Object>, String> {
+    let output = Command::new("pw-dump")
+        .arg("--no-colors")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|error| format!("Could not run pw-dump. {error}"))?;
+    if !output.status.success() {
+        return Err("PipeWire is not running.".into());
+    }
+    serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())
+}
+
+fn parent(process: u32) -> Option<u32> {
+    let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(1)?
+        .parse()
+        .ok()
+}
+
+fn descends_from_movo(process: u32) -> bool {
+    let own = std::process::id();
+    std::iter::successors(Some(process), |current| {
+        parent(*current).filter(|id| *id > 1)
+    })
+    .take(64)
+    .any(|ancestor| ancestor == own)
+}
+
+fn available(tool: &str) -> bool {
+    Command::new(tool)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+pub fn unsupported() -> Option<&'static str> {
+    let ready = ["pw-cat", "pw-link"].iter().all(|tool| available(tool)) && graph().is_ok();
+    (!ready).then_some("pipewire")
+}
+
+pub fn applications() -> Result<Vec<Application>, String> {
+    Ok(listed(&graph()?, descends_from_movo))
+}
+
+fn link(capture: &str, application: &str, running: &AtomicBool) {
+    while running.load(Ordering::Relaxed) {
+        match graph() {
+            Ok(objects) => {
+                for (output, input) in missing_links(&objects, capture, application) {
+                    let linked = Command::new("pw-link")
+                        .args([output.to_string(), input.to_string()])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status();
+                    if !linked.is_ok_and(|status| status.success()) {
+                        eprintln!("Could not link audio port {output} to {input}.");
+                    }
+                }
+            }
+            Err(error) => eprintln!("Could not read the PipeWire graph: {error}"),
+        }
+        thread::sleep(LINK_INTERVAL);
+    }
+}
+
+pub struct Stream {
+    recorder: Child,
+    reader: JoinHandle<()>,
+    linker: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
+}
+
+impl Stream {
+    pub fn stop(mut self) {
+        if let Some((running, linker)) = self.linker.take() {
+            running.store(false, Ordering::Relaxed);
+            let _ = linker.join();
+        }
+        if let Err(error) = self.recorder.kill() {
+            eprintln!("Could not stop pw-cat: {error}");
+        }
+        let _ = self.recorder.wait();
+        if self.reader.join().is_err() {
+            eprintln!("The audio capture reader panicked.");
+        }
+    }
+
+    pub fn ended(&self) -> bool {
+        self.reader.is_finished()
+    }
+}
+
+pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
+    let capture = format!("movo-capture-{}", Uuid::new_v4());
+    let mut properties = serde_json::json!({
+        "node.name": capture,
+        "node.description": "movo capture",
+    });
+    let mut command = Command::new("pw-cat");
+    command.args([
+        "--record",
+        "--raw",
+        "--format",
+        "f32",
+        "--channel-map",
+        "FL,FR",
+    ]);
+    command.args(["--rate", &FORMAT.rate.to_string()]);
+    command.args(["--channels", &FORMAT.channels.to_string()]);
+    match &target {
+        Target::System => properties["stream.capture.sink"] = Value::Bool(true),
+        Target::Application(_) => {
+            command.args(["--target", "0"]);
+        }
+    }
+    command
+        .args(["--properties", &properties.to_string(), "-"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let sink = connect(FORMAT)?;
+    let mut recorder = command
+        .spawn()
+        .map_err(|error| format!("Could not start pw-cat. {error}"))?;
+    let mut output = recorder.stdout.take().ok_or("pw-cat has no output.")?;
+    let frame_bytes = usize::from(FORMAT.channels) * size_of::<f32>();
+    let reader = thread::spawn(move || {
+        let mut buffer = vec![0u8; CHUNK_FRAMES * frame_bytes];
+        let mut filled = 0;
+        while let Ok(read) = output.read(&mut buffer[filled..]) {
+            if read == 0 {
+                break;
+            }
+            filled += read;
+            let complete = filled - filled % frame_bytes;
+            if complete == 0 {
+                continue;
+            }
+            let samples = buffer[..complete]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|bytes| f32::from_le_bytes(*bytes))
+                .collect();
+            if sink.push_arrived(samples).is_err() {
+                break;
+            }
+            buffer.copy_within(complete..filled, 0);
+            filled -= complete;
+        }
+    });
+    let linker = match target {
+        Target::System => None,
+        Target::Application(application) => {
+            let running = Arc::new(AtomicBool::new(true));
+            let flag = running.clone();
+            Some((
+                running,
+                thread::spawn(move || link(&capture, &application, &flag)),
+            ))
+        }
+    };
+    Ok(Stream {
+        recorder,
+        reader,
+        linker,
+    })
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/desktop/capture/linux.rs"]
+mod tests;

@@ -1,0 +1,486 @@
+use super::{Application, Connect, Target, encoder::Format};
+use block2::RcBlock;
+use objc2::{AnyThread, rc::Retained, runtime::AnyObject};
+use objc2_core_audio::{
+    AudioDeviceCreateIOProcIDWithBlock, AudioDeviceDestroyIOProcID, AudioDeviceIOProcID,
+    AudioDeviceStart, AudioDeviceStop, AudioHardwareCreateAggregateDevice,
+    AudioHardwareCreateProcessTap, AudioHardwareDestroyAggregateDevice,
+    AudioHardwareDestroyProcessTap, AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize,
+    AudioObjectID, AudioObjectPropertyAddress, CATapDescription, CATapMuteBehavior,
+    kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceIsStackedKey,
+    kAudioAggregateDeviceMainSubDeviceKey, kAudioAggregateDeviceNameKey,
+    kAudioAggregateDeviceSubDeviceListKey, kAudioAggregateDeviceTapAutoStartKey,
+    kAudioAggregateDeviceTapListKey, kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceUID,
+    kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyProcessObjectList,
+    kAudioHardwarePropertyTranslatePIDToProcessObject, kAudioObjectPropertyElementMain,
+    kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+    kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyPID, kAudioSubDeviceUIDKey,
+    kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
+};
+use objc2_core_audio_types::{
+    AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioTimeStamp,
+    kAudioFormatFlagIsFloat, kAudioFormatFlagIsNonInterleaved, kAudioFormatLinearPCM,
+};
+use objc2_core_foundation::CFDictionary;
+use objc2_foundation::{
+    NSArray, NSDictionary, NSNumber, NSOperatingSystemVersion, NSProcessInfo, NSString, NSUUID,
+};
+use std::{
+    collections::BTreeMap,
+    ffi::{CStr, c_void},
+    path::{Path, PathBuf},
+    ptr::NonNull,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread::{self, JoinHandle},
+};
+
+const OK: i32 = 0;
+
+fn checked(status: i32, action: &str) -> Result<(), String> {
+    if status == OK {
+        Ok(())
+    } else {
+        Err(format!("Could not {action} (status {status})."))
+    }
+}
+
+fn address(selector: u32) -> AudioObjectPropertyAddress {
+    AudioObjectPropertyAddress {
+        mSelector: selector,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain,
+    }
+}
+
+fn read<T: Copy>(
+    object: AudioObjectID,
+    selector: u32,
+    qualifier: Option<&i32>,
+) -> Result<T, String> {
+    let mut value = std::mem::MaybeUninit::<T>::uninit();
+    let mut size = size_of::<T>() as u32;
+    let (qualifier_size, qualifier) = qualifier.map_or((0, std::ptr::null()), |value| {
+        (
+            size_of::<i32>() as u32,
+            std::ptr::from_ref(value).cast::<c_void>(),
+        )
+    });
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            object,
+            NonNull::from(&address(selector)),
+            qualifier_size,
+            qualifier,
+            NonNull::from(&mut size),
+            NonNull::new_unchecked(value.as_mut_ptr().cast()),
+        )
+    };
+    checked(status, "read an audio property")?;
+    Ok(unsafe { value.assume_init() })
+}
+
+fn process_objects() -> Result<Vec<AudioObjectID>, String> {
+    let system = kAudioObjectSystemObject as AudioObjectID;
+    let property = address(kAudioHardwarePropertyProcessObjectList);
+    let mut size = 0u32;
+    checked(
+        unsafe {
+            AudioObjectGetPropertyDataSize(
+                system,
+                NonNull::from(&property),
+                0,
+                std::ptr::null(),
+                NonNull::from(&mut size),
+            )
+        },
+        "list audio processes",
+    )?;
+    let mut objects = vec![0 as AudioObjectID; size as usize / size_of::<AudioObjectID>()];
+    if objects.is_empty() {
+        return Ok(objects);
+    }
+    checked(
+        unsafe {
+            AudioObjectGetPropertyData(
+                system,
+                NonNull::from(&property),
+                0,
+                std::ptr::null(),
+                NonNull::from(&mut size),
+                NonNull::new_unchecked(objects.as_mut_ptr().cast()),
+            )
+        },
+        "list audio processes",
+    )?;
+    objects.truncate(size as usize / size_of::<AudioObjectID>());
+    Ok(objects)
+}
+
+fn executable(pid: i32) -> Option<PathBuf> {
+    let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    let length =
+        unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
+    (length > 0).then(|| {
+        buffer.truncate(length as usize);
+        PathBuf::from(String::from_utf8_lossy(&buffer).into_owned())
+    })
+}
+
+fn application_of(path: &Path) -> Application {
+    let bundle = path
+        .ancestors()
+        .filter(|ancestor| {
+            ancestor
+                .extension()
+                .is_some_and(|extension| extension == "app")
+        })
+        .last()
+        .unwrap_or(path);
+    Application {
+        id: bundle.to_string_lossy().into_owned(),
+        name: bundle
+            .file_stem()
+            .map_or_else(|| bundle.to_string_lossy(), |stem| stem.to_string_lossy())
+            .into_owned(),
+    }
+}
+
+struct Process {
+    object: AudioObjectID,
+    application: Application,
+    playing: bool,
+}
+
+fn processes() -> Result<Vec<Process>, String> {
+    let own = std::process::id() as i32;
+    Ok(process_objects()?
+        .into_iter()
+        .filter_map(|object| {
+            let pid = read::<i32>(object, kAudioProcessPropertyPID, None).ok()?;
+            let path = executable(pid).filter(|_| pid != own)?;
+            Some(Process {
+                object,
+                application: application_of(&path),
+                playing: read::<u32>(object, kAudioProcessPropertyIsRunningOutput, None)
+                    .is_ok_and(|running| running != 0),
+            })
+        })
+        .collect())
+}
+
+pub fn unsupported() -> Option<&'static str> {
+    let version = NSOperatingSystemVersion {
+        majorVersion: 14,
+        minorVersion: 2,
+        patchVersion: 0,
+    };
+    (!NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(version)).then_some("macos")
+}
+
+pub fn applications() -> Result<Vec<Application>, String> {
+    let playing: BTreeMap<String, Application> = processes()?
+        .into_iter()
+        .filter(|process| process.playing)
+        .map(|process| (process.application.id.clone(), process.application))
+        .collect();
+    let mut applications: Vec<Application> = playing.into_values().collect();
+    applications.sort_by_key(|application| application.name.to_lowercase());
+    Ok(applications)
+}
+
+fn numbers(objects: &[AudioObjectID]) -> Retained<NSArray<NSNumber>> {
+    NSArray::from_retained_slice(
+        &objects
+            .iter()
+            .map(|object| NSNumber::new_u32(*object))
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn key(name: &CStr) -> Retained<NSString> {
+    NSString::from_str(&name.to_string_lossy())
+}
+
+fn dictionary(
+    entries: Vec<(&CStr, Retained<AnyObject>)>,
+) -> Retained<NSDictionary<NSString, AnyObject>> {
+    let keys: Vec<Retained<NSString>> = entries.iter().map(|(name, _)| key(name)).collect();
+    let values: Vec<Retained<AnyObject>> = entries.into_iter().map(|(_, value)| value).collect();
+    NSDictionary::from_retained_objects(&keys.iter().map(|key| &**key).collect::<Vec<_>>(), &values)
+}
+
+fn object<T: objc2::Message>(value: Retained<T>) -> Retained<AnyObject> {
+    unsafe { Retained::cast_unchecked(value) }
+}
+
+fn output_device_uid() -> Result<Retained<NSString>, String> {
+    let device: AudioObjectID = read(
+        kAudioObjectSystemObject as AudioObjectID,
+        kAudioHardwarePropertyDefaultOutputDevice,
+        None,
+    )?;
+    let uid: *mut NSString = read(device, kAudioDevicePropertyDeviceUID, None)?;
+    unsafe { Retained::from_raw(uid) }.ok_or_else(|| "The output device has no identifier.".into())
+}
+
+type IoBlock = RcBlock<
+    dyn Fn(
+        NonNull<AudioTimeStamp>,
+        NonNull<AudioBufferList>,
+        NonNull<AudioTimeStamp>,
+        NonNull<AudioBufferList>,
+        NonNull<AudioTimeStamp>,
+    ),
+>;
+
+struct Resources {
+    tap: AudioObjectID,
+    device: AudioObjectID,
+    procedure: AudioDeviceIOProcID,
+    block: Option<IoBlock>,
+    running: bool,
+}
+
+impl Drop for Resources {
+    fn drop(&mut self) {
+        unsafe {
+            if self.running {
+                AudioDeviceStop(self.device, self.procedure);
+            }
+            if self.procedure.is_some() {
+                AudioDeviceDestroyIOProcID(self.device, self.procedure);
+            }
+            if self.device != 0 {
+                AudioHardwareDestroyAggregateDevice(self.device);
+            }
+            if self.tap != 0 {
+                AudioHardwareDestroyProcessTap(self.tap);
+            }
+        }
+    }
+}
+
+fn tap_description(target: &Target) -> Result<Retained<CATapDescription>, String> {
+    let description = match target {
+        Target::System => {
+            let own = std::process::id() as i32;
+            let excluded: Vec<AudioObjectID> = read::<AudioObjectID>(
+                kAudioObjectSystemObject as AudioObjectID,
+                kAudioHardwarePropertyTranslatePIDToProcessObject,
+                Some(&own),
+            )
+            .into_iter()
+            .filter(|object| *object != 0)
+            .collect();
+            unsafe {
+                CATapDescription::initStereoGlobalTapButExcludeProcesses(
+                    CATapDescription::alloc(),
+                    &numbers(&excluded),
+                )
+            }
+        }
+        Target::Application(id) => {
+            let included: Vec<AudioObjectID> = processes()?
+                .into_iter()
+                .filter(|process| &process.application.id == id)
+                .map(|process| process.object)
+                .collect();
+            if included.is_empty() {
+                return Err(format!("{id} is no longer running."));
+            }
+            unsafe {
+                CATapDescription::initStereoMixdownOfProcesses(
+                    CATapDescription::alloc(),
+                    &numbers(&included),
+                )
+            }
+        }
+    };
+    unsafe {
+        description.setPrivate(true);
+        description.setMuteBehavior(CATapMuteBehavior::Unmuted);
+    }
+    Ok(description)
+}
+
+fn interleave(list: &AudioBufferList, interleaved: bool, channels: usize) -> Vec<f32> {
+    let buffers: &[AudioBuffer] =
+        unsafe { std::slice::from_raw_parts(list.mBuffers.as_ptr(), list.mNumberBuffers as usize) };
+    let samples = |buffer: &AudioBuffer| -> &[f32] {
+        if buffer.mData.is_null() {
+            return &[];
+        }
+        unsafe {
+            std::slice::from_raw_parts(
+                buffer.mData.cast::<f32>(),
+                buffer.mDataByteSize as usize / size_of::<f32>(),
+            )
+        }
+    };
+    if interleaved {
+        return buffers.iter().flat_map(samples).copied().collect();
+    }
+    let planes: Vec<&[f32]> = buffers.iter().take(channels).map(samples).collect();
+    let frames = planes.iter().map(|plane| plane.len()).min().unwrap_or(0);
+    (0..frames)
+        .flat_map(|frame| planes.iter().map(move |plane| plane[frame]))
+        .collect()
+}
+
+fn open(target: &Target, connect: Connect, failed: Arc<AtomicBool>) -> Result<Resources, String> {
+    let description = tap_description(target)?;
+    let mut resources = Resources {
+        tap: 0,
+        device: 0,
+        procedure: None,
+        block: None,
+        running: false,
+    };
+    checked(
+        unsafe { AudioHardwareCreateProcessTap(Some(&description), &mut resources.tap) },
+        "create the audio tap",
+    )?;
+    let stream: AudioStreamBasicDescription = read(resources.tap, kAudioTapPropertyFormat, None)?;
+    if stream.mFormatID != kAudioFormatLinearPCM
+        || stream.mFormatFlags & kAudioFormatFlagIsFloat == 0
+        || stream.mBitsPerChannel != 32
+    {
+        return Err("The audio tap does not deliver 32-bit float samples.".into());
+    }
+    let format = Format {
+        rate: stream.mSampleRate.round() as u32,
+        channels: stream.mChannelsPerFrame as u16,
+    };
+    let interleaved = stream.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0;
+    let output = output_device_uid()?;
+    let tap_uid = unsafe { description.UUID() }.UUIDString();
+    let settings = dictionary(vec![
+        (
+            kAudioAggregateDeviceNameKey,
+            object(NSString::from_str("movo capture")),
+        ),
+        (
+            kAudioAggregateDeviceUIDKey,
+            object(NSUUID::new().UUIDString()),
+        ),
+        (
+            kAudioAggregateDeviceMainSubDeviceKey,
+            object(output.clone()),
+        ),
+        (
+            kAudioAggregateDeviceIsPrivateKey,
+            object(NSNumber::new_bool(true)),
+        ),
+        (
+            kAudioAggregateDeviceIsStackedKey,
+            object(NSNumber::new_bool(false)),
+        ),
+        (
+            kAudioAggregateDeviceTapAutoStartKey,
+            object(NSNumber::new_bool(true)),
+        ),
+        (
+            kAudioAggregateDeviceSubDeviceListKey,
+            object(NSArray::from_retained_slice(&[dictionary(vec![(
+                kAudioSubDeviceUIDKey,
+                object(output),
+            )])])),
+        ),
+        (
+            kAudioAggregateDeviceTapListKey,
+            object(NSArray::from_retained_slice(&[dictionary(vec![
+                (
+                    kAudioSubTapDriftCompensationKey,
+                    object(NSNumber::new_bool(true)),
+                ),
+                (kAudioSubTapUIDKey, object(tap_uid)),
+            ])])),
+        ),
+    ]);
+    let settings: &CFDictionary = unsafe { &*Retained::as_ptr(&settings).cast::<CFDictionary>() };
+    checked(
+        unsafe {
+            AudioHardwareCreateAggregateDevice(settings, NonNull::from(&mut resources.device))
+        },
+        "create the capture device",
+    )?;
+    let sink = connect(format)?;
+    let channels = usize::from(format.channels);
+    let block = resources.block.insert(RcBlock::new(
+        move |_: NonNull<AudioTimeStamp>,
+              input: NonNull<AudioBufferList>,
+              _: NonNull<AudioTimeStamp>,
+              _: NonNull<AudioBufferList>,
+              _: NonNull<AudioTimeStamp>| {
+            let samples = interleave(unsafe { input.as_ref() }, interleaved, channels);
+            if !samples.is_empty() && sink.push_arrived(samples).is_err() {
+                failed.store(true, Ordering::Relaxed);
+            }
+        },
+    ));
+    checked(
+        unsafe {
+            AudioDeviceCreateIOProcIDWithBlock(
+                NonNull::from(&mut resources.procedure),
+                resources.device,
+                None,
+                RcBlock::as_ptr(block),
+            )
+        },
+        "read the capture device",
+    )?;
+    checked(
+        unsafe { AudioDeviceStart(resources.device, resources.procedure) },
+        "start the capture device",
+    )?;
+    resources.running = true;
+    Ok(resources)
+}
+
+pub struct Stream {
+    stop: mpsc::Sender<()>,
+    failed: Arc<AtomicBool>,
+    thread: JoinHandle<()>,
+}
+
+impl Stream {
+    pub fn stop(self) {
+        let _ = self.stop.send(());
+        if self.thread.join().is_err() {
+            eprintln!("The audio capture thread panicked.");
+        }
+    }
+
+    pub fn ended(&self) -> bool {
+        self.failed.load(Ordering::Relaxed) || self.thread.is_finished()
+    }
+}
+
+pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
+    let failed = Arc::new(AtomicBool::new(false));
+    let flag = failed.clone();
+    let (ready, started) = mpsc::channel();
+    let (stop, stopped) = mpsc::channel::<()>();
+    let thread = thread::spawn(move || match open(&target, connect, flag) {
+        Ok(resources) => {
+            let _ = ready.send(Ok(()));
+            let _ = stopped.recv();
+            drop(resources);
+        }
+        Err(error) => {
+            let _ = ready.send(Err(error));
+        }
+    });
+    started
+        .recv()
+        .map_err(|_| "The audio capture thread stopped.".to_string())??;
+    Ok(Stream {
+        stop,
+        failed,
+        thread,
+    })
+}
