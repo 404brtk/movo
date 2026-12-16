@@ -214,7 +214,7 @@ export function CaptureAudio() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={<Button variant="outline" />}
-        disabled={!support.isSuccess || status.state !== "idle"}
+        disabled={!support.isSuccess || status?.state !== "idle"}
       >
         {label}
       </DialogTrigger>

@@ -150,6 +150,7 @@ function Failed({ status }: { status: Extract<CaptureStatus, { state: "failed" }
 export function CaptureActivity() {
   const { t } = useTranslation("common");
   const status = useCaptureStatus();
+  if (!status) return null;
   switch (status.state) {
     case "idle":
       return null;

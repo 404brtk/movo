@@ -36,10 +36,11 @@ const workKinds = [
 
 function RunningWork({ activity }: { activity: Activity | undefined }) {
   const { t, i18n } = useTranslation("common");
-  const capturing = useCaptureStatus().state !== "idle";
-  if (!activity) return <AlertDialogDescription>{t("quit.unknown")}</AlertDialogDescription>;
+  const capture = useCaptureStatus();
+  if (!activity || !capture)
+    return <AlertDialogDescription>{t("quit.unknown")}</AlertDialogDescription>;
   const work = [
-    ...(capturing ? [t("quit.capture")] : []),
+    ...(capture.state === "idle" ? [] : [t("quit.capture")]),
     ...workKinds
       .filter((kind) => activity[kind] > 0)
       .map((kind) => t(`quit.${kind}`, { count: activity[kind] })),

@@ -80,13 +80,16 @@ export function useCaptureStatusEvents() {
   }, [client]);
 }
 
-export function useCaptureStatus() {
-  return useQuery(captureStatusOptions).data ?? { state: "idle" as const };
+const idle: CaptureStatus = { state: "idle" };
+
+export function useCaptureStatus(): CaptureStatus | undefined {
+  const status = useQuery(captureStatusOptions).data;
+  return desktop ? status : idle;
 }
 
 export function useCapturing() {
-  const { state } = useCaptureStatus();
-  return state === "starting" || state === "recording";
+  const state = useCaptureStatus()?.state;
+  return state !== "idle" && state !== "failed";
 }
 
 export function useCaptureLevel() {
