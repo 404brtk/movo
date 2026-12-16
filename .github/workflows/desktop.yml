@@ -75,13 +75,17 @@ jobs:
         with:
           desktop: "true"
       - run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
-      - run: bun run desktop:build ${{ runner.os == 'Linux' && '--verbose' || '' }} --bundles ${{ matrix.bundle }} ${{ inputs.draft && '--config src-tauri/tauri.release.conf.json' || '' }}
+      - run: >-
+          bun run desktop:build ${{ runner.os == 'Linux' && '--verbose' || '' }}
+          --bundles ${{ inputs.draft && runner.os == 'macOS' && 'app,dmg' || matrix.bundle }}
+          ${{ inputs.draft && '--config src-tauri/tauri.release.conf.json' || '' }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.draft && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.draft && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
       - name: Place the macOS update package next to the disk image
         if: inputs.draft && runner.os == 'macOS'
-        run: mv src-tauri/target/release/bundle/macos/*.app.tar.gz* src-tauri/target/release/bundle/dmg/
+        working-directory: src-tauri/target/release/bundle
+        run: mv macos/*.app.tar.gz macos/*.app.tar.gz.sig dmg/
       - name: Verify install, upgrade and removal on Windows
         if: runner.os == 'Windows'
         shell: pwsh
