@@ -66,7 +66,7 @@ export function ToolRow<Status extends { installation: ToolInstallation }, Key e
   const broken = states.some((tool) => tool.state === "broken");
   const installing = activeInstallationPhases.includes(status?.installation.phase ?? "");
   return (
-    <li className="flex items-center gap-3.5 border-t py-3 first:border-t-0">
+    <li className="flex items-center gap-3.5 py-3">
       <span className="w-[30px] shrink-0">
         <AccentIcon icon={icon} size={20} />
       </span>

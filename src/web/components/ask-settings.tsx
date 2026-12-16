@@ -5,7 +5,6 @@ import {
   BubbleChatIcon,
   ComputerIcon,
   Delete02Icon,
-  Key01Icon,
   LaptopIcon,
   Link01Icon,
   MoreHorizontalIcon,
@@ -29,10 +28,12 @@ import {
   useSetDefaultModel,
 } from "../lib/ask-models.ts";
 import { connectionLabel, reachLabels } from "../lib/ask-view.ts";
+import { cn } from "../lib/utils.ts";
 import { AccentIcon } from "./accent-icon.tsx";
 import { ProviderKeyForm } from "./ask-key-form.tsx";
 import { ModelPicker } from "./ask-model-picker.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { ProviderLogo } from "./provider-logo.tsx";
 import { Spinner } from "./spinner.tsx";
 import { StatusIndicator } from "./status-indicator.tsx";
 import { Button, buttonVariants } from "./ui/button.tsx";
@@ -44,36 +45,36 @@ import {
 } from "./ui/dropdown-menu.tsx";
 import { Input } from "./ui/input.tsx";
 
+function RowIcon({ icon, muted }: { icon: IconSvgElement; muted?: boolean }) {
+  return muted ? (
+    <HugeiconsIcon
+      icon={icon}
+      size={20}
+      aria-hidden="true"
+      className="block text-muted-foreground"
+    />
+  ) : (
+    <AccentIcon icon={icon} size={20} />
+  );
+}
+
 function Row({
   icon,
-  idle,
   title,
   description,
   trailing,
   children,
 }: {
-  icon: IconSvgElement;
-  idle?: boolean;
+  icon: ReactNode;
   title: string;
   description: ReactNode;
   trailing?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <li className="border-t py-3 first:border-t-0">
+    <li className="py-3">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
-        <span className="w-[30px] shrink-0">
-          {idle ? (
-            <HugeiconsIcon
-              icon={icon}
-              size={20}
-              aria-hidden="true"
-              className="block text-muted-foreground"
-            />
-          ) : (
-            <AccentIcon icon={icon} size={20} />
-          )}
-        </span>
+        <span className="w-[30px] shrink-0">{icon}</span>
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px]/[normal] font-medium">{title}</p>
           <div className="mt-px text-xs/[18px] wrap-anywhere text-muted-foreground">
@@ -87,9 +88,17 @@ function Row({
   );
 }
 
-function GroupHeading({ title, description }: { title: string; description: string }) {
+export function GroupHeading({
+  title,
+  description,
+  className,
+}: {
+  title: string;
+  description: string;
+  className?: string;
+}) {
   return (
-    <div className="mt-8 mb-1.5">
+    <div className={cn("mt-8 mb-1.5", className)}>
       <h3 className="text-xs/[normal] font-medium text-muted-foreground">{title}</h3>
       <p className="mt-0.5 text-xs/[18px] text-pretty text-muted-foreground">{description}</p>
     </div>
@@ -106,7 +115,7 @@ function DefaultModelField() {
   return (
     <ul className="mt-2">
       <Row
-        icon={BubbleChatIcon}
+        icon={<RowIcon icon={BubbleChatIcon} />}
         title={t("newChatsModel")}
         description={
           setDefault.error ? (
@@ -226,8 +235,12 @@ function ServerRow({ connection }: { connection: AiConnection }) {
   );
   return (
     <Row
-      icon={connection.reach === "network" ? ComputerIcon : LaptopIcon}
-      idle={models.isError}
+      icon={
+        <RowIcon
+          icon={connection.reach === "network" ? ComputerIcon : LaptopIcon}
+          muted={models.isError}
+        />
+      }
       title={connectionLabel(connection, connection.reach === "this-computer")}
       description={
         <>
@@ -251,14 +264,14 @@ function ServerRow({ connection }: { connection: AiConnection }) {
   );
 }
 
-function DetectedRow({ server }: { server: LocalServer }) {
+export function DetectedRow({ server }: { server: LocalServer }) {
   const { t } = useTranslation("ask");
 
   const connect = useConnectService();
   const names = modelNames(server.modelIds);
   return (
     <Row
-      icon={LaptopIcon}
+      icon={<RowIcon icon={LaptopIcon} />}
       title={server.name}
       description={
         connect.error ? (
@@ -275,7 +288,6 @@ function DetectedRow({ server }: { server: LocalServer }) {
         names ? (
           <Button
             size="sm"
-            variant="outline"
             aria-busy={connect.isPending}
             disabled={connect.isPending}
             onClick={() => connect.mutate({ request: { kind: "server", baseUrl: server.baseUrl } })}
@@ -325,8 +337,7 @@ function AnotherServer() {
           : t("httpWarning");
   return (
     <Row
-      icon={Link01Icon}
-      idle
+      icon={<RowIcon icon={Link01Icon} muted />}
       title={t("otherServer")}
       description={t("otherServerInfo")}
       trailing={
@@ -401,17 +412,27 @@ function AnotherServer() {
   );
 }
 
-function NoServerFound() {
+export function NoServerFound() {
   const { t } = useTranslation("ask");
 
   const local = useQuery(localServersOptions);
   return (
-    <div className="mt-2 ml-11 rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]">
-      <p className="text-[13.5px] font-medium">{t("serverMissing")}</p>
-      <p className="mt-0.5 text-[12.5px] text-muted-foreground">{t("supportedServers")}</p>
-      <div className="mt-3 flex gap-2">
+    <Row
+      icon={<RowIcon icon={LaptopIcon} muted />}
+      title={t("serverMissing")}
+      description={t("supportedServers")}
+    >
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        <a
+          href="https://ollama.com/download"
+          target="_blank"
+          rel="noreferrer"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          {t("getOllama")}
+        </a>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           aria-label={t("checkServers")}
           aria-busy={local.isFetching}
@@ -421,16 +442,8 @@ function NoServerFound() {
           {local.isFetching ? <Spinner /> : null}
           {t("checkAgain")}
         </Button>
-        <a
-          href="https://ollama.com/download"
-          target="_blank"
-          rel="noreferrer"
-          className={buttonVariants({ variant: "ghost", size: "sm" })}
-        >
-          {t("getOllama")}
-        </a>
       </div>
-    </div>
+    </Row>
   );
 }
 
@@ -443,8 +456,10 @@ function LocalModels({ servers }: { servers: AiConnection[] }) {
   return (
     <>
       <GroupHeading title={t("localModels")} description={t("localPrivacy")} />
-      {servers.length === 0 && detected.length === 0 && local.isSuccess ? <NoServerFound /> : null}
       <ul>
+        {servers.length === 0 && detected.length === 0 && local.isSuccess ? (
+          <NoServerFound />
+        ) : null}
         {servers.map((server) => (
           <ServerRow key={server.id} connection={server} />
         ))}
@@ -457,7 +472,13 @@ function LocalModels({ servers }: { servers: AiConnection[] }) {
   );
 }
 
-function ProviderRow({ kind, connection }: { kind: ProviderKind; connection?: AiConnection }) {
+export function ProviderRow({
+  kind,
+  connection,
+}: {
+  kind: ProviderKind;
+  connection?: AiConnection;
+}) {
   const { t } = useTranslation("ask");
 
   const [editing, setEditing] = useState(false);
@@ -479,8 +500,12 @@ function ProviderRow({ kind, connection }: { kind: ProviderKind; connection?: Ai
       : t(kind);
   return (
     <Row
-      icon={Key01Icon}
-      idle={!connection && !editing}
+      icon={
+        <ProviderLogo
+          kind={kind}
+          className={cn(!connection && !editing && "text-muted-foreground")}
+        />
+      }
       title={name}
       description={description}
       trailing={

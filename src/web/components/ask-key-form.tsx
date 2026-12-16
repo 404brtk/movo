@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { providerNames, type ProviderKind } from "../../shared/contracts/ask.ts";
@@ -33,6 +33,7 @@ export function KeyField({
   const { t } = useTranslation("ask");
 
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
   return (
     <div className="flex h-9 items-center rounded-lg border border-input bg-background pr-1 pl-3 shadow-field focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 has-disabled:opacity-60 has-aria-invalid:border-destructive">
       <label htmlFor={id} className="sr-only">
