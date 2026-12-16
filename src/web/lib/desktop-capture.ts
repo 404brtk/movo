@@ -6,7 +6,11 @@ import { useEffect, useState } from "react";
 import { ApiErrorResponse, MediaItem } from "../../shared/contracts/media.ts";
 import { ApiError, mediaItemOptions, mediaListKey, tagsOptions } from "./api.ts";
 
-export const CaptureApplication = Schema.Struct({ id: Schema.String, name: Schema.String });
+export const CaptureApplication = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  icon: Schema.NullOr(Schema.String),
+});
 export type CaptureApplication = typeof CaptureApplication.Type;
 
 const CaptureSupport = Schema.NullOr(Schema.Literals(["windows", "macos", "pipewire"]));
@@ -129,7 +133,14 @@ export function useStartCapture() {
   return useMutation({
     networkMode: "always",
     mutationFn: (request: CaptureRequest) =>
-      command("start_capture", () => undefined, { ...request, tagIds: [...request.tagIds] }),
+      command("start_capture", () => undefined, {
+        ...request,
+        application: request.application && {
+          id: request.application.id,
+          name: request.application.name,
+        },
+        tagIds: [...request.tagIds],
+      }),
   });
 }
 

@@ -3,6 +3,7 @@ use super::*;
 const GRAPH: &str = r#"[
   {"id": 30, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
     "media.class": "Stream/Output/Audio", "application.name": "Firefox",
+    "application.icon-name": "org.mozilla.firefox",
     "application.process.binary": "firefox", "application.process.id": 100}}},
   {"id": 31, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
     "media.class": "Stream/Output/Audio", "application.name": "Firefox",
@@ -45,20 +46,57 @@ fn objects() -> Vec<Object> {
 
 #[test]
 fn lists_each_playing_application_once_without_movo_or_idle_streams() {
-    let applications = listed(&objects(), |process| process == 102);
+    let applications = listed(
+        &objects(),
+        |process| process == 102,
+        |name| Some(format!("icon of {name}")),
+    );
     assert_eq!(
         applications,
         [
             Application {
                 id: "firefox".into(),
-                name: "Firefox".into()
+                name: "Firefox".into(),
+                icon: Some("icon of org.mozilla.firefox".into()),
             },
             Application {
                 id: "dsnote".into(),
-                name: "Speech Note".into()
+                name: "Speech Note".into(),
+                icon: Some("icon of dsnote".into()),
             },
         ]
     );
+}
+
+#[test]
+fn looks_for_icons_in_each_theme_size_and_then_in_pixmaps() {
+    let files = icon_files("org.mozilla.firefox", &[PathBuf::from("/usr/share")]);
+    assert_eq!(
+        files.first(),
+        Some(&(
+            PathBuf::from("/usr/share/icons/hicolor/48x48/apps/org.mozilla.firefox.png"),
+            "image/png"
+        ))
+    );
+    assert!(files.contains(&(
+        PathBuf::from("/usr/share/icons/hicolor/scalable/apps/org.mozilla.firefox.svg"),
+        "image/svg+xml"
+    )));
+    assert_eq!(
+        files.last(),
+        Some(&(
+            PathBuf::from("/usr/share/pixmaps/org.mozilla.firefox.svg"),
+            "image/svg+xml"
+        ))
+    );
+}
+
+#[test]
+fn ignores_icon_names_that_could_leave_the_icon_directories() {
+    let directories = [PathBuf::from("/usr/share")];
+    for name in ["", "../secret", ".hidden", "a/b", "a\\b", "name with space"] {
+        assert!(icon_files(name, &directories).is_empty(), "{name:?}");
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { useId, useState } from "react";
-import { Mic01Icon } from "@hugeicons/core-free-icons";
+import { type ReactNode, useId, useState } from "react";
+import { ComputerIcon, DashboardSquare01Icon, Mic01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { mediaToolsOptions } from "../lib/api.ts";
@@ -39,14 +39,27 @@ const fileSafe = (name: string) =>
     .slice(0, maxSourceChars)
     .trim();
 
+function SourceIcon({ application }: { application: CaptureApplication | null }) {
+  if (application?.icon) return <img src={application.icon} alt={""} className="size-5 shrink-0" />;
+  return (
+    <HugeiconsIcon
+      icon={application ? DashboardSquare01Icon : ComputerIcon}
+      aria-hidden="true"
+      className="size-5 shrink-0 text-muted-foreground"
+    />
+  );
+}
+
 function SourceRow({
   value,
   label,
   description,
+  icon,
 }: {
   value: string;
   label: string;
   description?: string;
+  icon: ReactNode;
 }) {
   const id = useId();
   return (
@@ -55,6 +68,7 @@ function SourceRow({
       className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 hover:bg-muted/60"
     >
       <RadioGroupItem id={id} value={value} />
+      {icon}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium">{label}</span>
         {description ? (
@@ -112,9 +126,15 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
             value={system}
             label={t("capture.system")}
             description={t("capture.systemDescription")}
+            icon={<SourceIcon application={null} />}
           />
           {applications.map((application) => (
-            <SourceRow key={application.id} value={application.id} label={application.name} />
+            <SourceRow
+              key={application.id}
+              value={application.id}
+              label={application.name}
+              icon={<SourceIcon application={application} />}
+            />
           ))}
           {applications.length === 0 ? (
             <p

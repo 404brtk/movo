@@ -1,6 +1,7 @@
 use super::{
     Application, Connect, Target,
     encoder::{Format, Sink},
+    icons,
 };
 use block2::RcBlock;
 use objc2::{AnyThread, rc::Retained, runtime::AnyObject};
@@ -27,7 +28,8 @@ use objc2_core_audio_types::{
 };
 use objc2_core_foundation::CFDictionary;
 use objc2_foundation::{
-    NSArray, NSDictionary, NSNumber, NSOperatingSystemVersion, NSProcessInfo, NSString, NSUUID,
+    NSArray, NSBundle, NSDictionary, NSNumber, NSOperatingSystemVersion, NSProcessInfo, NSString,
+    NSUUID, ns_string,
 };
 use std::{
     collections::BTreeMap,
@@ -134,6 +136,23 @@ fn executable(pid: i32) -> Option<PathBuf> {
     })
 }
 
+fn bundle_icon(bundle: &Path) -> Option<String> {
+    let path = bundle.to_string_lossy();
+    icons::cached(&path, || {
+        let bundle = NSBundle::bundleWithPath(&NSString::from_str(&path))?;
+        let name = bundle
+            .objectForInfoDictionaryKey(ns_string!("CFBundleIconFile"))?
+            .downcast::<NSString>()
+            .ok()?
+            .to_string();
+        let name = Path::new(&name).file_stem()?.to_string_lossy().into_owned();
+        let file = bundle
+            .pathForResource_ofType(Some(&NSString::from_str(&name)), Some(ns_string!("icns")))?;
+        let icns = std::fs::read(file.to_string()).ok()?;
+        icons::data_url("image/png", icons::icns_png(&icns)?)
+    })
+}
+
 fn application_of(path: &Path) -> Application {
     let bundle = path
         .ancestors()
@@ -150,6 +169,11 @@ fn application_of(path: &Path) -> Application {
             .file_stem()
             .map_or_else(|| bundle.to_string_lossy(), |stem| stem.to_string_lossy())
             .into_owned(),
+        icon: bundle
+            .extension()
+            .is_some_and(|extension| extension == "app")
+            .then(|| bundle_icon(bundle))
+            .flatten(),
     }
 }
 

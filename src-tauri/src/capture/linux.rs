@@ -1,6 +1,7 @@
 use super::{
     Application, Connect, Target,
     encoder::{Format, samples_from_le_bytes},
+    icons,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -8,6 +9,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{ErrorKind, Read},
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         Arc,
@@ -24,6 +26,8 @@ const FORMAT: Format = Format {
 };
 const CHUNK_FRAMES: usize = 960;
 const LINK_INTERVAL: Duration = Duration::from_millis(500);
+const ICON_SIZES: [&str; 6] = ["48x48", "64x64", "32x32", "128x128", "256x256", "scalable"];
+const ICON_TYPES: [(&str, &str); 2] = [("png", "image/png"), ("svg", "image/svg+xml")];
 
 #[derive(Deserialize)]
 struct Object {
@@ -65,6 +69,7 @@ struct Playback {
     node: u32,
     process: Option<u32>,
     application: Application,
+    icon_name: Option<String>,
     running: bool,
 }
 
@@ -84,9 +89,11 @@ fn playbacks(objects: &[Object]) -> impl Iterator<Item = Playback> + '_ {
                 process: object
                     .property("application.process.id")
                     .and_then(|id| id.parse().ok()),
+                icon_name: object.property("application.icon-name").or(binary.clone()),
                 application: Application {
                     id,
                     name: name.or(binary)?,
+                    icon: None,
                 },
                 running: object.info.as_ref().and_then(|info| info.state.as_deref())
                     == Some("running"),
@@ -94,13 +101,20 @@ fn playbacks(objects: &[Object]) -> impl Iterator<Item = Playback> + '_ {
         })
 }
 
-fn listed(objects: &[Object], excluded: impl Fn(u32) -> bool) -> Vec<Application> {
+fn listed(
+    objects: &[Object],
+    excluded: impl Fn(u32) -> bool,
+    icon: impl Fn(&str) -> Option<String>,
+) -> Vec<Application> {
     let mut found: BTreeMap<String, Application> = BTreeMap::new();
     for playback in playbacks(objects) {
         if playback.running && !playback.process.is_some_and(&excluded) {
             found
                 .entry(playback.application.id.clone())
-                .or_insert(playback.application);
+                .or_insert_with(|| Application {
+                    icon: playback.icon_name.as_deref().and_then(&icon),
+                    ..playback.application
+                });
         }
     }
     let mut applications: Vec<Application> = found.into_values().collect();
@@ -200,8 +214,64 @@ pub fn unsupported() -> Option<&'static str> {
     (!ready).then_some("pipewire")
 }
 
+fn icon_files(name: &str, data_directories: &[PathBuf]) -> Vec<(PathBuf, &'static str)> {
+    let safe = !name.starts_with('.')
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "._-+".contains(character));
+    if name.is_empty() || !safe {
+        return Vec::new();
+    }
+    let themed = data_directories.iter().flat_map(|directory| {
+        ICON_SIZES.iter().flat_map(move |size| {
+            ICON_TYPES.iter().map(move |(extension, mime)| {
+                (
+                    directory
+                        .join("icons/hicolor")
+                        .join(size)
+                        .join("apps")
+                        .join(format!("{name}.{extension}")),
+                    *mime,
+                )
+            })
+        })
+    });
+    let pixmaps = ICON_TYPES.iter().map(|(extension, mime)| {
+        (
+            Path::new("/usr/share/pixmaps").join(format!("{name}.{extension}")),
+            *mime,
+        )
+    });
+    themed.chain(pixmaps).collect()
+}
+
+fn data_directories() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let user = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.as_ref().map(|home| home.join(".local/share")));
+    let system = std::env::var("XDG_DATA_DIRS")
+        .ok()
+        .filter(|directories| !directories.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    user.iter()
+        .flat_map(|user| [user.clone(), user.join("flatpak/exports/share")])
+        .chain(std::env::split_paths(&system))
+        .chain([PathBuf::from("/var/lib/flatpak/exports/share")])
+        .collect()
+}
+
+fn icon(name: &str) -> Option<String> {
+    icons::cached(&format!("pipewire:{name}"), || {
+        icon_files(name, &data_directories())
+            .into_iter()
+            .find(|(path, _)| path.is_file())
+            .and_then(|(path, mime)| icons::data_url(mime, &fs::read(path).ok()?))
+    })
+}
+
 pub fn applications() -> Result<Vec<Application>, String> {
-    Ok(listed(&graph()?, descends_from_movo))
+    Ok(listed(&graph()?, descends_from_movo, icon))
 }
 
 fn link(capture: &str, application: &str, running: &AtomicBool) {

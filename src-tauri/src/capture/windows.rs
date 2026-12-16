@@ -1,6 +1,7 @@
 use super::{
     Application, Connect, Target,
     encoder::{Format, Sink, samples_from_le_bytes},
+    icons,
 };
 use std::{
     collections::HashMap,
@@ -20,6 +21,10 @@ use wasapi::{
 use windows::{
     Win32::{
         Foundation::CloseHandle,
+        Graphics::Gdi::{
+            BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS,
+            DeleteDC, DeleteObject, GetDIBits, GetObjectW, HBITMAP, HDC,
+        },
         Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
         System::{
             Com::CoUninitialize,
@@ -32,6 +37,10 @@ use windows::{
                 OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
                 QueryFullProcessImageNameW,
             },
+        },
+        UI::{
+            Shell::ExtractIconExW,
+            WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO},
         },
     },
     core::{HSTRING, PCWSTR, PWSTR, w},
@@ -170,16 +179,111 @@ fn file_description(path: &str) -> Option<String> {
     (!description.is_empty()).then_some(description)
 }
 
-fn display_name(id: u32, executable: &str) -> String {
-    let path = image_path(id);
-    path.as_deref()
-        .and_then(file_description)
+fn display_name(path: Option<&str>, executable: &str) -> String {
+    path.and_then(file_description)
         .or_else(|| {
-            path.as_deref()
-                .and_then(|path| Path::new(path).file_stem())
+            path.and_then(|path| Path::new(path).file_stem())
                 .map(|stem| stem.to_string_lossy().into_owned())
         })
         .unwrap_or_else(|| executable.trim_end_matches(".exe").to_string())
+}
+
+fn bitmap_bgra(context: HDC, bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
+    let mut header = BITMAP::default();
+    let read = unsafe {
+        GetObjectW(
+            bitmap.into(),
+            size_of::<BITMAP>() as i32,
+            Some(std::ptr::from_mut(&mut header).cast()),
+        )
+    };
+    let (width, height) = (
+        u32::try_from(header.bmWidth).ok()?,
+        u32::try_from(header.bmHeight).ok()?,
+    );
+    if read == 0 || width == 0 || height == 0 {
+        return None;
+    }
+    let mut info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: header.bmWidth,
+            biHeight: -header.bmHeight,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut pixels = vec![0u8; width as usize * height as usize * 4];
+    let lines = unsafe {
+        GetDIBits(
+            context,
+            bitmap,
+            0,
+            height,
+            Some(pixels.as_mut_ptr().cast()),
+            &mut info,
+            DIB_RGB_COLORS,
+        )
+    };
+    (lines == height as i32).then_some((width, height, pixels))
+}
+
+fn icon_rgba(icon: HICON) -> Option<(u32, u32, Vec<u8>)> {
+    let mut info = ICONINFO::default();
+    unsafe { GetIconInfo(icon, &mut info) }.ok()?;
+    let context = unsafe { CreateCompatibleDC(None) };
+    let color = bitmap_bgra(context, info.hbmColor);
+    let mask = bitmap_bgra(context, info.hbmMask);
+    unsafe {
+        let _ = DeleteDC(context);
+        let _ = DeleteObject(info.hbmColor.into());
+        let _ = DeleteObject(info.hbmMask.into());
+    }
+    let (width, height, mut pixels) = color?;
+    let opaque_mask = pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| pixel[3] == 0)
+        .then_some(mask)
+        .flatten()
+        .filter(|(_, mask_height, _)| *mask_height == height);
+    for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        pixel.swap(0, 2);
+        if let Some((_, _, mask)) = &opaque_mask {
+            pixel[3] = if mask[index * 4] == 0 { u8::MAX } else { 0 };
+        }
+    }
+    Some((width, height, pixels))
+}
+
+fn png(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(rgba).ok()?;
+    writer.finish().ok()?;
+    Some(bytes)
+}
+
+fn icon(path: &str) -> Option<String> {
+    icons::cached(path, || {
+        let mut icon = HICON::default();
+        let extracted =
+            unsafe { ExtractIconExW(&HSTRING::from(path), 0, Some(&mut icon), None, 1) };
+        if extracted == 0 || icon.is_invalid() {
+            return None;
+        }
+        let rgba = icon_rgba(icon);
+        let _ = unsafe { DestroyIcon(icon) };
+        let (width, height, rgba) = rgba?;
+        icons::data_url("image/png", &png(width, height, &rgba)?)
+    })
 }
 
 fn playing_processes() -> Result<Vec<u32>, wasapi::WasapiError> {
@@ -215,14 +319,18 @@ pub fn applications() -> Result<Vec<Application>, String> {
     roots.dedup();
     let mut applications: Vec<Application> = roots
         .into_iter()
-        .map(|id| Application {
-            id: id.to_string(),
-            name: display_name(
-                id,
-                processes
-                    .get(&id)
-                    .map_or("", |process| process.executable.as_str()),
-            ),
+        .map(|id| {
+            let path = image_path(id);
+            Application {
+                id: id.to_string(),
+                name: display_name(
+                    path.as_deref(),
+                    processes
+                        .get(&id)
+                        .map_or("", |process| process.executable.as_str()),
+                ),
+                icon: path.as_deref().and_then(icon),
+            }
         })
         .collect();
     applications.sort_by_key(|application| application.name.to_lowercase());
@@ -393,3 +501,7 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
         .map_err(|_| "The audio capture thread stopped.".to_string())??;
     Ok(Stream { running, thread })
 }
+
+#[cfg(test)]
+#[path = "../../../tests/integration/desktop/capture/windows.rs"]
+mod tests;

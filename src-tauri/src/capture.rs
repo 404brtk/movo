@@ -1,4 +1,5 @@
 mod encoder;
+mod icons;
 #[cfg_attr(target_os = "linux", path = "capture/linux.rs")]
 #[cfg_attr(target_os = "macos", path = "capture/macos.rs")]
 #[cfg_attr(windows, path = "capture/windows.rs")]
@@ -29,6 +30,8 @@ type Connect = Box<dyn FnOnce(Format) -> Result<Sink, String> + Send>;
 pub struct Application {
     id: String,
     name: String,
+    #[serde(default)]
+    icon: Option<String>,
 }
 
 enum Target {

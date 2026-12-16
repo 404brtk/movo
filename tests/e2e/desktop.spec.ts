@@ -614,6 +614,9 @@ test("replaces the browser menu with text commands in fields and selected text",
   );
 });
 
+const pixel =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
 test("captures an application, pauses playback meanwhile and saves the capture to the library", async ({
   page,
   request,
@@ -628,7 +631,10 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   let status: Record<string, unknown> = { state: "idle" };
   const bridge = await desktop(page, {
     capture_status: () => status,
-    capture_sources: () => [{ id: "4242", name: "Spotify" }],
+    capture_sources: () => [
+      { id: "4242", name: "Spotify", icon: pixel },
+      { id: "4343", name: "Teams", icon: null },
+    ],
     start_capture: () => undefined,
     stop_capture: () => item,
     discard_capture: () => undefined,
@@ -641,6 +647,7 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   await page.getByRole("button", { name: "Capture audio" }).click();
   const dialog = page.getByRole("dialog", { name: "Capture audio" });
   await expect(dialog.getByRole("radio", { name: /Whole system/u })).toBeChecked();
+  await expect(dialog.locator(`img[src="${pixel}"]`)).toHaveCount(1);
   await dialog.getByRole("radio", { name: "Spotify" }).check();
   await dialog.getByRole("switch", { name: "Transcribe when saved" }).click();
   await dialog.getByRole("button", { name: "Start capturing" }).click();
