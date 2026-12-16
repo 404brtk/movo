@@ -48,7 +48,7 @@ function useSavedToast() {
 function Recording({ status }: { status: Extract<CaptureStatus, { state: "recording" }> }) {
   const { t } = useTranslation("common");
   const now = useNow();
-  const { level, heard } = useCaptureLevel();
+  const { level, quietSince } = useCaptureLevel();
   const stop = useStopCapture();
   const discard = useDiscardCapture();
   const showSaved = useSavedToast();
@@ -76,7 +76,7 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
             <Meter.Indicator className="block h-full rounded-[3px] bg-linear-to-b from-primary-from to-primary-to transition-[width] duration-100 ease-out motion-reduce:transition-none" />
           </Meter.Track>
         </Meter.Root>
-        {!heard && now - status.startedAt >= silenceHintMs ? (
+        {quietSince !== null && now - quietSince >= silenceHintMs ? (
           <p className="text-xs/[17px] text-muted-foreground">
             {status.source
               ? t("capture.noSound", { source: status.source })

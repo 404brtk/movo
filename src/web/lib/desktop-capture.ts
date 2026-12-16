@@ -93,11 +93,17 @@ export function useCapturing() {
 }
 
 export function useCaptureLevel() {
-  const [level, setLevel] = useState({ level: 0, heard: false });
+  const [level, setLevel] = useState<{ level: number; quietSince: number | null }>({
+    level: 0,
+    quietSince: null,
+  });
   useEffect(() => {
     const listener = listen("capture-level", ({ payload }) => {
       const next = Schema.decodeUnknownSync(Level)(payload);
-      setLevel((current) => ({ level: next, heard: current.heard || next > silentLevel }));
+      setLevel((current) => ({
+        level: next,
+        quietSince: next > silentLevel ? null : (current.quietSince ?? Date.now()),
+      }));
     });
     void listener.catch(reportError);
     return () => {
