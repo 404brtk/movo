@@ -194,7 +194,7 @@
     "unavailable": {
       "windows": "Capturing audio needs a newer version of Windows 10 or Windows 11.",
       "macos": "Capturing audio needs macOS 14.2 or newer.",
-      "pipewire": "Capturing audio needs PipeWire."
+      "pipewire": "Capturing audio needs a running PipeWire and its pw-cat, pw-link and pw-dump tools."
     }
   }
 }

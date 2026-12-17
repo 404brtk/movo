@@ -206,7 +206,7 @@
     "unavailable": {
       "windows": "Przechwytywanie dźwięku wymaga nowszej wersji Windows 10 lub Windows 11.",
       "macos": "Przechwytywanie dźwięku wymaga systemu macOS 14.2 lub nowszego.",
-      "pipewire": "Przechwytywanie dźwięku wymaga PipeWire."
+      "pipewire": "Przechwytywanie dźwięku wymaga działającego PipeWire oraz jego narzędzi pw-cat, pw-link i pw-dump."
     }
   }
 }
