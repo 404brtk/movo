@@ -86,6 +86,12 @@ fn read<T: Copy>(
         )
     };
     checked(status, "read an audio property")?;
+    if size as usize != size_of::<T>() {
+        return Err(format!(
+            "An audio property returned {size} bytes instead of {}.",
+            size_of::<T>()
+        ));
+    }
     Ok(unsafe { value.assume_init() })
 }
 
