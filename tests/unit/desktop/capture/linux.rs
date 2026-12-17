@@ -107,3 +107,38 @@ fn links_every_stream_of_the_application_to_matching_capture_channels_once() {
     );
     assert!(missing_links(&objects(), "movo-capture-b", "firefox").is_empty());
 }
+
+#[test]
+fn gives_up_linking_only_after_repeated_failures_in_a_row() {
+    let (_running, stopped) = mpsc::channel();
+    let mut rounds = 0;
+    let result = keep_linking(
+        || {
+            rounds += 1;
+            if rounds == LINK_ATTEMPTS {
+                Ok(())
+            } else {
+                Err(format!("round {rounds}"))
+            }
+        },
+        &stopped,
+        Duration::ZERO,
+    );
+    assert_eq!(result, Err(format!("round {}", 2 * LINK_ATTEMPTS)));
+}
+
+#[test]
+fn stops_linking_as_soon_as_the_capture_stops() {
+    let (stop_linking, stopped) = mpsc::channel::<()>();
+    drop(stop_linking);
+    let mut rounds = 0;
+    let result = keep_linking(
+        || {
+            rounds += 1;
+            Err("unlinked".into())
+        },
+        &stopped,
+        Duration::from_secs(60),
+    );
+    assert_eq!((result, rounds), (Ok(()), 1));
+}

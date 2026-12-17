@@ -23,6 +23,7 @@ const FORMAT: Format = Format {
 };
 const CHUNK_FRAMES: usize = 960;
 const LINK_INTERVAL: Duration = Duration::from_millis(500);
+const LINK_ATTEMPTS: u32 = 6;
 const ICON_SIZES: [&str; 6] = ["48x48", "64x64", "32x32", "128x128", "256x256", "scalable"];
 const ICON_TYPES: [(&str, &str); 2] = [("png", "image/png"), ("svg", "image/svg+xml")];
 
@@ -271,34 +272,53 @@ pub fn applications() -> Result<Vec<Application>, String> {
     Ok(listed(&graph()?, descends_from_movo, icon))
 }
 
-fn link(capture: &str, application: &str, stopped: &Receiver<()>) {
-    loop {
-        match graph() {
-            Ok(objects) => {
-                for (output, input) in missing_links(&objects, capture, application) {
-                    let linked = Command::new("pw-link")
-                        .args([output.to_string(), input.to_string()])
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status();
-                    if !linked.is_ok_and(|status| status.success()) {
-                        eprintln!("Could not link audio port {output} to {input}.");
-                    }
-                }
-            }
-            Err(error) => eprintln!("Could not read the PipeWire graph: {error}"),
-        }
-        if stopped.recv_timeout(LINK_INTERVAL) != Err(RecvTimeoutError::Timeout) {
-            return;
+fn link_missing(capture: &str, application: &str) -> Result<(), String> {
+    for (output, input) in missing_links(&graph()?, capture, application) {
+        let linked = Command::new("pw-link")
+            .args([output.to_string(), input.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if !linked.is_ok_and(|status| status.success()) {
+            return Err(format!("Could not link audio port {output} to {input}."));
         }
     }
+    Ok(())
+}
+
+fn keep_linking(
+    mut link: impl FnMut() -> Result<(), String>,
+    stopped: &Receiver<()>,
+    interval: Duration,
+) -> Result<(), String> {
+    let mut failures = 0;
+    loop {
+        match link() {
+            Ok(()) => failures = 0,
+            Err(error) => {
+                failures += 1;
+                if failures == LINK_ATTEMPTS {
+                    return Err(error);
+                }
+                eprintln!("{error}");
+            }
+        }
+        if stopped.recv_timeout(interval) != Err(RecvTimeoutError::Timeout) {
+            return Ok(());
+        }
+    }
+}
+
+struct Linker {
+    stop: Sender<()>,
+    thread: JoinHandle<Result<(), String>>,
 }
 
 pub struct Stream {
     recorder: Child,
     reader: JoinHandle<Result<(), String>>,
-    linker: Option<(Sender<()>, JoinHandle<()>)>,
+    linker: Option<Linker>,
 }
 
 impl Stream {
@@ -313,13 +333,19 @@ impl Stream {
             eprintln!("Could not stop pw-cat: {error}");
         }
         let _ = self.recorder.wait();
-        if let Some((stop_linking, linker)) = self.linker.take() {
-            drop(stop_linking);
-            let _ = linker.join();
-        }
+        let linked = match self.linker.take() {
+            Some(Linker { stop, thread }) => {
+                drop(stop);
+                thread
+                    .join()
+                    .map_err(|_| "The audio capture linker panicked.".to_string())?
+            }
+            None => Ok(()),
+        };
         self.reader
             .join()
             .map_err(|_| "The audio capture reader panicked.".to_string())??;
+        linked?;
         match exited {
             Some(status) if !status.success() => Err(format!("pw-cat stopped with {status}.")),
             _ => Ok(()),
@@ -328,6 +354,10 @@ impl Stream {
 
     pub fn ended(&self) -> bool {
         self.reader.is_finished()
+            || self
+                .linker
+                .as_ref()
+                .is_some_and(|linker| linker.thread.is_finished())
     }
 }
 
@@ -387,11 +417,17 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
     let linker = match target {
         Target::System => None,
         Target::Application(application) => {
-            let (stop_linking, stopped) = mpsc::channel();
-            Some((
-                stop_linking,
-                thread::spawn(move || link(&capture, &application, &stopped)),
-            ))
+            let (stop, stopped) = mpsc::channel();
+            Some(Linker {
+                stop,
+                thread: thread::spawn(move || {
+                    keep_linking(
+                        || link_missing(&capture, &application),
+                        &stopped,
+                        LINK_INTERVAL,
+                    )
+                }),
+            })
         }
     };
     Ok(Stream {
