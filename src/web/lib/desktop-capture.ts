@@ -69,6 +69,8 @@ export const captureStatusOptions = queryOptions({
   queryFn: () => command("capture_status", decodeStatus),
   enabled: desktop,
   staleTime: Infinity,
+  retry: false,
+  retryOnMount: false,
   networkMode: "always",
 });
 

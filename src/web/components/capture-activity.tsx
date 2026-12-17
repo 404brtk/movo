@@ -1,9 +1,11 @@
 import { Meter } from "@base-ui/react/meter";
 import { useTranslation } from "react-i18next";
 import { type ReactNode, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   type CaptureStatus,
+  captureStatusOptions,
   useCaptureLevel,
   useCaptureStatus,
   useDiscardCapture,
@@ -166,10 +168,38 @@ function Failed({ status }: { status: Extract<CaptureStatus, { state: "failed" }
   );
 }
 
+function StatusUnknown() {
+  const { t } = useTranslation("common");
+  const status = useQuery(captureStatusOptions);
+  return (
+    <Popover>
+      <PopoverTrigger className={cn(slotClassName, "text-destructive hover:underline")}>
+        {t("capture.statusUnknown")}
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80">
+        <p role="alert" className="text-[13px]/5 text-destructive">
+          {t("capture.statusFailed")}
+        </p>
+        <div className="flex justify-end">
+          <Button
+            aria-busy={status.isFetching}
+            disabled={status.isFetching}
+            onClick={() => void status.refetch()}
+          >
+            {status.isFetching ? <Spinner /> : null}
+            {t("capture.tryAgain")}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function CaptureActivity() {
   const { t } = useTranslation("common");
   const status = useCaptureStatus();
-  if (!status) return null;
+  const failed = useQuery(captureStatusOptions).isError;
+  if (!status) return failed ? <StatusUnknown /> : null;
   switch (status.state) {
     case "idle":
       return null;

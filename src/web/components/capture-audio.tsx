@@ -7,6 +7,7 @@ import { mediaToolsOptions } from "../lib/api.ts";
 import {
   type CaptureApplication,
   captureSourcesOptions,
+  captureStatusOptions,
   captureSupportOptions,
   useCaptureStatus,
   useStartCapture,
@@ -225,11 +226,14 @@ export function CaptureAudio() {
       {t("capture.button")}
     </>
   );
+  const statusFailed = useQuery(captureStatusOptions).isError;
   const unavailable = support.data
     ? t(`capture.unavailable.${support.data}`)
     : support.isError
       ? t("capture.supportFailed")
-      : null;
+      : statusFailed
+        ? t("capture.statusFailed", { ns: "common" })
+        : null;
   if (unavailable) {
     return (
       <TooltipProvider>

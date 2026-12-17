@@ -802,4 +802,18 @@ test("keeps playback paused while a capture saves or its state is still unknown"
   await expect(play).toBeDisabled();
   await bridge.emit("capture-status", { state: "idle" });
   await expect(play).toBeEnabled();
+
+  status = Promise.resolve(
+    rejection({ code: "captureFailed", error: "Could not capture the audio. Try again." }),
+  );
+  await page.reload();
+  await expect(play).toBeDisabled();
+  await page.getByRole("button", { name: "Capture status unknown" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not read the audio capture status, so playback stays paused. Try again.",
+  );
+  status = Promise.resolve({ state: "idle" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Capture status unknown" })).toHaveCount(0);
+  await expect(play).toBeEnabled();
 });
