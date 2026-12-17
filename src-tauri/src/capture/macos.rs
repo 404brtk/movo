@@ -39,12 +39,14 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver, Sender},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread::{self, JoinHandle},
+    time::Duration,
 };
 
 const OK: i32 = 0;
+const PROCESS_CHECK: Duration = Duration::from_secs(1);
 
 fn checked(status: i32, action: &str) -> Result<(), String> {
     if status == OK {
@@ -271,8 +273,18 @@ type IoBlock = RcBlock<
 
 type ListenerBlock = RcBlock<dyn Fn(u32, NonNull<AudioObjectPropertyAddress>)>;
 
-fn tap_description(target: &Target) -> Result<Retained<CATapDescription>, String> {
-    let description = match target {
+fn application_processes(id: &str) -> Result<Vec<AudioObjectID>, String> {
+    Ok(processes()?
+        .into_iter()
+        .filter(|process| process.application.id == id)
+        .map(|process| process.object)
+        .collect())
+}
+
+fn tap_description(
+    target: &Target,
+) -> Result<(Retained<CATapDescription>, Vec<AudioObjectID>), String> {
+    let (description, included) = match target {
         Target::System => {
             let own = std::process::id() as i32;
             let movo: AudioObjectID = read(
@@ -281,35 +293,33 @@ fn tap_description(target: &Target) -> Result<Retained<CATapDescription>, String
                 Some(&own),
             )?;
             let excluded: Vec<AudioObjectID> = (movo != 0).then_some(movo).into_iter().collect();
-            unsafe {
+            let description = unsafe {
                 CATapDescription::initStereoGlobalTapButExcludeProcesses(
                     CATapDescription::alloc(),
                     &numbers(&excluded),
                 )
-            }
+            };
+            (description, Vec::new())
         }
         Target::Application(id) => {
-            let included: Vec<AudioObjectID> = processes()?
-                .into_iter()
-                .filter(|process| &process.application.id == id)
-                .map(|process| process.object)
-                .collect();
+            let included = application_processes(id)?;
             if included.is_empty() {
                 return Err(format!("{id} is no longer running."));
             }
-            unsafe {
+            let description = unsafe {
                 CATapDescription::initStereoMixdownOfProcesses(
                     CATapDescription::alloc(),
                     &numbers(&included),
                 )
-            }
+            };
+            (description, included)
         }
     };
     unsafe {
         description.setPrivate(true);
         description.setMuteBehavior(CATapMuteBehavior::Unmuted);
     }
-    Ok(description)
+    Ok((description, included))
 }
 
 struct ProcessTap(AudioObjectID);
@@ -333,13 +343,14 @@ impl Drop for ProcessTap {
 
 struct Tap {
     _process: ProcessTap,
+    included: Vec<AudioObjectID>,
     uid: Retained<NSString>,
     format: Format,
     interleaved: bool,
 }
 
 fn create_tap(target: &Target) -> Result<Tap, String> {
-    let description = tap_description(target)?;
+    let (description, included) = tap_description(target)?;
     let process = ProcessTap::create(&description)?;
     let stream: AudioStreamBasicDescription = read(process.0, kAudioTapPropertyFormat, None)?;
     if stream.mFormatID != kAudioFormatLinearPCM
@@ -350,6 +361,7 @@ fn create_tap(target: &Target) -> Result<Tap, String> {
     }
     Ok(Tap {
         _process: process,
+        included,
         uid: unsafe { description.UUID() }.UUIDString(),
         format: Format {
             rate: stream.mSampleRate.round() as u32,
@@ -540,14 +552,14 @@ impl Drop for OutputListener {
 
 struct Session {
     _device: Device,
-    _tap: Tap,
+    tap: Tap,
 }
 
 impl Session {
     fn open(tap: Tap, sink: &Sink, failed: &Arc<AtomicBool>) -> Result<Self, String> {
         Ok(Self {
             _device: open_device(&tap, sink.clone(), failed.clone())?,
-            _tap: tap,
+            tap,
         })
     }
 }
@@ -588,7 +600,7 @@ impl Capture {
         let tap = create_tap(&self.target)?;
         if tap.format != self.format {
             return Err(format!(
-                "The new output delivers {} Hz with {} channels instead of {} Hz with {}.",
+                "The rebuilt tap delivers {} Hz with {} channels instead of {} Hz with {}.",
                 tap.format.rate, tap.format.channels, self.format.rate, self.format.channels
             ));
         }
@@ -596,14 +608,27 @@ impl Capture {
         Ok(())
     }
 
+    fn gained_processes(&self) -> Result<bool, String> {
+        let (Target::Application(id), Some(session)) = (&self.target, &self.session) else {
+            return Ok(false);
+        };
+        Ok(application_processes(id)?
+            .iter()
+            .any(|process| !session.tap.included.contains(process)))
+    }
+
     fn follow(&mut self, events: &Receiver<Event>) -> Result<(), String> {
-        for event in events {
-            match event {
-                Event::OutputChanged => self.reopen()?,
-                Event::Stop => break,
+        loop {
+            match events.recv_timeout(PROCESS_CHECK) {
+                Ok(Event::OutputChanged) => self.reopen()?,
+                Ok(Event::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.gained_processes()? {
+                        self.reopen()?;
+                    }
+                }
             }
         }
-        Ok(())
     }
 }
 
