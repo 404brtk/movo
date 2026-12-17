@@ -534,42 +534,61 @@ impl Drop for OutputListener {
     }
 }
 
+struct Session {
+    _device: Device,
+    _tap: Tap,
+}
+
+impl Session {
+    fn open(tap: Tap, sink: &Sink, failed: &Arc<AtomicBool>) -> Result<Self, String> {
+        Ok(Self {
+            _device: open_device(&tap, sink.clone(), failed.clone())?,
+            _tap: tap,
+        })
+    }
+}
+
 struct Capture {
-    listener: Option<OutputListener>,
-    device: Option<Device>,
+    target: Target,
+    format: Format,
     sink: Sink,
     failed: Arc<AtomicBool>,
-    tap: Tap,
+    session: Option<Session>,
+    _listener: OutputListener,
 }
 
 impl Capture {
     fn open(
-        target: &Target,
+        target: Target,
         connect: Connect,
         failed: Arc<AtomicBool>,
         events: Sender<Event>,
     ) -> Result<Self, String> {
-        let tap = create_tap(target)?;
-        let sink = connect(tap.format)?;
-        let mut capture = Self {
-            listener: None,
-            device: None,
+        let tap = create_tap(&target)?;
+        let format = tap.format;
+        let sink = connect(format)?;
+        let listener = OutputListener::register(events)?;
+        let session = Session::open(tap, &sink, &failed)?;
+        Ok(Self {
+            target,
+            format,
             sink,
             failed,
-            tap,
-        };
-        capture.listener = Some(OutputListener::register(events)?);
-        capture.reopen()?;
-        Ok(capture)
+            session: Some(session),
+            _listener: listener,
+        })
     }
 
     fn reopen(&mut self) -> Result<(), String> {
-        self.device = None;
-        self.device = Some(open_device(
-            &self.tap,
-            self.sink.clone(),
-            self.failed.clone(),
-        )?);
+        self.session = None;
+        let tap = create_tap(&self.target)?;
+        if tap.format != self.format {
+            return Err(format!(
+                "The new output delivers {} Hz with {} channels instead of {} Hz with {}.",
+                tap.format.rate, tap.format.channels, self.format.rate, self.format.channels
+            ));
+        }
+        self.session = Some(Session::open(tap, &self.sink, &self.failed)?);
         Ok(())
     }
 
@@ -614,7 +633,7 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
     let (events, received) = mpsc::channel();
     let listened = events.clone();
     let thread = thread::spawn(
-        move || match Capture::open(&target, connect, flag, listened) {
+        move || match Capture::open(target, connect, flag, listened) {
             Ok(mut capture) => {
                 let _ = ready.send(Ok(()));
                 capture.follow(&received)
