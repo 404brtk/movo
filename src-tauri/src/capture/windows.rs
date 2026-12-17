@@ -53,14 +53,27 @@ const FORMAT: Format = Format {
 const WAIT_MS: u32 = 100;
 const BUFFER_100NS: i64 = 20_000_000;
 
-fn with_com<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+struct Com;
+
+impl Com {
+    fn initialize() -> Result<Self, String> {
+        initialize_mta()
+            .ok()
+            .map_err(|error| format!("Could not initialize COM. {error}"))?;
+        Ok(Self)
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        unsafe { CoUninitialize() };
+    }
+}
+
+fn with_com<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     thread::spawn(move || {
-        let initialized = initialize_mta().is_ok();
-        let result = work();
-        if initialized {
-            unsafe { CoUninitialize() };
-        }
-        result
+        let _com = Com::initialize()?;
+        Ok(work())
     })
     .join()
     .expect("Audio capture thread panicked")
@@ -70,10 +83,12 @@ pub fn unsupported() -> Option<&'static str> {
     with_com(|| {
         AudioClient::new_application_loopback_client(std::process::id(), false)
             .err()
-            .map(|error| {
-                eprintln!("Application audio capture is unavailable: {error}");
-                "windows"
-            })
+            .map(|error| error.to_string())
+    })
+    .unwrap_or_else(Some)
+    .map(|error| {
+        eprintln!("Application audio capture is unavailable: {error}");
+        "windows"
     })
 }
 
@@ -307,7 +322,7 @@ fn playing_processes() -> Result<Vec<u32>, wasapi::WasapiError> {
 }
 
 pub fn applications() -> Result<Vec<Application>, String> {
-    let playing = with_com(playing_processes).map_err(|error| error.to_string())?;
+    let playing = with_com(playing_processes)?.map_err(|error| error.to_string())?;
     let processes = processes()?;
     let own = std::process::id();
     let mut roots: Vec<u32> = playing
@@ -478,9 +493,9 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
     let flag = running.clone();
     let (ready, started) = mpsc::channel();
     let thread = thread::spawn(move || {
-        let initialized = initialize_mta().is_ok();
-        let captured = match open(process, include, connect) {
-            Ok(opened) => {
+        let opened = Com::initialize().and_then(|com| Ok((com, open(process, include, connect)?)));
+        match opened {
+            Ok((_com, opened)) => {
                 let _ = ready.send(Ok(()));
                 run(&opened, &flag)
             }
@@ -488,11 +503,7 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
                 let _ = ready.send(Err(error));
                 Ok(())
             }
-        };
-        if initialized {
-            unsafe { CoUninitialize() };
         }
-        captured
     });
     started
         .recv()
