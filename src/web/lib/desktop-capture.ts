@@ -177,25 +177,28 @@ export function useStartCapture() {
   });
 }
 
-function useSavedCapture(
-  name: "stop_capture" | "retry_capture",
-  onSaved: (item: MediaItem) => void,
-) {
+export function useSavedCaptures(onSaved: (item: MediaItem) => void) {
   const client = useQueryClient();
+  useEffect(
+    () =>
+      subscribe("capture-saved", (payload) => {
+        const item = Schema.decodeUnknownSync(MediaItem)(payload);
+        cacheImportedItem(client, item);
+        onSaved(item);
+      }),
+    [client, onSaved],
+  );
+}
+
+function useSaveCapture(name: "stop_capture" | "retry_capture") {
   return useMutation({
     networkMode: "always",
-    mutationFn: () => command(name, Schema.decodeUnknownSync(MediaItem)),
-    onSuccess: (item) => {
-      cacheImportedItem(client, item);
-      onSaved(item);
-    },
+    mutationFn: () => command(name, () => undefined),
   });
 }
 
-export const useStopCapture = (onSaved: (item: MediaItem) => void) =>
-  useSavedCapture("stop_capture", onSaved);
-export const useRetryCapture = (onSaved: (item: MediaItem) => void) =>
-  useSavedCapture("retry_capture", onSaved);
+export const useStopCapture = () => useSaveCapture("stop_capture");
+export const useRetryCapture = () => useSaveCapture("retry_capture");
 
 export function useDiscardCapture() {
   return useMutation({

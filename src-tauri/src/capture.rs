@@ -457,7 +457,7 @@ fn fail(
     details: Details,
     path: Option<PathBuf>,
     error: Value,
-) -> Result<Value, Value> {
+) -> Result<(), Value> {
     change(
         app,
         Phase::Failed {
@@ -469,7 +469,7 @@ fn fail(
     Err(error)
 }
 
-async fn stop(app: &AppHandle) -> Result<Value, Value> {
+async fn stop(app: &AppHandle) -> Result<(), Value> {
     let (recording, status) = app.state::<Captures>().advance(saving_recording)?;
     announce(app, status);
     let Recording {
@@ -488,7 +488,7 @@ async fn stop(app: &AppHandle) -> Result<Value, Value> {
     }
 }
 
-async fn save(app: &AppHandle, details: Details, path: PathBuf) -> Result<Value, Value> {
+async fn save(app: &AppHandle, details: Details, path: PathBuf) -> Result<(), Value> {
     let reply = app
         .state::<Service>()
         .request(
@@ -504,22 +504,25 @@ async fn save(app: &AppHandle, details: Details, path: PathBuf) -> Result<Value,
         .await
         .map_err(failed);
     match reply {
-        Ok(Value::Object(mut reply)) if reply.contains_key("item") => {
+        Ok(Value::Object(reply)) if reply.contains_key("item") => {
             remove(&path);
+            if let Err(error) = app.emit("capture-saved", &reply["item"]) {
+                eprintln!("Could not report the saved audio capture: {error}");
+            }
             change(app, Phase::Idle);
-            Ok(reply.remove("item").unwrap_or_default())
+            Ok(())
         }
         Ok(error) | Err(error) => fail(app, details, Some(path), error),
     }
 }
 
 #[tauri::command]
-pub async fn stop_capture(app: AppHandle) -> Result<Value, Value> {
+pub async fn stop_capture(app: AppHandle) -> Result<(), Value> {
     stop(&app).await
 }
 
 #[tauri::command]
-pub async fn retry_capture(app: AppHandle) -> Result<Value, Value> {
+pub async fn retry_capture(app: AppHandle) -> Result<(), Value> {
     let ((details, path), status) = app.state::<Captures>().advance(saving_failed)?;
     announce(&app, status);
     save(&app, details, path).await

@@ -1,6 +1,6 @@
 import { Meter } from "@base-ui/react/meter";
 import { useTranslation } from "react-i18next";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -10,6 +10,7 @@ import {
   useCaptureStatus,
   useDiscardCapture,
   useRetryCapture,
+  useSavedCaptures,
   useStopCapture,
 } from "../lib/desktop-capture.ts";
 import { requestError } from "../lib/errors.ts";
@@ -36,14 +37,17 @@ function useNow() {
 function useSavedToast() {
   const { t } = useTranslation("common");
   const navigate = useNavigate();
-  return (item: { id: string; title: string }) =>
-    toastManager.add({
-      title: t("capture.saved", { title: item.title }),
-      actionProps: {
-        children: t("capture.open"),
-        onClick: () => void navigate({ to: "/media/$mediaId", params: { mediaId: item.id } }),
-      },
-    });
+  return useCallback(
+    (item: { id: string; title: string }) =>
+      toastManager.add({
+        title: t("capture.saved", { title: item.title }),
+        actionProps: {
+          children: t("capture.open"),
+          onClick: () => void navigate({ to: "/media/$mediaId", params: { mediaId: item.id } }),
+        },
+      }),
+    [t, navigate],
+  );
 }
 
 function CaptureActions({
@@ -98,7 +102,7 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
   const { t } = useTranslation("common");
   const now = useNow();
   const { level, quietSince } = useCaptureLevel();
-  const stop = useStopCapture(useSavedToast());
+  const stop = useStopCapture();
   const elapsed = formatDuration(Math.max(0, (now - status.startedAt) / 1000));
   const source = status.source ?? t("capture.system");
   const silent = quietSince !== null && now - quietSince >= silenceHintMs;
@@ -144,7 +148,7 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
 
 function Failed({ status }: { status: Extract<CaptureStatus, { state: "failed" }> }) {
   const { t } = useTranslation("common");
-  const retry = useRetryCapture(useSavedToast());
+  const retry = useRetryCapture();
   return (
     <Popover>
       <PopoverTrigger className={failedActivityButton}>{t("capture.failed")}</PopoverTrigger>
@@ -187,6 +191,7 @@ function StatusUnknown() {
 
 export function CaptureActivity() {
   const { t } = useTranslation("common");
+  useSavedCaptures(useSavedToast());
   const status = useCaptureStatus();
   const failed = useQuery(captureStatusOptions).isError;
   if (!status) return failed ? <StatusUnknown /> : null;
