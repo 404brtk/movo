@@ -645,6 +645,7 @@ test("captures an application, pauses playback meanwhile and saves the capture t
     ],
     start_capture: () => starting,
     stop_capture: () => saving,
+    retry_capture: () => item,
     discard_capture: () => undefined,
   });
   const announce = (next: Record<string, unknown>) => {
@@ -719,8 +720,14 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   await announce({ state: "failed", title: "Spotify, now", error: failure, retryable: true });
   await page.getByRole("button", { name: "Capture not saved" }).click();
   await expect(page.getByRole("alert")).toHaveText("Could not capture the audio. Try again.");
-  await expect(page.getByRole("button", { name: "Save again" })).toBeEnabled();
+  await expect(page.getByText(`Saved “${title}”`)).toHaveCount(0, { timeout: 10_000 });
+  await page.getByRole("button", { name: "Save again" }).click();
+  await expect.poll(() => bridge.callsFor("retry_capture")).toHaveLength(1);
+  await expect(page.getByText(`Saved “${title}”`)).toBeVisible();
+  await announce({ state: "idle" });
   await announce({ state: "failed", title: "Spotify, now", error: failure, retryable: false });
+  await page.getByRole("button", { name: "Capture not saved" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Could not capture the audio. Try again.");
   await expect(page.getByRole("button", { name: "Save again" })).toHaveCount(0);
   await page.getByRole("button", { name: "Discard" }).click();
   await expect.poll(() => bridge.callsFor("discard_capture")).toHaveLength(1);
