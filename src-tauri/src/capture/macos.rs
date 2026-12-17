@@ -215,9 +215,7 @@ pub fn applications() -> Result<Vec<Application>, String> {
         .filter(|process| process.playing)
         .map(|process| (process.application.id.clone(), process.application))
         .collect();
-    let mut applications: Vec<Application> = playing.into_values().collect();
-    applications.sort_by_key(|application| application.name.to_lowercase());
-    Ok(applications)
+    Ok(playing.into_values().collect())
 }
 
 fn numbers(objects: &[AudioObjectID]) -> Retained<NSArray<NSNumber>> {

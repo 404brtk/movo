@@ -317,7 +317,7 @@ pub fn applications() -> Result<Vec<Application>, String> {
         .collect();
     roots.sort_unstable();
     roots.dedup();
-    let mut applications: Vec<Application> = roots
+    Ok(roots
         .into_iter()
         .map(|id| {
             let path = image_path(id);
@@ -332,9 +332,7 @@ pub fn applications() -> Result<Vec<Application>, String> {
                 icon: path.as_deref().and_then(icon),
             }
         })
-        .collect();
-    applications.sort_by_key(|application| application.name.to_lowercase());
-    Ok(applications)
+        .collect())
 }
 
 struct Clock {

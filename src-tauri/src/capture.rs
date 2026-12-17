@@ -274,7 +274,9 @@ pub async fn capture_support() -> Option<&'static str> {
 
 #[tauri::command]
 pub async fn capture_sources() -> Result<Vec<Application>, Value> {
-    blocking(platform::applications).await.map_err(failed)
+    let mut applications = blocking(platform::applications).await.map_err(failed)?;
+    applications.sort_by_key(|application| application.name.to_lowercase());
+    Ok(applications)
 }
 
 #[tauri::command]

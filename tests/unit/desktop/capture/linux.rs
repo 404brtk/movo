@@ -55,14 +55,14 @@ fn lists_each_playing_application_once_without_movo_or_idle_streams() {
         applications,
         [
             Application {
-                id: "firefox".into(),
-                name: "Firefox".into(),
-                icon: Some("icon of org.mozilla.firefox".into()),
-            },
-            Application {
                 id: "dsnote".into(),
                 name: "Speech Note".into(),
                 icon: Some("icon of dsnote".into()),
+            },
+            Application {
+                id: "firefox".into(),
+                name: "Firefox".into(),
+                icon: Some("icon of org.mozilla.firefox".into()),
             },
         ]
     );

@@ -115,9 +115,7 @@ fn listed(
                 });
         }
     }
-    let mut applications: Vec<Application> = found.into_values().collect();
-    applications.sort_by_key(|application| application.name.to_lowercase());
-    applications
+    found.into_values().collect()
 }
 
 fn ports(objects: &[Object], node: u32, direction: &str) -> Vec<(u32, String)> {
