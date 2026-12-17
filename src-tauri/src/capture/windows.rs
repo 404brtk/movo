@@ -20,7 +20,7 @@ use wasapi::{
 };
 use windows::{
     Win32::{
-        Foundation::CloseHandle,
+        Foundation::{CloseHandle, ERROR_NO_MORE_FILES},
         Graphics::Gdi::{
             BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS,
             DeleteDC, DeleteObject, GetDIBits, GetObjectW, HBITMAP, HDC,
@@ -106,7 +106,12 @@ fn processes() -> Result<HashMap<u32, Process>, String> {
     };
     let mut found = HashMap::new();
     let mut next = unsafe { Process32FirstW(snapshot, &mut entry) };
-    while next.is_ok() {
+    let listed = loop {
+        match next {
+            Ok(()) => {}
+            Err(error) if error.code() == ERROR_NO_MORE_FILES.to_hresult() => break Ok(found),
+            Err(error) => break Err(format!("Could not list processes. {error}")),
+        }
         let length = entry
             .szExeFile
             .iter()
@@ -120,9 +125,9 @@ fn processes() -> Result<HashMap<u32, Process>, String> {
             },
         );
         next = unsafe { Process32NextW(snapshot, &mut entry) };
-    }
+    };
     unsafe { CloseHandle(snapshot) }.map_err(|error| error.to_string())?;
-    Ok(found)
+    listed
 }
 
 fn ancestors(processes: &HashMap<u32, Process>, id: u32) -> impl Iterator<Item = u32> + '_ {
