@@ -1,4 +1,5 @@
 use crate::{
+    capture::Captures,
     language,
     preferences::{self, CloseAction, Settings},
 };
@@ -78,8 +79,15 @@ fn finish(app: &AppHandle, choice: Choice) {
 fn ask_natively(app: &AppHandle) {
     let handle = app.clone();
     let labels = language::messages(app);
+    let capturing = app
+        .try_state::<Captures>()
+        .is_some_and(|captures| captures.active());
     app.dialog()
-        .message(&labels.confirm_quit)
+        .message(if capturing {
+            &labels.confirm_quit_capture
+        } else {
+            &labels.confirm_quit
+        })
         .buttons(MessageDialogButtons::OkCancelCustom(
             labels.quit.clone(),
             labels.keep_running.clone(),

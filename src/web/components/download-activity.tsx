@@ -9,11 +9,9 @@ import { downloadsOptions, mediaListKey } from "../lib/api.ts";
 import { downloadProgress, isActiveDownload, unseenRetries } from "../lib/download-view.ts";
 import { formatBytes } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
+import { activityButton, failedActivityButton } from "./activity-slot.ts";
 import { buttonVariants } from "./ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
-
-const slotClassName =
-  "inline-flex items-center gap-2 rounded-sm text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
 
 const seenKey = "movo.downloads.seenAt";
 
@@ -67,10 +65,7 @@ export function DownloadActivity({ className }: { className?: string }) {
   if (onDownloads) return null;
   if (active.length > 0)
     return (
-      <Link
-        to="/downloads"
-        className={cn(slotClassName, "text-muted-foreground hover:text-foreground", className)}
-      >
+      <Link to="/downloads" className={cn(activityButton, className)}>
         <span
           className={cn(
             "size-3.5 rounded-full bg-[conic-gradient(var(--color-primary)_var(--progress),var(--color-border)_0)] [mask-image:radial-gradient(circle_4.5px,transparent_98%,black)]",
@@ -91,7 +86,7 @@ export function DownloadActivity({ className }: { className?: string }) {
       <Link
         to="/downloads"
         aria-label={t("toRetry", { count: toRetry })}
-        className={cn(slotClassName, "text-destructive hover:underline", className)}
+        className={cn(failedActivityButton, className)}
       >
         <HugeiconsIcon icon={Download04Icon} size={16} aria-hidden="true" />
         {t("retryCount", { count: toRetry })}

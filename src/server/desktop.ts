@@ -1,8 +1,9 @@
 import { Cause, Effect, Exit, Schema } from "effect";
-import { MediaId } from "../shared/contracts/media.ts";
+import { MediaFileName, MediaId } from "../shared/contracts/media.ts";
 import { TagIds } from "../shared/contracts/tags.ts";
 import { MediaError } from "./media/error.ts";
 import type { createMediaLibrary } from "./media/library.ts";
+import type { MediaTools } from "./media-tools/tools.ts";
 import type { Transcriptions } from "./transcriptions/jobs.ts";
 
 const Token = Schema.String.check(Schema.isUUID(4));
@@ -14,18 +15,61 @@ const DesktopCommand = Schema.Union([
     tagIds: TagIds,
     transcribe: Schema.Boolean,
   }),
+  Schema.Struct({
+    type: Schema.Literal("saveCapture"),
+    token: Token,
+    path: Schema.String,
+    name: MediaFileName,
+    tagIds: TagIds,
+    transcribe: Schema.Boolean,
+  }),
   Schema.Struct({ type: Schema.Literal("cancel"), token: Token }),
   Schema.Struct({ type: Schema.Literal("file"), token: Token, mediaId: MediaId }),
+  Schema.Struct({
+    type: Schema.Literal("prepareCapture"),
+    token: Token,
+    tagIds: TagIds,
+    transcribe: Schema.Boolean,
+  }),
 ]);
+
+type DesktopServices = {
+  library: Pick<
+    ReturnType<typeof createMediaLibrary>,
+    "importPath" | "file" | "requireTags" | "existingTagIds"
+  >;
+  transcriptions: Pick<Transcriptions, "check">;
+  tools: Pick<MediaTools, "resolve">;
+};
+
+function desktopOperation(
+  command: Exclude<typeof DesktopCommand.Type, { type: "cancel" }>,
+  { library, transcriptions, tools }: DesktopServices,
+  signal: AbortSignal,
+) {
+  return Effect.gen(function* () {
+    if (command.type === "file") {
+      const { path, item } = yield* library.file(command.mediaId);
+      return { path, name: item.originalName, size: item.byteSize };
+    }
+    if (command.transcribe) yield* transcriptions.check();
+    if (command.type === "prepareCapture") {
+      yield* library.requireTags(command.tagIds);
+      return { ffmpeg: yield* tools.resolve("ffmpeg") };
+    }
+    const { path, tagIds, transcribe } = command;
+    if (command.type === "import")
+      return { item: yield* library.importPath(path, tagIds, transcribe, signal) };
+    const kept = yield* library.existingTagIds(tagIds);
+    return { item: yield* library.importPath(path, kept, transcribe, signal, command.name) };
+  });
+}
 
 function reply(token: string, result: unknown) {
   process.stdout.write(`MOVO_REPLY ${JSON.stringify({ token, result })}\n`);
 }
 
-export function desktopSession(
-  library: Pick<ReturnType<typeof createMediaLibrary>, "importPath" | "file">,
-  transcriptions: Pick<Transcriptions, "check">,
-) {
+export function desktopSession(services: DesktopServices) {
   return Effect.suspend(() => {
     const active = new Map<string, { controller: AbortController; finished: Promise<void> }>();
     const input = process.stdin.setEncoding("utf8");
@@ -56,17 +100,9 @@ export function desktopSession(
         }
         const controller = new AbortController();
         const { signal } = controller;
-        const operation = Effect.gen(function* () {
-          if (command.type === "file") {
-            const { path, item } = yield* library.file(command.mediaId);
-            return { path, name: item.originalName, size: item.byteSize };
-          }
-          const { path, tagIds, transcribe } = command;
-          if (transcribe) yield* transcriptions.check();
-          const item = yield* library.importPath(path, tagIds, transcribe, signal);
-          return { item };
-        });
-        const finished = Effect.runPromiseExit(operation, { signal }).then((exit) => {
+        const finished = Effect.runPromiseExit(desktopOperation(command, services, signal), {
+          signal,
+        }).then((exit) => {
           active.delete(token);
           if (Exit.isSuccess(exit)) return reply(token, exit.value);
           if (signal.aborted)

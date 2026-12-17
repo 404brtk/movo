@@ -2,7 +2,7 @@ import { contentViewport, scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, type Route, test } from "@playwright/test";
-import { desktop } from "../helpers/desktop.ts";
+import { desktop, rejection } from "../helpers/desktop.ts";
 
 test("changes native preferences, restores the previous choice on failure and translates it", async ({
   page,
@@ -612,4 +612,264 @@ test("replaces the browser menu with text commands in fields and selected text",
     "aria-disabled",
     "true",
   );
+});
+
+const pixel =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+test("captures an application without pausing playback and saves the capture to the library", async ({
+  page,
+  request,
+}) => {
+  const title = "Capture " + randomUUID();
+  const created = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+    headers: { "x-file-name": encodeURIComponent(title + ".wav") },
+  });
+  expect(created.status()).toBe(201);
+  const item: { id: string } = await created.json();
+  let status: Record<string, unknown> = { state: "idle" };
+  let finishStarting: (() => void) | undefined;
+  const starting = new Promise<void>((resolve) => {
+    finishStarting = resolve;
+  });
+  let finishSaving: (() => void) | undefined;
+  const saving = new Promise<void>((resolve) => {
+    finishSaving = resolve;
+  });
+  const bridge = await desktop(page, {
+    capture_status: () => status,
+    capture_sources: () => [
+      { id: "4242", name: "Spotify", icon: pixel },
+      { id: "4343", name: "Teams", icon: null },
+    ],
+    start_capture: () => starting,
+    stop_capture: () => saving,
+    retry_capture: () => bridge.emit("capture-saved", item),
+    discard_capture: () => undefined,
+  });
+  const announce = (next: Record<string, unknown>) => {
+    status = next;
+    return bridge.emit("capture-status", next);
+  };
+  await page.goto("/");
+  await page.getByRole("button", { name: "Capture audio" }).click();
+  const dialog = page.getByRole("dialog", { name: "Capture audio" });
+  await expect(dialog.getByRole("radio", { name: /Whole system/u })).toBeChecked();
+  await expect(dialog.locator(`img[src="${pixel}"]`)).toHaveCount(1);
+  await dialog.getByRole("radio", { name: "Spotify" }).check();
+  await dialog.getByRole("switch", { name: "Transcribe when saved" }).click();
+  await dialog.getByRole("button", { name: "Start capturing" }).click();
+  await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(1);
+  await expect(dialog.getByRole("radio", { name: "Teams" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  finishStarting?.();
+  await expect(dialog).toBeHidden();
+  const [started] = bridge.callsFor("start_capture");
+  expect(started).toEqual({
+    application: { id: "4242", name: "Spotify" },
+    title: expect.stringMatching(/^Spotify, \S/u),
+    transcribe: true,
+    tagIds: [],
+  });
+  await announce({
+    state: "recording",
+    title: "Spotify, now",
+    source: "Spotify",
+    startedAt: Date.now(),
+    pausesPlayback: false,
+  });
+  const indicator = page.getByRole("button", { name: /Capturing · \d+:\d\d/u });
+  await expect(indicator).toBeVisible();
+  await expect(page.getByRole("button", { name: "Capture audio" })).toBeDisabled();
+
+  await page.goto(`/media/${item.id}`);
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
+  await expect(page.getByText("Playback is paused while movo captures audio.")).toHaveCount(0);
+
+  await page.route("**/api/activity", (route) => route.abort());
+  await bridge.emit("close-requested", null);
+  const quit = page.getByRole("alertdialog", { name: "Quit movo?" });
+  await expect(quit).toContainText(
+    "In progress: an audio capture. Quitting stops this work. Keep movo running to let it finish. Other work, such as downloads and transcriptions, may be running too.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(quit).toBeHidden();
+  await page.unroute("**/api/activity");
+
+  await indicator.click();
+  await bridge.emit("capture-level", 0.5);
+  await expect(page.getByRole("meter", { name: "Sound level" })).toHaveAttribute(
+    "aria-valuenow",
+    "50",
+  );
+  await page.getByRole("button", { name: "Stop and save" }).click();
+  await expect.poll(() => bridge.callsFor("stop_capture")).toHaveLength(1);
+  await announce({ state: "saving", title: "Spotify, now", pausesPlayback: false });
+  await expect(page.getByText("Saving capture…")).toBeVisible();
+  await bridge.emit("capture-saved", item);
+  await announce({ state: "idle" });
+  finishSaving?.();
+  await expect(page.getByText(`Saved “${title}”`)).toBeVisible();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
+
+  const failure = { code: "captureFailed", error: "Could not capture the audio. Try again." };
+  await announce({ state: "failed", title: "Spotify, now", error: failure, retryable: true });
+  await page.getByRole("button", { name: "Capture not saved" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Could not capture the audio. Try again.");
+  await expect(page.getByText(`Saved “${title}”`)).toHaveCount(0, { timeout: 10_000 });
+  await page.getByRole("button", { name: "Save again" }).click();
+  await expect.poll(() => bridge.callsFor("retry_capture")).toHaveLength(1);
+  await expect(page.getByText(`Saved “${title}”`)).toBeVisible();
+  await announce({ state: "idle" });
+  await announce({ state: "failed", title: "Spotify, now", error: failure, retryable: false });
+  await page.getByRole("button", { name: "Capture not saved" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Could not capture the audio. Try again.");
+  await expect(page.getByRole("button", { name: "Save again" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect.poll(() => bridge.callsFor("discard_capture")).toHaveLength(1);
+});
+
+test("explains why audio capture is unavailable and reports failures", async ({ page }) => {
+  const failure = { code: "captureFailed", error: "Could not capture the audio. Try again." };
+  let support: unknown = { unavailable: "macos", systemPausesPlayback: true };
+  let sources: unknown = [];
+  const bridge = await desktop(page, {
+    capture_support: () => support,
+    capture_sources: () => sources,
+    start_capture: () =>
+      rejection({ code: "captureBusy", error: "Another audio capture is already running." }),
+  });
+  await page.goto("/");
+  const capture = page.getByRole("button", { name: "Capture audio" });
+  await expect(capture).toBeDisabled();
+  const reason = "Capturing audio needs macOS 14.2 or newer.";
+  await expect(capture).toHaveAccessibleDescription(reason);
+  await capture.hover();
+  await expect(page.locator("[data-slot=tooltip-content]")).toHaveText(reason);
+  support = { unavailable: null, systemPausesPlayback: true };
+  await page.reload();
+  await capture.click();
+  const dialog = page.getByRole("dialog", { name: "Capture audio" });
+  await expect(
+    dialog.getByRole("radio", { name: /Everything you hear\. The movo player stays paused\./u }),
+  ).toBeChecked();
+  await expect(dialog.getByText("Apps appear here while they play sound.")).toBeVisible();
+  const longName = "a".repeat(119) + "🎧b";
+  sources = [{ id: "4242", name: longName, icon: null }];
+  await dialog.getByRole("radio", { name: longName }).check();
+  sources = rejection(failure);
+  await expect(dialog.getByRole("alert")).toHaveText("Could not list the apps playing sound.");
+  await expect(dialog.getByRole("radio", { name: longName })).toBeChecked();
+  sources = [];
+  await expect(dialog.getByText("Could not list the apps playing sound.")).toBeHidden();
+  await dialog.getByRole("button", { name: "Start capturing" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Another audio capture is already running.");
+  const [started] = bridge.callsFor("start_capture");
+  expect(started?.title).toMatch(/^a{119}, \S/u);
+});
+
+test("warns in the header whenever a capture goes silent", async ({ page }) => {
+  await page.clock.install();
+  const bridge = await desktop(page, {
+    capture_status: () => ({
+      state: "recording",
+      title: "Spotify, now",
+      source: "Spotify",
+      startedAt: Date.now(),
+      pausesPlayback: false,
+    }),
+  });
+  await page.goto("/");
+  const sounding = page.getByRole("button", { name: /^Capturing · \d+:\d\d$/u });
+  const silent = page.getByRole("button", { name: /^Capturing · \d+:\d\d · No sound$/u });
+  await expect(sounding).toBeVisible();
+  await bridge.emit("capture-level", 0);
+  await page.clock.fastForward(6000);
+  await expect(silent).toBeVisible();
+  await bridge.emit("capture-level", 0.5);
+  await expect(sounding).toBeVisible();
+  await bridge.emit("capture-level", 0);
+  await page.clock.fastForward(4000);
+  await expect(sounding).toBeVisible();
+  await page.clock.fastForward(2000);
+  await expect(silent).toBeVisible();
+  await silent.click();
+  await expect(page.getByText("No sound from Spotify. Make sure it is playing.")).toBeVisible();
+});
+
+test("pauses playback only for a capture that would record movo, also while it saves or its state is unknown", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+    headers: { "x-file-name": encodeURIComponent(`Capture ${randomUUID()}.wav`) },
+  });
+  expect(created.status()).toBe(201);
+  const item: { id: string } = await created.json();
+  let status: Promise<unknown> = new Promise(() => undefined);
+  const bridge = await desktop(page, { capture_status: () => status });
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  await page.goto(`/media/${item.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(play).toBeDisabled();
+  status = Promise.resolve({ state: "idle" });
+  await page.reload();
+  await expect(play).toBeEnabled();
+  await bridge.emit("capture-status", {
+    state: "recording",
+    title: "Spotify, now",
+    source: "Spotify",
+    startedAt: Date.now(),
+    pausesPlayback: false,
+  });
+  await expect(page.getByRole("button", { name: /^Capturing/u })).toBeVisible();
+  await expect(play).toBeEnabled();
+  await bridge.emit("capture-status", { state: "starting", pausesPlayback: true });
+  await expect(play).toBeDisabled();
+  await bridge.emit("capture-status", {
+    state: "saving",
+    title: "Whole system, now",
+    pausesPlayback: true,
+  });
+  await expect(page.getByText("Playback is paused while movo captures audio.")).toBeVisible();
+  await expect(play).toBeDisabled();
+  await bridge.emit("capture-status", { state: "idle" });
+  await expect(play).toBeEnabled();
+
+  status = Promise.resolve(
+    rejection({ code: "captureFailed", error: "Could not capture the audio. Try again." }),
+  );
+  await page.reload();
+  await expect(play).toBeDisabled();
+  await page.getByRole("button", { name: "Capture status unknown" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not read the audio capture status, so playback stays paused. Try again.",
+  );
+  status = Promise.resolve({ state: "idle" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Capture status unknown" })).toHaveCount(0);
+  await expect(play).toBeEnabled();
+});
+
+test("checks again whether audio can be captured after a failed check", async ({ page }) => {
+  await page.clock.install();
+  let support: unknown = rejection({
+    code: "captureFailed",
+    error: "Could not capture the audio. Try again.",
+  });
+  await desktop(page, { capture_support: () => support, capture_sources: () => [] });
+  await page.goto("/");
+  const capture = page.getByRole("button", { name: "Capture audio" });
+  await expect(capture).toHaveAccessibleDescription(
+    "Could not check whether audio can be captured here. movo will check again shortly.",
+  );
+  await expect(capture).toBeDisabled();
+  support = { unavailable: null, systemPausesPlayback: false };
+  await page.clock.fastForward(10_000);
+  await expect(capture).toBeEnabled();
 });

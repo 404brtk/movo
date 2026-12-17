@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  ApiError,
-  importMedia,
-  mediaItemOptions,
-  mediaListKey,
-  mediaToolsOptions,
-  tagsOptions,
-} from "./api.ts";
+import { ApiError, cacheImportedItem, importMedia, mediaToolsOptions } from "./api.ts";
 import { releaseFiles, type ImportFile } from "./desktop-media.ts";
 
 export type ImportEntry = { id: number; file: ImportFile; error: ApiError | null };
@@ -57,10 +50,7 @@ export function useMediaImport() {
           });
           releaseFiles([entry.file]);
           setEntries((current) => current.filter(({ id }) => id !== entry.id));
-          queryClient.setQueryData(mediaItemOptions(item.id).queryKey, item);
-          void queryClient.invalidateQueries({ queryKey: mediaListKey });
-          if (tagIds.length > 0)
-            void queryClient.invalidateQueries({ queryKey: tagsOptions.queryKey });
+          cacheImportedItem(queryClient, item);
         } catch (error) {
           if (abort.signal.aborted) return "cancelled";
           if (!(error instanceof ApiError && fileRejectionStatuses.has(error.status))) throw error;

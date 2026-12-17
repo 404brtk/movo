@@ -10,5 +10,13 @@ declare global {
 }
 
 Object.assign(window, { isTauri: true, desktopEmit: emit });
-mockIPC((command, args) => window.desktopInvoke(command, args), { shouldMockEvents: true });
+mockIPC(
+  async (command, args) => {
+    const result = await window.desktopInvoke(command, args);
+    if (typeof result === "object" && result !== null && "desktopRejection" in result)
+      throw result.desktopRejection;
+    return result;
+  },
+  { shouldMockEvents: true },
+);
 mockWindows("main");

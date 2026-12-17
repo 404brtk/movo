@@ -46,14 +46,18 @@ export function readTagRefs(database: Pick<AppDatabase, "select">, mediaIds: rea
   return refs;
 }
 
+export const existingTagIds = (database: Pick<AppDatabase, "select">, tagIds: readonly string[]) =>
+  tagIds.length === 0
+    ? []
+    : database
+        .select({ id: tags.id })
+        .from(tags)
+        .where(inArray(tags.id, [...tagIds]))
+        .all()
+        .map((row) => row.id);
+
 export function requireTags(database: Pick<AppDatabase, "select">, tagIds: readonly string[]) {
-  if (tagIds.length === 0) return;
-  const found = database
-    .select({ id: tags.id })
-    .from(tags)
-    .where(inArray(tags.id, [...tagIds]))
-    .all();
-  if (found.length !== new Set(tagIds).size) throw missingTag();
+  if (existingTagIds(database, tagIds).length !== new Set(tagIds).size) throw missingTag();
 }
 
 export function addTagsToRecording(
@@ -69,16 +73,7 @@ export function addTagsToRecording(
       .all()
       .map((row) => row.tagId),
   );
-  const existing = new Set(
-    tagIds.length === 0
-      ? []
-      : database
-          .select({ id: tags.id })
-          .from(tags)
-          .where(inArray(tags.id, [...tagIds]))
-          .all()
-          .map((row) => row.id),
-  );
+  const existing = new Set(existingTagIds(database, tagIds));
   const added = tagIds
     .filter((id) => existing.has(id) && !current.has(id))
     .slice(0, Math.max(0, maxTagsPerRecording - current.size));

@@ -3,6 +3,7 @@ import { Link, useMatchRoute } from "@tanstack/react-router";
 import logo from "../assets/logo.svg";
 import { cn } from "../lib/utils.ts";
 import { useFullscreen, windowFrame } from "../lib/window-frame.ts";
+import { CaptureActivity } from "./capture-activity.tsx";
 import { DownloadActivity } from "./download-activity.tsx";
 import { toggleVariants } from "./ui/toggle.tsx";
 import { toggleGroupVariants } from "./ui/toggle-group.tsx";
@@ -11,6 +12,15 @@ import { WindowControls } from "./window-controls.tsx";
 const tabClassName = cn(toggleVariants({ variant: "segmented" }), "max-sm:px-2");
 const titleBarClassName =
   "z-30 grid h-(--app-header-height) grid-cols-[1fr_auto_1fr] items-center gap-x-4 bg-background select-none";
+
+function HeaderActivity() {
+  return (
+    <>
+      <CaptureActivity />
+      <DownloadActivity />
+    </>
+  );
+}
 
 export function AppHeader() {
   const matchRoute = useMatchRoute();
@@ -25,7 +35,7 @@ export function AppHeader() {
       >
         <HeaderContent onRecording={onRecording} />
         <div className="flex h-full items-center gap-4 justify-self-end">
-          <DownloadActivity />
+          <HeaderActivity />
           <WindowControls />
         </div>
       </header>
@@ -34,7 +44,9 @@ export function AppHeader() {
   return (
     <header className="z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-background px-4 py-3 sm:grid sm:h-(--app-header-height) sm:grid-cols-[1fr_auto_1fr] sm:px-6 sm:py-0">
       <HeaderContent onRecording={onRecording} wraps />
-      <DownloadActivity className="justify-self-end max-sm:order-last" />
+      <div className="flex items-center gap-4 justify-self-end max-sm:order-last">
+        <HeaderActivity />
+      </div>
     </header>
   );
 }
@@ -47,7 +59,9 @@ function InsetHeader({ onRecording }: { onRecording: boolean }) {
       className={cn(titleBarClassName, "pr-6", fullscreen ? "pl-6" : "pl-[88px]")}
     >
       <HeaderContent onRecording={onRecording} />
-      <DownloadActivity className="justify-self-end" />
+      <div className="flex items-center gap-4 justify-self-end">
+        <HeaderActivity />
+      </div>
     </header>
   );
 }

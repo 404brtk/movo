@@ -9,6 +9,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { currentChapterIndex, formatMoment, type ChapterRange } from "../../shared/chapters.ts";
+import { useCapturePausesPlayback } from "../lib/desktop-capture.ts";
 import { usePlayOnly } from "../lib/play-only.ts";
 import type { PlaySegment } from "../lib/speaker-filter.ts";
 import { cn } from "../lib/utils.ts";
@@ -63,6 +64,14 @@ export function useMediaPlayback(
       for (const name of mediaEvents) element.removeEventListener(name, update);
     };
   }, [element]);
+  const pausedForCapture = useCapturePausesPlayback();
+  useEffect(() => {
+    if (!element || !pausedForCapture) return undefined;
+    const keepPaused = () => element.pause();
+    keepPaused();
+    element.addEventListener("play", keepPaused);
+    return () => element.removeEventListener("play", keepPaused);
+  }, [element, pausedForCapture]);
   const { mediaDuration, ...state } = element ? snapshot : idle;
   const duration = mediaDuration > 0 ? mediaDuration : fallbackDuration;
   const controls = useMemo(
@@ -90,7 +99,15 @@ export function useMediaPlayback(
     [],
   );
   const skipping = usePlayOnly(element, segments, controls.seek);
-  return { attach, segments, chapters, skipping, state: { ...state, duration }, controls };
+  return {
+    attach,
+    segments,
+    chapters,
+    skipping,
+    pausedForCapture,
+    state: { ...state, duration },
+    controls,
+  };
 }
 
 export type MediaPlayback = ReturnType<typeof useMediaPlayback>;
@@ -126,6 +143,7 @@ export function PlayButton({
       variant={overlay ? "ghost" : "default"}
       size={overlay ? "icon-sm" : "default"}
       aria-label={playing ? t("pause") : t("play")}
+      disabled={playback.pausedForCapture}
       className={cn(overlay && overlayButtonClassName, className)}
       onClick={playback.controls.toggle}
     >

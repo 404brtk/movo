@@ -5,6 +5,7 @@ import { hc } from "hono/client";
 import {
   infiniteQueryOptions,
   keepPreviousData,
+  type QueryClient,
   queryOptions,
   skipToken,
 } from "@tanstack/react-query";
@@ -307,6 +308,11 @@ export const tagsOptions = queryOptions({
   queryFn: ({ signal }) => readResponse(client.api.tags.$get({}, { init: { signal } }), TagList),
   retry: false,
 });
+export function cacheImportedItem(queryClient: QueryClient, item: MediaItem) {
+  queryClient.setQueryData(mediaItemOptions(item.id).queryKey, item);
+  void queryClient.invalidateQueries({ queryKey: mediaListKey });
+  if (item.tags.length > 0) void queryClient.invalidateQueries({ queryKey: tagsOptions.queryKey });
+}
 export const createTag = (request: CreateTag) =>
   readResponse(client.api.tags.$post({}, jsonBody(request)), Tag);
 export const updateTag = (id: string, change: UpdateTag) =>

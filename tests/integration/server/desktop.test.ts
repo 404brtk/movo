@@ -88,6 +88,15 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
   await expect(send({ tagIds: ["invalid"] })).resolves.toMatchObject({ rejected: false });
   await expect(send({ transcribe: true })).resolves.toMatchObject({ error: expect.any(String) });
   await expect(send({}, true)).resolves.toMatchObject({ error: "Import cancelled." });
+  await expect(send({ type: "prepareCapture", transcribe: true })).resolves.toMatchObject({
+    error: expect.any(String),
+  });
+  await expect(send({ type: "prepareCapture" })).resolves.toEqual({
+    ffmpeg: expect.stringMatching(/ffmpeg(\.exe)?$/u),
+  });
+  await expect(
+    send({ type: "prepareCapture", tagIds: [tag.id, randomUUID()] }),
+  ).resolves.toMatchObject({ code: "tagMissing" });
   expect(await (await fetch(api + "/media")).json()).toMatchObject({ items: [] });
   const { item } = Schema.decodeUnknownSync(Schema.Struct({ item: MediaItem }))(await send({}));
   expect(item).toMatchObject({ originalName: "Próba 1.wav", tags: [{ id: tag.id }] });
@@ -108,11 +117,31 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
   await expect(send({ ...lookup, mediaId: randomUUID() })).resolves.toMatchObject({
     error: expect.any(String),
   });
+  const removed = Schema.decodeUnknownSync(Tag)(
+    await (
+      await fetch(api + "/tags", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Removed while capturing" }),
+      })
+    ).json(),
+  );
+  expect((await fetch(`${api}/tags/${removed.id}`, { method: "DELETE" })).ok).toBe(true);
+  const name = "Spotify, 16 Dec 2026, 21.40.m4a";
+  const capture = Schema.decodeUnknownSync(Schema.Struct({ item: MediaItem }))(
+    await send({ type: "saveCapture", name, tagIds: [tag.id, removed.id] }),
+  );
+  expect(capture.item).toMatchObject({
+    title: "Spotify, 16 Dec 2026, 21.40",
+    originalName: name,
+    tags: [{ id: tag.id }],
+  });
+  expect(capture.item.tags).toHaveLength(1);
   instance.child.stdin.write(
     JSON.stringify({ type: "import", token: randomUUID(), path, tagIds: [], transcribe: false }) +
       "\n",
   );
   instance.child.stdin.end();
   expect(await instance.finished).toMatchObject({ code: 0 });
-  expect(await readdir(join(directory, "media"))).toHaveLength(1);
+  expect(await readdir(join(directory, "media"))).toHaveLength(2);
 });

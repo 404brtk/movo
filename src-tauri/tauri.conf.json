@@ -29,7 +29,10 @@
       }
     },
     "linux": { "appimage": { "bundleMediaFramework": true } },
-    "macOS": { "signingIdentity": "-" }
+    "macOS": {
+      "signingIdentity": "-",
+      "files": { "Resources/pl.lproj/InfoPlist.strings": "infoplist/pl.lproj/InfoPlist.strings" }
+    }
   },
   "plugins": {
     "updater": {
