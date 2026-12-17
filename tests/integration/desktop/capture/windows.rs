@@ -34,3 +34,14 @@ fn reports_no_icon_for_a_file_without_one() {
     std::fs::write(&plain, "no icon").unwrap();
     assert_eq!(icon(&plain.to_string_lossy()), None);
 }
+
+#[test]
+fn identifies_an_application_by_its_process_and_start_time() {
+    let own = std::process::id();
+    let id = application_id(own).expect("movo can read its own start time");
+    assert_eq!(application_process(&id), Ok(own));
+    let (_, started) = id.split_once('@').unwrap();
+    let restarted = format!("{own}@{}", started.parse::<u64>().unwrap() + 1);
+    assert!(application_process(&restarted).is_err());
+    assert!(application_process(&own.to_string()).is_err());
+}

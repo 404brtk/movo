@@ -20,7 +20,7 @@ use wasapi::{
 };
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, ERROR_NO_MORE_FILES},
+        Foundation::{CloseHandle, ERROR_NO_MORE_FILES, FILETIME},
         Graphics::Gdi::{
             BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS,
             DeleteDC, DeleteObject, GetDIBits, GetObjectW, HBITMAP, HDC,
@@ -34,8 +34,8 @@ use windows::{
             },
             Performance::{QueryPerformanceCounter, QueryPerformanceFrequency},
             Threading::{
-                OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-                QueryFullProcessImageNameW,
+                GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32,
+                PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
             },
         },
         UI::{
@@ -165,6 +165,31 @@ fn image_path(id: u32) -> Option<String> {
     let _ = unsafe { CloseHandle(process) };
     read.ok()?;
     Some(String::from_utf16_lossy(&buffer[..length as usize]))
+}
+
+fn started_at(id: u32) -> Option<u64> {
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id) }.ok()?;
+    let [mut created, mut exited, mut kernel, mut user] = [FILETIME::default(); 4];
+    let read =
+        unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) };
+    let _ = unsafe { CloseHandle(process) };
+    read.ok()?;
+    Some(u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
+}
+
+fn application_id(process: u32) -> Option<String> {
+    Some(format!("{process}@{}", started_at(process)?))
+}
+
+fn application_process(id: &str) -> Result<u32, String> {
+    let invalid = || format!("Invalid application id: {id}");
+    let (process, started) = id.split_once('@').ok_or_else(invalid)?;
+    let process: u32 = process.parse().map_err(|_| invalid())?;
+    let started: u64 = started.parse().map_err(|_| invalid())?;
+    if started_at(process) != Some(started) {
+        return Err("The application is no longer running.".into());
+    }
+    Ok(process)
 }
 
 fn file_description(path: &str) -> Option<String> {
@@ -339,10 +364,10 @@ pub fn applications() -> Result<Vec<Application>, String> {
     roots.dedup();
     Ok(roots
         .into_iter()
-        .map(|id| {
+        .filter_map(|id| {
             let path = image_path(id);
-            Application {
-                id: id.to_string(),
+            Some(Application {
+                id: application_id(id)?,
                 name: display_name(
                     path.as_deref(),
                     processes
@@ -350,7 +375,7 @@ pub fn applications() -> Result<Vec<Application>, String> {
                         .map_or("", |process| process.executable.as_str()),
                 ),
                 icon: path.as_deref().and_then(icon),
-            }
+            })
         })
         .collect())
 }
@@ -488,11 +513,7 @@ impl Stream {
 pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
     let (process, include) = match target {
         Target::System => (std::process::id(), false),
-        Target::Application(id) => (
-            id.parse()
-                .map_err(|_| format!("Invalid application id: {id}"))?,
-            true,
-        ),
+        Target::Application(id) => (application_process(&id)?, true),
     };
     let running = Arc::new(AtomicBool::new(true));
     let flag = running.clone();
