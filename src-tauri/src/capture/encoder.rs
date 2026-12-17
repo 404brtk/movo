@@ -35,6 +35,7 @@ pub struct Sink {
 }
 
 impl Sink {
+    #[cfg(windows)]
     pub fn started(&self) -> Instant {
         self.started
     }
