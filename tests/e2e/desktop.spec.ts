@@ -712,7 +712,7 @@ test("explains why audio capture is unavailable and reports failures", async ({ 
   const failure = { code: "captureFailed", error: "Could not capture the audio. Try again." };
   let support: unknown = "macos";
   let sources: unknown = [];
-  await desktop(page, {
+  const bridge = await desktop(page, {
     capture_support: () => support,
     capture_sources: () => sources,
     start_capture: () =>
@@ -736,15 +736,18 @@ test("explains why audio capture is unavailable and reports failures", async ({ 
   await capture.click();
   const dialog = page.getByRole("dialog", { name: "Capture audio" });
   await expect(dialog.getByText("Apps appear here while they play sound.")).toBeVisible();
-  sources = [{ id: "4242", name: "Spotify", icon: null }];
-  await expect(dialog.getByRole("radio", { name: "Spotify" })).toBeVisible();
+  const longName = "a".repeat(119) + "🎧b";
+  sources = [{ id: "4242", name: longName, icon: null }];
+  await dialog.getByRole("radio", { name: longName }).check();
   sources = rejection(failure);
   await expect(dialog.getByRole("alert")).toHaveText("Could not list the apps playing sound.");
-  await expect(dialog.getByRole("radio", { name: "Spotify" })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: longName })).toBeChecked();
   sources = [];
-  await expect(dialog.getByText("Apps appear here while they play sound.")).toBeVisible();
+  await expect(dialog.getByText("Could not list the apps playing sound.")).toBeHidden();
   await dialog.getByRole("button", { name: "Start capturing" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Another audio capture is already running.");
+  const [started] = bridge.callsFor("start_capture");
+  expect(started?.title).toMatch(/^a{119}, \S/u);
 });
 
 test("warns in the header whenever a capture goes silent", async ({ page }) => {

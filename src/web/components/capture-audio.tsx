@@ -35,9 +35,18 @@ const fileSafe = (name: string) =>
   name
     .replace(/[\p{Cc}/\\]+/gu, " ")
     .replace(/\s+/gu, " ")
-    .trim()
-    .slice(0, maxSourceChars)
     .trim();
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+const sourceName = (name: string) => {
+  let kept = "";
+  for (const { segment } of graphemes.segment(fileSafe(name))) {
+    if (kept.length + segment.length > maxSourceChars) break;
+    kept += segment;
+  }
+  return kept.trim();
+};
 
 function SourceIcon({ application }: { application: CaptureApplication | null }) {
   if (application?.icon) return <img src={application.icon} alt={""} className="size-5 shrink-0" />;
@@ -95,7 +104,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
     ...(chosen && !sources.data?.some(({ id }) => id === chosen.id) ? [chosen] : []),
   ];
   const begin = () => {
-    const source = chosen ? fileSafe(chosen.name) || t("capture.system") : t("capture.system");
+    const source = (chosen && sourceName(chosen.name)) || t("capture.system");
     const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
       dateStyle: "medium",
       timeStyle: "short",
