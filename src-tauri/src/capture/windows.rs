@@ -20,7 +20,7 @@ use wasapi::{
 };
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, ERROR_NO_MORE_FILES, FILETIME},
+        Foundation::{CloseHandle, ERROR_NO_MORE_FILES, FILETIME, HANDLE},
         Graphics::Gdi::{
             BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS,
             DeleteDC, DeleteObject, GetDIBits, GetObjectW, HBITMAP, HDC,
@@ -150,31 +150,37 @@ fn application_root(processes: &HashMap<u32, Process>, id: u32) -> u32 {
         .unwrap_or(id)
 }
 
-fn image_path(id: u32) -> Option<String> {
+fn query_process<T>(id: u32, query: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id) }.ok()?;
-    let mut buffer = [0u16; 32_768];
-    let mut length = buffer.len() as u32;
-    let read = unsafe {
-        QueryFullProcessImageNameW(
-            process,
-            PROCESS_NAME_WIN32,
-            PWSTR(buffer.as_mut_ptr()),
-            &mut length,
-        )
-    };
+    let value = query(process);
     let _ = unsafe { CloseHandle(process) };
-    read.ok()?;
-    Some(String::from_utf16_lossy(&buffer[..length as usize]))
+    value
+}
+
+fn image_path(id: u32) -> Option<String> {
+    query_process(id, |process| {
+        let mut buffer = [0u16; 32_768];
+        let mut length = buffer.len() as u32;
+        unsafe {
+            QueryFullProcessImageNameW(
+                process,
+                PROCESS_NAME_WIN32,
+                PWSTR(buffer.as_mut_ptr()),
+                &mut length,
+            )
+        }
+        .ok()?;
+        Some(String::from_utf16_lossy(&buffer[..length as usize]))
+    })
 }
 
 fn started_at(id: u32) -> Option<u64> {
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id) }.ok()?;
-    let [mut created, mut exited, mut kernel, mut user] = [FILETIME::default(); 4];
-    let read =
-        unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) };
-    let _ = unsafe { CloseHandle(process) };
-    read.ok()?;
-    Some(u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
+    query_process(id, |process| {
+        let [mut created, mut exited, mut kernel, mut user] = [FILETIME::default(); 4];
+        unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) }
+            .ok()?;
+        Some(u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime))
+    })
 }
 
 fn application_id(process: u32) -> Option<String> {
