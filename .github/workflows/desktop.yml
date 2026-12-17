@@ -107,9 +107,10 @@ jobs:
           hdiutil attach -readonly -nobrowse -mountpoint "$volume" src-tauri/target/release/bundle/dmg/*.dmg
           trap 'hdiutil detach "$volume"' EXIT
           MOVO_TEST_RUNTIME="$volume/movo.app/Contents/Resources/runtime" bun run test:desktop
-      - name: Install media tools
+      - uses: ./.github/actions/media-tools
         timeout-minutes: 5
-        run: node tooling/install-media-tools.ts "$RUNNER_TEMP/movo-media-tools" >> "$GITHUB_PATH"
+        with:
+          cache: "false"
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --release
       - name: Checksum package
         working-directory: src-tauri/target/release/bundle/${{ matrix.bundle }}

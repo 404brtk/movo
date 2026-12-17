@@ -1,0 +1,18 @@
+name: Install media tools
+description: Install the pinned FFmpeg and FFprobe and put them on the PATH
+inputs:
+  cache:
+    description: Restore and save the downloaded tools between runs
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Restore media tools
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/movo-media-tools
+        key: media-tools-${{ runner.os }}-${{ hashFiles('src/server/media-tools/packages.ts') }}
+    - name: Install media tools
+      shell: bash
+      run: node tooling/install-media-tools.ts "$RUNNER_TEMP/movo-media-tools" >> "$GITHUB_PATH"

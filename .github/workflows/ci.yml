@@ -32,14 +32,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Restore media tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/movo-media-tools
-          key: media-tools-${{ runner.os }}-${{ hashFiles('src/server/media-tools/packages.ts') }}
-      - name: Install media tools
+      - uses: ./.github/actions/media-tools
         timeout-minutes: 5
-        run: node tooling/install-media-tools.ts "$RUNNER_TEMP/movo-media-tools" >> "$GITHUB_PATH"
       - if: runner.os == 'Linux'
         run: bun run audit:runtime
       - run: bun run check
@@ -74,14 +68,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           desktop: "true"
-      - name: Restore media tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/movo-media-tools
-          key: media-tools-${{ runner.os }}-${{ hashFiles('src/server/media-tools/packages.ts') }}
-      - name: Install media tools
+      - uses: ./.github/actions/media-tools
         timeout-minutes: 5
-        run: node tooling/install-media-tools.ts "$RUNNER_TEMP/movo-media-tools" >> "$GITHUB_PATH"
       - name: Identify Rust toolchain
         id: rust
         run: echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
