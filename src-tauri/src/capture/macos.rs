@@ -16,9 +16,9 @@ use objc2_core_audio::{
     kAudioAggregateDeviceMainSubDeviceKey, kAudioAggregateDeviceNameKey,
     kAudioAggregateDeviceSubDeviceListKey, kAudioAggregateDeviceTapAutoStartKey,
     kAudioAggregateDeviceTapListKey, kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceUID,
-    kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyProcessObjectList,
-    kAudioHardwarePropertyTranslatePIDToProcessObject, kAudioObjectPropertyElementMain,
-    kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+    kAudioHardwareBadObjectError, kAudioHardwarePropertyDefaultOutputDevice,
+    kAudioHardwarePropertyProcessObjectList, kAudioHardwarePropertyTranslatePIDToProcessObject,
+    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
     kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyPID, kAudioSubDeviceUIDKey,
     kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
 };
@@ -69,6 +69,15 @@ fn read<T: Copy>(
     selector: u32,
     qualifier: Option<&i32>,
 ) -> Result<T, String> {
+    read_if_present(object, selector, qualifier)?
+        .ok_or_else(|| "The audio object no longer exists.".into())
+}
+
+fn read_if_present<T: Copy>(
+    object: AudioObjectID,
+    selector: u32,
+    qualifier: Option<&i32>,
+) -> Result<Option<T>, String> {
     let mut value = std::mem::MaybeUninit::<T>::uninit();
     let mut size = size_of::<T>() as u32;
     let (qualifier_size, qualifier) = qualifier.map_or((0, std::ptr::null()), |value| {
@@ -87,6 +96,9 @@ fn read<T: Copy>(
             NonNull::new_unchecked(value.as_mut_ptr().cast()),
         )
     };
+    if status == kAudioHardwareBadObjectError {
+        return Ok(None);
+    }
     checked(status, "read an audio property")?;
     if size as usize != size_of::<T>() {
         return Err(format!(
@@ -94,7 +106,7 @@ fn read<T: Copy>(
             size_of::<T>()
         ));
     }
-    Ok(unsafe { value.assume_init() })
+    Ok(Some(unsafe { value.assume_init() }))
 }
 
 fn process_objects() -> Result<Vec<AudioObjectID>, String> {
@@ -193,19 +205,24 @@ struct Process {
 
 fn processes() -> Result<Vec<Process>, String> {
     let own = std::process::id() as i32;
-    Ok(process_objects()?
+    let process = |object| -> Result<Option<Process>, String> {
+        let Some(pid) = read_if_present::<i32>(object, kAudioProcessPropertyPID, None)? else {
+            return Ok(None);
+        };
+        let Some(path) = executable(pid).filter(|_| pid != own) else {
+            return Ok(None);
+        };
+        let running = read_if_present::<u32>(object, kAudioProcessPropertyIsRunningOutput, None)?;
+        Ok(Some(Process {
+            object,
+            application: application_of(&path),
+            playing: running.is_some_and(|running| running != 0),
+        }))
+    };
+    process_objects()?
         .into_iter()
-        .filter_map(|object| {
-            let pid = read::<i32>(object, kAudioProcessPropertyPID, None).ok()?;
-            let path = executable(pid).filter(|_| pid != own)?;
-            Some(Process {
-                object,
-                application: application_of(&path),
-                playing: read::<u32>(object, kAudioProcessPropertyIsRunningOutput, None)
-                    .is_ok_and(|running| running != 0),
-            })
-        })
-        .collect())
+        .filter_map(|object| process(object).transpose())
+        .collect()
 }
 
 pub fn unsupported() -> Option<&'static str> {
