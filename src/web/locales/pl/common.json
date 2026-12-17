@@ -105,6 +105,7 @@
     "failed": "Nie zapisano przechwycenia",
     "system": "Cały system",
     "level": "Poziom dźwięku",
+    "silent": "Brak dźwięku",
     "noSound": "Z {{source}} nie słychać dźwięku. Upewnij się, że coś odtwarza.",
     "noSoundSystem": "Nic nie słychać. Upewnij się, że coś jest odtwarzane.",
     "macPermission": "Jeśli nadal jest cisza, pozwól movo nagrywać dźwięk systemu w Ustawieniach systemowych → Prywatność i ochrona. Po aktualizacji movo macOS może wymagać tej zgody ponownie: jeśli movo jest już na liście, wyłącz ją i włącz.",

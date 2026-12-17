@@ -105,14 +105,21 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
   const stop = useStopCapture();
   const elapsed = formatDuration(Math.max(0, (now - status.startedAt) / 1000));
   const source = status.source ?? t("capture.system");
+  const silent = quietSince !== null && now - quietSince >= silenceHintMs;
   return (
     <Popover>
       <PopoverTrigger className={cn(slotClassName, "text-foreground")}>
         <span
           aria-hidden="true"
-          className="size-2 rounded-full bg-destructive motion-safe:animate-pulse"
+          className={cn(
+            "size-2 rounded-full",
+            silent ? "bg-warning" : "bg-destructive motion-safe:animate-pulse",
+          )}
         />
-        {t("capture.capturing")} · {elapsed}
+        <span>
+          {t("capture.capturing")} · {elapsed}
+          {silent ? <span className="text-warning"> · {t("capture.silent")}</span> : null}
+        </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
         <div className="min-w-0">
@@ -125,7 +132,7 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
             <Meter.Indicator className="block h-full rounded-[3px] bg-linear-to-b from-primary-from to-primary-to transition-[width] duration-100 ease-out motion-reduce:transition-none" />
           </Meter.Track>
         </Meter.Root>
-        {quietSince !== null && now - quietSince >= silenceHintMs ? (
+        {silent ? (
           <p className="text-xs/[17px] text-muted-foreground">
             {status.source
               ? t("capture.noSound", { source: status.source })

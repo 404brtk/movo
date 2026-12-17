@@ -739,3 +739,31 @@ test("explains why audio capture is unavailable and reports failures", async ({ 
   await dialog.getByRole("button", { name: "Start capturing" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Another audio capture is already running.");
 });
+
+test("warns in the header whenever a capture goes silent", async ({ page }) => {
+  await page.clock.install();
+  const bridge = await desktop(page, {
+    capture_status: () => ({
+      state: "recording",
+      title: "Spotify, now",
+      source: "Spotify",
+      startedAt: Date.now(),
+    }),
+  });
+  await page.goto("/");
+  const sounding = page.getByRole("button", { name: /^Capturing · \d+:\d\d$/u });
+  const silent = page.getByRole("button", { name: /^Capturing · \d+:\d\d · No sound$/u });
+  await expect(sounding).toBeVisible();
+  await bridge.emit("capture-level", 0);
+  await page.clock.fastForward(6000);
+  await expect(silent).toBeVisible();
+  await bridge.emit("capture-level", 0.5);
+  await expect(sounding).toBeVisible();
+  await bridge.emit("capture-level", 0);
+  await page.clock.fastForward(4000);
+  await expect(sounding).toBeVisible();
+  await page.clock.fastForward(2000);
+  await expect(silent).toBeVisible();
+  await silent.click();
+  await expect(page.getByText("No sound from Spotify. Make sure it is playing.")).toBeVisible();
+});
