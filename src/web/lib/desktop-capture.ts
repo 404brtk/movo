@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Schema } from "effect";
 import { useEffect, useState } from "react";
 import { ApiErrorResponse, MediaItem } from "../../shared/contracts/media.ts";
-import { ApiError, mediaItemOptions, mediaListKey, tagsOptions } from "./api.ts";
+import { ApiError, cacheImportedItem } from "./api.ts";
 
 export const CaptureApplication = Schema.Struct({
   id: Schema.String,
@@ -155,11 +155,7 @@ function useSavedCapture(name: "stop_capture" | "retry_capture") {
   return useMutation({
     networkMode: "always",
     mutationFn: () => command(name, Schema.decodeUnknownSync(MediaItem)),
-    onSuccess: (item) => {
-      client.setQueryData(mediaItemOptions(item.id).queryKey, item);
-      void client.invalidateQueries({ queryKey: mediaListKey });
-      if (item.tags.length > 0) void client.invalidateQueries({ queryKey: tagsOptions.queryKey });
-    },
+    onSuccess: (item) => cacheImportedItem(client, item),
   });
 }
 
