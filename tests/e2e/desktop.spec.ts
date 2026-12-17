@@ -774,3 +774,29 @@ test("warns in the header whenever a capture goes silent", async ({ page }) => {
   await silent.click();
   await expect(page.getByText("No sound from Spotify. Make sure it is playing.")).toBeVisible();
 });
+
+test("keeps playback paused while a capture saves or its state is still unknown", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+    headers: { "x-file-name": encodeURIComponent(`Capture ${randomUUID()}.wav`) },
+  });
+  expect(created.status()).toBe(201);
+  const item: { id: string } = await created.json();
+  let status: Promise<unknown> = new Promise(() => undefined);
+  const bridge = await desktop(page, { capture_status: () => status });
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  await page.goto(`/media/${item.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(play).toBeDisabled();
+  status = Promise.resolve({ state: "idle" });
+  await page.reload();
+  await expect(play).toBeEnabled();
+  await bridge.emit("capture-status", { state: "saving", title: "Spotify, now" });
+  await expect(page.getByText("Playback is paused while movo captures audio.")).toBeVisible();
+  await expect(play).toBeDisabled();
+  await bridge.emit("capture-status", { state: "idle" });
+  await expect(play).toBeEnabled();
+});
