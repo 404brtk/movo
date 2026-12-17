@@ -60,7 +60,6 @@ function CaptureActions({
 }) {
   const { t } = useTranslation("common");
   const discard = useDiscardCapture();
-  const showSaved = useSavedToast();
   const busy = save?.isPending === true || discard.isPending;
   const error = save?.error?.message ?? discard.error?.message ?? failure;
   const alert = error ? (
@@ -86,11 +85,7 @@ function CaptureActions({
           {t("capture.discard")}
         </Button>
         {save ? (
-          <Button
-            aria-busy={save.isPending}
-            disabled={busy}
-            onClick={() => save.mutate(undefined, { onSuccess: showSaved })}
-          >
+          <Button aria-busy={save.isPending} disabled={busy} onClick={() => save.mutate()}>
             {save.isPending ? <Spinner /> : null}
             {saveLabel}
           </Button>
@@ -104,7 +99,7 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
   const { t } = useTranslation("common");
   const now = useNow();
   const { level, quietSince } = useCaptureLevel();
-  const stop = useStopCapture();
+  const stop = useStopCapture(useSavedToast());
   const elapsed = formatDuration(Math.max(0, (now - status.startedAt) / 1000));
   const source = status.source ?? t("capture.system");
   const silent = quietSince !== null && now - quietSince >= silenceHintMs;
@@ -150,7 +145,7 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
 
 function Failed({ status }: { status: Extract<CaptureStatus, { state: "failed" }> }) {
   const { t } = useTranslation("common");
-  const retry = useRetryCapture();
+  const retry = useRetryCapture(useSavedToast());
   return (
     <Popover>
       <PopoverTrigger className={cn(slotClassName, "text-destructive hover:underline")}>

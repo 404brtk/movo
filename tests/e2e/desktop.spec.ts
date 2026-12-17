@@ -629,6 +629,10 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   expect(created.status()).toBe(201);
   const item: { id: string } = await created.json();
   let status: Record<string, unknown> = { state: "idle" };
+  let finishSaving: ((saved: unknown) => void) | undefined;
+  const saving = new Promise((resolve) => {
+    finishSaving = resolve;
+  });
   const bridge = await desktop(page, {
     capture_status: () => status,
     capture_sources: () => [
@@ -636,7 +640,7 @@ test("captures an application, pauses playback meanwhile and saves the capture t
       { id: "4343", name: "Teams", icon: null },
     ],
     start_capture: () => undefined,
-    stop_capture: () => item,
+    stop_capture: () => saving,
     discard_capture: () => undefined,
   });
   const announce = (next: Record<string, unknown>) => {
@@ -692,6 +696,10 @@ test("captures an application, pauses playback meanwhile and saves the capture t
     "50",
   );
   await page.getByRole("button", { name: "Stop and save" }).click();
+  await expect.poll(() => bridge.callsFor("stop_capture")).toHaveLength(1);
+  await announce({ state: "saving", title: "Spotify, now" });
+  await expect(page.getByText("Saving capture…")).toBeVisible();
+  finishSaving?.(item);
   await announce({ state: "idle" });
   await expect(page.getByText(`Saved “${title}”`)).toBeVisible();
   await page.getByRole("button", { name: "Open", exact: true }).click();

@@ -150,17 +150,25 @@ export function useStartCapture() {
   });
 }
 
-function useSavedCapture(name: "stop_capture" | "retry_capture") {
+function useSavedCapture(
+  name: "stop_capture" | "retry_capture",
+  onSaved: (item: MediaItem) => void,
+) {
   const client = useQueryClient();
   return useMutation({
     networkMode: "always",
     mutationFn: () => command(name, Schema.decodeUnknownSync(MediaItem)),
-    onSuccess: (item) => cacheImportedItem(client, item),
+    onSuccess: (item) => {
+      cacheImportedItem(client, item);
+      onSaved(item);
+    },
   });
 }
 
-export const useStopCapture = () => useSavedCapture("stop_capture");
-export const useRetryCapture = () => useSavedCapture("retry_capture");
+export const useStopCapture = (onSaved: (item: MediaItem) => void) =>
+  useSavedCapture("stop_capture", onSaved);
+export const useRetryCapture = (onSaved: (item: MediaItem) => void) =>
+  useSavedCapture("retry_capture", onSaved);
 
 export function useDiscardCapture() {
   return useMutation({
