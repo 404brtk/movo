@@ -8,7 +8,6 @@ import { QuitDialog } from "../components/quit-dialog.tsx";
 import { TextContextMenu } from "../components/text-context-menu.tsx";
 import { ToastProvider } from "../components/toaster.tsx";
 import { bindContentScroll, contentId } from "../lib/content-scroll.ts";
-import { useCaptureStatusEvents } from "../lib/desktop-capture.ts";
 import { useDesktopNotifications } from "../lib/desktop-notifications.ts";
 import { useRestorePendingUpdate, useUpdateAnnouncement } from "../lib/desktop-updates.ts";
 
@@ -19,7 +18,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function Root() {
   useDesktopNotifications();
-  useCaptureStatusEvents();
   useRestorePendingUpdate();
   useUpdateAnnouncement();
   return (

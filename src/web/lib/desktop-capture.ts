@@ -1,4 +1,10 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { type InvokeArgs, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Schema } from "effect";
@@ -66,9 +72,25 @@ export const captureSourcesOptions = queryOptions({
   refetchInterval: 2000,
 });
 
+const statusKey = ["desktop", "capture", "status"] as const;
+let statusEvents: Promise<unknown> | undefined;
+
+function followStatusEvents(client: QueryClient) {
+  statusEvents ??= listen("capture-status", ({ payload }) =>
+    client.setQueryData(statusKey, decodeStatus(payload)),
+  ).catch((error: unknown) => {
+    statusEvents = undefined;
+    throw error;
+  });
+  return statusEvents;
+}
+
 export const captureStatusOptions = queryOptions({
-  queryKey: ["desktop", "capture", "status"],
-  queryFn: () => command("capture_status", decodeStatus),
+  queryKey: statusKey,
+  queryFn: async ({ client }) => {
+    await followStatusEvents(client);
+    return command("capture_status", decodeStatus);
+  },
   enabled: desktop,
   staleTime: Infinity,
   retry: false,
@@ -82,19 +104,6 @@ function subscribe(event: string, handle: (payload: unknown) => void) {
   return () => {
     void listener.then((unlisten) => unlisten()).catch(reportError);
   };
-}
-
-export function useCaptureStatusEvents() {
-  const client = useQueryClient();
-  useEffect(
-    () =>
-      desktop
-        ? subscribe("capture-status", (payload) =>
-            client.setQueryData(captureStatusOptions.queryKey, decodeStatus(payload)),
-          )
-        : undefined,
-    [client],
-  );
 }
 
 const idle: CaptureStatus = { state: "idle" };
