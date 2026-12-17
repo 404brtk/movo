@@ -629,6 +629,10 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   expect(created.status()).toBe(201);
   const item: { id: string } = await created.json();
   let status: Record<string, unknown> = { state: "idle" };
+  let finishStarting: (() => void) | undefined;
+  const starting = new Promise<void>((resolve) => {
+    finishStarting = resolve;
+  });
   let finishSaving: ((saved: unknown) => void) | undefined;
   const saving = new Promise((resolve) => {
     finishSaving = resolve;
@@ -639,7 +643,7 @@ test("captures an application, pauses playback meanwhile and saves the capture t
       { id: "4242", name: "Spotify", icon: pixel },
       { id: "4343", name: "Teams", icon: null },
     ],
-    start_capture: () => undefined,
+    start_capture: () => starting,
     stop_capture: () => saving,
     discard_capture: () => undefined,
   });
@@ -655,6 +659,12 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   await dialog.getByRole("radio", { name: "Spotify" }).check();
   await dialog.getByRole("switch", { name: "Transcribe when saved" }).click();
   await dialog.getByRole("button", { name: "Start capturing" }).click();
+  await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(1);
+  await expect(dialog.getByRole("radio", { name: "Teams" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  finishStarting?.();
   await expect(dialog).toBeHidden();
   const [started] = bridge.callsFor("start_capture");
   expect(started).toEqual({

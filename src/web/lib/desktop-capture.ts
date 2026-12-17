@@ -1,6 +1,7 @@
 import {
   type QueryClient,
   queryOptions,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -144,8 +145,15 @@ export type CaptureRequest = {
   tagIds: readonly string[];
 };
 
+const startingCapture = ["desktop", "capture", "start"] as const;
+
+export function useStartingCapture() {
+  return useIsMutating({ mutationKey: startingCapture }) > 0;
+}
+
 export function useStartCapture() {
   return useMutation({
+    mutationKey: startingCapture,
     networkMode: "always",
     mutationFn: (request: CaptureRequest) =>
       command("start_capture", () => undefined, {

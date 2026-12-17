@@ -11,6 +11,7 @@ import {
   captureSupportOptions,
   useCaptureStatus,
   useStartCapture,
+  useStartingCapture,
 } from "../lib/desktop-capture.ts";
 import { MediaToolsSetup } from "./media-tools-setup.tsx";
 import { Spinner } from "./spinner.tsx";
@@ -131,6 +132,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
         <RadioGroup
           aria-label={t("capture.source")}
           value={chosen?.id ?? system}
+          disabled={start.isPending}
           onValueChange={(value) => setChosen(applications.find(({ id }) => id === value) ?? null)}
           className="max-h-64 gap-0.5 overflow-y-auto rounded-[10px] bg-subtle p-1 shadow-[inset_0_0_0_1px_var(--color-border)]"
         >
@@ -196,7 +198,9 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
       <DialogFooter className="sm:justify-between">
         <p className="text-xs text-muted-foreground">{t("capture.playerPaused")}</p>
         <div className="flex justify-end gap-2">
-          <DialogClose render={<Button variant="ghost" />}>{t("cancel")}</DialogClose>
+          <DialogClose render={<Button variant="ghost" />} disabled={start.isPending}>
+            {t("cancel")}
+          </DialogClose>
           <Button
             aria-busy={start.isPending}
             disabled={start.isPending || tools.isPending || toolsMissing}
@@ -227,6 +231,7 @@ export function CaptureAudio() {
     </>
   );
   const statusFailed = useQuery(captureStatusOptions).isError;
+  const starting = useStartingCapture();
   const unavailable = support.data
     ? t(`capture.unavailable.${support.data}`)
     : support.isError
@@ -250,7 +255,12 @@ export function CaptureAudio() {
     );
   }
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next || !starting) setOpen(next);
+      }}
+    >
       <DialogTrigger
         render={<Button variant="outline" />}
         disabled={!support.isSuccess || status?.state !== "idle"}
