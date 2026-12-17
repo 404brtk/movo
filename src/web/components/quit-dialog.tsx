@@ -37,17 +37,24 @@ const workKinds = [
 function RunningWork({ activity }: { activity: Activity | undefined }) {
   const { t, i18n } = useTranslation("common");
   const capture = useCaptureStatus();
-  if (!activity || !capture)
-    return <AlertDialogDescription>{t("quit.unknown")}</AlertDialogDescription>;
+  const unknown = !activity || !capture;
   const work = [
-    ...(capture.state === "idle" ? [] : [t("quit.capture")]),
-    ...workKinds
-      .filter((kind) => activity[kind] > 0)
-      .map((kind) => t(`quit.${kind}`, { count: activity[kind] })),
+    ...(capture && capture.state !== "idle" ? [t("quit.capture")] : []),
+    ...(activity
+      ? workKinds
+          .filter((kind) => activity[kind] > 0)
+          .map((kind) => t(`quit.${kind}`, { count: activity[kind] }))
+      : []),
   ];
-  if (work.length === 0) return null;
+  if (work.length === 0)
+    return unknown ? <AlertDialogDescription>{t("quit.unknown")}</AlertDialogDescription> : null;
   const list = new Intl.ListFormat(i18n.resolvedLanguage, { type: "conjunction" }).format(work);
-  return <AlertDialogDescription>{t("quit.running", { work: list })}</AlertDialogDescription>;
+  return (
+    <AlertDialogDescription>
+      {t("quit.running", { work: list })}
+      {unknown ? ` ${t("quit.otherUnknown")}` : ""}
+    </AlertDialogDescription>
+  );
 }
 
 export function QuitDialog() {

@@ -61,6 +61,7 @@
     "title": "Quit movo?",
     "running": "In progress: {{work}}. Quitting stops this work. Keep movo running to let it finish.",
     "unknown": "Work in progress, such as downloads and transcriptions, stops when you quit.",
+    "otherUnknown": "Other work, such as downloads and transcriptions, may be running too.",
     "transcriptions_one": "{{count}} transcription",
     "transcriptions_other": "{{count}} transcriptions",
     "downloads_one": "{{count}} download",

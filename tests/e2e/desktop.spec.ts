@@ -677,6 +677,13 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   const quit = page.getByRole("alertdialog", { name: "Quit movo?" });
   await expect(quit).toContainText("In progress: an audio capture.");
   await page.keyboard.press("Escape");
+  await page.route("**/api/activity", (route) => route.abort());
+  await bridge.emit("close-requested", null);
+  await expect(quit).toContainText(
+    "In progress: an audio capture. Quitting stops this work. Keep movo running to let it finish. Other work, such as downloads and transcriptions, may be running too.",
+  );
+  await page.keyboard.press("Escape");
+  await page.unroute("**/api/activity");
 
   await indicator.click();
   await bridge.emit("capture-level", 0.5);

@@ -67,6 +67,7 @@
     "title": "Zakończyć movo?",
     "running": "W toku: {{work}}. Zakończenie movo je przerwie. Pozostaw movo w tle, aby je dokończyło.",
     "unknown": "Trwające zadania, takie jak pobierania i transkrypcje, zostaną przerwane po zakończeniu movo.",
+    "otherUnknown": "Mogą trwać też inne zadania, takie jak pobierania i transkrypcje.",
     "transcriptions_one": "{{count}} transkrypcja",
     "transcriptions_few": "{{count}} transkrypcje",
     "transcriptions_many": "{{count}} transkrypcji",
