@@ -17,12 +17,11 @@ import { formatDuration } from "../lib/format.ts";
 import { isMac } from "../lib/platform.ts";
 import { toastManager } from "../lib/toasts.ts";
 import { cn } from "../lib/utils.ts";
+import { activityButton, activityStatus, failedActivityButton } from "./activity-slot.ts";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
 
-const slotClassName =
-  "inline-flex items-center gap-2 rounded-sm text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
 const silenceHintMs = 5000;
 
 function useNow() {
@@ -105,7 +104,7 @@ function Recording({ status }: { status: Extract<CaptureStatus, { state: "record
   const silent = quietSince !== null && now - quietSince >= silenceHintMs;
   return (
     <Popover>
-      <PopoverTrigger className={cn(slotClassName, "text-foreground")}>
+      <PopoverTrigger className={cn(activityButton, "text-foreground")}>
         <span
           aria-hidden="true"
           className={cn(
@@ -148,9 +147,7 @@ function Failed({ status }: { status: Extract<CaptureStatus, { state: "failed" }
   const retry = useRetryCapture(useSavedToast());
   return (
     <Popover>
-      <PopoverTrigger className={cn(slotClassName, "text-destructive hover:underline")}>
-        {t("capture.failed")}
-      </PopoverTrigger>
+      <PopoverTrigger className={failedActivityButton}>{t("capture.failed")}</PopoverTrigger>
       <PopoverContent align="end" className="w-80">
         <CaptureActions
           save={status.retryable ? retry : null}
@@ -168,9 +165,7 @@ function StatusUnknown() {
   const status = useQuery(captureStatusOptions);
   return (
     <Popover>
-      <PopoverTrigger className={cn(slotClassName, "text-destructive hover:underline")}>
-        {t("capture.statusUnknown")}
-      </PopoverTrigger>
+      <PopoverTrigger className={failedActivityButton}>{t("capture.statusUnknown")}</PopoverTrigger>
       <PopoverContent align="end" className="w-80">
         <p role="alert" className="text-[13px]/5 text-destructive">
           {t("capture.statusFailed")}
@@ -204,7 +199,7 @@ export function CaptureActivity() {
       return <Failed status={status} />;
     default:
       return (
-        <output className={cn(slotClassName, "text-muted-foreground")}>
+        <output className={cn(activityStatus, "text-muted-foreground")}>
           <Spinner />
           {status.state === "starting" ? t("capture.starting") : t("capture.saving")}
         </output>
