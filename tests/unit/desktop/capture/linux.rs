@@ -17,6 +17,12 @@ const GRAPH: &str = r#"[
   {"id": 34, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
     "media.class": "Stream/Output/Audio", "application.name": "Speech Note",
     "application.process.binary": "dsnote", "application.process.id": 103}}},
+  {"id": 35, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
+    "media.class": "Stream/Output/Audio", "application.name": "Slack",
+    "application.process.binary": "electron", "application.process.id": 104}}},
+  {"id": 36, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
+    "media.class": "Stream/Output/Audio", "application.name": "Discord",
+    "application.process.binary": "electron", "application.process.id": 105}}},
   {"id": 40, "type": "PipeWire:Interface:Node", "info": {"state": "idle", "props": {
     "media.class": "Stream/Input/Audio", "node.name": "movo-capture-a"}}},
   {"id": 50, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {
@@ -45,7 +51,7 @@ fn objects() -> Vec<Object> {
 }
 
 #[test]
-fn lists_each_playing_application_once_without_movo_or_idle_streams() {
+fn lists_each_playing_application_once_without_movo_or_idle_streams_even_on_a_shared_binary() {
     let applications = listed(
         &objects(),
         |process| process == 102,
@@ -55,12 +61,22 @@ fn lists_each_playing_application_once_without_movo_or_idle_streams() {
         applications,
         [
             Application {
-                id: "dsnote".into(),
+                id: r#"["dsnote","Speech Note"]"#.into(),
                 name: "Speech Note".into(),
                 icon: Some("icon of dsnote".into()),
             },
             Application {
-                id: "firefox".into(),
+                id: r#"["electron","Discord"]"#.into(),
+                name: "Discord".into(),
+                icon: Some("icon of electron".into()),
+            },
+            Application {
+                id: r#"["electron","Slack"]"#.into(),
+                name: "Slack".into(),
+                icon: Some("icon of electron".into()),
+            },
+            Application {
+                id: r#"["firefox","Firefox"]"#.into(),
                 name: "Firefox".into(),
                 icon: Some("icon of org.mozilla.firefox".into()),
             },
@@ -101,7 +117,7 @@ fn ignores_icon_names_that_could_leave_the_icon_directories() {
 
 #[test]
 fn links_every_stream_of_the_application_to_matching_capture_channels_once() {
-    let firefox = "firefox";
+    let firefox = r#"["firefox","Firefox"]"#;
     assert_eq!(
         missing_links(&objects(), "movo-capture-a", firefox),
         Ok(vec![(51, 61), (52, 60), (52, 61)])

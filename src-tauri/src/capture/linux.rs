@@ -81,7 +81,7 @@ fn playbacks(objects: &[Object]) -> impl Iterator<Item = Playback> + '_ {
         .filter_map(|object| {
             let binary = object.property("application.process.binary");
             let name = object.property("application.name");
-            let id = binary.clone().or_else(|| name.clone())?;
+            let id = serde_json::json!([binary, name]).to_string();
             Some(Playback {
                 node: object.id,
                 process: object
