@@ -197,6 +197,7 @@
     "systemDescription": "Wszystko, co słychać, oprócz movo",
     "loadingSources": "Szukanie aplikacji odtwarzających dźwięk…",
     "noApps": "Aplikacje pojawiają się tutaj, gdy odtwarzają dźwięk.",
+    "playingNow": "Grają teraz",
     "sourcesFailed": "Nie udało się wyświetlić aplikacji odtwarzających dźwięk.",
     "supportFailed": "Nie udało się sprawdzić, czy można tu przechwytywać dźwięk. movo sprawdzi to ponownie za chwilę.",
     "transcribe": "Transkrybuj po zapisaniu",

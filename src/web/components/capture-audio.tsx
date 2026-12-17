@@ -76,7 +76,7 @@ function SourceRow({
   return (
     <label
       htmlFor={id}
-      className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 hover:bg-muted/60"
+      className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-subtle has-data-checked:bg-tint"
     >
       <RadioGroupItem id={id} value={value} />
       {icon}
@@ -134,7 +134,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
           value={chosen?.id ?? system}
           disabled={start.isPending}
           onValueChange={(value) => setChosen(applications.find(({ id }) => id === value) ?? null)}
-          className="max-h-64 gap-0.5 overflow-y-auto rounded-[10px] bg-subtle p-1 shadow-[inset_0_0_0_1px_var(--color-border)]"
+          className="-mx-3 max-h-72 w-auto gap-0.5 overflow-y-auto"
         >
           <SourceRow
             value={system}
@@ -142,6 +142,9 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
             description={t("capture.systemDescription")}
             icon={<SourceIcon application={null} />}
           />
+          <p className="px-3 pt-2.5 pb-1 text-xs text-muted-foreground">
+            {t("capture.playingNow")}
+          </p>
           {applications.map((application) => (
             <SourceRow
               key={application.id}
