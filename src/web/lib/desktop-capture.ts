@@ -34,6 +34,7 @@ export type CaptureStatus = typeof CaptureStatus.Type;
 const Level = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
 const silentLevel = 0.001;
 
+const supportRecheckMs = 10_000;
 const desktop = isTauri();
 const decodeStatus = Schema.decodeUnknownSync(CaptureStatus);
 
@@ -52,6 +53,7 @@ export const captureSupportOptions = queryOptions({
   enabled: desktop,
   staleTime: Infinity,
   retry: false,
+  refetchInterval: (query) => (query.state.data === null ? false : supportRecheckMs),
   networkMode: "always",
 });
 

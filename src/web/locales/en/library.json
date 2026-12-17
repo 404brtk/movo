@@ -186,7 +186,7 @@
     "loadingSources": "Looking for apps playing sound…",
     "noApps": "Apps appear here while they play sound.",
     "sourcesFailed": "Could not list the apps playing sound.",
-    "supportFailed": "Could not check whether audio can be captured here. Restart movo to try again.",
+    "supportFailed": "Could not check whether audio can be captured here. movo will check again shortly.",
     "transcribe": "Transcribe when saved",
     "playerPaused": "movo pauses its own player while it captures.",
     "start": "Start capturing",

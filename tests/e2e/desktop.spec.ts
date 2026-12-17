@@ -725,12 +725,6 @@ test("explains why audio capture is unavailable and reports failures", async ({ 
   await expect(capture).toHaveAccessibleDescription(reason);
   await capture.hover();
   await expect(page.locator("[data-slot=tooltip-content]")).toHaveText(reason);
-  support = rejection(failure);
-  await page.reload();
-  await expect(capture).toBeDisabled();
-  await expect(capture).toHaveAccessibleDescription(
-    "Could not check whether audio can be captured here. Restart movo to try again.",
-  );
   support = null;
   await page.reload();
   await capture.click();
@@ -816,4 +810,22 @@ test("keeps playback paused while a capture saves or its state is still unknown"
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("button", { name: "Capture status unknown" })).toHaveCount(0);
   await expect(play).toBeEnabled();
+});
+
+test("checks again whether audio can be captured after a failed check", async ({ page }) => {
+  await page.clock.install();
+  let support: unknown = rejection({
+    code: "captureFailed",
+    error: "Could not capture the audio. Try again.",
+  });
+  await desktop(page, { capture_support: () => support, capture_sources: () => [] });
+  await page.goto("/");
+  const capture = page.getByRole("button", { name: "Capture audio" });
+  await expect(capture).toHaveAccessibleDescription(
+    "Could not check whether audio can be captured here. movo will check again shortly.",
+  );
+  await expect(capture).toBeDisabled();
+  support = null;
+  await page.clock.fastForward(10_000);
+  await expect(capture).toBeEnabled();
 });
