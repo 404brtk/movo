@@ -11,10 +11,7 @@ use std::{
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
     thread::{self, JoinHandle},
     time::Duration,
 };
@@ -274,8 +271,8 @@ pub fn applications() -> Result<Vec<Application>, String> {
     Ok(listed(&graph()?, descends_from_movo, icon))
 }
 
-fn link(capture: &str, application: &str, running: &AtomicBool) {
-    while running.load(Ordering::Relaxed) {
+fn link(capture: &str, application: &str, stopped: &Receiver<()>) {
+    loop {
         match graph() {
             Ok(objects) => {
                 for (output, input) in missing_links(&objects, capture, application) {
@@ -292,22 +289,20 @@ fn link(capture: &str, application: &str, running: &AtomicBool) {
             }
             Err(error) => eprintln!("Could not read the PipeWire graph: {error}"),
         }
-        thread::sleep(LINK_INTERVAL);
+        if stopped.recv_timeout(LINK_INTERVAL) != Err(RecvTimeoutError::Timeout) {
+            return;
+        }
     }
 }
 
 pub struct Stream {
     recorder: Child,
     reader: JoinHandle<Result<(), String>>,
-    linker: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
+    linker: Option<(Sender<()>, JoinHandle<()>)>,
 }
 
 impl Stream {
     pub fn stop(mut self) -> Result<(), String> {
-        if let Some((running, linker)) = self.linker.take() {
-            running.store(false, Ordering::Relaxed);
-            let _ = linker.join();
-        }
         let exited = self
             .recorder
             .try_wait()
@@ -318,6 +313,10 @@ impl Stream {
             eprintln!("Could not stop pw-cat: {error}");
         }
         let _ = self.recorder.wait();
+        if let Some((stop_linking, linker)) = self.linker.take() {
+            drop(stop_linking);
+            let _ = linker.join();
+        }
         self.reader
             .join()
             .map_err(|_| "The audio capture reader panicked.".to_string())??;
@@ -388,11 +387,10 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
     let linker = match target {
         Target::System => None,
         Target::Application(application) => {
-            let running = Arc::new(AtomicBool::new(true));
-            let flag = running.clone();
+            let (stop_linking, stopped) = mpsc::channel();
             Some((
-                running,
-                thread::spawn(move || link(&capture, &application, &flag)),
+                stop_linking,
+                thread::spawn(move || link(&capture, &application, &stopped)),
             ))
         }
     };
