@@ -633,8 +633,8 @@ test("captures an application without pausing playback and saves the capture to 
   const starting = new Promise<void>((resolve) => {
     finishStarting = resolve;
   });
-  let finishSaving: ((saved: unknown) => void) | undefined;
-  const saving = new Promise((resolve) => {
+  let finishSaving: (() => void) | undefined;
+  const saving = new Promise<void>((resolve) => {
     finishSaving = resolve;
   });
   const bridge = await desktop(page, {
@@ -645,7 +645,7 @@ test("captures an application without pausing playback and saves the capture to 
     ],
     start_capture: () => starting,
     stop_capture: () => saving,
-    retry_capture: () => item,
+    retry_capture: () => bridge.emit("capture-saved", item),
     discard_capture: () => undefined,
   });
   const announce = (next: Record<string, unknown>) => {
@@ -689,16 +689,14 @@ test("captures an application without pausing playback and saves the capture to 
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
   await expect(page.getByText("Playback is paused while movo captures audio.")).toHaveCount(0);
 
-  await bridge.emit("close-requested", null);
-  const quit = page.getByRole("alertdialog", { name: "Quit movo?" });
-  await expect(quit).toContainText("In progress: an audio capture.");
-  await page.keyboard.press("Escape");
   await page.route("**/api/activity", (route) => route.abort());
   await bridge.emit("close-requested", null);
+  const quit = page.getByRole("alertdialog", { name: "Quit movo?" });
   await expect(quit).toContainText(
     "In progress: an audio capture. Quitting stops this work. Keep movo running to let it finish. Other work, such as downloads and transcriptions, may be running too.",
   );
   await page.keyboard.press("Escape");
+  await expect(quit).toBeHidden();
   await page.unroute("**/api/activity");
 
   await indicator.click();
@@ -711,8 +709,9 @@ test("captures an application without pausing playback and saves the capture to 
   await expect.poll(() => bridge.callsFor("stop_capture")).toHaveLength(1);
   await announce({ state: "saving", title: "Spotify, now", pausesPlayback: false });
   await expect(page.getByText("Saving capture…")).toBeVisible();
-  finishSaving?.(item);
+  await bridge.emit("capture-saved", item);
   await announce({ state: "idle" });
+  finishSaving?.();
   await expect(page.getByText(`Saved “${title}”`)).toBeVisible();
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
