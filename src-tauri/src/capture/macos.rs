@@ -271,14 +271,12 @@ fn tap_description(target: &Target) -> Result<Retained<CATapDescription>, String
     let description = match target {
         Target::System => {
             let own = std::process::id() as i32;
-            let excluded: Vec<AudioObjectID> = read::<AudioObjectID>(
+            let movo: AudioObjectID = read(
                 kAudioObjectSystemObject as AudioObjectID,
                 kAudioHardwarePropertyTranslatePIDToProcessObject,
                 Some(&own),
-            )
-            .into_iter()
-            .filter(|object| *object != 0)
-            .collect();
+            )?;
+            let excluded: Vec<AudioObjectID> = (movo != 0).then_some(movo).into_iter().collect();
             unsafe {
                 CATapDescription::initStereoGlobalTapButExcludeProcesses(
                     CATapDescription::alloc(),
