@@ -39,6 +39,19 @@ enum Target {
     Application(String),
 }
 
+impl Target {
+    fn pauses_playback(&self) -> bool {
+        matches!(self, Self::System) && platform::SYSTEM_CAPTURE_HEARS_MOVO
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Support {
+    unavailable: Option<&'static str>,
+    system_pauses_playback: bool,
+}
+
 #[derive(Clone)]
 struct Details {
     id: String,
@@ -47,6 +60,7 @@ struct Details {
     started_at: u64,
     transcribe: bool,
     tag_ids: Vec<String>,
+    pauses_playback: bool,
 }
 
 struct Recording {
@@ -68,7 +82,9 @@ impl Recording {
 
 enum Phase {
     Idle,
-    Starting,
+    Starting {
+        pauses_playback: bool,
+    },
     Recording(Recording),
     Saving(Details),
     Failed {
@@ -86,14 +102,18 @@ enum Phase {
 )]
 pub enum Status {
     Idle,
-    Starting,
+    Starting {
+        pauses_playback: bool,
+    },
     Recording {
         title: String,
         source: Option<String>,
         started_at: u64,
+        pauses_playback: bool,
     },
     Saving {
         title: String,
+        pauses_playback: bool,
     },
     Failed {
         title: String,
@@ -106,14 +126,18 @@ impl Phase {
     fn status(&self) -> Status {
         match self {
             Self::Idle => Status::Idle,
-            Self::Starting => Status::Starting,
+            Self::Starting { pauses_playback } => Status::Starting {
+                pauses_playback: *pauses_playback,
+            },
             Self::Recording(Recording { details, .. }) => Status::Recording {
                 title: details.title.clone(),
                 source: details.source.clone(),
                 started_at: details.started_at,
+                pauses_playback: details.pauses_playback,
             },
             Self::Saving(details) => Status::Saving {
                 title: details.title.clone(),
+                pauses_playback: details.pauses_playback,
             },
             Self::Failed {
                 details,
@@ -272,8 +296,11 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
 }
 
 #[tauri::command]
-pub async fn capture_support() -> Option<&'static str> {
-    blocking(platform::unsupported).await
+pub async fn capture_support() -> Support {
+    Support {
+        unavailable: blocking(platform::unsupported).await,
+        system_pauses_playback: Target::System.pauses_playback(),
+    }
 }
 
 #[tauri::command]
@@ -300,28 +327,31 @@ pub async fn start_capture(
     if !valid_title(&title) {
         return Err(failure("captureTitle"));
     }
+    let source = application
+        .as_ref()
+        .map(|application| application.name.clone());
+    let target = application.map_or(Target::System, |application| {
+        Target::Application(application.id)
+    });
+    let pauses_playback = target.pauses_playback();
     {
         let captures = app.state::<Captures>();
         let mut phase = captures.phase.lock().unwrap();
         if !matches!(*phase, Phase::Idle) {
             return Err(failure("captureBusy"));
         }
-        *phase = Phase::Starting;
+        *phase = Phase::Starting { pauses_playback };
     }
-    announce(&app, Status::Starting);
+    announce(&app, Status::Starting { pauses_playback });
     let details = Details {
         id: Uuid::new_v4().to_string(),
         title,
-        source: application
-            .as_ref()
-            .map(|application| application.name.clone()),
+        source,
         started_at: 0,
         transcribe,
         tag_ids,
+        pauses_playback,
     };
-    let target = application.map_or(Target::System, |application| {
-        Target::Application(application.id)
-    });
     match begin(&app, &service, details, target).await {
         Ok(recording) => {
             let id = recording.details.id.clone();

@@ -45,6 +45,7 @@ use std::{
     time::Duration,
 };
 
+pub const SYSTEM_CAPTURE_HEARS_MOVO: bool = true;
 const OK: i32 = 0;
 const PROCESS_CHECK: Duration = Duration::from_secs(1);
 

@@ -17,6 +17,7 @@ use std::{
 };
 use uuid::Uuid;
 
+pub const SYSTEM_CAPTURE_HEARS_MOVO: bool = true;
 const FORMAT: Format = Format {
     rate: 48_000,
     channels: 2,

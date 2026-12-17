@@ -20,16 +20,25 @@ export const CaptureApplication = Schema.Struct({
 });
 export type CaptureApplication = typeof CaptureApplication.Type;
 
-const CaptureSupport = Schema.NullOr(Schema.Literals(["windows", "macos", "pipewire"]));
+const CaptureSupport = Schema.Struct({
+  unavailable: Schema.NullOr(Schema.Literals(["windows", "macos", "pipewire"])),
+  systemPausesPlayback: Schema.Boolean,
+});
 export const CaptureStatus = Schema.Union([
-  Schema.Struct({ state: Schema.Literals(["idle", "starting"]) }),
+  Schema.Struct({ state: Schema.Literal("idle") }),
+  Schema.Struct({ state: Schema.Literal("starting"), pausesPlayback: Schema.Boolean }),
   Schema.Struct({
     state: Schema.Literal("recording"),
     title: Schema.String,
     source: Schema.NullOr(Schema.String),
     startedAt: Schema.Number,
+    pausesPlayback: Schema.Boolean,
   }),
-  Schema.Struct({ state: Schema.Literal("saving"), title: Schema.String }),
+  Schema.Struct({
+    state: Schema.Literal("saving"),
+    title: Schema.String,
+    pausesPlayback: Schema.Boolean,
+  }),
   Schema.Struct({
     state: Schema.Literal("failed"),
     title: Schema.String,
@@ -60,7 +69,7 @@ export const captureSupportOptions = queryOptions({
   enabled: desktop,
   staleTime: Infinity,
   retry: false,
-  refetchInterval: (query) => (query.state.data === null ? false : supportRecheckMs),
+  refetchInterval: (query) => (query.state.data?.unavailable === null ? false : supportRecheckMs),
   networkMode: "always",
 });
 
@@ -114,9 +123,10 @@ export function useCaptureStatus(): CaptureStatus | undefined {
   return desktop ? status : idle;
 }
 
-export function useCapturing() {
-  const state = useCaptureStatus()?.state;
-  return state !== "idle" && state !== "failed";
+export function useCapturePausesPlayback() {
+  const status = useCaptureStatus();
+  if (!status) return true;
+  return status.state !== "idle" && status.state !== "failed" && status.pausesPlayback;
 }
 
 export function useCaptureLevel() {

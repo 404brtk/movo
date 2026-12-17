@@ -258,7 +258,7 @@ export function MediaPlayer({
       <span className="min-w-0 truncate">{t("playingOnly", { names: playOnly.names })}</span>
     </p>
   ) : null;
-  const captureNote = playback.capturing ? (
+  const captureNote = playback.pausedForCapture ? (
     <p className="mt-2.5 text-xs text-muted-foreground">{t("capture.playerPaused")}</p>
   ) : null;
   const failure = failed ? (

@@ -90,7 +90,13 @@ function SourceRow({
   );
 }
 
-function CaptureDialog({ onClose }: { onClose: () => void }) {
+function CaptureDialog({
+  systemPausesPlayback,
+  onClose,
+}: {
+  systemPausesPlayback: boolean;
+  onClose: () => void;
+}) {
   const { t, i18n } = useTranslation("library");
   const [chosen, setChosen] = useState<CaptureApplication | null>(null);
   const [transcribe, setTranscribe] = useState(false);
@@ -139,7 +145,11 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
           <SourceRow
             value={system}
             label={t("capture.system")}
-            description={t("capture.systemDescription")}
+            description={
+              systemPausesPlayback
+                ? t("capture.systemDescriptionPaused")
+                : t("capture.systemDescription")
+            }
             icon={<SourceIcon application={null} />}
           />
           <p className="px-3 pt-2.5 pb-1 text-xs text-muted-foreground">
@@ -198,25 +208,22 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
           </p>
         ) : null}
       </div>
-      <DialogFooter className="sm:justify-between">
-        <p className="text-xs text-muted-foreground">{t("capture.playerPaused")}</p>
-        <div className="flex justify-end gap-2">
-          <DialogClose render={<Button variant="ghost" />} disabled={start.isPending}>
-            {t("cancel")}
-          </DialogClose>
-          <Button
-            aria-busy={start.isPending}
-            disabled={start.isPending || tools.isPending || toolsMissing}
-            onClick={begin}
-          >
-            {start.isPending ? (
-              <Spinner />
-            ) : (
-              <HugeiconsIcon icon={Mic01Icon} data-icon="inline-start" aria-hidden="true" />
-            )}
-            {t("capture.start")}
-          </Button>
-        </div>
+      <DialogFooter>
+        <DialogClose render={<Button variant="ghost" />} disabled={start.isPending}>
+          {t("cancel")}
+        </DialogClose>
+        <Button
+          aria-busy={start.isPending}
+          disabled={start.isPending || tools.isPending || toolsMissing}
+          onClick={begin}
+        >
+          {start.isPending ? (
+            <Spinner />
+          ) : (
+            <HugeiconsIcon icon={Mic01Icon} data-icon="inline-start" aria-hidden="true" />
+          )}
+          {t("capture.start")}
+        </Button>
       </DialogFooter>
     </>
   );
@@ -235,8 +242,9 @@ export function CaptureAudio() {
   );
   const statusFailed = useQuery(captureStatusOptions).isError;
   const starting = useStartingCapture();
-  const unavailable = support.data
-    ? t(`capture.unavailable.${support.data}`)
+  const unavailableReason = support.data?.unavailable;
+  const unavailable = unavailableReason
+    ? t(`capture.unavailable.${unavailableReason}`)
     : support.isError
       ? t("capture.supportFailed")
       : statusFailed
@@ -271,7 +279,12 @@ export function CaptureAudio() {
         {label}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[520px]">
-        <CaptureDialog onClose={() => setOpen(false)} />
+        {support.data ? (
+          <CaptureDialog
+            systemPausesPlayback={support.data.systemPausesPlayback}
+            onClose={() => setOpen(false)}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

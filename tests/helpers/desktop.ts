@@ -17,7 +17,8 @@ export async function desktop(
       calls.push({ command, args });
       const handle = handlers[command];
       if (handle) return handle(args);
-      if (command === "pending_update" || command === "capture_support") return null;
+      if (command === "pending_update") return null;
+      if (command === "capture_support") return { unavailable: null, systemPausesPlayback: false };
       if (command === "capture_status") return { state: "idle" };
       if (
         command === "set_desktop_language" ||

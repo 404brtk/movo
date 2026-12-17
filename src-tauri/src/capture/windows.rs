@@ -46,6 +46,7 @@ use windows::{
     core::{HSTRING, PCWSTR, PWSTR, w},
 };
 
+pub const SYSTEM_CAPTURE_HEARS_MOVO: bool = false;
 const FORMAT: Format = Format {
     rate: 48_000,
     channels: 2,

@@ -17,9 +17,16 @@ fn reports_each_phase_as_a_tagged_status() {
             title: "Call".into(),
             source: None,
             started_at: 5,
+            pauses_playback: true,
         })
         .unwrap(),
-        json!({"state": "recording", "title": "Call", "source": null, "startedAt": 5})
+        json!({
+            "state": "recording",
+            "title": "Call",
+            "source": null,
+            "startedAt": 5,
+            "pausesPlayback": true
+        })
     );
     assert_eq!(
         serde_json::to_value(Status::Failed {
@@ -63,6 +70,7 @@ fn details() -> Details {
         started_at: 0,
         transcribe: false,
         tag_ids: Vec::new(),
+        pauses_playback: true,
     }
 }
 
@@ -114,7 +122,8 @@ fn retries_only_a_failed_capture_that_kept_its_file() {
     assert_eq!(
         next,
         Status::Saving {
-            title: "Call".into()
+            title: "Call".into(),
+            pauses_playback: true,
         }
     );
     assert_eq!(status(&kept), next);
@@ -128,4 +137,13 @@ fn discards_only_a_recording_or_a_failed_capture() {
     let failed = captures(failed_phase(None));
     let (_, next) = failed.advance(discarding).unwrap();
     assert_eq!(next, Status::Idle);
+}
+
+#[test]
+fn pauses_playback_only_for_a_capture_that_would_record_movo() {
+    assert!(!Target::Application("spotify".into()).pauses_playback());
+    assert_eq!(
+        Target::System.pauses_playback(),
+        platform::SYSTEM_CAPTURE_HEARS_MOVO
+    );
 }
