@@ -67,11 +67,10 @@ fn details() -> Details {
 }
 
 fn captures(phase: Phase) -> Captures {
-    let captures =
-        Captures::new(std::env::temp_dir().join(format!("movo-capture-test-{}", Uuid::new_v4())))
-            .unwrap();
-    *captures.phase.lock().unwrap() = phase;
-    captures
+    Captures {
+        directory: PathBuf::new(),
+        phase: Mutex::new(phase),
+    }
 }
 
 fn failed_phase(path: Option<PathBuf>) -> Phase {
@@ -95,7 +94,6 @@ fn keeps_a_failed_capture_when_asked_to_stop_a_recording() {
         Some(failure("captureMissing"))
     );
     assert_eq!(status(&captures), before);
-    fs::remove_dir_all(&captures.directory).unwrap();
 }
 
 #[test]
@@ -109,7 +107,6 @@ fn retries_only_a_failed_capture_that_kept_its_file() {
             ..
         }
     ));
-    fs::remove_dir_all(&lost.directory).unwrap();
 
     let kept = captures(failed_phase(Some(PathBuf::from("call.m4a"))));
     let ((_, path), next) = kept.advance(saving_failed).unwrap();
@@ -121,17 +118,14 @@ fn retries_only_a_failed_capture_that_kept_its_file() {
         }
     );
     assert_eq!(status(&kept), next);
-    fs::remove_dir_all(&kept.directory).unwrap();
 }
 
 #[test]
 fn discards_only_a_recording_or_a_failed_capture() {
     let idle = captures(Phase::Idle);
     assert!(idle.advance(discarding).is_err());
-    fs::remove_dir_all(&idle.directory).unwrap();
 
     let failed = captures(failed_phase(None));
     let (_, next) = failed.advance(discarding).unwrap();
     assert_eq!(next, Status::Idle);
-    fs::remove_dir_all(&failed.directory).unwrap();
 }
