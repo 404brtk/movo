@@ -16,6 +16,20 @@ fn tone(seconds: f32) -> Vec<f32> {
         .collect()
 }
 
+fn peak_between(path: &Path, from: f64, to: f64) -> f32 {
+    let output = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(path)
+        .args(["-ss", &from.to_string(), "-to", &to.to_string()])
+        .args(["-f", "f32le", "-ac", "1", "-"])
+        .output()
+        .expect("FFmpeg is installed");
+    assert!(output.status.success());
+    samples_from_le_bytes(&output.stdout)
+        .into_iter()
+        .fold(0.0, |peak, sample| peak.max(sample.abs()))
+}
+
 fn duration(path: &Path) -> f64 {
     let output = Command::new("ffprobe")
         .args([
@@ -49,6 +63,9 @@ fn encodes_chunks_into_an_m4a_that_keeps_gaps_as_silence() {
     assert_eq!(encoder.take_peak(), 0.0);
     encoder.finish().unwrap();
     assert!((duration(&output) - 2.0).abs() < 0.1);
+    assert!(peak_between(&output, 0.1, 0.4) > 0.4);
+    assert!(peak_between(&output, 0.7, 1.3) < 0.001);
+    assert!(peak_between(&output, 1.6, 1.9) > 0.4);
 }
 
 #[test]
