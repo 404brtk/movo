@@ -23,6 +23,7 @@ pub struct Messages {
     pub quit: String,
     pub keep_running: String,
     pub confirm_quit: String,
+    pub confirm_quit_capture: String,
     pub startup_failed: String,
     pub library_busy: String,
     pub port_busy: String,

@@ -191,6 +191,10 @@ impl Captures {
         })
     }
 
+    pub fn active(&self) -> bool {
+        !matches!(*self.phase.lock().unwrap(), Phase::Idle)
+    }
+
     pub fn discard_all(&self) {
         std::mem::replace(&mut *self.phase.lock().unwrap(), Phase::Idle).discard();
     }
