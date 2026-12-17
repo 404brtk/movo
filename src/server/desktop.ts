@@ -16,17 +16,29 @@ const DesktopCommand = Schema.Union([
     tagIds: TagIds,
     transcribe: Schema.Boolean,
   }),
+  Schema.Struct({
+    type: Schema.Literal("saveCapture"),
+    token: Token,
+    path: Schema.String,
+    name: MediaFileName,
+    tagIds: TagIds,
+    transcribe: Schema.Boolean,
+  }),
   Schema.Struct({ type: Schema.Literal("cancel"), token: Token }),
   Schema.Struct({ type: Schema.Literal("file"), token: Token, mediaId: MediaId }),
   Schema.Struct({
     type: Schema.Literal("prepareCapture"),
     token: Token,
+    tagIds: TagIds,
     transcribe: Schema.Boolean,
   }),
 ]);
 
 type DesktopServices = {
-  library: Pick<ReturnType<typeof createMediaLibrary>, "importPath" | "file">;
+  library: Pick<
+    ReturnType<typeof createMediaLibrary>,
+    "importPath" | "file" | "requireTags" | "existingTagIds"
+  >;
   transcriptions: Pick<Transcriptions, "check">;
   tools: Pick<MediaTools, "resolve">;
 };
@@ -42,8 +54,15 @@ function desktopOperation(
       return { path, name: item.originalName, size: item.byteSize };
     }
     if (command.transcribe) yield* transcriptions.check();
-    if (command.type === "prepareCapture") return { ffmpeg: yield* tools.resolve("ffmpeg") };
-    const { path, name, tagIds, transcribe } = command;
+    if (command.type === "prepareCapture") {
+      yield* library.requireTags(command.tagIds);
+      return { ffmpeg: yield* tools.resolve("ffmpeg") };
+    }
+    const { path, name, transcribe } = command;
+    const tagIds =
+      command.type === "saveCapture"
+        ? yield* library.existingTagIds(command.tagIds)
+        : command.tagIds;
     const item = yield* library.importPath(path, tagIds, transcribe, signal, name);
     return { item };
   });

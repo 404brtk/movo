@@ -341,7 +341,11 @@ async fn begin(
     let prepared = service
         .request(
             details.id.clone(),
-            json!({ "type": "prepareCapture", "transcribe": details.transcribe }),
+            json!({
+                "type": "prepareCapture",
+                "transcribe": details.transcribe,
+                "tagIds": details.tag_ids,
+            }),
         )
         .await
         .map_err(failed)?;
@@ -456,7 +460,7 @@ async fn save(app: &AppHandle, details: Details, path: PathBuf) -> Result<Value,
         .request(
             Uuid::new_v4().to_string(),
             json!({
-                "type": "import",
+                "type": "saveCapture",
                 "path": path,
                 "name": format!("{}.m4a", details.title),
                 "transcribe": details.transcribe,

@@ -32,7 +32,7 @@ import { clearHistory } from "../transcriptions/history.ts";
 import { queueTranscription } from "../transcriptions/queue.ts";
 import { normalizeSiteChapters, type SiteChapter } from "../overview/chapters.ts";
 import { removeOverview, saveSiteChapters } from "../overview/storage.ts";
-import { addTagsToRecording, readTagRefs, requireTags } from "../tags/tags.ts";
+import { addTagsToRecording, existingTagIds, readTagRefs, requireTags } from "../tags/tags.ts";
 import { mediaTags } from "../tags/tags.schema.ts";
 import type { SemanticSearch } from "../semantic/semantic-search.ts";
 import { tagIdsIn, type TagRef } from "../../shared/contracts/tags.ts";
@@ -673,6 +673,10 @@ export function createMediaLibrary(
         return { item, path };
       }),
     import: importMedia,
+    requireTags: (tagIds: readonly string[]) =>
+      Effect.try({ try: () => requireTags(database, tagIds), catch: storageError }),
+    existingTagIds: (tagIds: readonly string[]) =>
+      Effect.try({ try: () => existingTagIds(database, tagIds), catch: storageError }),
     importPath: (
       path: string,
       tagIds: readonly string[] = [],
