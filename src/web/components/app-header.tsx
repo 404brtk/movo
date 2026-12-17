@@ -13,6 +13,15 @@ const tabClassName = cn(toggleVariants({ variant: "segmented" }), "max-sm:px-2")
 const titleBarClassName =
   "z-30 grid h-(--app-header-height) grid-cols-[1fr_auto_1fr] items-center gap-x-4 bg-background select-none";
 
+function HeaderActivity() {
+  return (
+    <>
+      <CaptureActivity />
+      <DownloadActivity />
+    </>
+  );
+}
+
 export function AppHeader() {
   const matchRoute = useMatchRoute();
   const onRecording = Boolean(matchRoute({ to: "/media/$mediaId" }));
@@ -26,8 +35,7 @@ export function AppHeader() {
       >
         <HeaderContent onRecording={onRecording} />
         <div className="flex h-full items-center gap-4 justify-self-end">
-          <CaptureActivity />
-          <DownloadActivity />
+          <HeaderActivity />
           <WindowControls />
         </div>
       </header>
@@ -37,8 +45,7 @@ export function AppHeader() {
     <header className="z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-background px-4 py-3 sm:grid sm:h-(--app-header-height) sm:grid-cols-[1fr_auto_1fr] sm:px-6 sm:py-0">
       <HeaderContent onRecording={onRecording} wraps />
       <div className="flex items-center gap-4 justify-self-end max-sm:order-last">
-        <CaptureActivity />
-        <DownloadActivity />
+        <HeaderActivity />
       </div>
     </header>
   );
@@ -53,8 +60,7 @@ function InsetHeader({ onRecording }: { onRecording: boolean }) {
     >
       <HeaderContent onRecording={onRecording} />
       <div className="flex items-center gap-4 justify-self-end">
-        <CaptureActivity />
-        <DownloadActivity />
+        <HeaderActivity />
       </div>
     </header>
   );
