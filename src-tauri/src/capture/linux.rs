@@ -137,6 +137,17 @@ fn ports(objects: &[Object], node: u32, direction: &str) -> Vec<(u32, String)> {
         .collect()
 }
 
+fn stereo_channels(channel: &str) -> &'static [&'static str] {
+    match channel {
+        "FL" | "SL" | "RL" | "FLC" | "RLC" | "BLC" | "FLW" | "FLH" | "TFL" | "TFLC" | "TSL"
+        | "TRL" => &["FL"],
+        "FR" | "SR" | "RR" | "FRC" | "RRC" | "BRC" | "FRW" | "FRH" | "TFR" | "TFRC" | "TSR"
+        | "TRR" => &["FR"],
+        "LFE" | "LFE2" | "LLFE" | "RLFE" => &[],
+        _ => &["FL", "FR"],
+    }
+}
+
 fn missing_links(objects: &[Object], capture: &str, application: &str) -> Vec<(u32, u32)> {
     let Some(capture) = objects.iter().find(|object| {
         object.is("Node") && object.property("node.name").as_deref() == Some(capture)
@@ -158,7 +169,7 @@ fn missing_links(objects: &[Object], capture: &str, application: &str) -> Vec<(u
         .flat_map(|(output, channel)| {
             inputs
                 .iter()
-                .filter(move |(_, input)| *input == channel || channel == "MONO")
+                .filter(move |(_, input)| stereo_channels(&channel).contains(&input.as_str()))
                 .map(move |(input, _)| (output, *input))
         })
         .filter(|pair| !linked.contains(pair))

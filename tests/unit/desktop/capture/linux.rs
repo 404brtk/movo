@@ -142,3 +142,12 @@ fn stops_linking_as_soon_as_the_capture_stops() {
     );
     assert_eq!((result, rounds), (Ok(()), 1));
 }
+
+#[test]
+fn folds_surround_channels_into_stereo_without_the_bass_channel() {
+    assert_eq!(stereo_channels("RL"), ["FL"]);
+    assert_eq!(stereo_channels("SR"), ["FR"]);
+    assert_eq!(stereo_channels("FC"), ["FL", "FR"]);
+    assert_eq!(stereo_channels("MONO"), ["FL", "FR"]);
+    assert!(stereo_channels("LFE").is_empty());
+}
