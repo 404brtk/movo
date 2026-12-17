@@ -146,13 +146,21 @@ fn stereo_channels(channel: &str) -> &'static [&'static str] {
     }
 }
 
-fn missing_links(objects: &[Object], capture: &str, application: &str) -> Vec<(u32, u32)> {
-    let Some(capture) = objects.iter().find(|object| {
-        object.is("Node") && object.property("node.name").as_deref() == Some(capture)
-    }) else {
-        return Vec::new();
-    };
+fn missing_links(
+    objects: &[Object],
+    capture: &str,
+    application: &str,
+) -> Result<Vec<(u32, u32)>, String> {
+    let capture = objects
+        .iter()
+        .find(|object| {
+            object.is("Node") && object.property("node.name").as_deref() == Some(capture)
+        })
+        .ok_or("The capture stream is not in the PipeWire graph.")?;
     let inputs = ports(objects, capture.id, "input");
+    if inputs.is_empty() {
+        return Err("The capture stream has no input ports.".into());
+    }
     let linked: HashSet<(u32, u32)> = objects
         .iter()
         .filter(|object| object.is("Link"))
@@ -161,7 +169,7 @@ fn missing_links(objects: &[Object], capture: &str, application: &str) -> Vec<(u
             Some((info.output_port?, info.input_port?))
         })
         .collect();
-    playbacks(objects)
+    Ok(playbacks(objects)
         .filter(|playback| playback.application.id == application)
         .flat_map(|playback| ports(objects, playback.node, "output"))
         .flat_map(|(output, channel)| {
@@ -171,7 +179,7 @@ fn missing_links(objects: &[Object], capture: &str, application: &str) -> Vec<(u
                 .map(move |(input, _)| (output, *input))
         })
         .filter(|pair| !linked.contains(pair))
-        .collect()
+        .collect())
 }
 
 fn graph() -> Result<Vec<Object>, String> {
@@ -282,7 +290,7 @@ pub fn applications() -> Result<Vec<Application>, String> {
 }
 
 fn link_missing(capture: &str, application: &str) -> Result<(), String> {
-    for (output, input) in missing_links(&graph()?, capture, application) {
+    for (output, input) in missing_links(&graph()?, capture, application)? {
         let linked = Command::new("pw-link")
             .args([output.to_string(), input.to_string()])
             .stdin(Stdio::null())

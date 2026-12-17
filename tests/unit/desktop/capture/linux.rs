@@ -101,11 +101,12 @@ fn ignores_icon_names_that_could_leave_the_icon_directories() {
 
 #[test]
 fn links_every_stream_of_the_application_to_matching_capture_channels_once() {
+    let firefox = "firefox";
     assert_eq!(
-        missing_links(&objects(), "movo-capture-a", "firefox"),
-        [(51, 61), (52, 60), (52, 61)]
+        missing_links(&objects(), "movo-capture-a", firefox),
+        Ok(vec![(51, 61), (52, 60), (52, 61)])
     );
-    assert!(missing_links(&objects(), "movo-capture-b", "firefox").is_empty());
+    assert!(missing_links(&objects(), "movo-capture-b", firefox).is_err());
 }
 
 #[test]
