@@ -701,11 +701,13 @@ test("captures an application, pauses playback meanwhile and saves the capture t
   await expect.poll(() => bridge.callsFor("discard_capture")).toHaveLength(1);
 });
 
-test("explains why audio capture is unavailable and reports a failed start", async ({ page }) => {
-  let support: string | null = "macos";
+test("explains why audio capture is unavailable and reports failures", async ({ page }) => {
+  const failure = { code: "captureFailed", error: "Could not capture the audio. Try again." };
+  let support: unknown = "macos";
+  let sources: unknown = [];
   await desktop(page, {
     capture_support: () => support,
-    capture_sources: () => [],
+    capture_sources: () => sources,
     start_capture: () =>
       rejection({ code: "captureBusy", error: "Another audio capture is already running." }),
   });
@@ -716,10 +718,23 @@ test("explains why audio capture is unavailable and reports a failed start", asy
   await expect(capture).toHaveAccessibleDescription(reason);
   await capture.hover();
   await expect(page.locator("[data-slot=tooltip-content]")).toHaveText(reason);
+  support = rejection(failure);
+  await page.reload();
+  await expect(capture).toBeDisabled();
+  await expect(capture).toHaveAccessibleDescription(
+    "Could not check whether audio can be captured here. Restart movo to try again.",
+  );
   support = null;
   await page.reload();
   await capture.click();
   const dialog = page.getByRole("dialog", { name: "Capture audio" });
+  await expect(dialog.getByText("Apps appear here while they play sound.")).toBeVisible();
+  sources = [{ id: "4242", name: "Spotify", icon: null }];
+  await expect(dialog.getByRole("radio", { name: "Spotify" })).toBeVisible();
+  sources = rejection(failure);
+  await expect(dialog.getByRole("alert")).toHaveText("Could not list the apps playing sound.");
+  await expect(dialog.getByRole("radio", { name: "Spotify" })).toBeVisible();
+  sources = [];
   await expect(dialog.getByText("Apps appear here while they play sound.")).toBeVisible();
   await dialog.getByRole("button", { name: "Start capturing" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Another audio capture is already running.");

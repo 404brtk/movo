@@ -85,7 +85,9 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
   const [transcribe, setTranscribe] = useState(false);
   const [tagIds, setTagIds] = useState<readonly string[]>([]);
   const tools = useQuery(mediaToolsOptions);
-  const toolsReady = tools.data?.ffmpeg.state === "ready" && tools.data.ffprobe.state === "ready";
+  const toolsMissing =
+    tools.isSuccess &&
+    (tools.data.ffmpeg.state !== "ready" || tools.data.ffprobe.state !== "ready");
   const sources = useQuery(captureSourcesOptions);
   const start = useStartCapture();
   const applications = [
@@ -136,7 +138,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
               icon={<SourceIcon application={application} />}
             />
           ))}
-          {applications.length === 0 ? (
+          {applications.length === 0 || sources.isError ? (
             <p
               role={sources.isError ? "alert" : undefined}
               className="flex min-h-10 items-center gap-2 px-3 text-xs text-muted-foreground"
@@ -169,7 +171,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
             onChange={setTagIds}
           />
         </div>
-        {tools.isSuccess && !toolsReady ? (
+        {toolsMissing ? (
           <MediaToolsSetup
             className="mt-4 rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]"
             onClose={onClose}
@@ -187,7 +189,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
           <DialogClose render={<Button variant="ghost" />}>{t("cancel")}</DialogClose>
           <Button
             aria-busy={start.isPending}
-            disabled={start.isPending || !toolsReady}
+            disabled={start.isPending || tools.isPending || toolsMissing}
             onClick={begin}
           >
             {start.isPending ? (
@@ -214,18 +216,22 @@ export function CaptureAudio() {
       {t("capture.button")}
     </>
   );
-  if (support.data) {
-    const reason = t(`capture.unavailable.${support.data}`);
+  const unavailable = support.data
+    ? t(`capture.unavailable.${support.data}`)
+    : support.isError
+      ? t("capture.supportFailed")
+      : null;
+  if (unavailable) {
     return (
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger
             render={<Button variant="outline" disabled focusableWhenDisabled />}
-            aria-description={reason}
+            aria-description={unavailable}
           >
             {label}
           </TooltipTrigger>
-          <TooltipContent side="bottom">{reason}</TooltipContent>
+          <TooltipContent side="bottom">{unavailable}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
     );

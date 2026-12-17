@@ -198,6 +198,7 @@
     "loadingSources": "Szukanie aplikacji odtwarzających dźwięk…",
     "noApps": "Aplikacje pojawiają się tutaj, gdy odtwarzają dźwięk.",
     "sourcesFailed": "Nie udało się wyświetlić aplikacji odtwarzających dźwięk.",
+    "supportFailed": "Nie udało się sprawdzić, czy można tu przechwytywać dźwięk. Uruchom movo ponownie, aby spróbować jeszcze raz.",
     "transcribe": "Transkrybuj po zapisaniu",
     "playerPaused": "Na czas przechwytywania movo wstrzymuje własny odtwarzacz.",
     "start": "Rozpocznij przechwytywanie",

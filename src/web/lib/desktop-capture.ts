@@ -51,6 +51,7 @@ export const captureSupportOptions = queryOptions({
   queryFn: () => command("capture_support", Schema.decodeUnknownSync(CaptureSupport)),
   enabled: desktop,
   staleTime: Infinity,
+  retry: false,
   networkMode: "always",
 });
 
@@ -59,6 +60,7 @@ export const captureSourcesOptions = queryOptions({
   queryFn: () =>
     command("capture_sources", Schema.decodeUnknownSync(Schema.Array(CaptureApplication))),
   networkMode: "always",
+  retry: false,
   refetchInterval: 2000,
 });
 
