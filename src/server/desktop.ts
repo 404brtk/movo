@@ -12,7 +12,6 @@ const DesktopCommand = Schema.Union([
     type: Schema.Literal("import"),
     token: Token,
     path: Schema.String,
-    name: Schema.optional(MediaFileName),
     tagIds: TagIds,
     transcribe: Schema.Boolean,
   }),
@@ -58,13 +57,11 @@ function desktopOperation(
       yield* library.requireTags(command.tagIds);
       return { ffmpeg: yield* tools.resolve("ffmpeg") };
     }
-    const { path, name, transcribe } = command;
-    const tagIds =
-      command.type === "saveCapture"
-        ? yield* library.existingTagIds(command.tagIds)
-        : command.tagIds;
-    const item = yield* library.importPath(path, tagIds, transcribe, signal, name);
-    return { item };
+    const { path, tagIds, transcribe } = command;
+    if (command.type === "import")
+      return { item: yield* library.importPath(path, tagIds, transcribe, signal) };
+    const kept = yield* library.existingTagIds(tagIds);
+    return { item: yield* library.importPath(path, kept, transcribe, signal, command.name) };
   });
 }
 

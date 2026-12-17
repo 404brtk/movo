@@ -98,15 +98,8 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
     send({ type: "prepareCapture", tagIds: [tag.id, randomUUID()] }),
   ).resolves.toMatchObject({ code: "tagMissing" });
   expect(await (await fetch(api + "/media")).json()).toMatchObject({ items: [] });
-  const name = "Spotify, 16 Dec 2026, 21.40.wav";
-  const { item } = Schema.decodeUnknownSync(Schema.Struct({ item: MediaItem }))(
-    await send({ name }),
-  );
-  expect(item).toMatchObject({
-    title: "Spotify, 16 Dec 2026, 21.40",
-    originalName: name,
-    tags: [{ id: tag.id }],
-  });
+  const { item } = Schema.decodeUnknownSync(Schema.Struct({ item: MediaItem }))(await send({}));
+  expect(item).toMatchObject({ originalName: "Próba 1.wav", tags: [{ id: tag.id }] });
   expect(await readdir(join(directory, "media"))).toHaveLength(1);
   expect(await readFile(path)).toEqual(await readFile(fixture));
   const stored = await fetch(`${api}/media/${item.id}/file`);
@@ -134,10 +127,16 @@ it("imports selected paths over the desktop pipe and keeps cancelled or invalid 
     ).json(),
   );
   expect((await fetch(`${api}/tags/${removed.id}`, { method: "DELETE" })).ok).toBe(true);
+  const name = "Spotify, 16 Dec 2026, 21.40.m4a";
   const capture = Schema.decodeUnknownSync(Schema.Struct({ item: MediaItem }))(
-    await send({ type: "saveCapture", name: "Call.wav", tagIds: [tag.id, removed.id] }),
+    await send({ type: "saveCapture", name, tagIds: [tag.id, removed.id] }),
   );
-  expect(capture.item.tags).toEqual([expect.objectContaining({ id: tag.id })]);
+  expect(capture.item).toMatchObject({
+    title: "Spotify, 16 Dec 2026, 21.40",
+    originalName: name,
+    tags: [{ id: tag.id }],
+  });
+  expect(capture.item.tags).toHaveLength(1);
   instance.child.stdin.write(
     JSON.stringify({ type: "import", token: randomUUID(), path, tagIds: [], transcribe: false }) +
       "\n",
