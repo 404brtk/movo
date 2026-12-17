@@ -181,11 +181,13 @@ export function useSavedCaptures(onSaved: (item: MediaItem) => void) {
   const client = useQueryClient();
   useEffect(
     () =>
-      subscribe("capture-saved", (payload) => {
-        const item = Schema.decodeUnknownSync(MediaItem)(payload);
-        cacheImportedItem(client, item);
-        onSaved(item);
-      }),
+      desktop
+        ? subscribe("capture-saved", (payload) => {
+            const item = Schema.decodeUnknownSync(MediaItem)(payload);
+            cacheImportedItem(client, item);
+            onSaved(item);
+          })
+        : undefined,
     [client, onSaved],
   );
 }
