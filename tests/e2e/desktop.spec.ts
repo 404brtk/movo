@@ -759,7 +759,7 @@ test("explains why audio capture is unavailable and reports failures", async ({ 
   await expect(capture).toBeDisabled();
   const reason = "Capturing audio needs macOS 14.2 or newer.";
   await expect(capture).toHaveAccessibleDescription(reason);
-  await capture.hover();
+  await capture.focus();
   await expect(page.locator("[data-slot=tooltip-content]")).toHaveText(reason);
   support = { unavailable: null, systemPausesPlayback: true };
   await page.reload();
@@ -771,7 +771,11 @@ test("explains why audio capture is unavailable and reports failures", async ({ 
   await expect(dialog.getByText("Apps appear here while they play sound.")).toBeVisible();
   const longName = "a".repeat(119) + "🎧b";
   sources = [{ id: "4242", name: longName, icon: null }];
-  await dialog.getByRole("radio", { name: longName }).check();
+  const source = dialog.getByRole("radio", { name: longName });
+  await source.check();
+  await source.press("Enter");
+  await expect(source).toBeChecked();
+  expect(bridge.callsFor("start_capture")).toHaveLength(0);
   sources = rejection(failure);
   await expect(dialog.getByRole("alert")).toHaveText("Could not list the apps playing sound.");
   await expect(dialog.getByRole("radio", { name: longName })).toBeChecked();
@@ -885,6 +889,67 @@ test("checks again whether audio can be captured after a failed check", async ({
   await expect(capture).toBeEnabled();
 });
 
+test("focuses the remembered app by id when capture support arrives after the shortcut", async ({
+  page,
+}) => {
+  let finishSupport: (() => void) | undefined;
+  const support = new Promise<void>((resolve) => {
+    finishSupport = resolve;
+  });
+  const bridge = await desktop(page, {
+    capture_support: async () => {
+      await support;
+      return { unavailable: null, systemPausesPlayback: false };
+    },
+    capture_sources: () => [
+      { id: "first", name: "Player", icon: null },
+      { id: "second", name: "Player", icon: null },
+    ],
+    capture_panel_ready: () => undefined,
+    start_capture: () => undefined,
+  });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "movo.capture.choices",
+      JSON.stringify({ sourceId: "second", transcribe: false, tagIds: [] }),
+    ),
+  );
+  await page.goto("/capture");
+  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await bridge.emit("capture-shortcut", false);
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  finishSupport?.();
+  const selected = page.getByRole("radio", { name: "Player" }).nth(1);
+  await expect(selected).toBeChecked();
+  await expect(selected).toBeFocused();
+  await expect(page.getByRole("button", { name: "Start capturing" })).toBeEnabled();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => bridge.callsFor("start_capture")[0]?.application)
+    .toEqual({ id: "second", name: "Player" });
+});
+
+test("shows why whole-system capture could not start when tags fail to load", async ({ page }) => {
+  await page.route("**/api/tags", (route) =>
+    route.fulfill({ status: 500, json: { error: "Failed to load tags" } }),
+  );
+  const bridge = await desktop(page, {
+    capture_sources: () => [],
+    capture_panel_ready: () => undefined,
+    open_capture_picker: () => undefined,
+  });
+  await page.goto("/capture");
+  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await bridge.emit("capture-shortcut", true);
+  await expect.poll(() => bridge.callsFor("open_capture_picker")).toHaveLength(1);
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not load tags. Capture did not start. Try again.",
+  );
+  expect(bridge.callsFor("start_capture")).toHaveLength(0);
+  await bridge.emit("capture-shortcut", false);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("opens the capture panel from the shortcut, starts by keyboard and stops from the recording pill", async ({
   page,
 }) => {
@@ -909,7 +974,7 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
   await page.addInitScript(() =>
     localStorage.setItem(
       "movo.capture.choices",
-      JSON.stringify({ source: "Spotify", transcribe: true, tagIds: ["deleted-tag"] }),
+      JSON.stringify({ sourceId: "4242", transcribe: true, tagIds: ["deleted-tag"] }),
     ),
   );
   await page.goto("/capture");
@@ -924,8 +989,6 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
   await expect(spotify).toBeChecked();
   await expect(spotify).toBeFocused();
   await expect(page.getByRole("switch", { name: "Transcribe when saved" })).toBeChecked();
-  await page.keyboard.press("Escape");
-  await expect.poll(() => bridge.callsFor("close_capture_panel")).toHaveLength(1);
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: "Teams" })).toBeChecked();
   await expect(page.getByRole("button", { name: "Start capturing" })).toBeEnabled();
@@ -938,6 +1001,9 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
     tagIds: [],
   });
 
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("movo.capture.choices")))
+    .toContain('"sourceId":"4343"');
   await announce({
     state: "recording",
     title: "Teams, now",
@@ -967,6 +1033,8 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
   });
   await expect.poll(() => bridge.callsFor("open_capture_picker")).toHaveLength(1);
   await expect(page.getByRole("alert")).toHaveText("Another audio capture is already running.");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => bridge.callsFor("close_capture_panel")).toHaveLength(1);
 });
 
 test("records, replaces and removes the capture shortcut and explains a taken or unsupported one", async ({

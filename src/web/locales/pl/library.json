@@ -200,6 +200,7 @@
     "noApps": "Aplikacje pojawiają się tutaj, gdy odtwarzają dźwięk.",
     "playingNow": "Grają teraz",
     "sourcesFailed": "Nie udało się wyświetlić aplikacji odtwarzających dźwięk.",
+    "tagsFailed": "Nie udało się wczytać tagów. Przechwytywanie nie rozpoczęło się. Spróbuj ponownie.",
     "supportFailed": "Nie udało się sprawdzić, czy można tu przechwytywać dźwięk. movo sprawdzi to ponownie za chwilę.",
     "transcribe": "Transkrybuj po zapisaniu",
     "start": "Rozpocznij przechwytywanie",

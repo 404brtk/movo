@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComputerIcon, DashboardSquare01Icon, Mic01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -86,7 +86,7 @@ export function useBeginCapture() {
   const start = useStartCapture();
   const begin = (
     application: CaptureApplication | null,
-    { transcribe, tagIds }: Omit<CaptureChoices, "source">,
+    { transcribe, tagIds }: Omit<CaptureChoices, "sourceId">,
     onStarted?: () => void,
   ) => {
     const source = (application && sourceName(application.name)) || t("capture.system");
@@ -103,7 +103,7 @@ export function useBeginCapture() {
       },
       {
         onSuccess: () => {
-          rememberChoices({ source: application?.name ?? null, transcribe, tagIds });
+          rememberChoices({ sourceId: application?.id ?? null, transcribe, tagIds });
           onStarted?.();
         },
       },
@@ -120,6 +120,8 @@ export function CaptureSetup({
   onStarted,
   onClose,
   inWindow = false,
+  focusSource = false,
+  tagsFailed = false,
 }: {
   capture: ReturnType<typeof useBeginCapture>;
   systemPausesPlayback: boolean;
@@ -128,6 +130,8 @@ export function CaptureSetup({
   onStarted?: () => void;
   onClose: () => void;
   inWindow?: boolean;
+  focusSource?: boolean;
+  tagsFailed?: boolean;
 }) {
   const { t } = useTranslation("library");
   const [remembered] = useState(rememberedChoices);
@@ -139,15 +143,24 @@ export function CaptureSetup({
     tools.isSuccess &&
     (tools.data.ffmpeg.state !== "ready" || tools.data.ffprobe.state !== "ready");
   const sources = useQuery(captureSourcesOptions);
+  const sourceList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusSource || sources.isPending) return undefined;
+    const frame = requestAnimationFrame(() =>
+      sourceList.current?.querySelector<HTMLElement>('[role="radio"][data-checked]')?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [focusSource, sources.isPending]);
   const chosen =
     picked === undefined
-      ? (sources.data?.find(({ name }) => name === remembered.source) ?? null)
+      ? (sources.data?.find(({ id }) => id === remembered.sourceId) ?? null)
       : picked;
   const applications = [
     ...(sources.data ?? []),
     ...(chosen && !sources.data?.some(({ id }) => id === chosen.id) ? [chosen] : []),
   ];
-  const ready = !start.isPending && !tools.isPending && !toolsMissing;
+  const waitingForSource = picked === undefined && remembered.sourceId && sources.isPending;
+  const ready = !waitingForSource && !start.isPending && !tools.isPending && !toolsMissing;
   const startCapture = () => {
     if (ready) begin(chosen, { transcribe, tagIds }, onStarted);
   };
@@ -160,12 +173,13 @@ export function CaptureSetup({
       </DialogHeader>
       <div className="px-5 pt-3.5">
         <RadioGroup
+          ref={sourceList}
           aria-label={t("capture.source")}
           value={chosen?.id ?? system}
           disabled={start.isPending}
           onValueChange={(value) => setPicked(applications.find(({ id }) => id === value) ?? null)}
           onKeyDownCapture={(event) => {
-            if (event.key !== "Enter") return;
+            if (!inWindow || event.key !== "Enter") return;
             event.preventDefault();
             startCapture();
           }}
@@ -238,9 +252,9 @@ export function CaptureSetup({
             onClose={onClose}
           />
         ) : null}
-        {start.error ? (
+        {start.error || (tagsFailed && start.isIdle) ? (
           <p role="alert" className="mt-3 text-[13px]/5 wrap-anywhere text-destructive">
-            {start.error.message}
+            {start.error?.message ?? t("capture.tagsFailed")}
           </p>
         ) : null}
       </div>

@@ -107,10 +107,12 @@ function SavingPill() {
 }
 
 function Picker({
-  opened,
+  openCount,
+  tagsFailed,
   capture,
 }: {
-  opened: number;
+  openCount: number;
+  tagsFailed: boolean;
   capture: ReturnType<typeof useBeginCapture>;
 }) {
   const { t } = useTranslation("library");
@@ -123,12 +125,6 @@ function Picker({
     addEventListener("keydown", closeOnEscape);
     return () => removeEventListener("keydown", closeOnEscape);
   }, [starting]);
-  useEffect(() => {
-    if (opened === 0) return;
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>('[role="radio"][data-checked]')?.focus(),
-    );
-  }, [opened]);
   const fitWindow = useCallback((content: HTMLDivElement | null) => {
     if (!content) return undefined;
     const observer = new ResizeObserver(() => {
@@ -155,7 +151,9 @@ function Picker({
       </Button>
       {support.data && !unavailable ? (
         <CaptureSetup
-          key={opened}
+          key={openCount}
+          focusSource={openCount > 0}
+          tagsFailed={tagsFailed}
           capture={capture}
           systemPausesPlayback={support.data.systemPausesPlayback}
           title={
@@ -194,7 +192,8 @@ export function CapturePanel() {
   const status = useCaptureStatus();
   const client = useQueryClient();
   const capture = useBeginCapture();
-  const [opened, setOpened] = useState(0);
+  const [tagsFailed, setTagsFailed] = useState(false);
+  const [openCount, setOpenCount] = useState(0);
   const captureSystem = useEffectEvent(async () => {
     const { transcribe, tagIds } = rememberedChoices();
     const tags = await client.fetchQuery(tagsOptions);
@@ -205,11 +204,12 @@ export function CapturePanel() {
   });
   const openPicker = useEffectEvent((system: boolean) => {
     capture.start.reset();
-    setOpened((count) => count + 1);
+    setTagsFailed(false);
+    setOpenCount((count) => count + 1);
     if (system)
-      void captureSystem().catch(async (error: unknown) => {
-        reportError(error);
-        await openCapturePicker();
+      void captureSystem().catch(() => {
+        setTagsFailed(true);
+        void openCapturePicker().catch(reportError);
       });
   });
   useEffect(() => {
@@ -235,5 +235,5 @@ export function CapturePanel() {
   }, []);
   if (status?.state === "recording") return <RecordingPill status={status} />;
   if (status?.state === "saving") return <SavingPill />;
-  return <Picker opened={opened} capture={capture} />;
+  return <Picker openCount={openCount} tagsFailed={tagsFailed} capture={capture} />;
 }

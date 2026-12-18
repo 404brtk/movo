@@ -153,14 +153,14 @@ export function useCaptureLevel() {
 }
 
 const CaptureChoices = Schema.Struct({
-  source: Schema.NullOr(Schema.String),
+  sourceId: Schema.optional(Schema.NullOr(Schema.String)),
   transcribe: Schema.Boolean,
   tagIds: Schema.Array(Schema.String),
 });
 export type CaptureChoices = typeof CaptureChoices.Type;
 
 const choicesKey = "movo.capture.choices";
-const firstChoices: CaptureChoices = { source: null, transcribe: false, tagIds: [] };
+const firstChoices: CaptureChoices = { sourceId: null, transcribe: false, tagIds: [] };
 
 export function rememberedChoices(): CaptureChoices {
   const stored = localStorage.getItem(choicesKey);
