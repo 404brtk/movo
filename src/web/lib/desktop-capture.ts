@@ -129,11 +129,14 @@ export function useCapturePausesPlayback() {
   return status.state !== "idle" && status.state !== "failed" && status.pausesPlayback;
 }
 
+const levelHistoryLength = 40;
+
 export function useCaptureLevel() {
-  const [level, setLevel] = useState<{ level: number; quietSince: number | null }>({
-    level: 0,
-    quietSince: null,
-  });
+  const [level, setLevel] = useState<{
+    level: number;
+    quietSince: number | null;
+    history: readonly number[];
+  }>({ level: 0, quietSince: null, history: Array.from({ length: levelHistoryLength }, () => 0) });
   useEffect(
     () =>
       subscribe("capture-level", (payload) => {
@@ -141,6 +144,7 @@ export function useCaptureLevel() {
         setLevel((current) => ({
           level: next,
           quietSince: next > silentLevel ? null : (current.quietSince ?? Date.now()),
+          history: [...current.history.slice(1), next],
         }));
       }),
     [],

@@ -25,48 +25,71 @@ import { Button } from "./ui/button.tsx";
 
 const close = () => void closeCapturePanel();
 
-const pillFrame = "flex h-dvh items-center gap-3 bg-popover pr-2.5 pl-4 select-none";
+const pillFrame = "flex h-dvh items-center gap-3 bg-popover pr-2.5 pl-3.5 select-none";
+
+function LevelHistory({ history, silent }: { history: readonly number[]; silent: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-tauri-drag-region=""
+      className="flex h-6 w-[118px] shrink-0 items-center gap-0.5 mask-l-from-60% mask-l-to-100%"
+    >
+      {history.map((level, index) => (
+        <span
+          key={index}
+          data-tauri-drag-region=""
+          className={cn(
+            "h-full w-0.5 shrink-0 rounded-full",
+            silent ? "bg-border-strong" : "bg-linear-to-b from-primary-from to-primary-to",
+          )}
+          style={{ scale: `1 ${Math.max(0.1, Math.min(1, Math.sqrt(level)))}` }}
+        />
+      ))}
+    </span>
+  );
+}
 
 function RecordingPill({ status }: { status: Extract<CaptureStatus, { state: "recording" }> }) {
   const { t } = useTranslation("common");
-  const { level, elapsed, source, silent } = useRecording(status);
+  const { history, elapsed, source, silent } = useRecording(status);
   const stop = useStopCapture();
   return (
     <div data-tauri-drag-region="" className={pillFrame}>
       <span
         aria-hidden="true"
         className={cn(
-          "size-2.5 shrink-0 rounded-full",
+          "size-2 shrink-0 rounded-full",
           silent ? "bg-warning" : "bg-destructive motion-safe:animate-pulse",
         )}
       />
       <div data-tauri-drag-region="" className="min-w-0 flex-1 leading-tight">
-        <p data-tauri-drag-region="" className="text-[13px] font-medium tabular-nums">
-          {t("capture.capturing")} · {elapsed}
-          {silent ? <span className="text-warning"> · {t("capture.silent")}</span> : null}
+        <p
+          data-tauri-drag-region=""
+          className="text-[13.5px] font-semibold tracking-[-0.01em] tabular-nums"
+        >
+          {elapsed}
         </p>
-        <p data-tauri-drag-region="" className="truncate text-xs text-muted-foreground">
-          {source}
+        <p
+          data-tauri-drag-region=""
+          className={cn("truncate text-xs", silent ? "text-warning" : "text-muted-foreground")}
+        >
+          {silent ? t("capture.silent") : source}
         </p>
       </div>
-      <span
-        aria-hidden="true"
-        data-tauri-drag-region=""
-        className="flex h-5 w-1 shrink-0 items-end overflow-hidden rounded-full bg-muted"
-      >
-        <span
-          className="block w-full rounded-full bg-linear-to-b from-primary-from to-primary-to transition-[height] duration-100 ease-out motion-reduce:transition-none"
-          style={{ height: `${Math.min(level, 1) * 100}%` }}
-        />
-      </span>
+      <LevelHistory history={history} silent={silent} />
       <Button
-        size="icon-sm"
+        variant="destructive"
+        size="icon"
         title={t("capture.stop")}
         aria-busy={stop.isPending}
         disabled={stop.isPending}
         onClick={() => stop.mutate()}
       >
-        {stop.isPending ? <Spinner /> : <HugeiconsIcon icon={StopIcon} aria-hidden="true" />}
+        {stop.isPending ? (
+          <Spinner />
+        ) : (
+          <HugeiconsIcon icon={StopIcon} aria-hidden="true" className="fill-current" />
+        )}
         <span className="sr-only">{t("capture.stop")}</span>
       </Button>
     </div>

@@ -10,6 +10,7 @@ import {
   useSaveCaptureShortcut,
 } from "../lib/desktop-capture.ts";
 import { shortcutKeys, shortcutLabels, shortcutPlatform } from "../lib/shortcut-keys.ts";
+import { cn } from "../lib/utils.ts";
 import { Button } from "./ui/button.tsx";
 import { Kbd } from "./ui/kbd.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
@@ -37,9 +38,9 @@ function ShortcutRecorder({
     void pauseCaptureShortcut(next).catch(reportError);
   };
   return (
-    <div className="flex items-center gap-1">
-      <Button
-        variant="outline"
+    <div className="relative w-56 max-w-full">
+      <button
+        type="button"
         aria-describedby={describedBy}
         aria-label={
           shortcut.keys && !recording
@@ -48,7 +49,10 @@ function ShortcutRecorder({
         }
         aria-busy={save.isPending}
         disabled={save.isPending}
-        className="min-w-36"
+        className={cn(
+          "flex h-9 w-full items-center gap-1 rounded-[9px] border border-input bg-background pr-9 pl-2.5 text-left text-[13px] shadow-field transition-[border-color,box-shadow] outline-none hover:border-border-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:opacity-45",
+          recording && "border-ring ring-3 ring-ring/20 hover:border-ring",
+        )}
         onClick={() => record(!recording)}
         onBlur={() => record(false)}
         onKeyDown={(event) => {
@@ -62,21 +66,28 @@ function ShortcutRecorder({
         }}
       >
         {recording ? (
-          t("captureShortcutPress")
-        ) : shortcut.keys ? (
-          <span className="flex items-center gap-1">
-            {labels.map((label) => (
-              <Kbd key={label}>{label}</Kbd>
-            ))}
+          <span className="text-primary-strong">
+            {t("captureShortcutPress")}
+            <span
+              aria-hidden="true"
+              className="ml-0.5 inline-block h-[15px] w-[1.5px] translate-y-[3px] bg-primary motion-safe:animate-caret"
+            />
           </span>
+        ) : shortcut.keys ? (
+          labels.map((label) => (
+            <Kbd key={label} className="h-[22px] min-w-[22px] rounded-md px-1.5 text-[11.5px]">
+              {label}
+            </Kbd>
+          ))
         ) : (
-          t("captureShortcutSet")
+          <span className="text-muted-foreground">{t("captureShortcutSet")}</span>
         )}
-      </Button>
+      </button>
       {shortcut.keys && !recording ? (
         <Button
           variant="ghost"
           size="icon-sm"
+          className="absolute top-1/2 right-1.5 size-6 -translate-y-1/2"
           disabled={save.isPending}
           onClick={() => save.mutate({ keys: null, capturesSystem: shortcut.capturesSystem })}
         >

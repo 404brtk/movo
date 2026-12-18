@@ -12,7 +12,7 @@ const LABEL: &str = "capture";
 const PICKER_WIDTH: f64 = 440.0;
 const PICKER_HEIGHTS: std::ops::RangeInclusive<f64> = 160.0..=720.0;
 const FIRST_PICKER_HEIGHT: f64 = 420.0;
-const PILL_SIZE: LogicalSize<f64> = LogicalSize::new(296.0, 52.0);
+const PILL_SIZE: LogicalSize<f64> = LogicalSize::new(320.0, 52.0);
 const PILL_MARGIN: f64 = 12.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

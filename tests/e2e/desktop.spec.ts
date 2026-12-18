@@ -934,7 +934,7 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
     startedAt: Date.now(),
     pausesPlayback: false,
   });
-  await expect(page.getByText(/^Capturing · \d+:\d\d$/u)).toBeVisible();
+  await expect(page.getByText(/^\d+:\d\d$/u)).toBeVisible();
   await expect(page.getByText("Teams", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Stop and save" }).click();
   await expect.poll(() => bridge.callsFor("stop_capture")).toHaveLength(1);
@@ -982,7 +982,7 @@ test("records, replaces and removes the capture shortcut and explains a taken or
     },
   });
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Set shortcut" }).click();
+  await page.getByRole("button", { name: "Click to set" }).click();
   await expect(
     page.getByText(/^Hold Ctrl, Alt or \S+ and press a key\. Esc cancels\.$/u),
   ).toBeVisible();
@@ -1017,7 +1017,7 @@ test("records, replaces and removes the capture shortcut and explains a taken or
   });
 
   await page.getByRole("button", { name: "Remove shortcut" }).click();
-  await expect(page.getByRole("button", { name: "Set shortcut" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Click to set" })).toBeVisible();
 
   shortcut = { ...shortcut, keys: "Control+Alt+Shift+KeyR", availability: "taken" };
   await page.reload();
@@ -1035,5 +1035,5 @@ test("records, replaces and removes the capture shortcut and explains a taken or
   await expect(
     page.getByText('"C:\\Program Files\\movo\\movo.exe" --toggle-capture'),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Set shortcut" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Click to set" })).toHaveCount(0);
 });

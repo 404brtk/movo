@@ -101,9 +101,10 @@ function CaptureActions({
 export function useRecording(status: Extract<CaptureStatus, { state: "recording" }>) {
   const { t } = useTranslation("common");
   const now = useNow();
-  const { level, quietSince } = useCaptureLevel();
+  const { level, quietSince, history } = useCaptureLevel();
   return {
     level,
+    history,
     elapsed: formatDuration(Math.max(0, (now - status.startedAt) / 1000)),
     source: status.source ?? t("capture.system"),
     silent: quietSince !== null && now - quietSince >= silenceHintMs,
