@@ -1,7 +1,8 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { interfaceLanguage } from "../i18n.ts";
 import logo from "../assets/logo.svg";
+import { contentViewport } from "../lib/content-scroll.ts";
 import { useLanguagePreference } from "../lib/language-preference.ts";
 import { useModelGroups } from "../lib/ask-models.ts";
 import { cn } from "../lib/utils.ts";
@@ -114,7 +115,13 @@ function StepColumn({ children }: { children: ReactNode }) {
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState<Step>("language");
   const [backward, setBackward] = useState(false);
+  const moved = useRef(false);
+  const focusStep = useCallback((element: HTMLDivElement | null) => {
+    if (element && moved.current) element.focus({ preventScroll: true });
+  }, []);
   const go = (next: Step) => {
+    moved.current = true;
+    contentViewport().scrollTo({ top: 0 });
     setBackward(steps.indexOf(next) < steps.indexOf(step));
     setStep(next);
   };
@@ -124,8 +131,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       <AppContent>
         <div
           key={step}
+          ref={focusStep}
+          tabIndex={-1}
           className={cn(
-            "animate-in duration-300 ease-snappy fade-in-0 motion-safe:blur-in-2",
+            "animate-in duration-300 ease-snappy fade-in-0 outline-none motion-safe:blur-in-2",
             backward ? "motion-safe:slide-in-from-left-4" : "motion-safe:slide-in-from-right-4",
           )}
         >

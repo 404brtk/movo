@@ -241,6 +241,20 @@ test("locks the choices while the downloads are starting", async ({ page }) => {
   ]);
 });
 
+test("opens each step at its top with focus inside it", async ({ page }) => {
+  await firstStart(page);
+  await page.setViewportSize({ width: 400, height: 560 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Download" }).click();
+
+  const heading = page.getByRole("heading", { name: "Connect an AI model" });
+  await expect(heading).toBeInViewport();
+  expect(await page.evaluate(() => document.getElementById("app-content")?.scrollTop)).toBe(0);
+  await expect(page.locator(":focus")).toContainText("Connect an AI model");
+});
+
 test("waits for the setup status before moving past the required downloads", async ({ page }) => {
   const installs = await firstStart(page);
   await page.route("**/api/ytdlp", (route) =>
