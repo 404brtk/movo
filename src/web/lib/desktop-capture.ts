@@ -70,14 +70,12 @@ export const captureSupportOptions = queryOptions({
   staleTime: Infinity,
   retry: false,
   refetchInterval: (query) => (query.state.data?.unavailable === null ? false : supportRecheckMs),
-  networkMode: "always",
 });
 
 export const captureSourcesOptions = queryOptions({
   queryKey: ["desktop", "capture", "sources"],
   queryFn: () =>
     command("capture_sources", Schema.decodeUnknownSync(Schema.Array(CaptureApplication))),
-  networkMode: "always",
   retry: false,
   refetchInterval: 2000,
 });
@@ -105,7 +103,6 @@ export const captureStatusOptions = queryOptions({
   staleTime: Infinity,
   retry: false,
   retryOnMount: false,
-  networkMode: "always",
 });
 
 function subscribe(event: string, handle: (payload: unknown) => void) {
@@ -188,7 +185,6 @@ export function useStartingCapture() {
 export function useStartCapture() {
   return useMutation({
     mutationKey: startingCapture,
-    networkMode: "always",
     mutationFn: (request: CaptureRequest) =>
       command("start_capture", () => undefined, {
         ...request,
@@ -218,7 +214,6 @@ export function useSavedCaptures(onSaved: (item: MediaItem) => void) {
 
 function useSaveCapture(name: "stop_capture" | "retry_capture") {
   return useMutation({
-    networkMode: "always",
     mutationFn: () => command(name, () => undefined),
   });
 }
@@ -228,7 +223,6 @@ export const useRetryCapture = () => useSaveCapture("retry_capture");
 
 export function useDiscardCapture() {
   return useMutation({
-    networkMode: "always",
     mutationFn: () => command("discard_capture", () => undefined),
   });
 }
@@ -250,7 +244,6 @@ export const captureShortcutOptions = queryOptions({
   queryKey: ["desktop", "capture", "shortcut"],
   queryFn: () => command("capture_shortcut", decodeShortcut),
   staleTime: Infinity,
-  networkMode: "always",
 });
 
 const shortcutScope = { id: "capture-shortcut" };
@@ -259,7 +252,6 @@ export function usePauseCaptureShortcut() {
   const client = useQueryClient();
   return useMutation({
     scope: shortcutScope,
-    networkMode: "always",
     mutationFn: (paused: boolean) => command("pause_capture_shortcut", decodeShortcut, { paused }),
     onSuccess: (saved) => client.setQueryData(captureShortcutOptions.queryKey, saved),
   });
@@ -269,7 +261,6 @@ export function useSaveCaptureShortcut() {
   const client = useQueryClient();
   return useMutation({
     scope: shortcutScope,
-    networkMode: "always",
     mutationFn: (shortcut: Pick<CaptureShortcut, "keys" | "capturesSystem">) =>
       command("set_capture_shortcut", decodeShortcut, { shortcut }),
     onError: () => client.invalidateQueries(captureShortcutOptions),

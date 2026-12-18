@@ -21,7 +21,9 @@ function updateDocumentLanguage() {
 updateDocumentLanguage();
 i18n.on("languageChanged", updateDocumentLanguage);
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { networkMode: "always" }, mutations: { networkMode: "always" } },
+});
 const router = createRouter({
   routeTree,
   scrollToTopSelectors: [`#${contentId}`],
