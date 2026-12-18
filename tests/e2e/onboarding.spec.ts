@@ -187,9 +187,12 @@ test("waits for the setup status before moving past the required downloads", asy
   expect(installs).toEqual([]);
 });
 
-test("skips onboarding when transcription is already set up", async ({ page }) => {
+test("never shows onboarding to someone who had transcription set up", async ({ page }) => {
   await firstStart(page, { transcriptionState: "ready" });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "movo" })).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), onboardingKey))
+    .toBe("done");
 });

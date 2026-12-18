@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { activeModelPhases } from "../../shared/contracts/models.ts";
 import { mediaListOptions, modelsOptions } from "./api.ts";
@@ -34,6 +34,10 @@ export function useOnboarding() {
     library.data?.items.length === 0;
   const settled = models.isError || library.isError || (models.isSuccess && library.isSuccess);
   if (checking && settled) setDecided(firstStart ? "active" : "off");
+  const existingUser = decided === "off" && models.isSuccess && library.isSuccess;
+  useEffect(() => {
+    if (existingUser) storeFinished();
+  }, [existingUser]);
   return {
     state: finished ? "off" : (decided ?? "checking"),
     finish: () => {
