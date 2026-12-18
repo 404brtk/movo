@@ -45,3 +45,61 @@ fn identifies_an_application_by_its_process_and_start_time() {
     assert!(application_process(&restarted).is_err());
     assert!(application_process(&own.to_string()).is_err());
 }
+
+#[test]
+#[ignore = "Requires Windows process loopback and an audio output. Plays a quiet test tone."]
+fn captures_a_test_tone_from_its_own_process() {
+    use crate::capture::encoder::Encoder;
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_FILENAME, SND_NODEFAULT, SND_SYNC};
+
+    let directory = tempfile::tempdir().unwrap();
+    let tone = directory.path().join("tone.wav");
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=0.4",
+            "-af",
+            "volume=0.05",
+        ])
+        .arg(&tone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let tone = HSTRING::from(tone.as_os_str());
+    let _com = Com::initialize().unwrap();
+    audio::playing_processes().unwrap();
+    Loopback::open(Source::System).unwrap();
+    let output = directory.path().join("capture.m4a");
+    let (encoder, sink) = Encoder::start(Path::new("ffmpeg"), &output, FORMAT).unwrap();
+    let target = Target::Application(application_id(std::process::id()).unwrap());
+    let stream = start(target, Box::new(move |_| Ok(sink))).unwrap();
+    let played = unsafe { PlaySoundW(&tone, None, SND_FILENAME | SND_NODEFAULT | SND_SYNC) };
+    thread::sleep(Duration::from_millis(150));
+    stream.stop().unwrap();
+    assert!(played.as_bool());
+    assert!(encoder.take_peak() > 0.0);
+    encoder.finish().unwrap();
+    let decoded = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(output)
+        .args(["-f", "f32le", "-ac", "1", "-ar", "48000", "-"])
+        .output()
+        .unwrap();
+    assert!(decoded.status.success());
+    let samples = samples_from_le_bytes(&decoded.stdout);
+    let power = |frequency: f32| {
+        let step = std::f32::consts::TAU * frequency / 48_000.0;
+        let (mut real, mut imaginary) = (0.0, 0.0);
+        for (index, sample) in samples.iter().enumerate() {
+            let (sin, cos) = (index as f32 * step).sin_cos();
+            real += sample * cos;
+            imaginary += sample * sin;
+        }
+        real * real + imaginary * imaginary
+    };
+    assert!(power(440.0) > 10.0 * power(400.0).max(power(480.0)));
+}
