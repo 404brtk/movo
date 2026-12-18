@@ -84,7 +84,10 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     )?;
     let url = match dev_url {
         Some(url) => url,
-        None => tauri::Url::parse(&format!("http://127.0.0.1:{port}/"))?,
+        None => tauri::Url::parse(&format!(
+            "http://127.0.0.1:{port}/?version={}",
+            app.package_info().version
+        ))?,
     };
     let origin = url.origin();
     app.add_capability(
@@ -165,7 +168,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     .build()?;
     frame::attach(&window)?;
     window.show()?;
-    capture_panel::create(app, &panel_url)?;
+    capture_panel::create(app, panel_url)?;
     let icon = if cfg!(target_os = "macos") {
         tauri::include_image!("icons/tray-template.png")
     } else {

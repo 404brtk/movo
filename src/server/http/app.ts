@@ -1145,6 +1145,9 @@ export function createApp(
       context.header("Referrer-Policy", "no-referrer");
       context.header("X-Content-Type-Options", "nosniff");
       await next();
+      if (context.res.headers.get("content-type")?.startsWith("text/html")) {
+        context.header("Cache-Control", "no-store");
+      }
     });
     app.use("*", serveStatic({ root: staticDirectory }));
     app.get("*", serveStatic({ path: `${staticDirectory}/index.html` }));
