@@ -153,7 +153,7 @@ export function CaptureSetup({
   }, [focusSource, sources.isPending]);
   if (picked === undefined && sources.isSuccess)
     setPicked(sources.data.find(({ id }) => id === remembered.sourceId) ?? null);
-  const chosen = picked ?? null;
+  const chosen = sources.data?.find(({ id }) => id === picked?.id) ?? picked ?? null;
   const applications = [
     ...(sources.data ?? []),
     ...(chosen && !sources.data?.some(({ id }) => id === chosen.id) ? [chosen] : []),

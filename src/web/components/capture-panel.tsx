@@ -70,9 +70,11 @@ function RecordingPill({ status }: { status: Extract<CaptureStatus, { state: "re
         >
           {elapsed}
         </p>
-        <p data-tauri-drag-region="" className="truncate text-xs text-muted-foreground">
-          {source}
-          {silent ? <span className="text-warning"> · {t("capture.silent")}</span> : null}
+        <p data-tauri-drag-region="" className="flex text-xs text-muted-foreground">
+          <span className="truncate">{source}</span>
+          {silent ? (
+            <span className="shrink-0 pl-1 text-warning">· {t("capture.silent")}</span>
+          ) : null}
         </p>
       </div>
       <LevelHistory history={history} silent={silent} />
@@ -201,8 +203,11 @@ export function CapturePanel() {
     if (startingSystem.current || capture.start.isPending) return;
     capture.start.reset();
     setTagsFailed(false);
-    setOpenCount((count) => count + 1);
-    if (!system) return;
+    const showFreshPicker = () => setOpenCount((count) => count + 1);
+    if (!system) {
+      showFreshPicker();
+      return;
+    }
     startingSystem.current = true;
     void captureSystem()
       .catch(() => {
@@ -211,6 +216,7 @@ export function CapturePanel() {
       })
       .finally(() => {
         startingSystem.current = false;
+        showFreshPicker();
       });
   });
   useEffect(() => {

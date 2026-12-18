@@ -950,6 +950,34 @@ test("shows why whole-system capture could not start when tags fail to load", as
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("starts one whole-system capture when the shortcut repeats while tags load", async ({
+  page,
+}) => {
+  let releaseTags: (() => void) | undefined;
+  const tagsReady = new Promise<void>((resolve) => {
+    releaseTags = resolve;
+  });
+  await page.route("**/api/tags", async (route) => {
+    await tagsReady;
+    await route.continue();
+  });
+  const bridge = await desktop(page, {
+    capture_sources: () => [],
+    capture_panel_ready: () => undefined,
+    open_capture_picker: () => undefined,
+    start_capture: () => undefined,
+  });
+  await page.goto("/capture");
+  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await bridge.emit("capture-shortcut", true);
+  await bridge.emit("capture-shortcut", true);
+  releaseTags?.();
+  await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(1);
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  expect(bridge.callsFor("start_capture")).toHaveLength(1);
+  expect(bridge.callsFor("open_capture_picker")).toHaveLength(0);
+});
+
 test("opens the capture panel from the shortcut, starts by keyboard and stops from the recording pill", async ({
   page,
 }) => {
@@ -1136,4 +1164,14 @@ test("records, replaces and removes the capture shortcut and explains a taken or
     page.getByText('"C:\\Program Files\\movo\\movo.exe" --toggle-capture'),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Click to set" })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    Object.defineProperty(Clipboard.prototype, "writeText", {
+      value: () => Promise.reject(new DOMException("Denied", "NotAllowedError")),
+    });
+  });
+  await page.getByRole("button", { name: "Copy command" }).click();
+  await expect(
+    page.getByText("Could not copy the command. Select it and copy it yourself."),
+  ).toBeVisible();
 });

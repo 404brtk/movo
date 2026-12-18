@@ -150,7 +150,7 @@ export function useCaptureLevel() {
 }
 
 const CaptureChoices = Schema.Struct({
-  sourceId: Schema.optional(Schema.NullOr(Schema.String)),
+  sourceId: Schema.NullOr(Schema.String),
   transcribe: Schema.Boolean,
   tagIds: Schema.Array(Schema.String),
 });
