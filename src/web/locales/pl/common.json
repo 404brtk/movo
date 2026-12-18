@@ -119,5 +119,26 @@
     "saved": "Zapisano „{{title}}”",
     "open": "Otwórz",
     "playerPaused": "Odtwarzanie jest wstrzymane, gdy movo przechwytuje dźwięk."
+  },
+  "onboarding": {
+    "steps": "Krok {{current}} z {{total}}",
+    "continue": "Dalej",
+    "setupTitle": "Co chcesz robić z nagraniami?",
+    "setupDescription": "Movo pobierze tylko to, co zaznaczysz. Resztę dodasz później w Ustawieniach.",
+    "required": "Wymagane",
+    "transcribeTitle": "Przepisywać na tekst",
+    "transcribeText": "Pliki z dysku, po polsku i w 24 innych językach",
+    "linksTitle": "Pobierać z linków",
+    "linksText": "YouTube, podcasty i wiele innych stron",
+    "speakersTitle": "Rozpoznawać mówców",
+    "speakersText": "Podpisuje, kto mówi. Najlepiej po angielsku",
+    "total": "Razem {{size}}",
+    "back": "Wstecz",
+    "download": "Pobierz",
+    "sources": "Źródła:",
+    "aiTitle": "Podłącz model AI",
+    "aiDescription": "Odpowiada na pytania o nagrania i poprawia przekręcone nazwy.",
+    "skip": "Pomiń",
+    "done": "Gotowe"
   }
 }
