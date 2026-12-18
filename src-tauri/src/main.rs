@@ -127,10 +127,6 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         app.path().app_cache_dir()?.join("captures"),
     )?);
     app.manage(closing::Closing::default());
-    app.manage(capture_panel::CapturePanel::default());
-    if std::env::args().any(|argument| argument == capture_shortcut::TOGGLE_ARGUMENT) {
-        app.state::<capture_panel::CapturePanel>().open_when_ready();
-    }
     capture_shortcut::setup(app);
     notifications::setup(app)?;
     let menu = language::menu(app)?;
@@ -206,7 +202,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             imports::drag(&handle, event);
         }
         if let tauri::WindowEvent::Focused(_) = event {
-            capture_panel::follow(&handle, &capture::status(&handle));
+            capture_panel::follow(&handle);
         }
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
@@ -217,7 +213,12 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
 }
 
 fn main() {
+    let panel = capture_panel::CapturePanel::default();
+    if std::env::args().any(|argument| argument == capture_shortcut::TOGGLE_ARGUMENT) {
+        panel.request();
+    }
     tauri::Builder::default()
+        .manage(panel)
         .invoke_handler(tauri::generate_handler![
             imports::choose_media,
             imports::take_drop,

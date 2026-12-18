@@ -1,6 +1,20 @@
 use super::*;
 use serde_json::json;
 
+#[test]
+fn delivers_a_startup_request_once_even_if_navigation_starts_after_it() {
+    let panel = CapturePanel::default();
+    assert!(!panel.request());
+    panel.loading();
+    assert!(!panel.request());
+    assert!(panel.ready());
+    assert!(!panel.ready());
+    assert!(panel.request());
+    panel.loading();
+    assert!(!panel.ready());
+    assert!(panel.request());
+}
+
 fn recording() -> Status {
     Status::Recording {
         title: "Call".into(),

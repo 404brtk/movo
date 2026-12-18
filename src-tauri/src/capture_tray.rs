@@ -75,7 +75,7 @@ pub fn show(app: &AppHandle, status: &Status) {
     } else {
         &icons.idle
     };
-    report(if cfg!(target_os = "macos") {
+    report(if cfg!(target_os = "macos") && !capturing {
         tray.set_icon_templated(Some(icon.clone()))
     } else {
         tray.set_icon(Some(icon.clone()))

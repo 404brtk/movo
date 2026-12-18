@@ -1,8 +1,5 @@
 use crate::{capture::Status, preferences::Settings};
-use std::sync::{
-    Mutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Mutex;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, Url, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -25,8 +22,7 @@ pub enum Mode {
 
 pub struct CapturePanel {
     mode: Mutex<Mode>,
-    ready: AtomicBool,
-    pending: AtomicBool,
+    startup: Mutex<Startup>,
     placed_for: Mutex<Option<u64>>,
     picker_height: Mutex<f64>,
 }
@@ -35,17 +31,44 @@ impl Default for CapturePanel {
     fn default() -> Self {
         Self {
             mode: Mutex::default(),
-            ready: AtomicBool::default(),
-            pending: AtomicBool::default(),
+            startup: Mutex::default(),
             placed_for: Mutex::default(),
             picker_height: Mutex::new(FIRST_PICKER_HEIGHT),
         }
     }
 }
 
+#[derive(Default)]
+enum Startup {
+    #[default]
+    Loading,
+    Pending,
+    Ready,
+}
+
 impl CapturePanel {
-    pub fn open_when_ready(&self) {
-        self.pending.store(true, Ordering::Relaxed);
+    pub fn request(&self) -> bool {
+        let mut startup = self.startup.lock().unwrap();
+        if matches!(*startup, Startup::Ready) {
+            return true;
+        }
+        *startup = Startup::Pending;
+        false
+    }
+
+    fn ready(&self) -> bool {
+        let mut startup = self.startup.lock().unwrap();
+        matches!(
+            std::mem::replace(&mut *startup, Startup::Ready),
+            Startup::Pending
+        )
+    }
+
+    fn loading(&self) {
+        let mut startup = self.startup.lock().unwrap();
+        if matches!(*startup, Startup::Ready) {
+            *startup = Startup::Loading;
+        }
     }
 }
 
@@ -82,10 +105,7 @@ pub fn create(app: &AppHandle, url: &Url) -> Result<(), Box<dyn std::error::Erro
     .skip_taskbar(true)
     .on_page_load(|window, payload| {
         if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
-            window
-                .state::<CapturePanel>()
-                .ready
-                .store(false, Ordering::Relaxed);
+            window.state::<CapturePanel>().loading();
         }
     })
     .on_navigation(move |url| url.origin() == origin)
@@ -125,27 +145,33 @@ fn report(result: tauri::Result<()>) {
     }
 }
 
-fn cursor_monitor(window: &WebviewWindow) -> tauri::Result<Option<tauri::Monitor>> {
+fn place_window(
+    window: &WebviewWindow,
+    width: f64,
+    top: impl FnOnce(f64) -> f64,
+) -> tauri::Result<()> {
     let cursor = window.cursor_position()?;
-    Ok(window
+    let Some(monitor) = window
         .monitor_from_point(cursor.x, cursor.y)?
-        .or(window.primary_monitor()?))
+        .or(window.primary_monitor()?)
+    else {
+        return Ok(());
+    };
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let position = area.position.to_logical::<f64>(scale);
+    let size = area.size.to_logical::<f64>(scale);
+    window.set_position(LogicalPosition::new(
+        position.x + (size.width - width) / 2.0,
+        position.y + top(size.height),
+    ))
 }
 
 fn show_picker(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
     window.set_content_protected(false)?;
     window.set_focusable(true)?;
     window.set_size(LogicalSize::new(PICKER_WIDTH, height))?;
-    if let Some(monitor) = cursor_monitor(window)? {
-        let scale = monitor.scale_factor();
-        let area = monitor.work_area();
-        let position = area.position.to_logical::<f64>(scale);
-        let size = area.size.to_logical::<f64>(scale);
-        window.set_position(LogicalPosition::new(
-            position.x + (size.width - PICKER_WIDTH) / 2.0,
-            position.y + (size.height - height) / 3.0,
-        ))?;
-    }
+    place_window(window, PICKER_WIDTH, |available| (available - height) / 3.0)?;
     window.show()?;
     window.set_focus()
 }
@@ -154,15 +180,8 @@ fn show_pill(window: &WebviewWindow, place: bool) -> tauri::Result<()> {
     window.set_focusable(false)?;
     window.set_content_protected(true)?;
     window.set_size(PILL_SIZE)?;
-    if place && let Some(monitor) = cursor_monitor(window)? {
-        let scale = monitor.scale_factor();
-        let area = monitor.work_area();
-        let position = area.position.to_logical::<f64>(scale);
-        let size = area.size.to_logical::<f64>(scale);
-        window.set_position(LogicalPosition::new(
-            position.x + (size.width - PILL_SIZE.width) / 2.0,
-            position.y + PILL_MARGIN,
-        ))?;
+    if place {
+        place_window(window, PILL_SIZE.width, |_| PILL_MARGIN)?;
     }
     window.show()
 }
@@ -172,52 +191,62 @@ fn apply(app: &AppHandle, next: Mode, capture: Option<u64>) {
     let Some(window) = panel(app) else {
         return;
     };
-    let previous = std::mem::replace(&mut *state.mode.lock().unwrap(), next);
+    let previous = *state.mode.lock().unwrap();
     if previous == next {
         return;
     }
-    report(match next {
+    let result = match next {
         Mode::Hidden => window.hide(),
-        Mode::Picker => show_picker(&window, *state.picker_height.lock().unwrap()),
+        Mode::Picker => {
+            let height = *state.picker_height.lock().unwrap();
+            show_picker(&window, height)
+        }
         Mode::Pill => {
-            let place = {
-                let mut placed_for = state.placed_for.lock().unwrap();
-                let place = capture.is_some_and(|id| *placed_for != Some(id));
-                if capture.is_some() {
-                    *placed_for = capture;
-                }
-                place
-            };
+            let place = capture.is_some() && *state.placed_for.lock().unwrap() != capture;
             if previous == Mode::Picker {
                 report(window.hide());
             }
             show_pill(&window, place)
         }
-    });
+    };
+    match result {
+        Ok(()) => {
+            *state.mode.lock().unwrap() = next;
+            if next == Mode::Pill && capture.is_some() {
+                *state.placed_for.lock().unwrap() = capture;
+            }
+        }
+        Err(error) => {
+            report(Err(error));
+            if next != Mode::Hidden && window.hide().is_ok() {
+                *state.mode.lock().unwrap() = Mode::Hidden;
+            }
+        }
+    }
 }
 
-pub fn follow(app: &AppHandle, status: &Status) {
-    let Some(state) = app.try_state::<CapturePanel>() else {
-        return;
-    };
-    let current = *state.mode.lock().unwrap();
-    let capture = match status {
-        Status::Recording { started_at, .. } => Some(*started_at),
-        _ => None,
-    };
-    apply(
-        app,
-        next_mode(current, status, floats(), main_in_front(app)),
-        capture,
-    );
+pub fn follow(app: &AppHandle) {
+    let handle = app.clone();
+    report(app.run_on_main_thread(move || {
+        let status = crate::capture::status(&handle);
+        let current = *handle.state::<CapturePanel>().mode.lock().unwrap();
+        let capture = match &status {
+            Status::Recording { started_at, .. } => Some(*started_at),
+            _ => None,
+        };
+        apply(
+            &handle,
+            next_mode(current, &status, floats(), main_in_front(&handle)),
+            capture,
+        );
+    }));
 }
 
 pub fn choose(app: &AppHandle) {
     let Some(state) = app.try_state::<CapturePanel>() else {
         return;
     };
-    if !state.ready.load(Ordering::Relaxed) {
-        state.open_when_ready();
+    if !state.request() {
         return;
     }
     if *state.mode.lock().unwrap() == Mode::Picker {
@@ -239,9 +268,8 @@ fn close(app: &AppHandle) {
 
 #[tauri::command]
 pub fn capture_panel_ready(app: AppHandle, panel: State<'_, CapturePanel>) {
-    panel.ready.store(true, Ordering::Relaxed);
-    if panel.pending.swap(false, Ordering::Relaxed) {
-        choose(&app);
+    if panel.ready() {
+        crate::capture_shortcut::toggle(&app);
     }
 }
 

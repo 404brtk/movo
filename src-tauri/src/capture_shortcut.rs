@@ -101,6 +101,17 @@ pub fn setup(app: &AppHandle) {
 }
 
 pub fn toggle(app: &AppHandle) {
+    let handle = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || toggle_on_main_thread(&handle)) {
+        eprintln!("Could not dispatch the capture shortcut: {error}");
+    }
+}
+
+fn toggle_on_main_thread(app: &AppHandle) {
+    if app.try_state::<capture::Captures>().is_none() {
+        capture_panel::choose(app);
+        return;
+    }
     match capture::status(app) {
         Status::Idle => capture_panel::choose(app),
         Status::Recording { .. } => {

@@ -276,7 +276,7 @@ fn announce(app: &AppHandle, status: Status) {
         eprintln!("Could not report the audio capture status: {error}");
     }
     capture_tray::show(app, &status);
-    capture_panel::follow(app, &status);
+    capture_panel::follow(app);
 }
 
 fn change(app: &AppHandle, phase: Phase) {
