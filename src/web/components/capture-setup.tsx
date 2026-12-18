@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComputerIcon, DashboardSquare01Icon, Mic01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import { mediaToolsOptions } from "../lib/api.ts";
+import { mediaToolsOptions, tagsOptions } from "../lib/api.ts";
 import {
   type CaptureApplication,
   type CaptureChoices,
@@ -143,6 +143,8 @@ export function CaptureSetup({
     tools.isSuccess &&
     (tools.data.ffmpeg.state !== "ready" || tools.data.ffprobe.state !== "ready");
   const sources = useQuery(captureSourcesOptions);
+  const tags = useQuery(tagsOptions);
+  const existingTagIds = tagIds.filter((id) => tags.data?.some((tag) => tag.id === id));
   const sourceList = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusSource || !sources.isFetchedAfterMount) return undefined;
@@ -160,9 +162,10 @@ export function CaptureSetup({
   ];
   const waitingForSource =
     picked === undefined && remembered.sourceId && !sources.isFetchedAfterMount;
-  const ready = !waitingForSource && !start.isPending && !tools.isPending && !toolsMissing;
+  const ready =
+    !waitingForSource && tags.isSuccess && !start.isPending && !tools.isPending && !toolsMissing;
   const startCapture = () => {
-    if (ready) begin(chosen, { transcribe, tagIds }, onStarted);
+    if (ready) begin(chosen, { transcribe, tagIds: existingTagIds }, onStarted);
   };
 
   return (
@@ -256,6 +259,15 @@ export function CaptureSetup({
           <p role="alert" className="mt-3 text-[13px]/5 wrap-anywhere text-destructive">
             {start.error?.message ?? t("capture.tagsFailed")}
           </p>
+        ) : tags.isError ? (
+          <div className="mt-3 flex items-center gap-3">
+            <p role="alert" className="min-w-0 flex-1 text-[13px]/5 text-destructive">
+              {t("capture.tagsLoadFailed")}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void tags.refetch()}>
+              {t("tryAgain")}
+            </Button>
+          </div>
         ) : null}
       </div>
       <DialogFooter className={cn(inWindow && "flex-row items-center justify-end")}>

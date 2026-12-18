@@ -947,7 +947,15 @@ test("shows why whole-system capture could not start when tags fail to load", as
   );
   expect(bridge.callsFor("start_capture")).toHaveLength(0);
   await bridge.emit("capture-shortcut", false);
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not load tags, so capture cannot start yet.",
+  );
+  const start = page.getByRole("button", { name: "Start capturing" });
+  await expect(start).toBeDisabled();
+  await page.unroute("**/api/tags");
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(start).toBeEnabled();
 });
 
 test("does not preselect a remembered app that stopped playing since the picker last opened", async ({

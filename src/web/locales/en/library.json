@@ -189,6 +189,7 @@
     "playingNow": "Playing now",
     "sourcesFailed": "Could not list the apps playing sound.",
     "tagsFailed": "Could not load tags. Capture did not start. Try again.",
+    "tagsLoadFailed": "Could not load tags, so capture cannot start yet.",
     "supportFailed": "Could not check whether audio can be captured here. movo will check again shortly.",
     "transcribe": "Transcribe when saved",
     "start": "Start capturing",
