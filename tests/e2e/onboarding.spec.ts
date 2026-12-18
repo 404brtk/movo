@@ -15,7 +15,13 @@ const download = {
   bytes: 50_000_000,
 };
 
-async function firstStart(page: Page, transcriptionState: "missing" | "ready" = "missing") {
+async function firstStart(
+  page: Page,
+  {
+    transcriptionState = "missing",
+    ytdlpFails = false,
+  }: { transcriptionState?: "missing" | "ready"; ytdlpFails?: boolean } = {},
+) {
   const installs: string[] = [];
   let mediaTools: MediaToolsStatus = {
     ffprobe: { state: "missing" },
@@ -53,6 +59,8 @@ async function firstStart(page: Page, transcriptionState: "missing" | "ready" = 
   });
   await page.route("**/api/ytdlp/install", (route) => {
     installs.push(`${route.request().method()} ytdlp`);
+    if (ytdlpFails)
+      return route.fulfill({ status: 503, json: { error: "The yt-dlp download failed." } });
     ytdlp = { ...ytdlp, installation: downloading };
     return route.fulfill({ status: 202, json: ytdlp });
   });
@@ -120,8 +128,23 @@ test("downloads only the required parts when the extras are unchecked", async ({
   expect(installs.toSorted()).toEqual(["POST media-tools", "POST model:parakeet-ultra-q8"]);
 });
 
+test("keeps the started downloads visible when one of them fails to start", async ({ page }) => {
+  await firstStart(page, { ytdlpFails: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Download" }).click();
+
+  await expect(page.getByRole("alert")).toHaveText("The yt-dlp download failed.");
+  await expect(
+    page.getByRole("heading", { name: "What do you want to do with recordings?" }),
+  ).toBeVisible();
+  await expect(page.getByText("Downloading · 2")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back" })).toBeEnabled();
+});
+
 test("skips onboarding when transcription is already set up", async ({ page }) => {
-  await firstStart(page, "ready");
+  await firstStart(page, { transcriptionState: "ready" });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "movo" })).toHaveCount(0);

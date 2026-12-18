@@ -218,12 +218,18 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
     .filter((part) => part.state === "available");
   const totalBytes = picked.reduce((sum, part) => sum + part.bytes, 0);
   const start = useMutation({
-    mutationFn: (parts: Part[]) => Promise.all(parts.map((part) => part.install())),
-    onSuccess: () => {
+    mutationFn: async (parts: Part[]) => {
+      const results = await Promise.allSettled(parts.map((part) => part.install()));
+      const failed = results.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      );
+      if (failed) throw failed.reason;
+    },
+    onSettled: () => {
       for (const options of [mediaToolsOptions, ytdlpOptions, modelsOptions])
         void queryClient.invalidateQueries({ queryKey: options.queryKey });
-      onNext();
     },
+    onSuccess: onNext,
   });
   const loadError = media.error ?? ytdlp.error ?? models.error;
   const failure = start.error?.message ?? loadError?.message;
@@ -293,7 +299,7 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
         <span className="flex-1 text-xs text-muted-foreground tabular-nums">
           {totalBytes > 0 ? t("onboarding.total", { size: formatBytes(totalBytes) }) : null}
         </span>
-        <Button variant="ghost" size="lg" onClick={onBack}>
+        <Button variant="ghost" size="lg" disabled={start.isPending} onClick={onBack}>
           {t("onboarding.back")}
         </Button>
         <Button
