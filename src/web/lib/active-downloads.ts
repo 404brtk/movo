@@ -7,8 +7,13 @@ import {
 } from "../../shared/contracts/media-tools.ts";
 import { activeModelPhases } from "../../shared/contracts/models.ts";
 import { downloadsOptions, mediaToolsOptions, modelsOptions, ytdlpOptions } from "./api.ts";
-import { downloadProgress, downloadTitle, isActiveDownload } from "./download-view.ts";
-import { formatByteProgress, formatBytes } from "./format.ts";
+import {
+  describeDownload,
+  downloadProgress,
+  downloadTitle,
+  isActiveDownload,
+} from "./download-view.ts";
+import { formatByteProgress } from "./format.ts";
 
 export type ActiveDownload = {
   key: string;
@@ -69,9 +74,7 @@ export function useActiveDownloads() {
       detail:
         percent !== null && job.totalBytes !== null
           ? formatByteProgress(job.downloadedBytes, job.totalBytes)
-          : job.downloadedBytes > 0
-            ? formatBytes(job.downloadedBytes)
-            : "",
+          : describeDownload(job).label,
     };
   });
   const modelDownloads = (models.data?.models ?? [])

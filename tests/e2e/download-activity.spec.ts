@@ -80,7 +80,18 @@ test("lists a model and a video downloading together and opens each one's page",
 test("scrolls a long list of downloads inside the window", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 });
   await page.route("**/api/downloads", (route) =>
-    route.fulfill({ json: Array.from({ length: 12 }, runningJob) }),
+    route.fulfill({
+      json: [
+        ...Array.from({ length: 11 }, runningJob),
+        {
+          ...runningJob(),
+          status: "queued",
+          phase: "queued",
+          downloadedBytes: 0,
+          totalBytes: null,
+        },
+      ] satisfies DownloadJob[],
+    }),
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Downloading · 12" }).click();
@@ -90,4 +101,5 @@ test("scrolls a long list of downloads inside the window", async ({ page }) => {
   const last = popover.getByRole("link", { name: "Downloads" }).last();
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
+  await expect(popover.getByText("Waiting in queue")).toBeInViewport();
 });
