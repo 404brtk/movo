@@ -191,6 +191,7 @@ fn apply(app: &AppHandle, next: Mode, capture: Option<u64>) {
     if previous == next {
         return;
     }
+    let mut hidden = false;
     let result = match next {
         Mode::Hidden => window.hide(),
         Mode::Picker => {
@@ -200,22 +201,24 @@ fn apply(app: &AppHandle, next: Mode, capture: Option<u64>) {
         Mode::Pill => {
             let place = capture.is_some() && *state.placed_for.lock().unwrap() != capture;
             if previous == Mode::Picker {
-                report(window.hide());
+                let hide = window.hide();
+                hidden = hide.is_ok();
+                report(hide);
             }
             show_pill(&window, place)
         }
     };
-    let shown = result.is_ok();
+    let applied = result.is_ok();
     report(result);
-    let hidden = !shown && next != Mode::Hidden && window.hide().is_ok();
-    *state.mode.lock().unwrap() = settled_mode(previous, next, shown, hidden);
-    if shown && next == Mode::Pill && capture.is_some() {
+    let hidden = hidden || (!applied && next != Mode::Hidden && window.hide().is_ok());
+    *state.mode.lock().unwrap() = settled_mode(previous, next, applied, hidden);
+    if applied && next == Mode::Pill && capture.is_some() {
         *state.placed_for.lock().unwrap() = capture;
     }
 }
 
-pub fn settled_mode(previous: Mode, attempted: Mode, shown: bool, hidden: bool) -> Mode {
-    if shown {
+pub fn settled_mode(previous: Mode, attempted: Mode, applied: bool, hidden: bool) -> Mode {
+    if applied {
         attempted
     } else if hidden {
         Mode::Hidden
