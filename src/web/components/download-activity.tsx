@@ -66,13 +66,25 @@ export function DownloadActivity({ className }: { className?: string }) {
   if (active.length > 0)
     return (
       <Link to="/downloads" className={cn(activityButton, className)}>
-        <span
-          className={cn(
-            "size-3.5 rounded-full bg-[conic-gradient(var(--color-primary)_var(--progress),var(--color-border)_0)] [mask-image:radial-gradient(circle_4.5px,transparent_98%,black)]",
-            progress === null && "motion-safe:animate-spin",
-          )}
-          style={{ "--progress": `${progress ?? 25}%` }}
-        />
+        <svg
+          viewBox="0 0 14 14"
+          aria-hidden="true"
+          className={cn("size-3.5 -rotate-90", progress === null && "motion-safe:animate-spin")}
+        >
+          <circle cx="7" cy="7" r="5.5" fill="none" strokeWidth="2" className="stroke-highlight" />
+          <circle
+            cx="7"
+            cy="7"
+            r="5.5"
+            fill="none"
+            strokeWidth="2"
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray={100}
+            strokeDashoffset={100 - (progress ?? 25)}
+            className="stroke-primary transition-[stroke-dashoffset] duration-300 ease-snappy"
+          />
+        </svg>
         {t("downloading")}
         {progress === null
           ? receivedBytes > 0
