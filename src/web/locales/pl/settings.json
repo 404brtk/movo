@@ -28,6 +28,7 @@
   "captureShortcutUnsupported": "To środowisko nie pozwala aplikacjom ustawiać globalnych skrótów. W systemowych ustawieniach klawiatury dodaj skrót, który uruchamia to polecenie:",
   "captureShortcutCopy": "Kopiuj polecenie",
   "captureShortcutCopied": "Skopiowano",
+  "captureShortcutCopyFailed": "Nie udało się skopiować polecenia. Zaznacz je i skopiuj samodzielnie.",
   "captureShortcutLoadError": "Nie udało się wczytać skrótu przechwytywania dźwięku.",
   "whenShortcutPressed": "Po naciśnięciu skrótu",
   "shortcutAction": {

@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { Schema } from "effect";
+import { InterfaceLanguage } from "../../shared/contracts/languages.ts";
 import { tagsOptions } from "../lib/api.ts";
 import {
   type CaptureStatus,
@@ -222,7 +223,9 @@ export function CapturePanel() {
   }, [capture.start.isError]);
   useEffect(() => {
     const listener = listen("desktop-language", ({ payload }) => {
-      void i18n.changeLanguage(Schema.decodeUnknownSync(Schema.String)(payload)).catch(reportError);
+      void i18n
+        .changeLanguage(Schema.decodeUnknownSync(InterfaceLanguage)(payload))
+        .catch(reportError);
     });
     void listener.catch(reportError);
     return () => {

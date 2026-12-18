@@ -10,7 +10,7 @@ import {
   useSaveCaptureShortcut,
 } from "../lib/desktop-capture.ts";
 import { platform } from "../lib/platform.ts";
-import { shortcutKeys, shortcutLabels } from "../lib/shortcut-keys.ts";
+import { modifierLabel, shortcutKeys, shortcutLabels } from "../lib/shortcut-keys.ts";
 import { cn } from "../lib/utils.ts";
 import { Button } from "./ui/button.tsx";
 import { Shortcut } from "./ui/shortcut.tsx";
@@ -93,13 +93,18 @@ function CommandToCopy({ command }: { command: string }) {
   const { t } = useTranslation("settings");
   const copy = useMutation({ mutationFn: () => navigator.clipboard.writeText(command) });
   return (
-    <div className="mt-2 flex items-center gap-2">
+    <div className="mt-2 flex flex-wrap items-center gap-2">
       <code className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1 font-mono text-xs wrap-anywhere select-all">
         {command}
       </code>
       <Button variant="outline" size="sm" onClick={() => copy.mutate()}>
         {copy.isSuccess ? t("captureShortcutCopied") : t("captureShortcutCopy")}
       </Button>
+      {copy.isError ? (
+        <p role="alert" className="basis-full text-xs text-destructive">
+          {t("captureShortcutCopyFailed")}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -133,7 +138,7 @@ export function CaptureShortcutSettings() {
     choose: t("shortcutAction.choose"),
     system: t("shortcutAction.system"),
   };
-  const superKey = shortcutLabels("Super+KeyA", platform)[0];
+  const superKey = modifierLabel("Super", platform);
   const problem =
     pauseError?.message ??
     save.error?.message ??

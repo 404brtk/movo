@@ -34,6 +34,11 @@ export function shortcutKeys(press: ShortcutPress, platform: ShortcutPlatform) {
   return [...modifiers.filter(({ flag }) => press[flag]).map(({ name }) => name), key].join("+");
 }
 
+export const modifierLabel = (
+  name: (typeof modifiers)[number]["name"],
+  platform: ShortcutPlatform,
+) => modifiers.find((modifier) => modifier.name === name)?.[platform] ?? name;
+
 export function shortcutLabels(keys: string, platform: ShortcutPlatform) {
   const parts = keys.split("+");
   const code = parts.at(-1) ?? "";
