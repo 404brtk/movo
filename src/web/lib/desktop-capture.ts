@@ -126,7 +126,7 @@ export function useCapturePausesPlayback() {
   return status.state !== "idle" && status.state !== "failed" && status.pausesPlayback;
 }
 
-const levelHistoryLength = 40;
+const levelHistoryLength = 30;
 
 export function useCaptureLevel() {
   const [level, setLevel] = useState<{

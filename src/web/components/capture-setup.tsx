@@ -151,10 +151,9 @@ export function CaptureSetup({
     );
     return () => cancelAnimationFrame(frame);
   }, [focusSource, sources.isPending]);
-  const chosen =
-    picked === undefined
-      ? (sources.data?.find(({ id }) => id === remembered.sourceId) ?? null)
-      : picked;
+  if (picked === undefined && sources.isSuccess)
+    setPicked(sources.data.find(({ id }) => id === remembered.sourceId) ?? null);
+  const chosen = picked ?? null;
   const applications = [
     ...(sources.data ?? []),
     ...(chosen && !sources.data?.some(({ id }) => id === chosen.id) ? [chosen] : []),

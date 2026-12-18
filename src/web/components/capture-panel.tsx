@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Cancel01Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -69,11 +69,9 @@ function RecordingPill({ status }: { status: Extract<CaptureStatus, { state: "re
         >
           {elapsed}
         </p>
-        <p
-          data-tauri-drag-region=""
-          className={cn("truncate text-xs", silent ? "text-warning" : "text-muted-foreground")}
-        >
-          {silent ? t("capture.silent") : source}
+        <p data-tauri-drag-region="" className="truncate text-xs text-muted-foreground">
+          {source}
+          {silent ? <span className="text-warning"> · {t("capture.silent")}</span> : null}
         </p>
       </div>
       <LevelHistory history={history} silent={silent} />
@@ -202,14 +200,21 @@ export function CapturePanel() {
       tagIds: tagIds.filter((id) => tags.some((tag) => tag.id === id)),
     });
   });
+  const startingSystem = useRef(false);
   const openPicker = useEffectEvent((system: boolean) => {
+    if (startingSystem.current || capture.start.isPending) return;
     capture.start.reset();
     setTagsFailed(false);
     setOpenCount((count) => count + 1);
-    if (system)
-      void captureSystem().catch(() => {
+    if (!system) return;
+    startingSystem.current = true;
+    void captureSystem()
+      .catch(() => {
         setTagsFailed(true);
         void openCapturePicker().catch(reportError);
+      })
+      .finally(() => {
+        startingSystem.current = false;
       });
   });
   useEffect(() => {

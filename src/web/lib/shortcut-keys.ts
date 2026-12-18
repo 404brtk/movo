@@ -28,7 +28,7 @@ export function shortcutKeys(press: ShortcutPress, platform: ShortcutPlatform) {
   if (modifierCodes.test(press.code) || !(press.ctrlKey || press.altKey || press.metaKey))
     return null;
   const key =
-    platform === "linux" && /^[a-z]$/iu.test(press.key)
+    platform !== "mac" && /^[a-z]$/iu.test(press.key)
       ? `Key${press.key.toUpperCase()}`
       : press.code;
   return [...modifiers.filter(({ flag }) => press[flag]).map(({ name }) => name), key].join("+");

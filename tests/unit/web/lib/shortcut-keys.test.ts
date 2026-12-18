@@ -27,9 +27,11 @@ describe("capture shortcut keys", () => {
     expect(shortcutKeys(press("Digit1", { metaKey: true }), "windows")).toBe("Super+Digit1");
   });
 
-  it("registers the typed letter on X11 and the physical key on macOS", () => {
+  it("registers the typed letter on Windows and X11 and the physical key on macOS", () => {
     const azerty = { ...press("KeyQ", { ctrlKey: true, altKey: true }), key: "a" };
+    const qwertz = { ...press("KeyY", { ctrlKey: true, shiftKey: true }), key: "Z" };
     expect(shortcutKeys(azerty, "linux")).toBe("Control+Alt+KeyA");
+    expect(shortcutKeys(qwertz, "windows")).toBe("Control+Shift+KeyZ");
     expect(shortcutKeys(azerty, "mac")).toBe("Control+Alt+KeyQ");
   });
 
