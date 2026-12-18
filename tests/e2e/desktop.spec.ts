@@ -945,6 +945,7 @@ test("shows why whole-system capture could not start when tags fail to load", as
   await expect(page.getByRole("alert")).toHaveText(
     "Could not load tags. Capture did not start. Try again.",
   );
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   expect(bridge.callsFor("start_capture")).toHaveLength(0);
   await bridge.emit("capture-shortcut", false);
   await expect(page.getByRole("alert")).toHaveText(

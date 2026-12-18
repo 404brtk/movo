@@ -255,16 +255,21 @@ export function CaptureSetup({
             onClose={onClose}
           />
         ) : null}
-        {start.error || (tagsFailed && start.isIdle) ? (
+        {start.error ? (
           <p role="alert" className="mt-3 text-[13px]/5 wrap-anywhere text-destructive">
-            {start.error?.message ?? t("capture.tagsFailed")}
+            {start.error.message}
           </p>
         ) : tags.isError ? (
           <div className="mt-3 flex items-center gap-3">
             <p role="alert" className="min-w-0 flex-1 text-[13px]/5 text-destructive">
-              {t("capture.tagsLoadFailed")}
+              {tagsFailed ? t("capture.tagsFailed") : t("capture.tagsLoadFailed")}
             </p>
-            <Button variant="outline" size="sm" onClick={() => void tags.refetch()}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={tags.isFetching}
+              onClick={() => void tags.refetch()}
+            >
               {t("tryAgain")}
             </Button>
           </div>
