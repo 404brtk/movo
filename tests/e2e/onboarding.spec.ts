@@ -20,7 +20,12 @@ async function firstStart(
   {
     transcriptionState = "missing",
     ytdlpFails = false,
-  }: { transcriptionState?: "missing" | "ready"; ytdlpFails?: boolean } = {},
+    speakersCached = false,
+  }: {
+    transcriptionState?: "missing" | "ready";
+    ytdlpFails?: boolean;
+    speakersCached?: boolean;
+  } = {},
 ) {
   const installs: string[] = [];
   let mediaTools: MediaToolsStatus = {
@@ -37,10 +42,19 @@ async function firstStart(
     speakerModelId: null,
     models: realCatalog.models.map((model) => ({
       ...model,
-      state: model.role === "transcription" ? transcriptionState : "missing",
+      state:
+        model.role === "transcription"
+          ? transcriptionState
+          : speakersCached && model.id === "pyannote-wespeaker"
+            ? "ready"
+            : "missing",
       installation: idle,
     })),
   };
+  await page.route("**/api/models/speaker-labels", (route) => {
+    installs.push(`${route.request().method()} speaker-labels ${route.request().postData()}`);
+    return route.fulfill({ json: { speakerModelId: "pyannote-wespeaker" } });
+  });
   await page.route(
     (url) => url.pathname === "/api/media",
     async (route) => {
@@ -141,6 +155,22 @@ test("keeps the started downloads visible when one of them fails to start", asyn
   ).toBeVisible();
   await expect(page.getByText("Downloading · 2")).toBeVisible();
   await expect(page.getByRole("button", { name: "Back" })).toBeEnabled();
+});
+
+test("turns on speaker labels when their model is already downloaded", async ({ page }) => {
+  const installs = await firstStart(page, { speakersCached: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox", { name: /Download from links/ }).click();
+  await page.getByRole("checkbox", { name: /Tell speakers apart/ }).click();
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByRole("heading", { name: "Connect an AI model" })).toBeVisible();
+  expect(installs.toSorted()).toEqual([
+    "POST media-tools",
+    "POST model:parakeet-ultra-q8",
+    'PUT speaker-labels {"speakerModelId":"pyannote-wespeaker"}',
+  ]);
 });
 
 test("skips onboarding when transcription is already set up", async ({ page }) => {

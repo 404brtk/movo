@@ -13,8 +13,10 @@ import {
   activeModelPhases,
   type ModelCatalog,
   type ModelStatus,
+  type SpeakerModelId,
 } from "../../shared/contracts/models.ts";
 import {
+  chooseSpeakerLabels,
   installMediaTools,
   installModel,
   installYtdlp,
@@ -31,7 +33,7 @@ import { StatusIndicator } from "./status-indicator.tsx";
 import { Button } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
 
-const onboardingSpeakerModel = "pyannote-wespeaker";
+const onboardingSpeakerModel: SpeakerModelId = "pyannote-wespeaker";
 const sourceSeparator = " · ";
 
 type Part = {
@@ -90,13 +92,22 @@ function modelPart(model: ModelStatus): Part {
   };
 }
 
-const readyPart = (name: string): Part => ({
-  name,
-  state: "ready",
-  bytes: 0,
-  source: null,
-  install: () => Promise.resolve(),
-});
+function speakerParts(catalog: ModelCatalog): Part[] {
+  const model = catalog.models.find(
+    (entry) => entry.id === (catalog.speakerModelId ?? onboardingSpeakerModel),
+  );
+  if (!model) return [];
+  if (model.state !== "ready" || catalog.speakerModelId !== null) return [modelPart(model)];
+  return [
+    {
+      name: model.name,
+      state: "available",
+      bytes: 0,
+      source: null,
+      install: () => chooseSpeakerLabels({ speakerModelId: onboardingSpeakerModel }),
+    },
+  ];
+}
 
 function setupTiles(
   media: Parameters<typeof toolPart>[1] & { ffmpeg: ToolAvailability; ffprobe: ToolAvailability },
@@ -104,7 +115,6 @@ function setupTiles(
   catalog: ModelCatalog,
 ): Tile[] {
   const transcription = catalog.models.find((model) => model.role === "transcription");
-  const speakers = catalog.models.find((model) => model.id === onboardingSpeakerModel);
   return [
     {
       id: "transcribe",
@@ -125,12 +135,7 @@ function setupTiles(
       id: "speakers",
       icon: UserMultipleIcon,
       required: false,
-      parts:
-        catalog.speakerModelId !== null
-          ? [readyPart(speakers?.name ?? catalog.speakerModelId)]
-          : speakers
-            ? [modelPart(speakers)]
-            : [],
+      parts: speakerParts(catalog),
     },
   ];
 }
