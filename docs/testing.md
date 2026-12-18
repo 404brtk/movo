@@ -52,6 +52,8 @@ On pull requests and pushes to `main`, the Ubuntu and Windows checks run in para
 
 The [Docker workflow](../.github/workflows/docker.yml) builds the standard and CUDA images on pull requests, pushes to `main` and published releases. Image builds use `tooling/install-media-tools.ts` for FFmpeg/FFprobe and its `--yt-dlp` mode for the downloader. Both verify the pinned packages. CI checks the NVIDIA Compose override without requesting an actual GPU.
 
+To recover a failed publication, open **Actions → Docker → Run workflow** on `main` and enter a published stable tag such as `v0.3.0`. Both variants build independently from that tag using the install script from the dispatch commit. The installer reports network errors on stderr and tries up to three times. Only the latest stable release updates the floating `latest` and `cuda` tags.
+
 Each job imports `speech.wav` into the previous stable image, starts the candidate on the same volume, compares the stored bytes and imports `tone.wav`. With no previous release or only the pre-Docker release `v0.1.0`, CI recreates the candidate container instead. The CPU probe checks engine loading without model weights. Verify real inference separately by importing `speech.wav` with transcription enabled and checking the reported device on the target hardware.
 
 There is no blanket coverage percentage. Add assertions where behavior and risk justify them. Do not add skipped tests, empty test suites or permissive assertions to satisfy a gate. Prefer adding a focused test over expanding a broad mock harness.

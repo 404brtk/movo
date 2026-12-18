@@ -6,13 +6,19 @@ on:
     branches: [main]
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable release tag (e.g. v0.3.0)
+        required: true
+        type: string
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: docker-${{ github.ref }}
+  group: docker-${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,6 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
+      fail-fast: false
       matrix:
         include:
           - target: standard
@@ -30,13 +37,31 @@ jobs:
             suffix: -cuda
     env:
       MOVO_TAG: ${{ matrix.tag }}
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
     defaults:
       run:
         shell: bash
     steps:
+      - name: Validate manual release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" |
+            jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == false'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
           persist-credentials: false
+      - name: Use the build installer from the dispatch commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" == "v$(jq -er .version package.json)" ]]
+          gh api "repos/$GITHUB_REPOSITORY/contents/tooling/install-media-tools.ts?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > tooling/install-media-tools.ts
       - name: Build the Compose image
         timeout-minutes: 15
         run: |
@@ -46,16 +71,17 @@ jobs:
           fi
           docker build --target "${{ matrix.target }}" --tag "$(docker compose config --images)" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
       - name: Verify import and upgrade from the previous stable release
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ github.event.release.id }}
         run: |
-          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg current "$RELEASE_ID" '
-            map(select(.draft == false and .prerelease == false and (.id | tostring) != $current))
-            | max_by(.published_at) | .tag_name // empty')
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -rs --arg current "$RELEASE_TAG" '
+            add | sort_by(.published_at)
+            | .[:(map(.tag_name) | index($current) // length)]
+            | map(select(.draft == false and .prerelease == false))
+            | last.tag_name // empty')
           start_tag=$MOVO_TAG
           if [[ -n "$previous" && "$previous" != v0.1.0 ]]; then
             start_tag="${previous#v}${{ matrix.suffix }}"
@@ -73,16 +99,19 @@ jobs:
       - if: failure()
         run: docker compose logs
       - name: Publish stable release
-        if: github.event_name == 'release' && !github.event.release.prerelease
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.prerelease)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(jq -er .version package.json)
-          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          [[ "$RELEASE_TAG" == "v$version" ]]
           version="$version${{ matrix.suffix }}"
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker tag "$(docker compose config --images)" "$image:$version"
-          docker tag "$image:$version" "$image:$MOVO_TAG"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$image:$version"
-          docker push "$image:$MOVO_TAG"
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$RELEASE_TAG" == "$latest" ]]; then
+            docker tag "$image:$version" "$image:$MOVO_TAG"
+            docker push "$image:$MOVO_TAG"
+          fi
