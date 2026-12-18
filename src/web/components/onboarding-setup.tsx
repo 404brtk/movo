@@ -168,7 +168,7 @@ function TileCard({
   const Element = pressable ? "label" : "div";
   return (
     <Element
-      data-checked={checked ? "" : undefined}
+      data-checked={checked || ready ? "" : undefined}
       className={cn(
         tileClassName,
         pressable && pressableTileClassName,
@@ -254,11 +254,7 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
               key={tile.id}
               tile={tile}
               order={order}
-              checked={
-                tile.required ||
-                chosen.has(tile.id) ||
-                tile.parts.every((part) => part.state === "ready")
-              }
+              checked={tile.required || chosen.has(tile.id)}
               onToggle={() =>
                 setChosen((current) => {
                   const next = new Set(current);
