@@ -40,10 +40,6 @@ pub fn parse(keys: &str) -> Option<Shortcut> {
         .then_some(shortcut)
 }
 
-fn supported() -> bool {
-    !(cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some())
-}
-
 trait Bindings {
     fn bind(&self, keys: Option<&str>) -> Availability;
     fn release(&self, keys: Option<&str>) -> Result<(), Value>;
@@ -147,7 +143,7 @@ pub fn setup(app: &AppHandle) {
             }
         })
         .build();
-    let availability = if !supported() {
+    let availability = if crate::frame::wayland() {
         Availability::Unsupported
     } else if let Err(error) = app.plugin(plugin) {
         eprintln!("Global shortcuts are unavailable: {error}");

@@ -72,10 +72,6 @@ impl CapturePanel {
     }
 }
 
-fn floats() -> bool {
-    !(cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some())
-}
-
 pub fn next_mode(current: Mode, status: &Status, floats: bool, main_in_front: bool) -> Mode {
     match status {
         Status::Recording { .. } | Status::Saving { .. } if floats && !main_in_front => Mode::Pill,
@@ -209,19 +205,22 @@ fn apply(app: &AppHandle, next: Mode, capture: Option<u64>) {
             show_pill(&window, place)
         }
     };
-    match result {
-        Ok(()) => {
-            *state.mode.lock().unwrap() = next;
-            if next == Mode::Pill && capture.is_some() {
-                *state.placed_for.lock().unwrap() = capture;
-            }
-        }
-        Err(error) => {
-            report(Err(error));
-            if next != Mode::Hidden && window.hide().is_ok() {
-                *state.mode.lock().unwrap() = Mode::Hidden;
-            }
-        }
+    let shown = result.is_ok();
+    report(result);
+    let hidden = !shown && next != Mode::Hidden && window.hide().is_ok();
+    *state.mode.lock().unwrap() = settled_mode(previous, next, shown, hidden);
+    if shown && next == Mode::Pill && capture.is_some() {
+        *state.placed_for.lock().unwrap() = capture;
+    }
+}
+
+pub fn settled_mode(previous: Mode, attempted: Mode, shown: bool, hidden: bool) -> Mode {
+    if shown {
+        attempted
+    } else if hidden {
+        Mode::Hidden
+    } else {
+        previous
     }
 }
 
@@ -236,7 +235,12 @@ pub fn follow(app: &AppHandle) {
         };
         apply(
             &handle,
-            next_mode(current, &status, floats(), main_in_front(&handle)),
+            next_mode(
+                current,
+                &status,
+                !crate::frame::wayland(),
+                main_in_front(&handle),
+            ),
             capture,
         );
     }));

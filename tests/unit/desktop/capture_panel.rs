@@ -64,3 +64,26 @@ fn keeps_an_open_picker_until_the_capture_records_and_never_opens_it_by_itself()
     assert_eq!(next_mode(Mode::Pill, &failed, true, false), Mode::Hidden);
     assert_eq!(next_mode(Mode::Picker, &failed, true, false), Mode::Hidden);
 }
+
+#[test]
+fn lets_a_failed_transition_be_tried_again() {
+    assert_eq!(
+        settled_mode(Mode::Hidden, Mode::Pill, true, false),
+        Mode::Pill
+    );
+    assert_eq!(
+        settled_mode(Mode::Picker, Mode::Pill, false, true),
+        Mode::Hidden
+    );
+    assert_eq!(
+        settled_mode(Mode::Hidden, Mode::Picker, false, false),
+        Mode::Hidden
+    );
+    assert_eq!(
+        settled_mode(Mode::Pill, Mode::Hidden, false, false),
+        Mode::Pill
+    );
+    for previous in [Mode::Hidden, Mode::Picker] {
+        assert_ne!(settled_mode(previous, Mode::Pill, false, false), Mode::Pill);
+    }
+}
