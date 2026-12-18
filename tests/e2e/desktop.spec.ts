@@ -950,6 +950,31 @@ test("shows why whole-system capture could not start when tags fail to load", as
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("does not preselect a remembered app that stopped playing since the picker last opened", async ({
+  page,
+}) => {
+  let sources = [{ id: "4242", name: "Spotify", icon: null }];
+  const bridge = await desktop(page, {
+    capture_sources: () => sources,
+    capture_panel_ready: () => undefined,
+  });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "movo.capture.choices",
+      JSON.stringify({ sourceId: "4242", transcribe: false, tagIds: [] }),
+    ),
+  );
+  await page.goto("/capture");
+  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await bridge.emit("capture-shortcut", false);
+  await expect(page.getByRole("radio", { name: "Spotify" })).toBeChecked();
+
+  sources = [];
+  await bridge.emit("capture-shortcut", false);
+  await expect(page.getByRole("radio", { name: "Whole system" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Spotify" })).toHaveCount(0);
+});
+
 test("starts one whole-system capture when the shortcut repeats while tags load", async ({
   page,
 }) => {

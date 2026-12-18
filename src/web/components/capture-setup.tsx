@@ -145,20 +145,21 @@ export function CaptureSetup({
   const sources = useQuery(captureSourcesOptions);
   const sourceList = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!focusSource || sources.isPending) return undefined;
+    if (!focusSource || !sources.isFetchedAfterMount) return undefined;
     const frame = requestAnimationFrame(() =>
       sourceList.current?.querySelector<HTMLElement>('[role="radio"][data-checked]')?.focus(),
     );
     return () => cancelAnimationFrame(frame);
-  }, [focusSource, sources.isPending]);
-  if (picked === undefined && sources.isSuccess)
+  }, [focusSource, sources.isFetchedAfterMount]);
+  if (picked === undefined && sources.isSuccess && sources.isFetchedAfterMount)
     setPicked(sources.data.find(({ id }) => id === remembered.sourceId) ?? null);
   const chosen = sources.data?.find(({ id }) => id === picked?.id) ?? picked ?? null;
   const applications = [
     ...(sources.data ?? []),
     ...(chosen && !sources.data?.some(({ id }) => id === chosen.id) ? [chosen] : []),
   ];
-  const waitingForSource = picked === undefined && remembered.sourceId && sources.isPending;
+  const waitingForSource =
+    picked === undefined && remembered.sourceId && !sources.isFetchedAfterMount;
   const ready = !waitingForSource && !start.isPending && !tools.isPending && !toolsMissing;
   const startCapture = () => {
     if (ready) begin(chosen, { transcribe, tagIds }, onStarted);
