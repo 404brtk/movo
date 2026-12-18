@@ -134,7 +134,7 @@ function setupTiles(
     {
       id: "speakers",
       icon: UserMultipleIcon,
-      required: false,
+      required: catalog.speakerModelId !== null,
       parts: speakerParts(catalog),
     },
   ];

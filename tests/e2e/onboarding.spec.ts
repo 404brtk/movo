@@ -21,10 +21,12 @@ async function firstStart(
     transcriptionState = "missing",
     ytdlpFails = false,
     speakersCached = false,
+    speakersSaved = false,
   }: {
     transcriptionState?: "missing" | "ready";
     ytdlpFails?: boolean;
     speakersCached?: boolean;
+    speakersSaved?: boolean;
   } = {},
 ) {
   const installs: string[] = [];
@@ -39,7 +41,7 @@ async function firstStart(
   const realCatalog = Schema.decodeUnknownSync(ModelCatalog)(await real.json());
   let catalog: ModelCatalog = {
     ...realCatalog,
-    speakerModelId: null,
+    speakerModelId: speakersSaved ? "pyannote-wespeaker" : null,
     models: realCatalog.models.map((model) => ({
       ...model,
       state:
@@ -170,6 +172,22 @@ test("turns on speaker labels when their model is already downloaded", async ({ 
     "POST media-tools",
     "POST model:parakeet-ultra-q8",
     'PUT speaker-labels {"speakerModelId":"pyannote-wespeaker"}',
+  ]);
+});
+
+test("downloads the saved speaker model again when its files are gone", async ({ page }) => {
+  const installs = await firstStart(page, { speakersSaved: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox", { name: /Download from links/ }).click();
+  await expect(page.getByRole("checkbox", { name: /Tell speakers apart/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByRole("heading", { name: "Connect an AI model" })).toBeVisible();
+  expect(installs.toSorted()).toEqual([
+    "POST media-tools",
+    "POST model:parakeet-ultra-q8",
+    "POST model:pyannote-wespeaker",
   ]);
 });
 
