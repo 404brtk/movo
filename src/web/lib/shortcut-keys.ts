@@ -10,7 +10,8 @@ const modifiers = [
   { name: "Super", flag: "metaKey", mac: "⌘", windows: "Win", linux: "Super" },
 ] as const;
 
-const arrows: Record<string, string> = {
+const keyLabels: Record<string, string> = {
+  Slash: "/",
   ArrowUp: "↑",
   ArrowDown: "↓",
   ArrowLeft: "←",
@@ -33,10 +34,17 @@ export function shortcutLabels(keys: string, platform: ShortcutPlatform) {
   const code = parts.at(-1) ?? "";
   return [
     ...modifiers.filter(({ name }) => parts.includes(name)).map((modifier) => modifier[platform]),
-    arrows[code] ??
+    keyLabels[code] ??
       code
         .replace(/^Key(?=[A-Z]$)/u, "")
         .replace(/^Digit(?=\d$)/u, "")
         .replace(/^Numpad/u, "Num "),
   ];
+}
+
+export function ariaShortcut(keys: string) {
+  return keys
+    .replace("Super+", "Meta+")
+    .replace(/Key([A-Z])$/u, "$1")
+    .replace(/Slash$/u, "/");
 }

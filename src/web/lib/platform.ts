@@ -1,8 +1,8 @@
-export const isMac = /Mac|iPhone|iPad/u.test(globalThis.navigator?.userAgent ?? "");
+import { shortcutPlatform } from "./shortcut-keys.ts";
 
-export const modifierKey = isMac ? "⌘" : "Ctrl";
-
-export const shortcutLabel = (key: string) => (isMac ? `⌘${key}` : `${modifierKey}+${key}`);
+export const platform = shortcutPlatform(globalThis.navigator?.userAgent ?? "");
+export const isMac = platform === "mac";
+export const primaryModifier = isMac ? "Super" : "Control";
 
 export type KeyPress = Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">;
 

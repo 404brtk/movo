@@ -107,7 +107,6 @@
   "localGroup": "{{name}} · na tym komputerze",
   "networkGroup": "{{name}} · w Twojej sieci",
   "chooseModel": "Wybierz model",
-  "chooseShortcut": "Wybierz model ({{modelShortcutLabel}})",
   "onComputer": "Na tym komputerze",
   "findModel": "Znajdź model",
   "disconnected": "Nie podłączono jeszcze żadnego modelu.",

@@ -9,13 +9,12 @@ import {
   pauseCaptureShortcut,
   useSaveCaptureShortcut,
 } from "../lib/desktop-capture.ts";
-import { shortcutKeys, shortcutLabels, shortcutPlatform } from "../lib/shortcut-keys.ts";
+import { platform } from "../lib/platform.ts";
+import { shortcutKeys, shortcutLabels } from "../lib/shortcut-keys.ts";
 import { cn } from "../lib/utils.ts";
 import { Button } from "./ui/button.tsx";
-import { Kbd } from "./ui/kbd.tsx";
+import { Shortcut } from "./ui/shortcut.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
-
-const platform = shortcutPlatform(navigator.userAgent);
 
 function ShortcutRecorder({
   shortcut,
@@ -50,7 +49,7 @@ function ShortcutRecorder({
         aria-busy={save.isPending}
         disabled={save.isPending}
         className={cn(
-          "flex h-9 w-full items-center gap-1 rounded-[9px] border border-input bg-background pr-9 pl-2.5 text-left text-[13px] shadow-field transition-[border-color,box-shadow] outline-none hover:border-border-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:opacity-45",
+          "flex h-9 w-full items-center rounded-[9px] border border-input bg-background pr-9 pl-2.5 text-left text-[13px] shadow-field transition-[border-color,box-shadow] outline-none hover:border-border-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:opacity-45",
           recording && "border-ring ring-3 ring-ring/20 hover:border-ring",
         )}
         onClick={() => record(!recording)}
@@ -74,11 +73,7 @@ function ShortcutRecorder({
             />
           </span>
         ) : shortcut.keys ? (
-          labels.map((label) => (
-            <Kbd key={label} className="h-[22px] min-w-[22px] rounded-md px-1.5 text-[11.5px]">
-              {label}
-            </Kbd>
-          ))
+          <Shortcut keys={shortcut.keys} size="md" />
         ) : (
           <span className="text-muted-foreground">{t("captureShortcutSet")}</span>
         )}

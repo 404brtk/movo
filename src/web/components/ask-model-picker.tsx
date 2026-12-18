@@ -19,8 +19,11 @@ import { Spinner } from "./spinner.tsx";
 import { buttonVariants } from "./ui/button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
 import { openChevron } from "./menu-icon.tsx";
+import { ariaShortcut } from "../lib/shortcut-keys.ts";
+import { Shortcut } from "./ui/shortcut.tsx";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
 
-export const modelShortcutLabel = isMac ? "⌘⌥/" : "Ctrl+Alt+/";
+const modelShortcut = isMac ? "Alt+Super+Slash" : "Control+Alt+Slash";
 const isModelShortcut = (event: KeyboardEvent) =>
   event.code === "Slash" && event.altKey && pressesModifier(event);
 const foldedGroupSize = 8;
@@ -143,27 +146,36 @@ export function ModelPicker({
           />
         </PopoverTrigger>
       ) : (
-        <PopoverTrigger
-          disabled={disabled}
-          title={t("chooseShortcut", { modelShortcutLabel })}
-          className="inline-flex h-7 max-w-[220px] min-w-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45 aria-expanded:bg-muted aria-expanded:text-foreground"
-        >
-          {local ? (
-            <HugeiconsIcon
-              icon={LaptopIcon}
-              size={14}
-              aria-label={t("onComputer")}
-              className="shrink-0"
-            />
-          ) : null}
-          <span className="truncate">{value?.modelName ?? t("chooseModel")}</span>
-          <HugeiconsIcon
-            icon={ArrowDown01Icon}
-            size={14}
-            aria-hidden="true"
-            className={cn("shrink-0", openChevron)}
-          />
-        </PopoverTrigger>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger
+              render={<PopoverTrigger disabled={disabled} />}
+              disabled={disabled}
+              aria-keyshortcuts={ariaShortcut(modelShortcut)}
+              className="inline-flex h-7 max-w-[220px] min-w-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45 aria-expanded:bg-muted aria-expanded:text-foreground"
+            >
+              {local ? (
+                <HugeiconsIcon
+                  icon={LaptopIcon}
+                  size={14}
+                  aria-label={t("onComputer")}
+                  className="shrink-0"
+                />
+              ) : null}
+              <span className="truncate">{value?.modelName ?? t("chooseModel")}</span>
+              <HugeiconsIcon
+                icon={ArrowDown01Icon}
+                size={14}
+                aria-hidden="true"
+                className={cn("shrink-0", openChevron)}
+              />
+            </TooltipTrigger>
+            <TooltipContent>
+              {t("chooseModel")}
+              <Shortcut keys={modelShortcut} className="ml-1.5" />
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       )}
       <PopoverContent
         align={field ? "end" : "start"}

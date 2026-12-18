@@ -1,3 +1,4 @@
+import { EditorShortcuts } from "./editor-shortcuts.tsx";
 import { jobError } from "../lib/errors.ts";
 import i18n from "../i18n.ts";
 import { useTranslation } from "react-i18next";
@@ -433,9 +434,10 @@ function TranslatedSummaryEditor({
           {save.error.message}
         </p>
       ) : null}
-      <div className="mt-2 flex items-center gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Button
           type="submit"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
           size="sm"
           disabled={save.isPending || incomplete}
           aria-busy={save.isPending}
@@ -446,8 +448,8 @@ function TranslatedSummaryEditor({
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           {t("cancel")}
         </Button>
-        <span className="ml-auto text-xs text-muted-foreground pointer-coarse:hidden">
-          {t("shortcut")}
+        <span className="ml-auto text-xs text-muted-foreground">
+          <EditorShortcuts />
         </span>
       </div>
     </form>
@@ -629,16 +631,22 @@ function SummaryEditor({
           {error}
         </p>
       ) : null}
-      <div className="mt-2 flex items-center gap-1.5">
-        <Button type="submit" size="sm" disabled={save.isPending} aria-busy={save.isPending}>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Button
+          type="submit"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          size="sm"
+          disabled={save.isPending}
+          aria-busy={save.isPending}
+        >
           {save.isPending ? <Spinner /> : null}
           {t("save")}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           {t("cancel")}
         </Button>
-        <span className="ml-auto text-xs text-muted-foreground pointer-coarse:hidden">
-          {t("shortcut")}
+        <span className="ml-auto text-xs text-muted-foreground">
+          <EditorShortcuts />
         </span>
       </div>
     </form>

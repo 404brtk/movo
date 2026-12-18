@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowDown01Icon, ArrowUp01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import type { StepDirection } from "../lib/match-stepper.ts";
-import { nextMatchLabel, previousMatchLabel } from "../lib/transcript-shortcuts.ts";
+import { Shortcut } from "./ui/shortcut.tsx";
 import { Button } from "./ui/button.tsx";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
 
@@ -24,6 +24,7 @@ function StepButton({
       <TooltipTrigger
         render={<Button variant="ghost" size="icon" />}
         aria-label={label}
+        aria-keyshortcuts={shortcut}
         disabled={!steppable}
         onClick={onStep}
       >
@@ -31,7 +32,7 @@ function StepButton({
       </TooltipTrigger>
       <TooltipContent>
         {label}
-        <span className="ml-1.5 text-background/60 tabular-nums">{shortcut}</span>
+        <Shortcut keys={shortcut} className="ml-1.5" />
       </TooltipContent>
     </Tooltip>
   );
@@ -50,14 +51,14 @@ export function MatchStepper({
       <div className="flex">
         <StepButton
           label={t("previousMatch")}
-          shortcut={previousMatchLabel}
+          shortcut="Shift+Enter"
           icon={ArrowUp01Icon}
           steppable={steppable}
           onStep={() => onStep(-1)}
         />
         <StepButton
           label={t("nextMatch")}
-          shortcut={nextMatchLabel}
+          shortcut="Enter"
           icon={ArrowDown01Icon}
           steppable={steppable}
           onStep={() => onStep(1)}

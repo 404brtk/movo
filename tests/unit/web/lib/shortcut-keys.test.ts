@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ariaShortcut,
   shortcutKeys,
   shortcutLabels,
   shortcutPlatform,
@@ -47,4 +48,12 @@ describe("capture shortcut keys", () => {
     expect(shortcutPlatform("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
     expect(shortcutPlatform("Mozilla/5.0 (X11; Linux x86_64)")).toBe("linux");
   });
+});
+
+it("uses key values and Meta for accessible shortcuts", () => {
+  expect(ariaShortcut("Control+KeyF")).toBe("Control+F");
+  expect(ariaShortcut("Shift+Super+KeyH")).toBe("Shift+Meta+H");
+  expect(ariaShortcut("Alt+Super+Slash")).toBe("Alt+Meta+/");
+  expect(ariaShortcut("Control+Enter")).toBe("Control+Enter");
+  expect(shortcutLabels("Alt+Super+Slash", "mac")).toEqual(["\u2325", "\u2318", "/"]);
 });

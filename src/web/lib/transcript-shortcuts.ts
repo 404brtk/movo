@@ -1,24 +1,18 @@
-import { isMac, type KeyPress, pressesModifier } from "./platform.ts";
+import { isMac, type KeyPress, pressesModifier, primaryModifier } from "./platform.ts";
 
 export interface Shortcut {
-  label: string;
   keys: string;
   matches: (event: KeyPress) => boolean;
 }
 
 export const searchShortcut: Shortcut = {
-  label: isMac ? "⌘F" : "Ctrl+F",
-  keys: isMac ? "Meta+F" : "Control+F",
+  keys: `${primaryModifier}+KeyF`,
   matches: (event) =>
     event.code === "KeyF" && pressesModifier(event) && !event.shiftKey && !event.altKey,
 };
 
-export const nextMatchLabel = isMac ? "↩" : "Enter";
-export const previousMatchLabel = isMac ? "⇧↩" : "Shift+Enter";
-
 export const replaceShortcut: Shortcut = {
-  label: isMac ? "⇧⌘H" : "Ctrl+H",
-  keys: isMac ? "Shift+Meta+H" : "Control+H",
+  keys: isMac ? "Shift+Super+KeyH" : "Control+KeyH",
   matches: (event) =>
     event.code === "KeyH" && pressesModifier(event) && event.shiftKey === isMac && !event.altKey,
 };

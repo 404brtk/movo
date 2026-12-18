@@ -107,7 +107,6 @@
   "localGroup": "{{name}} · on this computer",
   "networkGroup": "{{name}} · your network",
   "chooseModel": "Choose a model",
-  "chooseShortcut": "Choose a model ({{modelShortcutLabel}})",
   "onComputer": "On this computer",
   "findModel": "Find a model",
   "disconnected": "No model is connected yet.",

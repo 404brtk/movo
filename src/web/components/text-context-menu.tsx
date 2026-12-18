@@ -8,7 +8,9 @@ import {
 import type { IconSvgElement } from "@hugeicons/react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { shortcutLabel } from "../lib/platform.ts";
+import { ariaShortcut } from "../lib/shortcut-keys.ts";
+import { Shortcut } from "./ui/shortcut.tsx";
+import { primaryModifier } from "../lib/platform.ts";
 import {
   runTextCommand,
   type TextCommand,
@@ -25,18 +27,33 @@ type Request = { target: TextTarget; anchor: { getBoundingClientRect: () => DOMR
 const commands: readonly {
   command: TextCommand;
   icon: IconSvgElement;
-  key: string;
+  keys: string;
   enabled: (target: TextTarget) => boolean;
 }[] = [
   {
     command: "cut",
     icon: Scissor01Icon,
-    key: "X",
+    keys: `${primaryModifier}+KeyX`,
     enabled: (target) => target.editable && target.selected,
   },
-  { command: "copy", icon: Copy01Icon, key: "C", enabled: (target) => target.selected },
-  { command: "paste", icon: ClipboardPasteIcon, key: "V", enabled: (target) => target.editable },
-  { command: "selectAll", icon: TextSelectIcon, key: "A", enabled: () => true },
+  {
+    command: "copy",
+    icon: Copy01Icon,
+    keys: `${primaryModifier}+KeyC`,
+    enabled: (target) => target.selected,
+  },
+  {
+    command: "paste",
+    icon: ClipboardPasteIcon,
+    keys: `${primaryModifier}+KeyV`,
+    enabled: (target) => target.editable,
+  },
+  {
+    command: "selectAll",
+    icon: TextSelectIcon,
+    keys: `${primaryModifier}+KeyA`,
+    enabled: () => true,
+  },
 ];
 
 export function TextContextMenu() {
@@ -71,16 +88,19 @@ export function TextContextMenu() {
           finalFocus={() => request.target.element ?? true}
           className="w-[212px]"
         >
-          {commands.map(({ command, icon, key, enabled }) => (
+          {commands.map(({ command, icon, keys, enabled }) => (
             <DropdownMenuItem
               key={command}
+              aria-keyshortcuts={ariaShortcut(keys)}
               disabled={!enabled(request.target)}
               className={command === "selectAll" ? "mt-1" : undefined}
               onClick={() => run(request.target, command)}
             >
               <MenuIcon icon={icon} />
               {t(`text.${command}`)}
-              <DropdownMenuShortcut aria-hidden="true">{shortcutLabel(key)}</DropdownMenuShortcut>
+              <DropdownMenuShortcut>
+                <Shortcut keys={keys} />
+              </DropdownMenuShortcut>
             </DropdownMenuItem>
           ))}
         </ContextMenuContent>

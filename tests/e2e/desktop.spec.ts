@@ -560,7 +560,18 @@ test("replaces the browser menu with text commands in fields and selected text",
   await links.fill("https://example.com/first");
   await links.selectText();
   await links.click({ button: "right" });
-  await expect(items).toHaveText(["CutCtrl+X", "CopyCtrl+C", "PasteCtrl+V", "Select allCtrl+A"]);
+  await expect(items).toHaveCount(4);
+  for (const [command, key] of Object.entries({
+    Cut: "X",
+    Copy: "C",
+    Paste: "V",
+    "Select all": "A",
+  })) {
+    const item = menu.getByRole("menuitem", { name: command, exact: true });
+    await expect(item.locator("kbd")).toHaveText(["Ctrl", key]);
+    await expect(item).toHaveAttribute("aria-keyshortcuts", `Control+${key}`);
+  }
+
   await menu.getByRole("menuitem", { name: "Copy" }).click();
   await expect(menu).toHaveCount(0);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -990,6 +1001,7 @@ test("records, replaces and removes the capture shortcut and explains a taken or
   await page.keyboard.press("Control+Alt+Shift+KeyR");
   const change = page.getByRole("button", { name: "Change shortcut, now Ctrl Alt Shift R" });
   await expect(change).toBeVisible();
+  await expect(change.locator("kbd")).toHaveText(["Ctrl", "Alt", "Shift", "R"]);
   expect(bridge.callsFor("pause_capture_shortcut")).toEqual([{ paused: true }, { paused: false }]);
   expect(bridge.callsFor("set_capture_shortcut")).toEqual([
     { shortcut: { keys: "Control+Alt+Shift+KeyR", capturesSystem: false } },

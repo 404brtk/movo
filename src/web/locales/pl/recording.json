@@ -110,7 +110,6 @@
   "editTranslatedSummary": "Edytuj podsumowanie ({{language}})",
   "keyPoint": "Najważniejszy punkt {{index}}",
   "save": "Zapisz",
-  "shortcut": "Ctrl+Enter zapisuje · Esc anuluje",
   "invalidPointTime": "Dla każdego punktu podaj czas w obrębie nagrania, np. 1:05.",
   "missingSummary": "Napisz podsumowanie lub usuń je z menu.",
   "editSummary": "Edytuj podsumowanie",

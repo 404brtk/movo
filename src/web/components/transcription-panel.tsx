@@ -45,7 +45,8 @@ import {
   TranscribingCard,
 } from "./transcription-state.tsx";
 import { Button } from "./ui/button.tsx";
-import { Kbd } from "./ui/kbd.tsx";
+import { ariaShortcut } from "../lib/shortcut-keys.ts";
+import { Shortcut } from "./ui/shortcut.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
 
@@ -225,7 +226,7 @@ function TranscriptView({
                     ref={returnFocus === "search" ? focusPinned : undefined}
                     variant="toggle"
                     size="sm"
-                    aria-keyshortcuts={searchShortcut.keys}
+                    aria-keyshortcuts={ariaShortcut(searchShortcut.keys)}
                     className="max-sm:w-7 max-sm:px-0"
                     onClick={() => open("search")}
                   >
@@ -235,9 +236,7 @@ function TranscriptView({
                       aria-hidden="true"
                     />
                     <span className="max-sm:sr-only">{t("search")}</span>
-                    <Kbd aria-hidden="true" className="ml-0.5 max-sm:hidden">
-                      {searchShortcut.label}
-                    </Kbd>
+                    <Shortcut keys={searchShortcut.keys} className="ml-0.5 max-sm:hidden" />
                   </Button>
                 ) : null}
                 {canReplace ? (
@@ -248,7 +247,7 @@ function TranscriptView({
                         render={
                           <Button variant="toggle" size="sm" className="max-sm:w-7 max-sm:px-0" />
                         }
-                        aria-keyshortcuts={replaceShortcut.keys}
+                        aria-keyshortcuts={ariaShortcut(replaceShortcut.keys)}
                         onClick={() => open("replace")}
                       >
                         <HugeiconsIcon
@@ -260,9 +259,7 @@ function TranscriptView({
                       </TooltipTrigger>
                       <TooltipContent>
                         {t("findReplace")}
-                        <span className="ml-1.5 text-background/60 tabular-nums">
-                          {replaceShortcut.label}
-                        </span>
+                        <Shortcut keys={replaceShortcut.keys} className="ml-1.5" />
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>

@@ -13,7 +13,7 @@ const press = (code: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({
 
 describe("transcript shortcuts outside macOS", () => {
   it("opens search with Ctrl+F only", () => {
-    expect(searchShortcut.label).toBe("Ctrl+F");
+    expect(searchShortcut.keys).toBe("Control+KeyF");
     expect(searchShortcut.matches(press("KeyF", { ctrlKey: true }))).toBe(true);
     expect(searchShortcut.matches(press("KeyF", { metaKey: true }))).toBe(false);
     expect(searchShortcut.matches(press("KeyF", { ctrlKey: true, shiftKey: true }))).toBe(false);
@@ -22,7 +22,7 @@ describe("transcript shortcuts outside macOS", () => {
   });
 
   it("opens find and replace with Ctrl+H, not with Shift", () => {
-    expect(replaceShortcut.label).toBe("Ctrl+H");
+    expect(replaceShortcut.keys).toBe("Control+KeyH");
     expect(replaceShortcut.matches(press("KeyH", { ctrlKey: true }))).toBe(true);
     expect(replaceShortcut.matches(press("KeyH", { ctrlKey: true, shiftKey: true }))).toBe(false);
     expect(replaceShortcut.matches(press("KeyH"))).toBe(false);
