@@ -5,6 +5,7 @@ import { ModelCatalog } from "../../src/shared/contracts/models.ts";
 import { onboardingKey } from "../../src/web/lib/onboarding-key.ts";
 
 test.use({ storageState: { cookies: [], origins: [] } });
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 const idle = { phase: "idle", downloadedBytes: 0, error: null } as const;
 const downloading = { phase: "downloading", downloadedBytes: 1024, error: null } as const;
