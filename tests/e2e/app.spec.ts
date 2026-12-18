@@ -14,6 +14,21 @@ test("starts without model weights and connects to the local service", async ({ 
   expect(pageErrors).toEqual([]);
 });
 
+test("prevents stale app pages after an update", async ({ request }) => {
+  for (const path of [
+    "/",
+    "/index.html",
+    "/?version=0.3.1",
+    "/capture?version=0.3.1",
+    "/settings",
+  ]) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("text/html");
+    expect(response.headers()["cache-control"]).toBe("no-store");
+  }
+});
+
 test("keeps missing API routes separate from the single-page fallback", async ({ request }) => {
   const response = await request.get("/api/missing");
   expect(response.status()).toBe(404);

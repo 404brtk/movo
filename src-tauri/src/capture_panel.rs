@@ -80,12 +80,13 @@ pub fn next_mode(current: Mode, status: &Status, floats: bool, main_in_front: bo
     }
 }
 
-pub fn create(app: &AppHandle, url: &Url) -> Result<(), Box<dyn std::error::Error>> {
+pub fn create(app: &AppHandle, mut url: Url) -> Result<(), Box<dyn std::error::Error>> {
+    url.set_path("/capture");
     let origin = url.origin();
     let window = crate::frame::webview(WebviewWindowBuilder::new(
         app,
         LABEL,
-        WebviewUrl::External(url.join("capture")?),
+        WebviewUrl::External(url),
     ))
     .title("movo")
     .inner_size(PICKER_WIDTH, FIRST_PICKER_HEIGHT)
