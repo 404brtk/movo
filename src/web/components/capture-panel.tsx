@@ -77,18 +77,13 @@ function RecordingPill({ status }: { status: Extract<CaptureStatus, { state: "re
       </div>
       <LevelHistory history={history} silent={silent} />
       <Button
-        variant="destructive"
         size="icon"
         title={t("capture.stop")}
         aria-busy={stop.isPending}
         disabled={stop.isPending}
         onClick={() => stop.mutate()}
       >
-        {stop.isPending ? (
-          <Spinner />
-        ) : (
-          <HugeiconsIcon icon={StopIcon} aria-hidden="true" className="fill-current" />
-        )}
+        {stop.isPending ? <Spinner /> : <HugeiconsIcon icon={StopIcon} aria-hidden="true" />}
         <span className="sr-only">{t("capture.stop")}</span>
       </Button>
     </div>
