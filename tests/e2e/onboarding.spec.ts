@@ -213,6 +213,33 @@ test("still offers onboarding after its first check could not reach the server",
   await expect(page.getByRole("heading", { name: "movo" })).toBeVisible();
 });
 
+test("locks the choices while the downloads are starting", async ({ page }) => {
+  const installs = await firstStart(page);
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/media-tools/install", async (route) => {
+    await held;
+    return route.fallback();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Download" }).click();
+
+  await expect(page.getByRole("checkbox", { name: /Tell speakers apart/ })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: /Download from links/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Back" })).toBeDisabled();
+  release?.();
+  await expect(page.getByRole("heading", { name: "Connect an AI model" })).toBeVisible();
+  expect(installs.toSorted()).toEqual([
+    "POST media-tools",
+    "POST model:parakeet-ultra-q8",
+    "POST ytdlp",
+  ]);
+});
+
 test("waits for the setup status before moving past the required downloads", async ({ page }) => {
   const installs = await firstStart(page);
   await page.route("**/api/ytdlp", (route) =>

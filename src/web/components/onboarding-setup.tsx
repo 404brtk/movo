@@ -150,11 +150,13 @@ function TileCard({
   checked,
   onToggle,
   order,
+  disabled,
 }: {
   tile: Tile;
   checked: boolean;
   onToggle: () => void;
   order: number;
+  disabled: boolean;
 }) {
   const { t } = useTranslation(["common", "settings"]);
 
@@ -164,11 +166,12 @@ function TileCard({
   const missingBytes = tile.parts
     .filter((part) => part.state === "available")
     .reduce((sum, part) => sum + part.bytes, 0);
-  const pressable = !ready && !tile.required && !unavailable;
-  const Element = pressable ? "label" : "div";
+  const selectable = !ready && !tile.required && !unavailable && !installing;
+  const pressable = selectable && !disabled;
+  const Element = selectable ? "label" : "div";
   return (
     <Element
-      data-checked={checked || ready ? "" : undefined}
+      data-checked={checked || ready || installing ? "" : undefined}
       className={cn(
         tileClassName,
         pressable && pressableTileClassName,
@@ -182,8 +185,8 @@ function TileCard({
           <StatusIndicator tone="success">{t("settings:ready")}</StatusIndicator>
         ) : tile.required ? (
           <span className="text-xs/[18px] text-muted-foreground">{t("onboarding.required")}</span>
-        ) : pressable ? (
-          <Checkbox checked={checked} onCheckedChange={onToggle} />
+        ) : selectable ? (
+          <Checkbox checked={checked} disabled={disabled} onCheckedChange={onToggle} />
         ) : null}
       </span>
       <span className="mt-3 text-[13.5px]/[normal] font-medium">
@@ -255,6 +258,7 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
               tile={tile}
               order={order}
               checked={tile.required || chosen.has(tile.id)}
+              disabled={start.isPending}
               onToggle={() =>
                 setChosen((current) => {
                   const next = new Set(current);
