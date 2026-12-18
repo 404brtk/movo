@@ -2,6 +2,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "cn";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { openChevron } from "../menu-icon.tsx";
 import { buttonVariants } from "./button.tsx";
 import { checkedItemClassName, menuPopupClassName } from "./dropdown-menu.tsx";
 
@@ -38,7 +39,7 @@ function SelectTrigger({ className, children, ...props }: SelectPrimitive.Trigge
             icon={ArrowDown01Icon}
             size={14}
             aria-hidden="true"
-            className="ml-auto text-muted-foreground"
+            className={cn("ml-auto text-muted-foreground", openChevron)}
           />
         }
       />

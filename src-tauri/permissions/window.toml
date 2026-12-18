@@ -16,4 +16,4 @@ commands.allow = ["answer_close_requests", "close_window"]
 [[permission]]
 identifier = "allow-capture-shortcut"
 description = "Read and change the global shortcut that starts and stops an audio capture."
-commands.allow = ["capture_shortcut", "set_capture_shortcut"]
+commands.allow = ["capture_shortcut", "set_capture_shortcut", "pause_capture_shortcut"]

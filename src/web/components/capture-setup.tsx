@@ -119,7 +119,6 @@ export function CaptureSetup({
   cancel,
   onStarted,
   onClose,
-  className,
   inWindow = false,
 }: {
   capture: ReturnType<typeof useBeginCapture>;
@@ -128,7 +127,6 @@ export function CaptureSetup({
   cancel: ReactNode;
   onStarted?: () => void;
   onClose: () => void;
-  className?: string;
   inWindow?: boolean;
 }) {
   const { t } = useTranslation("library");
@@ -160,7 +158,7 @@ export function CaptureSetup({
         {title}
         <p className="text-[13px] text-muted-foreground">{t("capture.description")}</p>
       </DialogHeader>
-      <div className={cn("px-5 pt-3.5", className)}>
+      <div className="px-5 pt-3.5">
         <RadioGroup
           aria-label={t("capture.source")}
           value={chosen?.id ?? system}

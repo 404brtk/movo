@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   type CaptureShortcut,
   captureShortcutOptions,
+  pauseCaptureShortcut,
   useSaveCaptureShortcut,
 } from "../lib/desktop-capture.ts";
 import { shortcutKeys, shortcutLabels, shortcutPlatform } from "../lib/shortcut-keys.ts";
@@ -30,8 +31,10 @@ function ShortcutRecorder({
   const [recording, setRecording] = useState(false);
   const labels = shortcut.keys ? shortcutLabels(shortcut.keys, platform) : [];
   const record = (next: boolean) => {
+    if (next === recording) return;
     setRecording(next);
     onRecording(next);
+    void pauseCaptureShortcut(next).catch(reportError);
   };
   return (
     <div className="flex items-center gap-1">

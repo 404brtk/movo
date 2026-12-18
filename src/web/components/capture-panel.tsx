@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { Cancel01Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +10,7 @@ import {
   type CaptureStatus,
   captureSupportOptions,
   closeCapturePanel,
+  fitCapturePicker,
   openCapturePicker,
   readyCapturePanel,
   rememberedChoices,
@@ -105,9 +106,20 @@ function Picker({
       document.querySelector<HTMLElement>('[role="radio"][data-checked]')?.focus(),
     );
   }, [opened]);
+  const fitWindow = useCallback((content: HTMLDivElement | null) => {
+    if (!content) return undefined;
+    const observer = new ResizeObserver(() => {
+      void fitCapturePicker(content.getBoundingClientRect().height).catch(reportError);
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
   const unavailable = support.data?.unavailable;
   return (
-    <div className="flex h-dvh flex-col bg-popover text-[13px] text-popover-foreground">
+    <div
+      ref={fitWindow}
+      className="relative grid grid-cols-1 bg-popover text-[13px] text-popover-foreground"
+    >
       <Button
         variant="ghost"
         size="icon-sm"
@@ -137,11 +149,10 @@ function Picker({
             </Button>
           }
           onClose={close}
-          className="min-h-0 flex-1 overflow-y-auto"
           inWindow
         />
       ) : (
-        <div data-tauri-drag-region="" className="flex flex-1 items-center px-8 text-center">
+        <div data-tauri-drag-region="" className="flex h-48 items-center px-8 text-center">
           <p role="alert" className="w-full text-[13px]/5 text-muted-foreground">
             {unavailable
               ? t(`capture.unavailable.${unavailable}`)

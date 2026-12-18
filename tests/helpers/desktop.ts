@@ -30,7 +30,9 @@ export async function desktop(
       if (
         command === "set_desktop_language" ||
         command === "enable_notifications" ||
-        command === "answer_close_requests"
+        command === "answer_close_requests" ||
+        command === "pause_capture_shortcut" ||
+        command === "fit_capture_picker"
       )
         return undefined;
       throw new Error(`Unexpected desktop command: ${command}`);

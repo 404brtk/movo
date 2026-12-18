@@ -48,6 +48,9 @@ fn register(app: &AppHandle, keys: &str) -> bool {
     let Some(shortcut) = parse(keys) else {
         return false;
     };
+    if app.global_shortcut().is_registered(shortcut) {
+        return true;
+    }
     match app.global_shortcut().register(shortcut) {
         Ok(()) => true,
         Err(error) => {
@@ -59,6 +62,7 @@ fn register(app: &AppHandle, keys: &str) -> bool {
 
 fn unregister(app: &AppHandle, keys: &str) {
     if let Some(shortcut) = parse(keys)
+        && app.global_shortcut().is_registered(shortcut)
         && let Err(error) = app.global_shortcut().unregister(shortcut)
     {
         eprintln!("Could not release the capture shortcut: {error}");
@@ -152,9 +156,7 @@ pub fn set_capture_shortcut(
     let mut availability = shortcuts.availability.lock().unwrap();
     let rebinds = *availability != Availability::Unsupported && previous.keys != shortcut.keys;
     if rebinds {
-        if *availability == Availability::Ready
-            && let Some(keys) = previous.keys.as_deref()
-        {
+        if let Some(keys) = previous.keys.as_deref() {
             unregister(&app, keys);
         }
         if let Some(keys) = shortcut.keys.as_deref()
@@ -179,6 +181,26 @@ pub fn set_capture_shortcut(
     }
     drop(availability);
     Ok(current(&settings, &shortcuts))
+}
+
+#[tauri::command]
+pub fn pause_capture_shortcut(
+    app: AppHandle,
+    settings: State<'_, Settings>,
+    shortcuts: State<'_, Shortcuts>,
+    paused: bool,
+) {
+    let availability = shortcuts.availability.lock().unwrap();
+    if *availability != Availability::Ready {
+        return;
+    }
+    if let Some(keys) = settings.capture_shortcut().keys.as_deref() {
+        if paused {
+            unregister(&app, keys);
+        } else {
+            register(&app, keys);
+        }
+    }
 }
 
 #[cfg(test)]

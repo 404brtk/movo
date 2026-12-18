@@ -903,6 +903,9 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
   );
   await page.goto("/capture");
   await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await expect
+    .poll(() => bridge.callsFor("fit_capture_picker").at(-1)?.height)
+    .toBeGreaterThan(300);
   await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
 
   await bridge.emit("capture-shortcut", false);
@@ -987,6 +990,7 @@ test("records, replaces and removes the capture shortcut and explains a taken or
   await page.keyboard.press("Control+Alt+Shift+KeyR");
   const change = page.getByRole("button", { name: "Change shortcut, now Ctrl Alt Shift R" });
   await expect(change).toBeVisible();
+  expect(bridge.callsFor("pause_capture_shortcut")).toEqual([{ paused: true }, { paused: false }]);
   expect(bridge.callsFor("set_capture_shortcut")).toEqual([
     { shortcut: { keys: "Control+Alt+Shift+KeyR", capturesSystem: false } },
   ]);

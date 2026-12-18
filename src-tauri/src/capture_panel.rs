@@ -9,7 +9,9 @@ use tauri::{
 };
 
 const LABEL: &str = "capture";
-const PICKER_SIZE: LogicalSize<f64> = LogicalSize::new(440.0, 540.0);
+const PICKER_WIDTH: f64 = 440.0;
+const PICKER_HEIGHTS: std::ops::RangeInclusive<f64> = 160.0..=720.0;
+const FIRST_PICKER_HEIGHT: f64 = 420.0;
 const PILL_SIZE: LogicalSize<f64> = LogicalSize::new(296.0, 52.0);
 const PILL_MARGIN: f64 = 12.0;
 
@@ -21,12 +23,24 @@ pub enum Mode {
     Pill,
 }
 
-#[derive(Default)]
 pub struct CapturePanel {
     mode: Mutex<Mode>,
     ready: AtomicBool,
     pending: AtomicBool,
     placed_for: Mutex<Option<u64>>,
+    picker_height: Mutex<f64>,
+}
+
+impl Default for CapturePanel {
+    fn default() -> Self {
+        Self {
+            mode: Mutex::default(),
+            ready: AtomicBool::default(),
+            pending: AtomicBool::default(),
+            placed_for: Mutex::default(),
+            picker_height: Mutex::new(FIRST_PICKER_HEIGHT),
+        }
+    }
 }
 
 impl CapturePanel {
@@ -55,7 +69,7 @@ pub fn create(app: &AppHandle, url: &Url) -> Result<(), Box<dyn std::error::Erro
         WebviewUrl::External(url.join("capture")?),
     ))
     .title("movo")
-    .inner_size(PICKER_SIZE.width, PICKER_SIZE.height)
+    .inner_size(PICKER_WIDTH, FIRST_PICKER_HEIGHT)
     .visible(false)
     .focused(false)
     .decorations(false)
@@ -118,18 +132,18 @@ fn cursor_monitor(window: &WebviewWindow) -> tauri::Result<Option<tauri::Monitor
         .or(window.primary_monitor()?))
 }
 
-fn show_picker(window: &WebviewWindow) -> tauri::Result<()> {
+fn show_picker(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
     window.set_content_protected(false)?;
     window.set_focusable(true)?;
-    window.set_size(PICKER_SIZE)?;
+    window.set_size(LogicalSize::new(PICKER_WIDTH, height))?;
     if let Some(monitor) = cursor_monitor(window)? {
         let scale = monitor.scale_factor();
         let area = monitor.work_area();
         let position = area.position.to_logical::<f64>(scale);
         let size = area.size.to_logical::<f64>(scale);
         window.set_position(LogicalPosition::new(
-            position.x + (size.width - PICKER_SIZE.width) / 2.0,
-            position.y + (size.height - PICKER_SIZE.height) / 3.0,
+            position.x + (size.width - PICKER_WIDTH) / 2.0,
+            position.y + (size.height - height) / 3.0,
         ))?;
     }
     window.show()?;
@@ -164,7 +178,7 @@ fn apply(app: &AppHandle, next: Mode, capture: Option<u64>) {
     }
     report(match next {
         Mode::Hidden => window.hide(),
-        Mode::Picker => show_picker(&window),
+        Mode::Picker => show_picker(&window, *state.picker_height.lock().unwrap()),
         Mode::Pill => {
             let place = {
                 let mut placed_for = state.placed_for.lock().unwrap();
@@ -234,6 +248,19 @@ pub fn capture_panel_ready(app: AppHandle, panel: State<'_, CapturePanel>) {
 #[tauri::command]
 pub fn open_capture_picker(app: AppHandle) {
     apply(&app, Mode::Picker, None);
+}
+
+#[tauri::command]
+pub fn fit_capture_picker(app: AppHandle, panel: State<'_, CapturePanel>, height: f64) {
+    let height = height
+        .ceil()
+        .clamp(*PICKER_HEIGHTS.start(), *PICKER_HEIGHTS.end());
+    *panel.picker_height.lock().unwrap() = height;
+    if *panel.mode.lock().unwrap() == Mode::Picker
+        && let Some(window) = app.get_webview_window(LABEL)
+    {
+        report(window.set_size(LogicalSize::new(PICKER_WIDTH, height)));
+    }
 }
 
 #[tauri::command]

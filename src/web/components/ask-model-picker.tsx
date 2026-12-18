@@ -18,6 +18,7 @@ import { cn } from "../lib/utils.ts";
 import { Spinner } from "./spinner.tsx";
 import { buttonVariants } from "./ui/button.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
+import { openChevron } from "./menu-icon.tsx";
 
 export const modelShortcutLabel = isMac ? "⌘⌥/" : "Ctrl+Alt+/";
 const isModelShortcut = (event: KeyboardEvent) =>
@@ -138,7 +139,7 @@ export function ModelPicker({
             icon={ArrowDown01Icon}
             size={14}
             aria-hidden="true"
-            className="ml-auto text-muted-foreground"
+            className={cn("ml-auto text-muted-foreground", openChevron)}
           />
         </PopoverTrigger>
       ) : (
@@ -156,7 +157,12 @@ export function ModelPicker({
             />
           ) : null}
           <span className="truncate">{value?.modelName ?? t("chooseModel")}</span>
-          <HugeiconsIcon icon={ArrowDown01Icon} size={14} aria-hidden="true" className="shrink-0" />
+          <HugeiconsIcon
+            icon={ArrowDown01Icon}
+            size={14}
+            aria-hidden="true"
+            className={cn("shrink-0", openChevron)}
+          />
         </PopoverTrigger>
       )}
       <PopoverContent

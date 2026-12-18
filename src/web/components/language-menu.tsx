@@ -14,6 +14,7 @@ import { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import type { TranslationStatus } from "../../shared/contracts/translations.ts";
 import { deleteTranslation, translationsOptions } from "../lib/api.ts";
 import { formatDay } from "../lib/format.ts";
+import { cn } from "../lib/utils.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { useRecordingLanguage } from "./recording-language.tsx";
 import { Button } from "./ui/button.tsx";
@@ -27,6 +28,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.tsx";
+import { openChevron } from "./menu-icon.tsx";
 
 export const originalValue = "original";
 
@@ -92,7 +94,7 @@ export function LanguageMenu() {
           <HugeiconsIcon
             icon={ArrowDown01Icon}
             aria-hidden="true"
-            className="-mr-1 size-3.5 opacity-60 max-sm:hidden"
+            className={cn("-mr-1 size-3.5 opacity-60 max-sm:hidden", openChevron)}
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto max-w-72 min-w-60">

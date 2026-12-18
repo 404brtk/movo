@@ -232,6 +232,9 @@ export function useDiscardCapture() {
 export const readyCapturePanel = () => invoke<void>("capture_panel_ready");
 export const openCapturePicker = () => invoke<void>("open_capture_picker");
 export const closeCapturePanel = () => invoke<void>("close_capture_panel");
+export const fitCapturePicker = (height: number) => invoke<void>("fit_capture_picker", { height });
+export const pauseCaptureShortcut = (paused: boolean) =>
+  invoke<void>("pause_capture_shortcut", { paused });
 
 const CaptureShortcut = Schema.Struct({
   keys: Schema.NullOr(Schema.String),
