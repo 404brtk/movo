@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { MoreHorizontalIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { LibraryItem } from "../../shared/contracts/library.ts";
@@ -320,8 +321,9 @@ export function LibraryRow({
                   <TitleField
                     item={item}
                     onClose={(restoreFocus) => {
-                      setRenaming(false);
-                      if (restoreFocus) requestAnimationFrame(() => rowLink.current?.focus());
+                      if (!restoreFocus) return setRenaming(false);
+                      flushSync(() => setRenaming(false));
+                      rowLink.current?.focus();
                     }}
                   />
                 ) : undefined
