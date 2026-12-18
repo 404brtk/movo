@@ -65,6 +65,7 @@ export interface ManagedToolsOptions {
   build: ToolPackage | null;
   environment?: NodeJS.ProcessEnv;
   run?: typeof runExecutable;
+  onInstallationError?: (error: MediaError) => void;
 }
 
 export async function runExecutable(path: string, args: string[], signal: AbortSignal) {
@@ -81,7 +82,12 @@ export async function runExecutable(path: string, args: string[], signal: AbortS
 export function createManagedTools<Name extends string, Status extends ToolsStatus<Name>>(
   definition: ManagedToolsDefinition<Name, Status>,
   dataDirectory: string,
-  { build, environment = process.env, run = runExecutable }: ManagedToolsOptions,
+  {
+    build,
+    environment = process.env,
+    run = runExecutable,
+    onInstallationError,
+  }: ManagedToolsOptions,
 ) {
   const root = join(dataDirectory, "tools", definition.directory);
   const activePath = join(root, "active.json");
@@ -335,8 +341,10 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
         installation = { phase: "downloading", downloadedBytes: 0, error: null };
         running = Effect.runPromise(Effect.result(installBuild(build)))
           .then((result) => {
-            if (Result.isFailure(result))
+            if (Result.isFailure(result)) {
               installation = { ...installation, phase: "failed", error: result.failure.message };
+              onInstallationError?.(result.failure);
+            }
             return undefined;
           })
           .finally(() => {
