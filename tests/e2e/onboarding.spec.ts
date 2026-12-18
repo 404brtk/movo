@@ -255,10 +255,15 @@ test("opens each step at its top with focus inside it", async ({ page }) => {
   await expect(page.locator(":focus")).toContainText("Connect an AI model");
 });
 
-test("waits for the setup status before moving past the required downloads", async ({ page }) => {
+test("waits for the setup status, with a retry, before moving past the required downloads", async ({
+  page,
+}) => {
   const installs = await firstStart(page);
+  let reachable = false;
   await page.route("**/api/ytdlp", (route) =>
-    route.fulfill({ status: 503, json: { error: "The yt-dlp status is unavailable." } }),
+    reachable
+      ? route.fallback()
+      : route.fulfill({ status: 503, json: { error: "The yt-dlp status is unavailable." } }),
   );
   await page.goto("/");
   await page.getByRole("button", { name: "English", exact: true }).click();
@@ -267,6 +272,11 @@ test("waits for the setup status before moving past the required downloads", asy
   await expect(page.getByRole("alert")).toHaveText("The yt-dlp status is unavailable.");
   await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
   expect(installs).toEqual([]);
+
+  reachable = true;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Download" })).toBeEnabled();
 });
 
 test("never shows onboarding to someone who had transcription set up", async ({ page }) => {

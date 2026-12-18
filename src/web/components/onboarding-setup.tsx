@@ -239,6 +239,8 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
     },
     onSuccess: onNext,
   });
+  const statuses = [media, ytdlp, models];
+  const reloading = statuses.some((status) => status.isFetching);
   const loadError = media.error ?? ytdlp.error ?? models.error;
   const failure = start.error?.message ?? loadError?.message;
   const sources = picked.flatMap((part) =>
@@ -296,9 +298,25 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
         </p>
       ) : null}
       {failure ? (
-        <p role="alert" className="mt-3 text-xs/[18px] wrap-anywhere text-destructive">
-          {failure}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p role="alert" className="text-xs/[18px] wrap-anywhere text-destructive">
+            {failure}
+          </p>
+          {start.error ? null : (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-busy={reloading}
+              disabled={reloading}
+              onClick={() => {
+                for (const status of statuses) if (status.isError) void status.refetch();
+              }}
+            >
+              {reloading ? <Spinner /> : null}
+              {t("settings:tryAgain")}
+            </Button>
+          )}
+        </div>
       ) : null}
       <div className="mt-6 flex animate-in items-center gap-2 delay-200 duration-300 ease-snappy fade-in-0 fill-mode-backwards">
         <span className="flex-1 text-xs text-muted-foreground tabular-nums">
