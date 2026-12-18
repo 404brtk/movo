@@ -47,18 +47,18 @@ async function firstStart(page: Page, transcriptionState: "missing" | "ready" = 
   await page.route("**/api/media-tools", (route) => route.fulfill({ json: mediaTools }));
   await page.route("**/api/ytdlp", (route) => route.fulfill({ json: ytdlp }));
   await page.route("**/api/media-tools/install", (route) => {
-    installs.push("media-tools");
+    installs.push(`${route.request().method()} media-tools`);
     mediaTools = { ...mediaTools, installation: downloading };
     return route.fulfill({ status: 202, json: mediaTools });
   });
   await page.route("**/api/ytdlp/install", (route) => {
-    installs.push("ytdlp");
+    installs.push(`${route.request().method()} ytdlp`);
     ytdlp = { ...ytdlp, installation: downloading };
     return route.fulfill({ status: 202, json: ytdlp });
   });
   await page.route("**/api/models/*/install", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-2);
-    installs.push(`model:${id}`);
+    installs.push(`${route.request().method()} model:${id}`);
     catalog = {
       ...catalog,
       models: catalog.models.map((model) =>
@@ -96,10 +96,10 @@ test("guides the first start from language to the library", async ({ page }) => 
 
   await expect(page.getByRole("heading", { name: "Podłącz model AI" })).toBeVisible();
   expect(installs.toSorted()).toEqual([
-    "media-tools",
-    "model:parakeet-ultra-q8",
-    "model:pyannote-wespeaker",
-    "ytdlp",
+    "POST media-tools",
+    "POST model:parakeet-ultra-q8",
+    "POST model:pyannote-wespeaker",
+    "POST ytdlp",
   ]);
   await page.getByRole("button", { name: "Pomiń" }).click();
 
@@ -117,7 +117,7 @@ test("downloads only the required parts when the extras are unchecked", async ({
   await page.getByRole("checkbox", { name: /Download from links/ }).click();
   await page.getByRole("button", { name: "Download" }).click();
   await expect(page.getByRole("heading", { name: "Connect an AI model" })).toBeVisible();
-  expect(installs.toSorted()).toEqual(["media-tools", "model:parakeet-ultra-q8"]);
+  expect(installs.toSorted()).toEqual(["POST media-tools", "POST model:parakeet-ultra-q8"]);
 });
 
 test("skips onboarding when transcription is already set up", async ({ page }) => {
