@@ -123,5 +123,6 @@
   "appliesTo_many": "Dotyczy {{count}} linków zapisywanych jako wideo.",
   "appliesTo_other": "Dotyczy {{count}} linków zapisywanych jako wideo.",
   "downloadingCount": "Pobieranie · {{count}}",
+  "downloadingAmount": "Pobieranie · {{amount}}",
   "active": "Trwające pobierania"
 }

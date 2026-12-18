@@ -111,5 +111,6 @@
   "appliesTo_one": "Applies to {{count}} link saved as video.",
   "appliesTo_other": "Applies to {{count}} links saved as video.",
   "downloadingCount": "Downloading · {{count}}",
+  "downloadingAmount": "Downloading · {{amount}}",
   "active": "Active downloads"
 }

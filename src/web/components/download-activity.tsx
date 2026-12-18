@@ -136,9 +136,9 @@ export function DownloadActivity({
       active.length > 1
         ? t("downloadingCount", { count: active.length })
         : percent !== null
-          ? `${t("downloading")} · ${Math.floor(percent)}%`
+          ? t("downloadingAmount", { amount: `${Math.floor(percent)}%` })
           : first && first.done > 0
-            ? `${t("downloading")} · ${formatBytes(first.done)}`
+            ? t("downloadingAmount", { amount: formatBytes(first.done) })
             : t("downloading");
     const content = (
       <>
