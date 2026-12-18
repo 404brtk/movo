@@ -156,7 +156,11 @@ export function DownloadActivity({
     return (
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger className={cn(activityButton, className)}>{content}</PopoverTrigger>
-        <PopoverContent align="end" aria-label={t("active")} className="w-80 gap-4">
+        <PopoverContent
+          align="end"
+          aria-label={t("active")}
+          className="max-h-[calc(var(--available-height)-0.5rem)] w-80 [scrollbar-width:thin] gap-4 overflow-y-auto overscroll-contain"
+        >
           <ul className="flex flex-col gap-4">
             {active.map((download) => (
               <ActiveDownloadRow

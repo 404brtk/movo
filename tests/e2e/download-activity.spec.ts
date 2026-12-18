@@ -76,3 +76,18 @@ test("lists a model and a video downloading together and opens each one's page",
   await expect(page).toHaveURL(/\/downloads$/);
   await expect(popover).toBeHidden();
 });
+
+test("scrolls a long list of downloads inside the window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.route("**/api/downloads", (route) =>
+    route.fulfill({ json: Array.from({ length: 12 }, runningJob) }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Downloading · 12" }).click();
+  const popover = page.getByRole("dialog", { name: "Active downloads" });
+  const box = await popover.boundingBox();
+  expect(box && box.y + box.height <= 480).toBe(true);
+  const last = popover.getByRole("link", { name: "Downloads" }).last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+});
