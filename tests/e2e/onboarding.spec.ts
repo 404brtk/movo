@@ -191,6 +191,28 @@ test("downloads the saved speaker model again when its files are gone", async ({
   ]);
 });
 
+test("still offers onboarding after its first check could not reach the server", async ({
+  page,
+}) => {
+  await firstStart(page);
+  let reachable = false;
+  await page.route("**/api/models", (route) =>
+    reachable
+      ? route.fallback()
+      : route.fulfill({ status: 503, json: { error: "Model status is unavailable." } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  reachable = true;
+  const recovered = page.waitForResponse((response) => response.url().endsWith("/api/models"));
+  await page.getByRole("link", { name: "Settings" }).click();
+  expect((await recovered).ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "movo" })).toBeVisible();
+});
+
 test("waits for the setup status before moving past the required downloads", async ({ page }) => {
   const installs = await firstStart(page);
   await page.route("**/api/ytdlp", (route) =>

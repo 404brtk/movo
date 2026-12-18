@@ -34,7 +34,7 @@ export function useOnboarding() {
     library.data?.items.length === 0;
   const settled = models.isError || library.isError || (models.isSuccess && library.isSuccess);
   if (checking && settled) setDecided(firstStart ? "active" : "off");
-  const existingUser = decided === "off" && models.isSuccess && library.isSuccess;
+  const existingUser = decided === "off" && models.isSuccess && library.isSuccess && !firstStart;
   useEffect(() => {
     if (existingUser) storeFinished();
   }, [existingUser]);
