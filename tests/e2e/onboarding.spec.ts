@@ -173,6 +173,20 @@ test("turns on speaker labels when their model is already downloaded", async ({ 
   ]);
 });
 
+test("waits for the setup status before moving past the required downloads", async ({ page }) => {
+  const installs = await firstStart(page);
+  await page.route("**/api/ytdlp", (route) =>
+    route.fulfill({ status: 503, json: { error: "The yt-dlp status is unavailable." } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page.getByRole("alert")).toHaveText("The yt-dlp status is unavailable.");
+  await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+  expect(installs).toEqual([]);
+});
+
 test("skips onboarding when transcription is already set up", async ({ page }) => {
   await firstStart(page, { transcriptionState: "ready" });
   await page.goto("/");

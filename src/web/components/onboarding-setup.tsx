@@ -306,7 +306,7 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
         <Button
           size="lg"
           aria-busy={start.isPending}
-          disabled={start.isPending || (!tiles && !loadError)}
+          disabled={start.isPending || !tiles}
           onClick={() => (picked.length > 0 ? start.mutate(picked) : onNext())}
         >
           {start.isPending ? (
