@@ -105,5 +105,26 @@
     "saved": "Saved “{{title}}”",
     "open": "Open",
     "playerPaused": "Playback is paused while movo captures audio."
+  },
+  "onboarding": {
+    "steps": "Step {{current}} of {{total}}",
+    "continue": "Continue",
+    "setupTitle": "What do you want to do with recordings?",
+    "setupDescription": "Movo downloads only what you pick. You can add the rest later in Settings.",
+    "required": "Required",
+    "transcribeTitle": "Turn speech into text",
+    "transcribeText": "Files from your disk, in 25 European languages",
+    "linksTitle": "Download from links",
+    "linksText": "YouTube, podcasts and many other sites",
+    "speakersTitle": "Tell speakers apart",
+    "speakersText": "Labels who is speaking. Works best in English",
+    "total": "{{size}} in total",
+    "back": "Back",
+    "download": "Download",
+    "sources": "Sources:",
+    "aiTitle": "Connect an AI model",
+    "aiDescription": "It answers questions about your recordings and fixes misheard names.",
+    "skip": "Skip",
+    "done": "Done"
   }
 }

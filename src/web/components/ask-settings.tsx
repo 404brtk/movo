@@ -556,6 +556,15 @@ export function ProviderRow({
 }
 
 export function AskSettings() {
+  return (
+    <>
+      <DefaultModelField />
+      <AiConnections />
+    </>
+  );
+}
+
+export function AiConnections() {
   const { t } = useTranslation("ask");
 
   const { connections } = useModelGroups({ enabled: true });
@@ -567,7 +576,6 @@ export function AskSettings() {
           {connections.error.message}
         </p>
       ) : null}
-      <DefaultModelField />
       <LocalModels servers={all.filter((connection) => connection.kind === "server")} />
       <GroupHeading title={t("withKey")} description={t("billing")} />
       <ul>

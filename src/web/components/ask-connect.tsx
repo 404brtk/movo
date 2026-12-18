@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 import { InformationCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -49,16 +50,24 @@ export function AskConnect({ purpose = "ask" }: { purpose?: "ask" | "translation
         ))}
       </ul>
       <div className="mt-auto pt-4">
-        <p className="flex gap-2.5 rounded-xl bg-subtle px-3.5 py-3 text-xs/[18px] text-muted-foreground">
-          <HugeiconsIcon
-            icon={InformationCircleIcon}
-            size={15}
-            aria-hidden="true"
-            className="mt-px shrink-0"
-          />
+        <PrivacyNote>
           {purpose === "translation" ? t("translationPrivacy") : t("askPrivacy")}
-        </p>
+        </PrivacyNote>
       </div>
     </div>
+  );
+}
+
+export function PrivacyNote({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex gap-2.5 rounded-xl bg-subtle px-3.5 py-3 text-xs/[18px] text-muted-foreground">
+      <HugeiconsIcon
+        icon={InformationCircleIcon}
+        size={15}
+        aria-hidden="true"
+        className="mt-px shrink-0"
+      />
+      {children}
+    </p>
   );
 }
