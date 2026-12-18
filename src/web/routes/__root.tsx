@@ -1,6 +1,6 @@
 import { ScrollArea } from "@base-ui/react/scroll-area";
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext, Outlet, useLocation } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
 import { AppHeader } from "../components/app-header.tsx";
 import { NotFound } from "../components/not-found.tsx";
@@ -17,6 +17,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function Root() {
+  const pathname = useLocation({ select: (location) => location.pathname });
+  return pathname === "/capture" ? <Outlet /> : <Workspace />;
+}
+
+function Workspace() {
   useDesktopNotifications();
   useRestorePendingUpdate();
   useUpdateAnnouncement();

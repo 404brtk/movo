@@ -20,6 +20,13 @@ export async function desktop(
       if (command === "pending_update") return null;
       if (command === "capture_support") return { unavailable: null, systemPausesPlayback: false };
       if (command === "capture_status") return { state: "idle" };
+      if (command === "capture_shortcut")
+        return {
+          keys: null,
+          capturesSystem: false,
+          availability: "ready",
+          command: "movo --toggle-capture",
+        };
       if (
         command === "set_desktop_language" ||
         command === "enable_notifications" ||

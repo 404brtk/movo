@@ -31,12 +31,22 @@ impl Default for Preferences {
     }
 }
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CaptureShortcut {
+    pub keys: Option<String>,
+    pub captures_system: bool,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 struct StoredPreferences {
     #[serde(flatten)]
     window: Preferences,
     #[serde(default)]
     language: Language,
+    #[serde(default)]
+    capture_shortcut: CaptureShortcut,
 }
 
 pub struct Settings {
@@ -60,7 +70,7 @@ impl Settings {
 
     fn update(&self, change: impl FnOnce(&mut StoredPreferences)) -> io::Result<()> {
         let mut current = self.preferences.lock().unwrap();
-        let mut next = *current;
+        let mut next = current.clone();
         change(&mut next);
         if next == *current {
             return Ok(());
@@ -86,6 +96,14 @@ impl Settings {
 
     pub fn remember_language(&self, language: Language) -> io::Result<()> {
         self.update(|stored| stored.language = language)
+    }
+
+    pub fn capture_shortcut(&self) -> CaptureShortcut {
+        self.preferences.lock().unwrap().capture_shortcut.clone()
+    }
+
+    pub fn remember_capture_shortcut(&self, shortcut: CaptureShortcut) -> io::Result<()> {
+        self.update(|stored| stored.capture_shortcut = shortcut)
     }
 
     fn window_file(&self) -> PathBuf {
@@ -120,7 +138,8 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                 .to_str()
                 .ok_or("Invalid settings path")?,
         )
-        .with_state_flags(window_flags());
+        .with_state_flags(window_flags())
+        .with_denylist(&["capture"]);
     if !settings.preferences.lock().unwrap().window.remember_window {
         plugin = plugin.skip_initial_state("main");
     }

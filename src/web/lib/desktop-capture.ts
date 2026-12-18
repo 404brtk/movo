@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { type InvokeArgs, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Schema } from "effect";
+import { Result, Schema } from "effect";
 import { useEffect, useState } from "react";
 import { ApiErrorResponse, MediaItem } from "../../shared/contracts/media.ts";
 import { ApiError, cacheImportedItem } from "./api.ts";
@@ -148,6 +148,26 @@ export function useCaptureLevel() {
   return level;
 }
 
+const CaptureChoices = Schema.Struct({
+  source: Schema.NullOr(Schema.String),
+  transcribe: Schema.Boolean,
+  tagIds: Schema.Array(Schema.String),
+});
+export type CaptureChoices = typeof CaptureChoices.Type;
+
+const choicesKey = "movo.capture.choices";
+const firstChoices: CaptureChoices = { source: null, transcribe: false, tagIds: [] };
+
+export function rememberedChoices(): CaptureChoices {
+  const stored = localStorage.getItem(choicesKey);
+  if (stored === null) return firstChoices;
+  const decoded = Schema.decodeUnknownResult(Schema.fromJsonString(CaptureChoices))(stored);
+  return Result.isSuccess(decoded) ? decoded.success : firstChoices;
+}
+
+export const rememberChoices = (choices: CaptureChoices) =>
+  localStorage.setItem(choicesKey, JSON.stringify(choices));
+
 export type CaptureRequest = {
   application: CaptureApplication | null;
   title: string;
@@ -206,5 +226,36 @@ export function useDiscardCapture() {
   return useMutation({
     networkMode: "always",
     mutationFn: () => command("discard_capture", () => undefined),
+  });
+}
+
+export const readyCapturePanel = () => invoke<void>("capture_panel_ready");
+export const openCapturePicker = () => invoke<void>("open_capture_picker");
+export const closeCapturePanel = () => invoke<void>("close_capture_panel");
+
+const CaptureShortcut = Schema.Struct({
+  keys: Schema.NullOr(Schema.String),
+  capturesSystem: Schema.Boolean,
+  availability: Schema.Literals(["ready", "taken", "unsupported"]),
+  command: Schema.String,
+});
+export type CaptureShortcut = typeof CaptureShortcut.Type;
+const decodeShortcut = Schema.decodeUnknownSync(CaptureShortcut);
+
+export const captureShortcutOptions = queryOptions({
+  queryKey: ["desktop", "capture", "shortcut"],
+  queryFn: () => command("capture_shortcut", decodeShortcut),
+  staleTime: Infinity,
+  networkMode: "always",
+});
+
+export function useSaveCaptureShortcut() {
+  const client = useQueryClient();
+  return useMutation({
+    scope: { id: "capture-shortcut" },
+    networkMode: "always",
+    mutationFn: (shortcut: Pick<CaptureShortcut, "keys" | "capturesSystem">) =>
+      command("set_capture_shortcut", decodeShortcut, { shortcut }),
+    onSuccess: (saved) => client.setQueryData(captureShortcutOptions.queryKey, saved),
   });
 }

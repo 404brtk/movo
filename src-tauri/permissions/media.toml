@@ -20,3 +20,8 @@ commands.allow = [
   "retry_capture",
   "discard_capture",
 ]
+
+[[permission]]
+identifier = "allow-capture-panel"
+description = "Let the capture panel report that it loaded, open the source picker and close itself."
+commands.allow = ["capture_panel_ready", "open_capture_picker", "close_capture_panel"]

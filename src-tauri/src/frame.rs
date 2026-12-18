@@ -12,13 +12,20 @@ pub struct Bounds {
     height: i32,
 }
 
+pub fn webview<'a, R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    #[cfg(windows)]
+    let builder = builder.scroll_bar_style(tauri::webview::ScrollBarStyle::FluentOverlay);
+    builder
+}
+
 #[cfg(windows)]
 pub fn style<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
-    builder
+    webview(builder)
         .decorations(false)
-        .scroll_bar_style(tauri::webview::ScrollBarStyle::FluentOverlay)
         .initialization_script(r#"window.movoWindowFrame = "controls";"#)
 }
 

@@ -873,3 +873,163 @@ test("checks again whether audio can be captured after a failed check", async ({
   await page.clock.fastForward(10_000);
   await expect(capture).toBeEnabled();
 });
+
+test("opens the capture panel from the shortcut, starts by keyboard and stops from the recording pill", async ({
+  page,
+}) => {
+  let status: Record<string, unknown> = { state: "idle" };
+  let startResult: unknown;
+  const bridge = await desktop(page, {
+    capture_status: () => status,
+    capture_sources: () => [
+      { id: "4242", name: "Spotify", icon: null },
+      { id: "4343", name: "Teams", icon: null },
+    ],
+    capture_panel_ready: () => undefined,
+    open_capture_picker: () => undefined,
+    close_capture_panel: () => undefined,
+    start_capture: () => startResult,
+    stop_capture: () => undefined,
+  });
+  const announce = (next: Record<string, unknown>) => {
+    status = next;
+    return bridge.emit("capture-status", next);
+  };
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "movo.capture.choices",
+      JSON.stringify({ source: "Spotify", transcribe: true, tagIds: ["deleted-tag"] }),
+    ),
+  );
+  await page.goto("/capture");
+  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+
+  await bridge.emit("capture-shortcut", false);
+  const spotify = page.getByRole("radio", { name: "Spotify" });
+  await expect(spotify).toBeChecked();
+  await expect(spotify).toBeFocused();
+  await expect(page.getByRole("switch", { name: "Transcribe when saved" })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => bridge.callsFor("close_capture_panel")).toHaveLength(1);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("radio", { name: "Teams" })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Start capturing" })).toBeEnabled();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(1);
+  expect(bridge.callsFor("start_capture")[0]).toEqual({
+    application: { id: "4343", name: "Teams" },
+    title: expect.stringMatching(/^Teams, \S/u),
+    transcribe: true,
+    tagIds: [],
+  });
+
+  await announce({
+    state: "recording",
+    title: "Teams, now",
+    source: "Teams",
+    startedAt: Date.now(),
+    pausesPlayback: false,
+  });
+  await expect(page.getByText(/^Capturing · \d+:\d\d$/u)).toBeVisible();
+  await expect(page.getByText("Teams", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Stop and save" }).click();
+  await expect.poll(() => bridge.callsFor("stop_capture")).toHaveLength(1);
+  await announce({ state: "saving", title: "Teams, now", pausesPlayback: false });
+  await expect(page.getByText("Saving capture…")).toBeVisible();
+
+  await announce({ state: "idle" });
+  startResult = rejection({
+    code: "captureBusy",
+    error: "Another audio capture is already running.",
+  });
+  await bridge.emit("capture-shortcut", true);
+  await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(2);
+  expect(bridge.callsFor("start_capture")[1]).toEqual({
+    application: null,
+    title: expect.stringMatching(/^Whole system, \S/u),
+    transcribe: true,
+    tagIds: [],
+  });
+  await expect.poll(() => bridge.callsFor("open_capture_picker")).toHaveLength(1);
+  await expect(page.getByRole("alert")).toHaveText("Another audio capture is already running.");
+});
+
+test("records, replaces and removes the capture shortcut and explains a taken or unsupported one", async ({
+  page,
+}) => {
+  let shortcut: Record<string, unknown> = {
+    keys: null,
+    capturesSystem: false,
+    availability: "ready",
+    command: '"C:\\Program Files\\movo\\movo.exe" --toggle-capture',
+  };
+  const bridge = await desktop(page, {
+    window_preferences: () => ({ closeAction: "ask", rememberWindow: true, checkUpdates: false }),
+    capture_shortcut: () => shortcut,
+    set_capture_shortcut: ({ shortcut: next }) => {
+      if (typeof next !== "object" || next === null) throw new Error("Missing shortcut");
+      if (Reflect.get(next, "keys") === "Control+Alt+KeyT")
+        return rejection({
+          code: "captureShortcutTaken",
+          error: "Another app is already using this shortcut. Choose a different one.",
+        });
+      shortcut = { ...shortcut, ...next };
+      return shortcut;
+    },
+  });
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Set shortcut" }).click();
+  await expect(
+    page.getByText(/^Hold Ctrl, Alt or \S+ and press a key\. Esc cancels\.$/u),
+  ).toBeVisible();
+  await page.keyboard.press("Shift+KeyR");
+  await page.keyboard.press("Control+Alt+Shift+KeyR");
+  const change = page.getByRole("button", { name: "Change shortcut, now Ctrl Alt Shift R" });
+  await expect(change).toBeVisible();
+  expect(bridge.callsFor("set_capture_shortcut")).toEqual([
+    { shortcut: { keys: "Control+Alt+Shift+KeyR", capturesSystem: false } },
+  ]);
+
+  await change.click();
+  await page.keyboard.press("Escape");
+  await expect(change).toBeVisible();
+  await change.click();
+  await page.keyboard.press("Control+Alt+KeyT");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Another app is already using this shortcut. Choose a different one.",
+  );
+  await expect(change).toBeVisible();
+
+  const action = page.getByRole("combobox", { name: "When the shortcut is pressed" });
+  await action.click();
+  await page.getByRole("option", { name: "Capture the whole system" }).click();
+  await expect(action).toHaveText("Capture the whole system");
+  await expect(
+    page.getByText("Starts right away with the transcription and tags you chose last time."),
+  ).toBeVisible();
+  expect(bridge.callsFor("set_capture_shortcut").at(-1)).toEqual({
+    shortcut: { keys: "Control+Alt+Shift+KeyR", capturesSystem: true },
+  });
+
+  await page.getByRole("button", { name: "Remove shortcut" }).click();
+  await expect(page.getByRole("button", { name: "Set shortcut" })).toBeVisible();
+
+  shortcut = { ...shortcut, keys: "Control+Alt+Shift+KeyR", availability: "taken" };
+  await page.reload();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Another app is using this shortcut, so it does nothing now. Choose a different one.",
+  );
+
+  shortcut = { ...shortcut, availability: "unsupported" };
+  await page.reload();
+  await expect(
+    page.getByText(
+      "This desktop does not let apps set global shortcuts. In your system keyboard settings, add a shortcut that runs this command:",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText('"C:\\Program Files\\movo\\movo.exe" --toggle-capture'),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set shortcut" })).toHaveCount(0);
+});

@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import {
+  shortcutKeys,
+  shortcutLabels,
+  shortcutPlatform,
+} from "../../../../src/web/lib/shortcut-keys.ts";
+
+const press = (
+  code: string,
+  held: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {},
+) => ({
+  code,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  metaKey: false,
+  ...held,
+});
+
+describe("capture shortcut keys", () => {
+  it("records the physical key with its modifiers in a fixed order", () => {
+    expect(shortcutKeys(press("KeyR", { shiftKey: true, altKey: true, ctrlKey: true }))).toBe(
+      "Control+Alt+Shift+KeyR",
+    );
+    expect(shortcutKeys(press("Digit1", { metaKey: true }))).toBe("Super+Digit1");
+  });
+
+  it("waits while only modifiers are held and ignores keys that would interrupt typing", () => {
+    expect(shortcutKeys(press("ControlLeft", { ctrlKey: true }))).toBeNull();
+    expect(shortcutKeys(press("ShiftRight", { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(shortcutKeys(press("KeyR"))).toBeNull();
+    expect(shortcutKeys(press("KeyR", { shiftKey: true }))).toBeNull();
+  });
+
+  it("shows each platform's own names for the keys", () => {
+    const keys = "Control+Alt+Shift+Super+KeyR";
+    expect(shortcutLabels(keys, "mac")).toEqual(["⌃", "⌥", "⇧", "⌘", "R"]);
+    expect(shortcutLabels(keys, "windows")).toEqual(["Ctrl", "Alt", "Shift", "Win", "R"]);
+    expect(shortcutLabels(keys, "linux")).toEqual(["Ctrl", "Alt", "Shift", "Super", "R"]);
+    expect(shortcutLabels("Alt+ArrowUp", "linux")).toEqual(["Alt", "↑"]);
+    expect(shortcutLabels("Control+Numpad5", "windows")).toEqual(["Ctrl", "Num 5"]);
+    expect(shortcutLabels("Control+F9", "windows")).toEqual(["Ctrl", "F9"]);
+  });
+
+  it("recognizes the platform from the browser identification", () => {
+    expect(shortcutPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("mac");
+    expect(shortcutPlatform("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
+    expect(shortcutPlatform("Mozilla/5.0 (X11; Linux x86_64)")).toBe("linux");
+  });
+});

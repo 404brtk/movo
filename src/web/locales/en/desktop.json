@@ -1,5 +1,10 @@
 {
   "open": "Open movo",
+  "captureAudio": "Capture audio…",
+  "stopCapture": "Stop and save capture",
+  "capturing": "movo · Capturing audio",
+  "captureSaved": "Capture saved",
+  "captureFailed": "Capture not saved",
   "quitApp": "Quit movo",
   "restart": "Restart movo",
   "quit": "Quit",

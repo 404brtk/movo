@@ -1,0 +1,205 @@
+import { useTranslation } from "react-i18next";
+import { useEffect, useEffectEvent, useState } from "react";
+import { Cancel01Icon, StopIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { listen } from "@tauri-apps/api/event";
+import { Schema } from "effect";
+import { tagsOptions } from "../lib/api.ts";
+import {
+  type CaptureStatus,
+  captureSupportOptions,
+  closeCapturePanel,
+  openCapturePicker,
+  readyCapturePanel,
+  rememberedChoices,
+  useCaptureStatus,
+  useStopCapture,
+} from "../lib/desktop-capture.ts";
+import { cn } from "../lib/utils.ts";
+import { useRecording } from "./capture-activity.tsx";
+import { CaptureSetup, useBeginCapture } from "./capture-setup.tsx";
+import { Spinner } from "./spinner.tsx";
+import { Button } from "./ui/button.tsx";
+
+const close = () => void closeCapturePanel();
+
+const pillFrame = "flex h-dvh items-center gap-3 bg-popover pr-2.5 pl-4 select-none";
+
+function RecordingPill({ status }: { status: Extract<CaptureStatus, { state: "recording" }> }) {
+  const { t } = useTranslation("common");
+  const { level, elapsed, source, silent } = useRecording(status);
+  const stop = useStopCapture();
+  return (
+    <div data-tauri-drag-region="" className={pillFrame}>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-2.5 shrink-0 rounded-full",
+          silent ? "bg-warning" : "bg-destructive motion-safe:animate-pulse",
+        )}
+      />
+      <div data-tauri-drag-region="" className="min-w-0 flex-1 leading-tight">
+        <p data-tauri-drag-region="" className="text-[13px] font-medium tabular-nums">
+          {t("capture.capturing")} · {elapsed}
+          {silent ? <span className="text-warning"> · {t("capture.silent")}</span> : null}
+        </p>
+        <p data-tauri-drag-region="" className="truncate text-xs text-muted-foreground">
+          {source}
+        </p>
+      </div>
+      <span
+        aria-hidden="true"
+        data-tauri-drag-region=""
+        className="flex h-5 w-1 shrink-0 items-end overflow-hidden rounded-full bg-muted"
+      >
+        <span
+          className="block w-full rounded-full bg-linear-to-b from-primary-from to-primary-to transition-[height] duration-100 ease-out motion-reduce:transition-none"
+          style={{ height: `${Math.min(level, 1) * 100}%` }}
+        />
+      </span>
+      <Button
+        size="icon-sm"
+        title={t("capture.stop")}
+        aria-busy={stop.isPending}
+        disabled={stop.isPending}
+        onClick={() => stop.mutate()}
+      >
+        {stop.isPending ? <Spinner /> : <HugeiconsIcon icon={StopIcon} aria-hidden="true" />}
+        <span className="sr-only">{t("capture.stop")}</span>
+      </Button>
+    </div>
+  );
+}
+
+function SavingPill() {
+  const { t } = useTranslation("common");
+  return (
+    <output data-tauri-drag-region="" className={cn(pillFrame, "text-muted-foreground")}>
+      <Spinner />
+      {t("capture.saving")}
+    </output>
+  );
+}
+
+function Picker({
+  opened,
+  capture,
+}: {
+  opened: number;
+  capture: ReturnType<typeof useBeginCapture>;
+}) {
+  const { t } = useTranslation("library");
+  const support = useQuery(captureSupportOptions);
+  const starting = capture.start.isPending;
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !starting) close();
+    };
+    addEventListener("keydown", closeOnEscape);
+    return () => removeEventListener("keydown", closeOnEscape);
+  }, [starting]);
+  useEffect(() => {
+    if (opened === 0) return;
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('[role="radio"][data-checked]')?.focus(),
+    );
+  }, [opened]);
+  const unavailable = support.data?.unavailable;
+  return (
+    <div className="flex h-dvh flex-col bg-popover text-[13px] text-popover-foreground">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="absolute top-4 right-4"
+        disabled={capture.start.isPending}
+        onClick={close}
+      >
+        <HugeiconsIcon icon={Cancel01Icon} />
+        <span className="sr-only">{t("close", { ns: "common" })}</span>
+      </Button>
+      {support.data && !unavailable ? (
+        <CaptureSetup
+          key={opened}
+          capture={capture}
+          systemPausesPlayback={support.data.systemPausesPlayback}
+          title={
+            <h1
+              data-tauri-drag-region=""
+              className="font-heading text-[15px]/[22px] font-semibold tracking-[-0.01em]"
+            >
+              {t("capture.title")}
+            </h1>
+          }
+          cancel={
+            <Button variant="ghost" disabled={capture.start.isPending} onClick={close}>
+              {t("cancel")}
+            </Button>
+          }
+          onClose={close}
+          className="min-h-0 flex-1 overflow-y-auto"
+          inWindow
+        />
+      ) : (
+        <div data-tauri-drag-region="" className="flex flex-1 items-center px-8 text-center">
+          <p role="alert" className="w-full text-[13px]/5 text-muted-foreground">
+            {unavailable
+              ? t(`capture.unavailable.${unavailable}`)
+              : support.isError
+                ? t("capture.supportFailed")
+                : null}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CapturePanel() {
+  const { i18n } = useTranslation();
+  const status = useCaptureStatus();
+  const client = useQueryClient();
+  const capture = useBeginCapture();
+  const [opened, setOpened] = useState(0);
+  const captureSystem = useEffectEvent(async () => {
+    const { transcribe, tagIds } = rememberedChoices();
+    const tags = await client.fetchQuery(tagsOptions);
+    capture.begin(null, {
+      transcribe,
+      tagIds: tagIds.filter((id) => tags.some((tag) => tag.id === id)),
+    });
+  });
+  const openPicker = useEffectEvent((system: boolean) => {
+    capture.start.reset();
+    setOpened((count) => count + 1);
+    if (system)
+      void captureSystem().catch(async (error: unknown) => {
+        reportError(error);
+        await openCapturePicker();
+      });
+  });
+  useEffect(() => {
+    if (capture.start.isError) void openCapturePicker();
+  }, [capture.start.isError]);
+  useEffect(() => {
+    const listener = listen("desktop-language", ({ payload }) => {
+      void i18n.changeLanguage(Schema.decodeUnknownSync(Schema.String)(payload)).catch(reportError);
+    });
+    void listener.catch(reportError);
+    return () => {
+      void listener.then((unlisten) => unlisten()).catch(reportError);
+    };
+  }, [i18n]);
+  useEffect(() => {
+    const listener = listen("capture-shortcut", ({ payload }) =>
+      openPicker(Schema.decodeUnknownSync(Schema.Boolean)(payload)),
+    );
+    void listener.then(readyCapturePanel).catch(reportError);
+    return () => {
+      void listener.then((unlisten) => unlisten()).catch(reportError);
+    };
+  }, []);
+  if (status?.state === "recording") return <RecordingPill status={status} />;
+  if (status?.state === "saving") return <SavingPill />;
+  return <Picker opened={opened} capture={capture} />;
+}

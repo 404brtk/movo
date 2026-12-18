@@ -2,6 +2,9 @@
 
 mod backend;
 mod capture;
+mod capture_panel;
+mod capture_shortcut;
+mod capture_tray;
 mod closing;
 mod files;
 mod frame;
@@ -104,6 +107,17 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             .permission("core:window:allow-is-fullscreen")
             .permission("core:window:allow-start-dragging")
             .permission("core:window:allow-internal-toggle-maximize")
+            .permission("allow-capture-shortcut")
+            .permission("core:event:allow-listen")
+            .permission("core:event:allow-unlisten"),
+    )?;
+    app.add_capability(
+        tauri::ipc::CapabilityBuilder::new("capture-panel")
+            .window("capture")
+            .remote(format!("{}/*", origin.ascii_serialization()))
+            .permission("allow-audio-capture")
+            .permission("allow-capture-panel")
+            .permission("core:window:allow-start-dragging")
             .permission("core:event:allow-listen")
             .permission("core:event:allow-unlisten"),
     )?;
@@ -113,9 +127,15 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         app.path().app_cache_dir()?.join("captures"),
     )?);
     app.manage(closing::Closing::default());
+    app.manage(capture_panel::CapturePanel::default());
+    if std::env::args().any(|argument| argument == capture_shortcut::TOGGLE_ARGUMENT) {
+        app.state::<capture_panel::CapturePanel>().open_when_ready();
+    }
+    capture_shortcut::setup(app);
     notifications::setup(app)?;
     let menu = language::menu(app)?;
     let handle = app.clone();
+    let panel_url = url.clone();
     let window = frame::style(WebviewWindowBuilder::new(
         app,
         "main",
@@ -149,24 +169,32 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     .build()?;
     frame::attach(&window)?;
     window.show()?;
-    let tray = if cfg!(target_os = "macos") {
-        TrayIconBuilder::new().icon_templated(tauri::include_image!("icons/tray-template.png"))
+    capture_panel::create(app, &panel_url)?;
+    let icon = if cfg!(target_os = "macos") {
+        tauri::include_image!("icons/tray-template.png")
     } else {
-        TrayIconBuilder::new().icon(
-            app.default_window_icon()
-                .ok_or("Missing application icon")?
-                .clone(),
-        )
+        app.default_window_icon()
+            .ok_or("Missing application icon")?
+            .clone()
+            .to_owned()
+    };
+    let tray = TrayIconBuilder::with_id(capture_tray::TRAY);
+    let tray = if cfg!(target_os = "macos") {
+        tray.icon_templated(icon.clone())
+    } else {
+        tray.icon(icon.clone())
     };
     let tray = tray
         .tooltip("movo")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => restore(app),
-            "quit" => app.exit(0),
+            "capture" => capture_shortcut::toggle(app),
+            "quit" => closing::quit(app),
             _ => {}
         })
         .build(app);
+    app.manage(capture_tray::TrayIcons::new(icon));
     app.state::<closing::Closing>()
         .allow_hiding(tray.is_ok() && !cfg!(target_os = "linux"));
     if let Err(error) = tray {
@@ -176,6 +204,9 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::DragDrop(event) = event {
             imports::drag(&handle, event);
+        }
+        if let tauri::WindowEvent::Focused(_) = event {
+            capture_panel::follow(&handle, &capture::status(&handle));
         }
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
@@ -200,6 +231,11 @@ fn main() {
             capture::stop_capture,
             capture::retry_capture,
             capture::discard_capture,
+            capture_panel::capture_panel_ready,
+            capture_panel::open_capture_picker,
+            capture_panel::close_capture_panel,
+            capture_shortcut::capture_shortcut,
+            capture_shortcut::set_capture_shortcut,
             files::save_transcript,
             files::save_recording,
             files::reveal_recording,
@@ -216,7 +252,16 @@ fn main() {
             updates::download_update,
             updates::install_update
         ])
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| restore(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+            if arguments
+                .iter()
+                .any(|argument| argument == capture_shortcut::TOGGLE_ARGUMENT)
+            {
+                capture_shortcut::toggle(app);
+            } else {
+                restore(app);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
