@@ -32,7 +32,7 @@ use windows::{
             Variant::VT_BLOB,
         },
     },
-    core::{Error, HRESULT, Interface, Owned, Ref, Result, implement},
+    core::{ComObject, Error, HRESULT, Interface, Owned, Ref, Result, implement},
 };
 
 const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(10);
@@ -62,11 +62,15 @@ pub(super) fn playing_processes() -> Result<Vec<u32>> {
 }
 
 #[implement(IActivateAudioInterfaceCompletionHandler)]
-struct Activation(mpsc::Sender<()>);
+struct Activation {
+    completed: mpsc::Sender<()>,
+    properties: ManuallyDrop<PROPVARIANT>,
+    _params: Box<AUDIOCLIENT_ACTIVATION_PARAMS>,
+}
 
 impl IActivateAudioInterfaceCompletionHandler_Impl for Activation_Impl {
     fn ActivateCompleted(&self, _: Ref<IActivateAudioInterfaceAsyncOperation>) -> Result<()> {
-        let _ = self.0.send(());
+        let _ = self.completed.send(());
         Ok(())
     }
 }
@@ -85,7 +89,7 @@ impl Source {
             ),
             Self::Application(id) => (*id, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE),
         };
-        let mut params = AUDIOCLIENT_ACTIVATION_PARAMS {
+        let mut params = Box::new(AUDIOCLIENT_ACTIVATION_PARAMS {
             ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
             Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
                 ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
@@ -93,15 +97,15 @@ impl Source {
                     ProcessLoopbackMode: mode,
                 },
             },
-        };
-        let borrowed_properties = ManuallyDrop::new(PROPVARIANT {
+        });
+        let properties = ManuallyDrop::new(PROPVARIANT {
             Anonymous: PROPVARIANT_0 {
                 Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {
                     vt: VT_BLOB,
                     Anonymous: PROPVARIANT_0_0_0 {
                         blob: BLOB {
-                            cbSize: size_of_val(&params) as u32,
-                            pBlobData: ptr::from_mut(&mut params).cast(),
+                            cbSize: size_of_val(params.as_ref()) as u32,
+                            pBlobData: ptr::from_mut(params.as_mut()).cast(),
                         },
                     },
                     ..Default::default()
@@ -109,12 +113,17 @@ impl Source {
             },
         });
         let (sender, receiver) = mpsc::channel();
-        let handler: IActivateAudioInterfaceCompletionHandler = Activation(sender).into();
+        let activation = ComObject::new(Activation {
+            completed: sender,
+            properties,
+            _params: params,
+        });
+        let handler = activation.to_interface::<IActivateAudioInterfaceCompletionHandler>();
         let operation = unsafe {
             ActivateAudioInterfaceAsync(
                 VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
                 &IAudioClient::IID,
-                Some(&*borrowed_properties),
+                Some(&*activation.get().properties),
                 &handler,
             )?
         };
