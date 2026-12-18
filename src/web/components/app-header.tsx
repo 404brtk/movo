@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import logo from "../assets/logo.svg";
 import { cn } from "../lib/utils.ts";
@@ -13,16 +14,16 @@ const tabClassName = cn(toggleVariants({ variant: "segmented" }), "max-sm:px-2")
 const titleBarClassName =
   "z-30 grid h-(--app-header-height) grid-cols-[1fr_auto_1fr] items-center gap-x-4 bg-background select-none";
 
-function HeaderActivity() {
+function HeaderActivity({ interactive }: { interactive: boolean }) {
   return (
     <>
       <CaptureActivity />
-      <DownloadActivity />
+      <DownloadActivity interactive={interactive} />
     </>
   );
 }
 
-export function AppHeader() {
+export function AppHeader({ center }: { center?: ReactNode }) {
   const matchRoute = useMatchRoute();
   const onRecording = Boolean(matchRoute({ to: "/media/$mediaId" }));
   if (windowFrame === "controls")
@@ -33,40 +34,48 @@ export function AppHeader() {
           "pl-6 [app-region:drag] [&_:is(a,button)]:[app-region:no-drag]",
         )}
       >
-        <HeaderContent onRecording={onRecording} />
+        <HeaderContent onRecording={onRecording} center={center} />
         <div className="flex h-full items-center gap-4 justify-self-end">
-          <HeaderActivity />
+          <HeaderActivity interactive={center === undefined} />
           <WindowControls />
         </div>
       </header>
     );
-  if (windowFrame === "inset") return <InsetHeader onRecording={onRecording} />;
+  if (windowFrame === "inset") return <InsetHeader onRecording={onRecording} center={center} />;
   return (
     <header className="z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-background px-4 py-3 sm:grid sm:h-(--app-header-height) sm:grid-cols-[1fr_auto_1fr] sm:px-6 sm:py-0">
-      <HeaderContent onRecording={onRecording} wraps />
+      <HeaderContent onRecording={onRecording} center={center} wraps />
       <div className="flex items-center gap-4 justify-self-end max-sm:order-last">
-        <HeaderActivity />
+        <HeaderActivity interactive={center === undefined} />
       </div>
     </header>
   );
 }
 
-function InsetHeader({ onRecording }: { onRecording: boolean }) {
+function InsetHeader({ onRecording, center }: { onRecording: boolean; center: ReactNode }) {
   const fullscreen = useFullscreen();
   return (
     <header
       data-tauri-drag-region="deep"
       className={cn(titleBarClassName, "pr-6", fullscreen ? "pl-6" : "pl-[88px]")}
     >
-      <HeaderContent onRecording={onRecording} />
+      <HeaderContent onRecording={onRecording} center={center} />
       <div className="flex items-center gap-4 justify-self-end">
-        <HeaderActivity />
+        <HeaderActivity interactive={center === undefined} />
       </div>
     </header>
   );
 }
 
-function HeaderContent({ onRecording, wraps = false }: { onRecording: boolean; wraps?: boolean }) {
+function HeaderContent({
+  onRecording,
+  center,
+  wraps = false,
+}: {
+  onRecording: boolean;
+  center: ReactNode;
+  wraps?: boolean;
+}) {
   const { t } = useTranslation("common");
   const matchRoute = useMatchRoute();
   const insideLibrary = onRecording || Boolean(matchRoute({ to: "/downloads" }));
@@ -80,28 +89,30 @@ function HeaderContent({ onRecording, wraps = false }: { onRecording: boolean; w
         <img src={logo} alt={""} className="h-[22px]" />
         <span className="max-[440px]:hidden">movo</span>
       </Link>
-      <nav
-        aria-label={t("main")}
-        className={cn(
-          toggleGroupVariants({ variant: "segmented" }),
-          wraps && "max-sm:order-last max-sm:mx-auto",
-        )}
-      >
-        <Link
-          to="/"
-          activeOptions={{ exact: true, includeSearch: false }}
-          data-pressed={insideLibrary ? "" : undefined}
-          className={tabClassName}
+      {center ?? (
+        <nav
+          aria-label={t("main")}
+          className={cn(
+            toggleGroupVariants({ variant: "segmented" }),
+            wraps && "max-sm:order-last max-sm:mx-auto",
+          )}
         >
-          {t("library")}
-        </Link>
-        <Link to="/ask" search={{}} className={tabClassName}>
-          {t("ask")}
-        </Link>
-        <Link to="/settings" className={tabClassName}>
-          {t("settings")}
-        </Link>
-      </nav>
+          <Link
+            to="/"
+            activeOptions={{ exact: true, includeSearch: false }}
+            data-pressed={insideLibrary ? "" : undefined}
+            className={tabClassName}
+          >
+            {t("library")}
+          </Link>
+          <Link to="/ask" search={{}} className={tabClassName}>
+            {t("ask")}
+          </Link>
+          <Link to="/settings" className={tabClassName}>
+            {t("settings")}
+          </Link>
+        </nav>
+      )}
     </>
   );
 }
