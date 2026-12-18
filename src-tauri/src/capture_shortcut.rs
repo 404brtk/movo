@@ -44,42 +44,105 @@ fn supported() -> bool {
     !(cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some())
 }
 
-fn register(app: &AppHandle, keys: &str) -> bool {
-    let Some(shortcut) = parse(keys) else {
-        return false;
-    };
-    if app.global_shortcut().is_registered(shortcut) {
-        return true;
-    }
-    match app.global_shortcut().register(shortcut) {
-        Ok(()) => true,
-        Err(error) => {
+trait Bindings {
+    fn bind(&self, keys: Option<&str>) -> Availability;
+    fn release(&self, keys: Option<&str>) -> Result<(), Value>;
+}
+
+impl Bindings for AppHandle {
+    fn bind(&self, keys: Option<&str>) -> Availability {
+        let Some(keys) = keys else {
+            return Availability::Ready;
+        };
+        let Some(shortcut) = parse(keys) else {
+            return Availability::Taken;
+        };
+        let manager = self.global_shortcut();
+        if !manager.is_registered(shortcut)
+            && let Err(error) = manager.register(shortcut)
+        {
             eprintln!("Could not register the capture shortcut: {error}");
-            false
+            return Availability::Taken;
         }
+        Availability::Ready
+    }
+
+    fn release(&self, keys: Option<&str>) -> Result<(), Value> {
+        if let Some(shortcut) = keys.and_then(parse)
+            && self.global_shortcut().is_registered(shortcut)
+        {
+            self.global_shortcut()
+                .unregister(shortcut)
+                .map_err(|error| {
+                    eprintln!("Could not release the capture shortcut: {error}");
+                    capture::failure("captureShortcutRelease")
+                })?;
+        }
+        Ok(())
     }
 }
 
-fn unregister(app: &AppHandle, keys: &str) {
-    if let Some(shortcut) = parse(keys)
-        && app.global_shortcut().is_registered(shortcut)
-        && let Err(error) = app.global_shortcut().unregister(shortcut)
-    {
-        eprintln!("Could not release the capture shortcut: {error}");
+impl Availability {
+    fn pause(
+        &mut self,
+        bindings: &impl Bindings,
+        keys: Option<&str>,
+        paused: bool,
+    ) -> Result<(), Value> {
+        if *self == Self::Unsupported {
+            return Ok(());
+        }
+        if paused {
+            bindings.release(keys)?;
+        } else {
+            *self = bindings.bind(keys);
+        }
+        Ok(())
     }
-}
 
-fn bind(app: &AppHandle, keys: Option<&str>) -> Availability {
-    match keys {
-        Some(keys) if !register(app, keys) => Availability::Taken,
-        _ => Availability::Ready,
+    fn replace(
+        &mut self,
+        bindings: &impl Bindings,
+        previous: Option<&str>,
+        next: Option<&str>,
+        save: impl FnOnce() -> std::io::Result<()>,
+    ) -> Result<(), Value> {
+        let rebind = *self != Self::Unsupported && previous != next;
+        if rebind {
+            bindings.release(previous)?;
+            if bindings.bind(next) == Self::Taken {
+                *self = bindings.bind(previous);
+                return Err(capture::failure("captureShortcutTaken"));
+            }
+        }
+        if let Err(error) = save() {
+            eprintln!("Could not save the capture shortcut: {error}");
+            if rebind {
+                let released = bindings.release(next);
+                *self = bindings.bind(previous);
+                released?;
+            }
+            return Err(capture::failure("captureShortcutSave"));
+        }
+        if rebind {
+            *self = Self::Ready;
+        }
+        Ok(())
     }
 }
 
 pub fn setup(app: &AppHandle) {
     let plugin = tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app, _, event| {
-            if event.state == ShortcutState::Pressed {
+        .with_handler(|app, shortcut, event| {
+            if event.state == ShortcutState::Pressed
+                && app
+                    .state::<Settings>()
+                    .capture_shortcut()
+                    .keys
+                    .as_deref()
+                    .and_then(parse)
+                    == Some(*shortcut)
+            {
                 toggle(app);
             }
         })
@@ -90,10 +153,7 @@ pub fn setup(app: &AppHandle) {
         eprintln!("Global shortcuts are unavailable: {error}");
         Availability::Unsupported
     } else {
-        bind(
-            app,
-            app.state::<Settings>().capture_shortcut().keys.as_deref(),
-        )
+        app.bind(app.state::<Settings>().capture_shortcut().keys.as_deref())
     };
     app.manage(Shortcuts {
         availability: Mutex::new(availability),
@@ -163,33 +223,14 @@ pub fn set_capture_shortcut(
     {
         return Err(capture::failure("captureShortcutInvalid"));
     }
-    let previous = settings.capture_shortcut();
     let mut availability = shortcuts.availability.lock().unwrap();
-    let rebinds = *availability != Availability::Unsupported && previous.keys != shortcut.keys;
-    if rebinds {
-        if let Some(keys) = previous.keys.as_deref() {
-            unregister(&app, keys);
-        }
-        if let Some(keys) = shortcut.keys.as_deref()
-            && !register(&app, keys)
-        {
-            *availability = bind(&app, previous.keys.as_deref());
-            return Err(capture::failure("captureShortcutTaken"));
-        }
-    }
-    if let Err(error) = settings.remember_capture_shortcut(shortcut.clone()) {
-        eprintln!("Could not save the capture shortcut: {error}");
-        if rebinds {
-            if let Some(keys) = shortcut.keys.as_deref() {
-                unregister(&app, keys);
-            }
-            *availability = bind(&app, previous.keys.as_deref());
-        }
-        return Err(capture::failure("captureShortcutSave"));
-    }
-    if rebinds {
-        *availability = Availability::Ready;
-    }
+    let previous = settings.capture_shortcut();
+    availability.replace(
+        &app,
+        previous.keys.as_deref(),
+        shortcut.keys.as_deref(),
+        || settings.remember_capture_shortcut(shortcut.clone()),
+    )?;
     drop(availability);
     Ok(current(&settings, &shortcuts))
 }
@@ -200,18 +241,13 @@ pub fn pause_capture_shortcut(
     settings: State<'_, Settings>,
     shortcuts: State<'_, Shortcuts>,
     paused: bool,
-) {
-    let availability = shortcuts.availability.lock().unwrap();
-    if *availability != Availability::Ready {
-        return;
-    }
-    if let Some(keys) = settings.capture_shortcut().keys.as_deref() {
-        if paused {
-            unregister(&app, keys);
-        } else {
-            register(&app, keys);
-        }
-    }
+) -> Result<ShortcutSettings, Value> {
+    shortcuts.availability.lock().unwrap().pause(
+        &app,
+        settings.capture_shortcut().keys.as_deref(),
+        paused,
+    )?;
+    Ok(current(&settings, &shortcuts))
 }
 
 #[cfg(test)]

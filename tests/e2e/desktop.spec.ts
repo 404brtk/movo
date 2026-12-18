@@ -972,6 +972,7 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
 test("records, replaces and removes the capture shortcut and explains a taken or unsupported one", async ({
   page,
 }) => {
+  let releaseFails = false;
   let shortcut: Record<string, unknown> = {
     keys: null,
     capturesSystem: false,
@@ -981,6 +982,13 @@ test("records, replaces and removes the capture shortcut and explains a taken or
   const bridge = await desktop(page, {
     window_preferences: () => ({ closeAction: "ask", rememberWindow: true, checkUpdates: false }),
     capture_shortcut: () => shortcut,
+    pause_capture_shortcut: ({ paused }) =>
+      paused && releaseFails
+        ? rejection({
+            code: "captureShortcutRelease",
+            error: "Could not release the previous shortcut. Try again.",
+          })
+        : shortcut,
     set_capture_shortcut: ({ shortcut: next }) => {
       if (typeof next !== "object" || next === null) throw new Error("Missing shortcut");
       if (Reflect.get(next, "keys") === "Control+Alt+KeyT")
@@ -1002,11 +1010,20 @@ test("records, replaces and removes the capture shortcut and explains a taken or
   const change = page.getByRole("button", { name: "Change shortcut, now Ctrl Alt Shift R" });
   await expect(change).toBeVisible();
   await expect(change.locator("kbd")).toHaveText(["Ctrl", "Alt", "Shift", "R"]);
-  expect(bridge.callsFor("pause_capture_shortcut")).toEqual([{ paused: true }, { paused: false }]);
+  await expect
+    .poll(() => bridge.callsFor("pause_capture_shortcut"))
+    .toEqual([{ paused: true }, { paused: false }]);
   expect(bridge.callsFor("set_capture_shortcut")).toEqual([
     { shortcut: { keys: "Control+Alt+Shift+KeyR", capturesSystem: false } },
   ]);
 
+  releaseFails = true;
+  await change.click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not release the previous shortcut. Try again.",
+  );
+  await expect(change).toBeVisible();
+  releaseFails = false;
   await change.click();
   await page.keyboard.press("Escape");
   await expect(change).toBeVisible();
@@ -1031,8 +1048,11 @@ test("records, replaces and removes the capture shortcut and explains a taken or
   await page.getByRole("button", { name: "Remove shortcut" }).click();
   await expect(page.getByRole("button", { name: "Click to set" })).toBeVisible();
 
-  shortcut = { ...shortcut, keys: "Control+Alt+Shift+KeyR", availability: "taken" };
-  await page.reload();
+  await page.getByRole("button", { name: "Click to set" }).click();
+  await page.keyboard.press("Control+Alt+Shift+KeyR");
+  await change.click();
+  shortcut = { ...shortcut, availability: "taken" };
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("alert")).toHaveText(
     "Another app is using this shortcut, so it does nothing now. Choose a different one.",
   );

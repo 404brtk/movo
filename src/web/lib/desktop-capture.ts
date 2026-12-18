@@ -237,9 +237,6 @@ export const readyCapturePanel = () => invoke<void>("capture_panel_ready");
 export const openCapturePicker = () => invoke<void>("open_capture_picker");
 export const closeCapturePanel = () => invoke<void>("close_capture_panel");
 export const fitCapturePicker = (height: number) => invoke<void>("fit_capture_picker", { height });
-export const pauseCaptureShortcut = (paused: boolean) =>
-  invoke<void>("pause_capture_shortcut", { paused });
-
 const CaptureShortcut = Schema.Struct({
   keys: Schema.NullOr(Schema.String),
   capturesSystem: Schema.Boolean,
@@ -256,13 +253,26 @@ export const captureShortcutOptions = queryOptions({
   networkMode: "always",
 });
 
+const shortcutScope = { id: "capture-shortcut" };
+
+export function usePauseCaptureShortcut() {
+  const client = useQueryClient();
+  return useMutation({
+    scope: shortcutScope,
+    networkMode: "always",
+    mutationFn: (paused: boolean) => command("pause_capture_shortcut", decodeShortcut, { paused }),
+    onSuccess: (saved) => client.setQueryData(captureShortcutOptions.queryKey, saved),
+  });
+}
+
 export function useSaveCaptureShortcut() {
   const client = useQueryClient();
   return useMutation({
-    scope: { id: "capture-shortcut" },
+    scope: shortcutScope,
     networkMode: "always",
     mutationFn: (shortcut: Pick<CaptureShortcut, "keys" | "capturesSystem">) =>
       command("set_capture_shortcut", decodeShortcut, { shortcut }),
+    onError: () => client.invalidateQueries(captureShortcutOptions),
     onSuccess: (saved) => client.setQueryData(captureShortcutOptions.queryKey, saved),
   });
 }

@@ -1,4 +1,7 @@
-type ShortcutPress = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
+type ShortcutPress = Pick<
+  KeyboardEvent,
+  "key" | "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey"
+>;
 export type ShortcutPlatform = "mac" | "windows" | "linux";
 
 const modifierCodes = /^(Control|Alt|Shift|Meta|OS)(Left|Right)$/u;
@@ -21,12 +24,14 @@ const keyLabels: Record<string, string> = {
 export const shortcutPlatform = (userAgent: string): ShortcutPlatform =>
   /Mac|iPhone|iPad/u.test(userAgent) ? "mac" : /Windows/u.test(userAgent) ? "windows" : "linux";
 
-export function shortcutKeys(press: ShortcutPress) {
+export function shortcutKeys(press: ShortcutPress, platform: ShortcutPlatform) {
   if (modifierCodes.test(press.code) || !(press.ctrlKey || press.altKey || press.metaKey))
     return null;
-  return [...modifiers.filter(({ flag }) => press[flag]).map(({ name }) => name), press.code].join(
-    "+",
-  );
+  const key =
+    platform === "linux" && /^[a-z]$/iu.test(press.key)
+      ? `Key${press.key.toUpperCase()}`
+      : press.code;
+  return [...modifiers.filter(({ flag }) => press[flag]).map(({ name }) => name), key].join("+");
 }
 
 export function shortcutLabels(keys: string, platform: ShortcutPlatform) {

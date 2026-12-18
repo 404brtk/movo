@@ -9,6 +9,7 @@
   "captureMissing": "Nie ma przechwytywania dźwięku do zakończenia.",
   "captureShortcutInvalid": "Użyj skrótu z klawiszem Ctrl, Alt albo Windows, Command lub Super i jednym innym klawiszem.",
   "captureShortcutTaken": "Ten skrót jest już używany przez inną aplikację. Wybierz inny.",
+  "captureShortcutRelease": "Nie udało się zwolnić poprzedniego skrótu. Spróbuj ponownie.",
   "captureShortcutSave": "Nie udało się zapisać skrótu. Spróbuj ponownie.",
   "translationOutdated": "Oryginalna transkrypcja się zmieniła. Przetłumacz jej aktualną wersję.",
   "translationStopped": "Tłumaczenie zatrzymano.",

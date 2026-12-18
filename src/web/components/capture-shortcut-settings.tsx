@@ -1,12 +1,12 @@
 import { useTranslation } from "react-i18next";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   type CaptureShortcut,
   captureShortcutOptions,
-  pauseCaptureShortcut,
+  usePauseCaptureShortcut,
   useSaveCaptureShortcut,
 } from "../lib/desktop-capture.ts";
 import { platform } from "../lib/platform.ts";
@@ -20,22 +20,17 @@ function ShortcutRecorder({
   shortcut,
   save,
   describedBy,
+  recording,
   onRecording,
 }: {
   shortcut: CaptureShortcut;
   save: ReturnType<typeof useSaveCaptureShortcut>;
   describedBy: string;
+  recording: boolean;
   onRecording: (recording: boolean) => void;
 }) {
   const { t } = useTranslation("settings");
-  const [recording, setRecording] = useState(false);
   const labels = shortcut.keys ? shortcutLabels(shortcut.keys, platform) : [];
-  const record = (next: boolean) => {
-    if (next === recording) return;
-    setRecording(next);
-    onRecording(next);
-    void pauseCaptureShortcut(next).catch(reportError);
-  };
   return (
     <div className="relative w-56 max-w-full">
       <button
@@ -52,15 +47,15 @@ function ShortcutRecorder({
           "flex h-9 w-full items-center rounded-[9px] border border-input bg-background pr-9 pl-2.5 text-left text-[13px] shadow-field transition-[border-color,box-shadow] outline-none hover:border-border-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:opacity-45",
           recording && "border-ring ring-3 ring-ring/20 hover:border-ring",
         )}
-        onClick={() => record(!recording)}
-        onBlur={() => record(false)}
+        onClick={() => onRecording(!recording)}
+        onBlur={() => onRecording(false)}
         onKeyDown={(event) => {
           if (!recording || event.key === "Tab") return;
           event.preventDefault();
-          if (event.key === "Escape") return record(false);
-          const keys = shortcutKeys(event);
+          if (event.key === "Escape") return onRecording(false);
+          const keys = shortcutKeys(event, platform);
           if (!keys) return;
-          record(false);
+          onRecording(false);
           save.mutate({ keys, capturesSystem: shortcut.capturesSystem });
         }}
       >
@@ -116,6 +111,20 @@ export function CaptureShortcutSettings() {
   const [recording, setRecording] = useState(false);
   const settings = useQuery(captureShortcutOptions);
   const save = useSaveCaptureShortcut();
+  const { mutate: pause, error: pauseError } = usePauseCaptureShortcut();
+  useEffect(() => {
+    if (!recording) return undefined;
+    let failed = false;
+    pause(true, {
+      onError: () => {
+        failed = true;
+        setRecording(false);
+      },
+    });
+    return () => {
+      if (!failed) pause(false);
+    };
+  }, [recording, pause]);
   if (settings.isError) return <p role="alert">{t("captureShortcutLoadError")}</p>;
   if (settings.isPending) return null;
   const shortcut = settings.data;
@@ -126,6 +135,7 @@ export function CaptureShortcutSettings() {
   };
   const superKey = shortcutLabels("Super+KeyA", platform)[0];
   const problem =
+    pauseError?.message ??
     save.error?.message ??
     (shortcut.availability === "taken" && shortcut.keys ? t("captureShortcutTaken") : null);
   return (
@@ -160,6 +170,7 @@ export function CaptureShortcutSettings() {
             shortcut={shortcut}
             save={save}
             describedBy={`${shortcutId}-description`}
+            recording={recording}
             onRecording={setRecording}
           />
         )}

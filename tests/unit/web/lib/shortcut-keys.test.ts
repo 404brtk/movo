@@ -11,6 +11,7 @@ const press = (
   held: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {},
 ) => ({
   code,
+  key: code,
   ctrlKey: false,
   altKey: false,
   shiftKey: false,
@@ -20,17 +21,25 @@ const press = (
 
 describe("capture shortcut keys", () => {
   it("records the physical key with its modifiers in a fixed order", () => {
-    expect(shortcutKeys(press("KeyR", { shiftKey: true, altKey: true, ctrlKey: true }))).toBe(
-      "Control+Alt+Shift+KeyR",
-    );
-    expect(shortcutKeys(press("Digit1", { metaKey: true }))).toBe("Super+Digit1");
+    expect(
+      shortcutKeys(press("KeyR", { shiftKey: true, altKey: true, ctrlKey: true }), "windows"),
+    ).toBe("Control+Alt+Shift+KeyR");
+    expect(shortcutKeys(press("Digit1", { metaKey: true }), "windows")).toBe("Super+Digit1");
+  });
+
+  it("registers the typed letter on X11 and the physical key on macOS", () => {
+    const azerty = { ...press("KeyQ", { ctrlKey: true, altKey: true }), key: "a" };
+    expect(shortcutKeys(azerty, "linux")).toBe("Control+Alt+KeyA");
+    expect(shortcutKeys(azerty, "mac")).toBe("Control+Alt+KeyQ");
   });
 
   it("waits while only modifiers are held and ignores keys that would interrupt typing", () => {
-    expect(shortcutKeys(press("ControlLeft", { ctrlKey: true }))).toBeNull();
-    expect(shortcutKeys(press("ShiftRight", { ctrlKey: true, shiftKey: true }))).toBeNull();
-    expect(shortcutKeys(press("KeyR"))).toBeNull();
-    expect(shortcutKeys(press("KeyR", { shiftKey: true }))).toBeNull();
+    expect(shortcutKeys(press("ControlLeft", { ctrlKey: true }), "windows")).toBeNull();
+    expect(
+      shortcutKeys(press("ShiftRight", { ctrlKey: true, shiftKey: true }), "windows"),
+    ).toBeNull();
+    expect(shortcutKeys(press("KeyR"), "windows")).toBeNull();
+    expect(shortcutKeys(press("KeyR", { shiftKey: true }), "windows")).toBeNull();
   });
 
   it("shows each platform's own names for the keys", () => {
