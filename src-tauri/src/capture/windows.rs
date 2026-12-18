@@ -1,8 +1,12 @@
+#[path = "windows/audio.rs"]
+mod audio;
+
 use super::{
     Application, Connect, Target,
     encoder::{Format, Sink, samples_from_le_bytes},
     icons,
 };
+use audio::{Loopback, Source};
 use std::{
     collections::HashMap,
     path::Path,
@@ -14,10 +18,6 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use wasapi::{
-    AudioCaptureClient, AudioClient, DeviceEnumerator, Direction, SampleType, SessionState,
-    StreamMode, WaveFormat, initialize_mta,
-};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_NO_MORE_FILES, FILETIME, HANDLE},
@@ -27,7 +27,7 @@ use windows::{
         },
         Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
         System::{
-            Com::CoUninitialize,
+            Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
             Diagnostics::ToolHelp::{
                 CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
                 TH32CS_SNAPPROCESS,
@@ -51,14 +51,12 @@ const FORMAT: Format = Format {
     rate: 48_000,
     channels: 2,
 };
-const WAIT_MS: u32 = 100;
-const BUFFER_100NS: i64 = 20_000_000;
 
 struct Com;
 
 impl Com {
     fn initialize() -> Result<Self, String> {
-        initialize_mta()
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
             .ok()
             .map_err(|error| format!("Could not initialize COM. {error}"))?;
         Ok(Self)
@@ -82,7 +80,8 @@ fn with_com<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Res
 
 pub fn unsupported() -> Option<&'static str> {
     with_com(|| {
-        AudioClient::new_application_loopback_client(std::process::id(), false)
+        Source::System
+            .activate()
             .err()
             .map(|error| error.to_string())
     })
@@ -338,28 +337,8 @@ fn icon(path: &str) -> Option<String> {
     })
 }
 
-fn playing_processes() -> Result<Vec<u32>, wasapi::WasapiError> {
-    let devices = DeviceEnumerator::new()?.get_device_collection(Direction::Render)?;
-    let mut playing = Vec::new();
-    for device in &devices {
-        let sessions = device?
-            .get_iaudiosessionmanager()?
-            .get_audiosessionenumerator()?;
-        for session in &sessions {
-            let session = session?;
-            if session.get_state()? == SessionState::Active
-                && let Ok(id) = session.get_process_id()
-                && id != 0
-            {
-                playing.push(id);
-            }
-        }
-    }
-    Ok(playing)
-}
-
 pub fn applications() -> Result<Vec<Application>, String> {
-    let playing = with_com(playing_processes)?.map_err(|error| error.to_string())?;
+    let playing = with_com(audio::playing_processes)?.map_err(|error| error.to_string())?;
     let processes = processes()?;
     let own = std::process::id();
     let mut roots: Vec<u32> = playing
@@ -423,80 +402,18 @@ impl Clock {
     }
 }
 
-struct Opened {
-    client: AudioClient,
-    capture: AudioCaptureClient,
-    event: wasapi::Handle,
-    sink: Sink,
-}
-
-fn open(process: u32, include: bool, connect: Connect) -> Result<Opened, String> {
-    let text = |error: wasapi::WasapiError| error.to_string();
-    let mut client =
-        AudioClient::new_application_loopback_client(process, include).map_err(text)?;
-    let format = WaveFormat::new(
-        32,
-        32,
-        SampleType::Float,
-        FORMAT.rate as usize,
-        usize::from(FORMAT.channels),
-        None,
-    );
-    client
-        .initialize_client(
-            &format,
-            Direction::Capture,
-            StreamMode::EventsShared {
-                autoconvert: true,
-                buffer_duration_hns: BUFFER_100NS,
-            },
-            None,
-        )
-        .map_err(text)?;
-    let event = client.set_get_eventhandle().map_err(text)?;
-    let capture = client.get_audiocaptureclient().map_err(text)?;
-    let sink = connect(FORMAT)?;
-    client.start_stream().map_err(text)?;
-    Ok(Opened {
-        client,
-        capture,
-        event,
-        sink,
-    })
-}
-
-fn run(opened: &Opened, running: &AtomicBool) -> Result<(), String> {
-    let clock = Clock::new(&opened.sink);
-    let frame_bytes = usize::from(FORMAT.channels) * size_of::<f32>();
-    let mut buffer = Vec::new();
+fn run(stream: &Loopback, sink: &Sink, running: &AtomicBool) -> Result<(), String> {
+    let clock = Clock::new(sink);
     while running.load(Ordering::Relaxed) {
-        let _ = opened.event.wait_for_event(WAIT_MS);
-        loop {
-            let frames = opened
-                .capture
-                .get_next_packet_size()
-                .map_err(|error| error.to_string())?
-                .unwrap_or(0) as usize;
-            if frames == 0 {
-                break;
-            }
-            buffer.resize(frames * frame_bytes, 0);
-            let (read, info) = opened
-                .capture
-                .read_from_device(&mut buffer)
-                .map_err(|error| error.to_string())?;
-            let samples = samples_from_le_bytes(&buffer[..read as usize * frame_bytes]);
-            if info.flags.timestamp_error {
-                opened.sink.push_arrived(samples)?;
-            } else {
-                opened.sink.push_at(clock.at(info.timestamp), samples)?;
+        stream.wait().map_err(|error| error.to_string())?;
+        while let Some(packet) = stream.read().map_err(|error| error.to_string())? {
+            match packet.timestamp {
+                Some(timestamp) => sink.push_at(clock.at(timestamp), packet.samples)?,
+                None => sink.push_arrived(packet.samples)?,
             }
         }
     }
-    opened
-        .client
-        .stop_stream()
-        .map_err(|error| error.to_string())
+    Ok(())
 }
 
 pub struct Stream {
@@ -518,30 +435,30 @@ impl Stream {
 }
 
 pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
-    let (process, include) = match target {
-        Target::System => (std::process::id(), false),
-        Target::Application(id) => (application_process(&id)?, true),
+    let source = match target {
+        Target::System => Source::System,
+        Target::Application(id) => Source::Application(application_process(&id)?),
     };
     let running = Arc::new(AtomicBool::new(true));
     let flag = running.clone();
     let (ready, started) = mpsc::channel();
     let thread = thread::spawn(move || {
-        let opened = Com::initialize().and_then(|com| Ok((com, open(process, include, connect)?)));
-        match opened {
-            Ok((_com, opened)) => {
-                let _ = ready.send(Ok(()));
-                run(&opened, &flag)
-            }
-            Err(error) => {
-                let _ = ready.send(Err(error));
-                Ok(())
-            }
+        let _com = Com::initialize()?;
+        let stream = Loopback::open(source).map_err(|error| error.to_string())?;
+        let sink = connect(FORMAT)?;
+        stream.start().map_err(|error| error.to_string())?;
+        if ready.send(()).is_err() {
+            return stream.stop().map_err(|error| error.to_string());
         }
+        let result = run(&stream, &sink, &flag);
+        result.and(stream.stop().map_err(|error| error.to_string()))
     });
-    started
-        .recv()
-        .map_err(|_| "The audio capture thread stopped.".to_string())??;
-    Ok(Stream { running, thread })
+    let stream = Stream { running, thread };
+    if started.recv().is_err() {
+        stream.stop()?;
+        return Err("The audio capture thread stopped before starting.".into());
+    }
+    Ok(stream)
 }
 
 #[cfg(test)]

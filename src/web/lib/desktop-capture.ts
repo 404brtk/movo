@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { type InvokeArgs, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Schema } from "effect";
+import { Result, Schema } from "effect";
 import { useEffect, useState } from "react";
 import { ApiErrorResponse, MediaItem } from "../../shared/contracts/media.ts";
 import { ApiError, cacheImportedItem } from "./api.ts";
@@ -70,14 +70,12 @@ export const captureSupportOptions = queryOptions({
   staleTime: Infinity,
   retry: false,
   refetchInterval: (query) => (query.state.data?.unavailable === null ? false : supportRecheckMs),
-  networkMode: "always",
 });
 
 export const captureSourcesOptions = queryOptions({
   queryKey: ["desktop", "capture", "sources"],
   queryFn: () =>
     command("capture_sources", Schema.decodeUnknownSync(Schema.Array(CaptureApplication))),
-  networkMode: "always",
   retry: false,
   refetchInterval: 2000,
 });
@@ -105,7 +103,6 @@ export const captureStatusOptions = queryOptions({
   staleTime: Infinity,
   retry: false,
   retryOnMount: false,
-  networkMode: "always",
 });
 
 function subscribe(event: string, handle: (payload: unknown) => void) {
@@ -129,11 +126,14 @@ export function useCapturePausesPlayback() {
   return status.state !== "idle" && status.state !== "failed" && status.pausesPlayback;
 }
 
+const levelHistoryLength = 30;
+
 export function useCaptureLevel() {
-  const [level, setLevel] = useState<{ level: number; quietSince: number | null }>({
-    level: 0,
-    quietSince: null,
-  });
+  const [level, setLevel] = useState<{
+    level: number;
+    quietSince: number | null;
+    history: readonly number[];
+  }>({ level: 0, quietSince: null, history: Array.from({ length: levelHistoryLength }, () => 0) });
   useEffect(
     () =>
       subscribe("capture-level", (payload) => {
@@ -141,12 +141,33 @@ export function useCaptureLevel() {
         setLevel((current) => ({
           level: next,
           quietSince: next > silentLevel ? null : (current.quietSince ?? Date.now()),
+          history: [...current.history.slice(1), next],
         }));
       }),
     [],
   );
   return level;
 }
+
+const CaptureChoices = Schema.Struct({
+  sourceId: Schema.NullOr(Schema.String),
+  transcribe: Schema.Boolean,
+  tagIds: Schema.Array(Schema.String),
+});
+export type CaptureChoices = typeof CaptureChoices.Type;
+
+const choicesKey = "movo.capture.choices";
+const firstChoices: CaptureChoices = { sourceId: null, transcribe: false, tagIds: [] };
+
+export function rememberedChoices(): CaptureChoices {
+  const stored = localStorage.getItem(choicesKey);
+  if (stored === null) return firstChoices;
+  const decoded = Schema.decodeUnknownResult(Schema.fromJsonString(CaptureChoices))(stored);
+  return Result.isSuccess(decoded) ? decoded.success : firstChoices;
+}
+
+export const rememberChoices = (choices: CaptureChoices) =>
+  localStorage.setItem(choicesKey, JSON.stringify(choices));
 
 export type CaptureRequest = {
   application: CaptureApplication | null;
@@ -164,7 +185,6 @@ export function useStartingCapture() {
 export function useStartCapture() {
   return useMutation({
     mutationKey: startingCapture,
-    networkMode: "always",
     mutationFn: (request: CaptureRequest) =>
       command("start_capture", () => undefined, {
         ...request,
@@ -194,7 +214,6 @@ export function useSavedCaptures(onSaved: (item: MediaItem) => void) {
 
 function useSaveCapture(name: "stop_capture" | "retry_capture") {
   return useMutation({
-    networkMode: "always",
     mutationFn: () => command(name, () => undefined),
   });
 }
@@ -204,7 +223,47 @@ export const useRetryCapture = () => useSaveCapture("retry_capture");
 
 export function useDiscardCapture() {
   return useMutation({
-    networkMode: "always",
     mutationFn: () => command("discard_capture", () => undefined),
+  });
+}
+
+export const readyCapturePanel = () => invoke<void>("capture_panel_ready");
+export const openCapturePicker = () => invoke<void>("open_capture_picker");
+export const closeCapturePanel = () => invoke<void>("close_capture_panel");
+export const fitCapturePicker = (height: number) => invoke<void>("fit_capture_picker", { height });
+const CaptureShortcut = Schema.Struct({
+  keys: Schema.NullOr(Schema.String),
+  capturesSystem: Schema.Boolean,
+  availability: Schema.Literals(["ready", "taken", "unsupported"]),
+  command: Schema.String,
+});
+export type CaptureShortcut = typeof CaptureShortcut.Type;
+const decodeShortcut = Schema.decodeUnknownSync(CaptureShortcut);
+
+export const captureShortcutOptions = queryOptions({
+  queryKey: ["desktop", "capture", "shortcut"],
+  queryFn: () => command("capture_shortcut", decodeShortcut),
+  staleTime: Infinity,
+});
+
+const shortcutScope = { id: "capture-shortcut" };
+
+export function usePauseCaptureShortcut() {
+  const client = useQueryClient();
+  return useMutation({
+    scope: shortcutScope,
+    mutationFn: (paused: boolean) => command("pause_capture_shortcut", decodeShortcut, { paused }),
+    onSuccess: (saved) => client.setQueryData(captureShortcutOptions.queryKey, saved),
+  });
+}
+
+export function useSaveCaptureShortcut() {
+  const client = useQueryClient();
+  return useMutation({
+    scope: shortcutScope,
+    mutationFn: (shortcut: Pick<CaptureShortcut, "keys" | "capturesSystem">) =>
+      command("set_capture_shortcut", decodeShortcut, { shortcut }),
+    onError: () => client.invalidateQueries(captureShortcutOptions),
+    onSuccess: (saved) => client.setQueryData(captureShortcutOptions.queryKey, saved),
   });
 }

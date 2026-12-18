@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { AskSettings } from "../components/ask-settings.tsx";
+import { CaptureShortcutSettings } from "../components/capture-shortcut-settings.tsx";
 import { CorrectionRow } from "../components/correction-row.tsx";
 import { DictionaryRow } from "../components/dictionary-row.tsx";
 import { ListSkeleton } from "../components/list-skeleton.tsx";
@@ -83,6 +84,7 @@ function DesktopSettings() {
           />
         </div>
         <WindowSettings />
+        <CaptureShortcutSettings />
       </SettingsSection>
       <SettingsSection id="updates" title={t("updates.title")}>
         <UpdateSettings />

@@ -76,6 +76,14 @@ fn finish(app: &AppHandle, choice: Choice) {
     }
 }
 
+pub fn quit(app: &AppHandle) {
+    if app.state::<Captures>().active() {
+        ask_natively(app);
+    } else {
+        app.exit(0);
+    }
+}
+
 fn ask_natively(app: &AppHandle) {
     let handle = app.clone();
     let labels = language::messages(app);

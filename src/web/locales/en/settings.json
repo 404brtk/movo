@@ -17,6 +17,28 @@
   "rememberWindow": "Remember window size and position",
   "windowLoadError": "Could not load window preferences.",
   "windowSaveError": "Could not save window preferences.",
+  "captureShortcut": "Audio capture shortcut",
+  "captureShortcutPurpose": "Works anywhere while movo is running, also from the tray. Press it again to stop and save.",
+  "captureShortcutSet": "Click to set",
+  "captureShortcutChange": "Change shortcut, now {{keys}}",
+  "captureShortcutPress": "Press a shortcut",
+  "captureShortcutPressHint": "Hold Ctrl, Alt or {{super}} and press a key. Esc cancels.",
+  "captureShortcutClear": "Remove shortcut",
+  "captureShortcutTaken": "Another app is using this shortcut, so it does nothing now. Choose a different one.",
+  "captureShortcutUnsupported": "This desktop does not let apps set global shortcuts. In your system keyboard settings, add a shortcut that runs this command:",
+  "captureShortcutCopy": "Copy command",
+  "captureShortcutCopied": "Copied",
+  "captureShortcutCopyFailed": "Could not copy the command. Select it and copy it yourself.",
+  "captureShortcutLoadError": "Could not load the audio capture shortcut.",
+  "whenShortcutPressed": "When the shortcut is pressed",
+  "shortcutAction": {
+    "choose": "Choose what to capture",
+    "system": "Capture the whole system"
+  },
+  "shortcutActionDescription": {
+    "choose": "A small window lists the apps playing sound. Enter starts, Esc closes it.",
+    "system": "Starts right away with the transcription and tags you chose last time."
+  },
   "updates": {
     "title": "Updates",
     "version": "movo {{version}}",

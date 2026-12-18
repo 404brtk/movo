@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.tsx";
 import { Input } from "./ui/input.tsx";
+import { openChevron } from "./menu-icon.tsx";
 
 const scopeTags = (scope: ChatScope | null, tags: readonly Tag[]) =>
   tags.filter((tag) => scope?.tagIds?.includes(tag.id));
@@ -191,7 +192,12 @@ export function ScopePicker({
             <HugeiconsIcon icon={LibraryIcon} size={14} aria-hidden="true" />
           )}
           {label}
-          <HugeiconsIcon icon={ArrowDown01Icon} size={14} aria-hidden="true" />
+          <HugeiconsIcon
+            icon={ArrowDown01Icon}
+            size={14}
+            aria-hidden="true"
+            className={openChevron}
+          />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="top" className="w-[240px]">
           <DropdownMenuRadioGroup

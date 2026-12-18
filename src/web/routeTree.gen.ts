@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AskRouteImport } from './routes/ask'
+import { Route as CaptureRouteImport } from './routes/capture'
 import { Route as DownloadsRouteImport } from './routes/downloads'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as MediaMediaIdRouteImport } from './routes/media.$mediaId'
@@ -23,6 +24,11 @@ const IndexRoute = IndexRouteImport.update({
 const AskRoute = AskRouteImport.update({
   id: '/ask',
   path: '/ask',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CaptureRoute = CaptureRouteImport.update({
+  id: '/capture',
+  path: '/capture',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DownloadsRoute = DownloadsRouteImport.update({
@@ -44,6 +50,7 @@ const MediaMediaIdRoute = MediaMediaIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ask': typeof AskRoute
+  '/capture': typeof CaptureRoute
   '/downloads': typeof DownloadsRoute
   '/settings': typeof SettingsRoute
   '/media/$mediaId': typeof MediaMediaIdRoute
@@ -51,6 +58,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ask': typeof AskRoute
+  '/capture': typeof CaptureRoute
   '/downloads': typeof DownloadsRoute
   '/settings': typeof SettingsRoute
   '/media/$mediaId': typeof MediaMediaIdRoute
@@ -59,21 +67,31 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/ask': typeof AskRoute
+  '/capture': typeof CaptureRoute
   '/downloads': typeof DownloadsRoute
   '/settings': typeof SettingsRoute
   '/media/$mediaId': typeof MediaMediaIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/ask' | '/downloads' | '/settings' | '/media/$mediaId'
+  fullPaths:
+    '/' | '/ask' | '/capture' | '/downloads' | '/settings' | '/media/$mediaId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/ask' | '/downloads' | '/settings' | '/media/$mediaId'
-  id: '__root__' | '/' | '/ask' | '/downloads' | '/settings' | '/media/$mediaId'
+  to: '/' | '/ask' | '/capture' | '/downloads' | '/settings' | '/media/$mediaId'
+  id:
+    | '__root__'
+    | '/'
+    | '/ask'
+    | '/capture'
+    | '/downloads'
+    | '/settings'
+    | '/media/$mediaId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AskRoute: typeof AskRoute
+  CaptureRoute: typeof CaptureRoute
   DownloadsRoute: typeof DownloadsRoute
   SettingsRoute: typeof SettingsRoute
   MediaMediaIdRoute: typeof MediaMediaIdRoute
@@ -93,6 +111,13 @@ declare module '@tanstack/react-router' {
       path: '/ask'
       fullPath: '/ask'
       preLoaderRoute: typeof AskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/capture': {
+      id: '/capture'
+      path: '/capture'
+      fullPath: '/capture'
+      preLoaderRoute: typeof CaptureRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/downloads': {
@@ -122,6 +147,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AskRoute: AskRoute,
+  CaptureRoute: CaptureRoute,
   DownloadsRoute: DownloadsRoute,
   SettingsRoute: SettingsRoute,
   MediaMediaIdRoute: MediaMediaIdRoute,

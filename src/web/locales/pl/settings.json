@@ -17,6 +17,28 @@
   "rememberWindow": "Zapamiętaj rozmiar i położenie okna",
   "windowLoadError": "Nie udało się wczytać ustawień okna.",
   "windowSaveError": "Nie udało się zapisać ustawień okna.",
+  "captureShortcut": "Skrót przechwytywania dźwięku",
+  "captureShortcutPurpose": "Działa wszędzie, gdy movo jest uruchomione, także z zasobnika. Naciśnij go ponownie, aby zatrzymać i zapisać.",
+  "captureShortcutSet": "Kliknij, aby ustawić",
+  "captureShortcutChange": "Zmień skrót, teraz {{keys}}",
+  "captureShortcutPress": "Naciśnij skrót",
+  "captureShortcutPressHint": "Przytrzymaj Ctrl, Alt lub {{super}} i naciśnij klawisz. Esc anuluje.",
+  "captureShortcutClear": "Usuń skrót",
+  "captureShortcutTaken": "Ten skrót jest używany przez inną aplikację, więc teraz nic nie robi. Wybierz inny.",
+  "captureShortcutUnsupported": "To środowisko nie pozwala aplikacjom ustawiać globalnych skrótów. W systemowych ustawieniach klawiatury dodaj skrót, który uruchamia to polecenie:",
+  "captureShortcutCopy": "Kopiuj polecenie",
+  "captureShortcutCopied": "Skopiowano",
+  "captureShortcutCopyFailed": "Nie udało się skopiować polecenia. Zaznacz je i skopiuj samodzielnie.",
+  "captureShortcutLoadError": "Nie udało się wczytać skrótu przechwytywania dźwięku.",
+  "whenShortcutPressed": "Po naciśnięciu skrótu",
+  "shortcutAction": {
+    "choose": "Wybierz, co przechwycić",
+    "system": "Przechwyć cały system"
+  },
+  "shortcutActionDescription": {
+    "choose": "Małe okno pokaże aplikacje, które odtwarzają dźwięk. Enter rozpoczyna, Esc je zamyka.",
+    "system": "Rozpoczyna od razu z transkrypcją i tagami wybranymi ostatnio."
+  },
   "updates": {
     "title": "Aktualizacje",
     "version": "movo {{version}}",

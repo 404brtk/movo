@@ -1,5 +1,10 @@
 {
   "open": "Otwórz movo",
+  "captureAudio": "Przechwyć dźwięk…",
+  "stopCapture": "Zatrzymaj i zapisz przechwytywanie",
+  "capturing": "movo · Przechwytywanie dźwięku",
+  "captureSaved": "Zapisano przechwycony dźwięk",
+  "captureFailed": "Nie zapisano przechwyconego dźwięku",
   "quitApp": "Zakończ movo",
   "restart": "Uruchom movo ponownie",
   "quit": "Zakończ",

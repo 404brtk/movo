@@ -110,7 +110,6 @@
   "editTranslatedSummary": "Edit the {{language}} summary",
   "keyPoint": "Key point {{index}}",
   "save": "Save",
-  "shortcut": "Ctrl+Enter saves · Esc cancels",
   "invalidPointTime": "Enter each key point time like 1:05, inside the recording.",
   "missingSummary": "Write a summary, or delete it from the menu.",
   "editSummary": "Edit summary",

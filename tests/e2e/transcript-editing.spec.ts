@@ -93,6 +93,11 @@ test("edits a passage with the keyboard, keeps it after reload and finds the new
   await edit.click();
   const text = page.getByRole("textbox", { name: "Passage text" });
   await expect(text).toBeFocused();
+  await expect(page.getByRole("form", { name: "Edit passage at 0:00" }).locator("kbd")).toHaveText([
+    "Ctrl",
+    "Enter",
+    "Esc",
+  ]);
   await expect(text).toHaveValue("We deploy kubernetis daily.");
   await text.fill("Ignored change.");
   await page.keyboard.press("Escape");

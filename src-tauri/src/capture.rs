@@ -6,7 +6,7 @@ mod icons;
 mod platform;
 mod timeline;
 
-use crate::service::Service;
+use crate::{capture_panel, capture_tray, notifications, service::Service};
 use encoder::{Encoder, Format, Sink};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -247,7 +247,7 @@ fn remove(path: &Path) {
     }
 }
 
-fn failure(code: &str) -> Value {
+pub fn failure(code: &str) -> Value {
     static MESSAGES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
         serde_json::from_str(include_str!(
             "../../src/shared/contracts/error-messages.json"
@@ -272,9 +272,11 @@ fn valid_title(title: &str) -> bool {
 }
 
 fn announce(app: &AppHandle, status: Status) {
-    if let Err(error) = app.emit("capture-status", status) {
+    if let Err(error) = app.emit("capture-status", &status) {
         eprintln!("Could not report the audio capture status: {error}");
     }
+    capture_tray::show(app, &status);
+    capture_panel::follow(app);
 }
 
 fn change(app: &AppHandle, phase: Phase) {
@@ -308,6 +310,10 @@ pub async fn capture_sources() -> Result<Vec<Application>, Value> {
     let mut applications = blocking(platform::applications).await.map_err(failed)?;
     applications.sort_by_key(|application| application.name.to_lowercase());
     Ok(applications)
+}
+
+pub fn status(app: &AppHandle) -> Status {
+    app.state::<Captures>().phase.lock().unwrap().status()
 }
 
 #[tauri::command]
@@ -466,10 +472,11 @@ fn fail(
             error: error.clone(),
         },
     );
+    notifications::capture_failed(app);
     Err(error)
 }
 
-async fn stop(app: &AppHandle) -> Result<(), Value> {
+pub async fn stop(app: &AppHandle) -> Result<(), Value> {
     let (recording, status) = app.state::<Captures>().advance(saving_recording)?;
     announce(app, status);
     let Recording {
@@ -510,6 +517,7 @@ async fn save(app: &AppHandle, details: Details, path: PathBuf) -> Result<(), Va
                 eprintln!("Could not report the saved audio capture: {error}");
             }
             change(app, Phase::Idle);
+            notifications::capture_saved(app, &reply["item"]);
             Ok(())
         }
         Ok(error) | Err(error) => fail(app, details, Some(path), error),

@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext, Outlet, useLocation } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
 import { AppContent } from "../components/app-content.tsx";
 import { AppHeader } from "../components/app-header.tsx";
@@ -18,6 +18,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function Root() {
+  const pathname = useLocation({ select: (location) => location.pathname });
+  return pathname === "/capture" ? <Outlet /> : <Workspace />;
+}
+
+function Workspace() {
   useDesktopNotifications();
   useRestorePendingUpdate();
   useUpdateAnnouncement();

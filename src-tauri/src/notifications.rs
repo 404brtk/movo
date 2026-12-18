@@ -1,5 +1,6 @@
 use crate::language::{self, Messages, QueueText};
 use serde::Deserialize;
+use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
@@ -106,6 +107,15 @@ fn should_notify(enabled: bool, visible: bool, focused: bool, minimized: bool) -
 }
 
 pub fn show(app: &AppHandle, message: &str) -> Result<(), Box<dyn std::error::Error>> {
+    deliver(app, |labels| {
+        Ok(serde_json::from_str::<Notice>(message)?.banner(labels))
+    })
+}
+
+fn deliver(
+    app: &AppHandle,
+    banner: impl FnOnce(&'static Messages) -> Result<Banner, Box<dyn std::error::Error>>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let Some(window) = app.get_webview_window("main") else {
         return Ok(());
     };
@@ -117,7 +127,7 @@ pub fn show(app: &AppHandle, message: &str) -> Result<(), Box<dyn std::error::Er
     ) {
         return Ok(());
     }
-    let notice = serde_json::from_str::<Notice>(message)?.banner(language::messages(app));
+    let notice = banner(language::messages(app))?;
     app.notification()
         .builder()
         .title(notice.title)
@@ -126,6 +136,37 @@ pub fn show(app: &AppHandle, message: &str) -> Result<(), Box<dyn std::error::Er
         .extra("mediaId", notice.media_id)
         .show()?;
     Ok(())
+}
+
+fn report(result: Result<(), Box<dyn std::error::Error>>) {
+    if let Err(error) = result {
+        eprintln!("Could not send notification: {error}");
+    }
+}
+
+pub fn capture_saved(app: &AppHandle, item: &Value) {
+    report(deliver(app, |labels| {
+        Ok(Banner {
+            title: &labels.capture_saved,
+            body: item["title"]
+                .as_str()
+                .ok_or("Missing capture title")?
+                .into(),
+            target: "library",
+            media_id: Some(item["id"].as_str().ok_or("Missing capture id")?.into()),
+        })
+    }));
+}
+
+pub fn capture_failed(app: &AppHandle) {
+    report(deliver(app, |labels| {
+        Ok(Banner {
+            title: &labels.capture_failed,
+            body: labels.retry.clone(),
+            target: "library",
+            media_id: None,
+        })
+    }));
 }
 
 #[cfg(test)]

@@ -1,8 +1,8 @@
-use crate::preferences::Settings;
+use crate::{capture, capture_tray, preferences::Settings};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 use tauri::{
-    AppHandle, Manager, Wry,
+    AppHandle, Emitter, Manager, Wry,
     menu::{Menu, MenuBuilder, MenuItem},
 };
 
@@ -18,6 +18,11 @@ pub struct QueueText {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Messages {
     open: String,
+    pub capture_audio: String,
+    pub stop_capture: String,
+    pub capturing: String,
+    pub capture_saved: String,
+    pub capture_failed: String,
     quit_app: String,
     pub restart: String,
     pub quit: String,
@@ -64,8 +69,9 @@ impl Language {
     }
 }
 
-struct TrayLabels {
+pub struct TrayLabels {
     open: MenuItem<Wry>,
+    pub capture: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
@@ -79,13 +85,19 @@ pub fn messages(app: &AppHandle) -> &'static Messages {
 pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let labels = messages(app);
     let open = MenuItem::with_id(app, "show", &labels.open, true, None::<&str>)?;
+    let capture = MenuItem::with_id(app, "capture", &labels.capture_audio, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", &labels.quit_app, true, None::<&str>)?;
     let menu = MenuBuilder::new(app)
         .item(&open)
+        .item(&capture)
         .separator()
         .item(&quit)
         .build()?;
-    app.manage(TrayLabels { open, quit });
+    app.manage(TrayLabels {
+        open,
+        capture,
+        quit,
+    });
     Ok(menu)
 }
 
@@ -96,5 +108,7 @@ pub fn set_desktop_language(app: AppHandle, language: Language) -> tauri::Result
     tray.open.set_text(&labels.open)?;
     tray.quit.set_text(&labels.quit_app)?;
     app.state::<Settings>().remember_language(language)?;
+    capture_tray::show(&app, &capture::status(&app));
+    app.emit_to("capture", "desktop-language", language)?;
     Ok(())
 }

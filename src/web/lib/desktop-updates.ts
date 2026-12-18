@@ -29,13 +29,11 @@ export const appVersionOptions = queryOptions({
   queryKey: ["desktop", "version"],
   queryFn: getVersion,
   staleTime: Infinity,
-  networkMode: "always",
 });
 
 export const updateOptions = queryOptions({
   queryKey: ["desktop", "update"],
   queryFn: async () => decodeUpdate(await invoke("check_update")),
-  networkMode: "always",
   retry: false,
   staleTime: 60 * 60 * 1000,
   refetchInterval: 6 * 60 * 60 * 1000,
@@ -58,7 +56,6 @@ export function useDownloadUpdate() {
   const setStage = (stage: NonNullable<AvailableUpdate>["stage"]) =>
     client.setQueryData(updateOptions.queryKey, (update) => update && { ...update, stage });
   return useMutation({
-    networkMode: "always",
     mutationFn: async () => decodeUpdate(await invoke("download_update")),
     onMutate: () => setStage("downloading"),
     onSuccess: (update) => client.setQueryData(updateOptions.queryKey, update),
@@ -67,7 +64,7 @@ export function useDownloadUpdate() {
 }
 
 export function useInstallUpdate() {
-  return useMutation({ networkMode: "always", mutationFn: () => invoke<void>("install_update") });
+  return useMutation({ mutationFn: () => invoke<void>("install_update") });
 }
 
 export function useDownloadProgress(downloading: boolean) {
@@ -88,7 +85,6 @@ export function useDownloadProgress(downloading: boolean) {
 const pendingUpdateOptions = queryOptions({
   queryKey: ["desktop", "pending-update"],
   queryFn: async () => decodeUpdate(await invoke("pending_update")),
-  networkMode: "always",
   staleTime: Infinity,
   refetchInterval: (query) => (query.state.data?.stage === "downloading" ? 1000 : false),
 });

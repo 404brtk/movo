@@ -98,14 +98,23 @@ function CaptureActions({
   );
 }
 
-function Recording({ status }: { status: Extract<CaptureStatus, { state: "recording" }> }) {
+export function useRecording(status: Extract<CaptureStatus, { state: "recording" }>) {
   const { t } = useTranslation("common");
   const now = useNow();
-  const { level, quietSince } = useCaptureLevel();
+  const { level, quietSince, history } = useCaptureLevel();
+  return {
+    level,
+    history,
+    elapsed: formatDuration(Math.max(0, (now - status.startedAt) / 1000)),
+    source: status.source ?? t("capture.system"),
+    silent: quietSince !== null && now - quietSince >= silenceHintMs,
+  };
+}
+
+function Recording({ status }: { status: Extract<CaptureStatus, { state: "recording" }> }) {
+  const { t } = useTranslation("common");
+  const { level, elapsed, source, silent } = useRecording(status);
   const stop = useStopCapture();
-  const elapsed = formatDuration(Math.max(0, (now - status.startedAt) / 1000));
-  const source = status.source ?? t("capture.system");
-  const silent = quietSince !== null && now - quietSince >= silenceHintMs;
   return (
     <Popover>
       <PopoverTrigger className={cn(activityButton, "text-foreground")}>

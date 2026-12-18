@@ -3,12 +3,11 @@ import { useState } from "react";
 import { maxEditCharacters } from "../../shared/contracts/transcriptions.ts";
 import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
 import { formatDuration } from "../lib/format.ts";
-import { modifierKey } from "../lib/platform.ts";
 import { useTranscriptChange } from "../lib/transcript-change.ts";
 import type { TranscriptVersion } from "../lib/transcript-version.ts";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
-import { Kbd } from "./ui/kbd.tsx";
+import { EditorShortcuts } from "./editor-shortcuts.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 
 const focusAtEnd = (input: HTMLTextAreaElement | null) => {
@@ -121,10 +120,7 @@ export function PassageEditor({
       ) : null}
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
         <p id={hintId} className="text-xs text-muted-foreground">
-          <span className="pointer-coarse:hidden">
-            <Kbd>{modifierKey}</Kbd> <Kbd>Enter</Kbd> {t("saveHint")} <Kbd>Esc</Kbd>{" "}
-            {t("cancelHint")}
-          </span>
+          <EditorShortcuts />
           <span className="sr-only">{t("removeHint")}</span>
         </p>
         <div className="ml-auto flex gap-1.5">
@@ -133,6 +129,7 @@ export function PassageEditor({
           </Button>
           <Button
             type="submit"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
             size="sm"
             aria-busy={save.isPending}
             disabled={save.isPending || stale}

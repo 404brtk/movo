@@ -591,7 +591,7 @@ test("opens search and replace from the keyboard and returns focus after closing
   await expect(passages).toHaveCount(passageCount);
   const searchButton = page.getByRole("button", { name: "Search", exact: true });
   await expect(searchButton).toHaveAttribute("aria-keyshortcuts", "Control+F");
-  await expect(searchButton).toContainText("Ctrl+F");
+  await expect(searchButton.locator("kbd")).toHaveText(["Ctrl", "F"]);
 
   await page.keyboard.press("Control+F");
   const search = page.getByRole("search", { name: "Search this transcript" });
