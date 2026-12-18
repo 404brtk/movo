@@ -51,7 +51,7 @@ The [Docker workflow](.github/workflows/docker.yml) tests both images without GP
 
 ## Requirements for running from source
 
-- Node **26.13.0**, pinned in `.node-version` and `.nvmrc`.
+- Node **26.15.1**, pinned in `.node-version` and `.nvmrc`.
 - Bun for installing dependencies and running project scripts.
 - FFprobe for imports. Movo detects existing tools and offers an explicit download of FFmpeg and FFprobe when needed. The app starts without either tool or any model weights.
 - Native model loading uses the bundled `transcribe-cpp` Node binding and its optional platform-native package. Keep optional dependencies enabled when installing the app. On Windows x64, native loading requires [Microsoft Visual C++ 2015–2022 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) version 14.40 or newer. Cache discovery and model downloads do not load the native engine.

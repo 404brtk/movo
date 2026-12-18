@@ -1,5 +1,5 @@
 FROM oven/bun:1.4.4 AS bun
-FROM node:26.13.0-trixie-slim AS base
+FROM node:26.15.1-trixie-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates xz-utils \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
