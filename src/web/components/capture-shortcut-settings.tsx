@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useId, useState } from "react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   type CaptureShortcut,
   captureShortcutOptions,
@@ -12,6 +12,7 @@ import {
 import { platform } from "../lib/platform.ts";
 import { modifierLabel, shortcutKeys, shortcutLabels } from "../lib/shortcut-keys.ts";
 import { cn } from "../lib/utils.ts";
+import { CommandToCopy } from "./command-to-copy.tsx";
 import { Button } from "./ui/button.tsx";
 import { Shortcut } from "./ui/shortcut.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
@@ -84,26 +85,6 @@ function ShortcutRecorder({
           <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
           <span className="sr-only">{t("captureShortcutClear")}</span>
         </Button>
-      ) : null}
-    </div>
-  );
-}
-
-function CommandToCopy({ command }: { command: string }) {
-  const { t } = useTranslation("settings");
-  const copy = useMutation({ mutationFn: () => navigator.clipboard.writeText(command) });
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      <code className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1 font-mono text-xs wrap-anywhere select-all">
-        {command}
-      </code>
-      <Button variant="outline" size="sm" onClick={() => copy.mutate()}>
-        {copy.isSuccess ? t("captureShortcutCopied") : t("captureShortcutCopy")}
-      </Button>
-      {copy.isError ? (
-        <p role="alert" className="basis-full text-xs text-destructive">
-          {t("captureShortcutCopyFailed")}
-        </p>
       ) : null}
     </div>
   );

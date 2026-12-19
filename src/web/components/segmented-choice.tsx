@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group.tsx";
 
 export function SegmentedChoice<Value extends string>({
@@ -10,7 +11,7 @@ export function SegmentedChoice<Value extends string>({
   className,
 }: {
   label: string;
-  options: readonly (readonly [value: Value, label: string])[];
+  options: readonly (readonly [value: Value, label: ReactNode])[];
   value: Value | null;
   onValueChange: (value: Value) => void;
   size?: "default" | "sm";

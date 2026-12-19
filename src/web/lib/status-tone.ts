@@ -1,1 +1,1 @@
-export type StatusTone = "success" | "active" | "idle" | "warning" | "danger";
+export type StatusTone = "success" | "required" | "active" | "idle" | "warning" | "danger";

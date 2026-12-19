@@ -7,7 +7,7 @@ export function AppContent({ children }: { children: ReactNode }) {
     <ScrollArea.Root ref={bindContentScroll} className="min-w-0">
       <ScrollArea.Viewport
         id={contentId}
-        className="h-full scroll-pt-(--pinned-transcript) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-scroll-focus:outline-none"
+        className="relative h-full scroll-pt-(--pinned-transcript) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-scroll-focus:outline-none"
       >
         <ScrollArea.Content className="min-w-0!">{children}</ScrollArea.Content>
       </ScrollArea.Viewport>

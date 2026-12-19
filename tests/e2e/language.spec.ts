@@ -16,7 +16,7 @@ test("detects Polish, remembers an override and restores browser language", asyn
   await expect(page.getByRole("heading", { name: "Desktop" })).toHaveCount(0);
   await page.reload();
   await expect(html).toHaveAttribute("lang", "en");
-  await page.getByRole("button", { name: "Automatic", exact: true }).click();
+  await page.getByRole("button", { name: "Auto", exact: true }).click();
   await expect(html).toHaveAttribute("lang", "pl");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Język interfejsu" })).toBeVisible();

@@ -113,13 +113,17 @@ test("guides the first start from language to the library", async ({ page }) => 
   await expect(speakers).not.toBeChecked();
   await speakers.click();
   await expect(speakers).toBeChecked();
-  await expect(page.getByRole("link", { name: "Example builds" }).first()).toHaveAttribute(
-    "href",
-    download.sourceUrl,
-  );
+  await expect(page.getByRole("link", { name: "Example builds" })).toHaveCount(0);
+  await expect(page.getByText("Wymagane", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Pobierz" }).click();
 
   await expect(page.getByRole("heading", { name: "Podłącz model AI" })).toBeVisible();
+  await expect(page.getByText(/Claude Code, Codex i Antigravity/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kopiuj polecenie MCP" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Jak połączyć?" }).click();
+  const endpoint = new URL("/mcp", page.url()).href;
+  await expect(page.getByText(`claude mcp add --transport http movo ${endpoint}`)).toBeVisible();
+  await page.getByRole("button", { name: "Ukryj instrukcję" }).click();
   expect(installs.toSorted()).toEqual([
     "POST media-tools",
     "POST model:parakeet-ultra-q8",

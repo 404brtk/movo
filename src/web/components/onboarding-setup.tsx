@@ -5,6 +5,8 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   activeInstallationPhases,
+  type MediaToolsStatus,
+  type YtdlpStatus,
   type ToolAvailability,
   type ToolDownload,
   type ToolInstallation,
@@ -34,13 +36,10 @@ import { Button } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
 
 const onboardingSpeakerModel: SpeakerModelId = "pyannote-wespeaker";
-const sourceSeparator = " · ";
 
 type Part = {
-  name: string;
   state: "ready" | "installing" | "available" | "unavailable";
   bytes: number;
-  source: { label: string; url: string } | null;
   install: () => Promise<unknown>;
 };
 
@@ -52,14 +51,12 @@ type Tile = {
 };
 
 function toolPart(
-  name: string,
   status: { download: ToolDownload | null; installation: ToolInstallation },
   tools: ToolAvailability[],
   install: () => Promise<unknown>,
 ): Part {
   const ready = tools.every((tool) => tool.state === "ready");
   return {
-    name,
     state: ready
       ? "ready"
       : activeInstallationPhases.includes(status.installation.phase)
@@ -68,16 +65,12 @@ function toolPart(
           ? "available"
           : "unavailable",
     bytes: status.download?.bytes ?? 0,
-    source: status.download
-      ? { label: status.download.provider, url: status.download.sourceUrl }
-      : null,
     install,
   };
 }
 
 function modelPart(model: ModelStatus): Part {
   return {
-    name: model.name,
     state:
       model.state === "ready"
         ? "ready"
@@ -87,7 +80,6 @@ function modelPart(model: ModelStatus): Part {
             ? "available"
             : "unavailable",
     bytes: model.bytes,
-    source: { label: new URL(model.sourceUrl).hostname, url: model.sourceUrl },
     install: () => installModel(model.id),
   };
 }
@@ -100,20 +92,14 @@ function speakerParts(catalog: ModelCatalog): Part[] {
   if (model.state !== "ready" || catalog.speakerModelId !== null) return [modelPart(model)];
   return [
     {
-      name: model.name,
       state: "available",
       bytes: 0,
-      source: null,
       install: () => chooseSpeakerLabels({ speakerModelId: onboardingSpeakerModel }),
     },
   ];
 }
 
-function setupTiles(
-  media: Parameters<typeof toolPart>[1] & { ffmpeg: ToolAvailability; ffprobe: ToolAvailability },
-  ytdlp: Parameters<typeof toolPart>[1] & { ytdlp: ToolAvailability },
-  catalog: ModelCatalog,
-): Tile[] {
+function setupTiles(media: MediaToolsStatus, ytdlp: YtdlpStatus, catalog: ModelCatalog): Tile[] {
   const transcription = catalog.models.find((model) => model.role === "transcription");
   return [
     {
@@ -121,7 +107,7 @@ function setupTiles(
       icon: CpuIcon,
       required: true,
       parts: [
-        toolPart("FFmpeg", media, [media.ffmpeg, media.ffprobe], installMediaTools),
+        toolPart(media, [media.ffmpeg, media.ffprobe], installMediaTools),
         ...(transcription ? [modelPart(transcription)] : []),
       ],
     },
@@ -129,7 +115,7 @@ function setupTiles(
       id: "links",
       icon: Link01Icon,
       required: false,
-      parts: [toolPart("yt-dlp", ytdlp, [ytdlp.ytdlp], installYtdlp)],
+      parts: [toolPart(ytdlp, [ytdlp.ytdlp], installYtdlp)],
     },
     {
       id: "speakers",
@@ -141,7 +127,7 @@ function setupTiles(
 }
 
 const tileClassName =
-  "relative flex min-h-[148px] flex-col rounded-[14px] border border-input bg-linear-to-b from-background to-subtle bg-origin-border p-3.5 pb-3 text-left shadow-button transition-press data-checked:border-primary/18 data-checked:from-tint data-checked:to-highlight data-checked:shadow-button-tinted";
+  "group flex min-h-[148px] flex-col rounded-[14px] border border-input bg-linear-to-b from-background to-subtle bg-origin-border p-3.5 pb-3 text-start shadow-button transition-press data-checked:border-primary/18 data-checked:from-tint data-checked:to-highlight data-checked:shadow-button-tinted";
 const pressableTileClassName =
   "cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring hover:border-border-strong hover:from-subtle hover:to-muted data-checked:hover:border-primary/28 data-checked:hover:from-tint data-checked:hover:to-highlight motion-safe:active:scale-[0.98]";
 
@@ -175,16 +161,16 @@ function TileCard({
       className={cn(
         tileClassName,
         pressable && pressableTileClassName,
-        "motion-safe:slide-in-from-bottom-1.5 animate-in duration-300 ease-snappy fade-in-0 fill-mode-backwards",
+        "motion-safe:slide-in-from-bottom-1.5 duration-250 ease-snappy fade-in-0 fill-mode-backwards motion-safe:animate-in",
       )}
       style={{ animationDelay: `${60 + order * 45}ms` }}
     >
-      <AccentIcon icon={tile.icon} size={20} />
-      <span className="absolute top-3.5 right-3.5 flex">
+      <span className="flex flex-wrap items-center justify-between gap-1">
+        <AccentIcon icon={tile.icon} size={20} />
         {ready ? (
           <StatusIndicator tone="success">{t("settings:ready")}</StatusIndicator>
         ) : tile.required ? (
-          <span className="text-xs/[18px] text-muted-foreground">{t("onboarding.required")}</span>
+          <StatusIndicator tone="required">{t("onboarding.required")}</StatusIndicator>
         ) : selectable ? (
           <Checkbox checked={checked} disabled={disabled} onCheckedChange={onToggle} />
         ) : null}
@@ -192,10 +178,10 @@ function TileCard({
       <span className="mt-3 text-[13.5px]/[normal] font-medium">
         {t(`onboarding.${tile.id}Title`)}
       </span>
-      <span className="mt-px text-xs/[18px] text-pretty text-muted-foreground">
+      <span className="mt-px text-xs/[18px] text-pretty text-muted-foreground group-data-checked:text-foreground/75">
         {t(`onboarding.${tile.id}Text`)}
       </span>
-      <span className="mt-auto pt-2.5 text-xs/[18px] text-pretty text-muted-foreground tabular-nums">
+      <span className="mt-auto pt-2.5 text-xs/[18px] text-pretty text-muted-foreground tabular-nums group-data-checked:text-foreground/75">
         {unavailable
           ? t("settings:noAutomaticDownload").trim()
           : installing
@@ -243,9 +229,6 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
   const reloading = statuses.some((status) => status.isFetching);
   const loadError = media.error ?? ytdlp.error ?? models.error;
   const failure = start.error?.message ?? loadError?.message;
-  const sources = picked.flatMap((part) =>
-    part.source ? [{ name: part.name, ...part.source }] : [],
-  );
   return (
     <>
       <PageHeader
@@ -278,25 +261,6 @@ export function OnboardingSetup({ onBack, onNext }: { onBack: () => void; onNext
           ))}
         </div>
       )}
-      {sources.length > 0 ? (
-        <p className="mt-3 text-xs/[18px] text-pretty text-muted-foreground">
-          {t("onboarding.sources")}{" "}
-          {sources.map((source, index) => (
-            <span key={source.name}>
-              {index > 0 ? sourceSeparator : null}
-              {source.name}{" "}
-              <a
-                href={source.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-foreground underline decoration-border-strong underline-offset-3"
-              >
-                {source.label}
-              </a>
-            </span>
-          ))}
-        </p>
-      ) : null}
       {failure ? (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           <p role="alert" className="text-xs/[18px] wrap-anywhere text-destructive">

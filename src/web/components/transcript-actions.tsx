@@ -1,8 +1,8 @@
+import { CopyButton } from "./copy-button.tsx";
 import { useTranslation } from "react-i18next";
-import { Copy01Icon, FileExportIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { FileExportIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { isTauri } from "@tauri-apps/api/core";
-import { cn } from "cn";
 import { Schema } from "effect";
 import {
   SpeakerNamePlacement,
@@ -36,11 +36,6 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
 
 const formatLabels = { txt: "plainText", srt: "subRip", vtt: "webVtt" } as const;
-
-const swapIconClass =
-  "col-start-1 row-start-1 transition-[opacity,scale,filter] duration-200 ease-(--ease-snappy)";
-const hiddenIconClass =
-  "scale-50 opacity-0 blur-[2px] motion-reduce:scale-100 motion-reduce:blur-none";
 
 export function TranscriptExportItems({
   mediaId,
@@ -129,32 +124,7 @@ export function TranscriptActions({
         {copyState === "copied" ? (owner === undefined ? t("copied") : t("passagesCopied")) : ""}
       </output>
       <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger
-            render={<Button variant="ghost" size="icon-sm" disabled={copyState === "copying"} />}
-            aria-label={copyLabel}
-            aria-busy={copyState === "copying" || undefined}
-            onClick={() => void copyText()}
-          >
-            <span className="grid">
-              <HugeiconsIcon
-                icon={Copy01Icon}
-                aria-hidden="true"
-                className={cn(swapIconClass, copyState === "copied" && hiddenIconClass)}
-              />
-              <HugeiconsIcon
-                icon={Tick02Icon}
-                aria-hidden="true"
-                className={cn(
-                  swapIconClass,
-                  "text-success",
-                  copyState !== "copied" && hiddenIconClass,
-                )}
-              />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{copyLabel}</TooltipContent>
-        </Tooltip>
+        <CopyButton label={copyLabel} state={copyState} onCopy={() => void copyText()} />
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger

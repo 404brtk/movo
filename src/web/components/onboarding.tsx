@@ -10,6 +10,7 @@ import { AppContent } from "./app-content.tsx";
 import { AppHeader } from "./app-header.tsx";
 import { PrivacyNote } from "./ask-connect.tsx";
 import { AiConnections } from "./ask-settings.tsx";
+import { McpConnection } from "./mcp-connection.tsx";
 import { OnboardingSetup } from "./onboarding-setup.tsx";
 import { PageHeader } from "./page-header.tsx";
 import { SegmentedChoice } from "./segmented-choice.tsx";
@@ -98,6 +99,7 @@ function AiStep({ onDone }: { onDone: () => void }) {
       </div>
       <div className={cn("mt-6 delay-150", rise)}>
         <PrivacyNote>{t("ask:askPrivacy")}</PrivacyNote>
+        <McpConnection onboarding />
       </div>
       <div className="sticky bottom-0 mt-2 flex justify-end bg-linear-to-t from-background from-60% to-transparent pt-6 pb-5">
         <Button variant={connected ? "default" : "outline"} size="lg" onClick={onDone}>

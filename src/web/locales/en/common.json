@@ -1,7 +1,7 @@
 {
   "description": "Your local media workspace.",
   "language": "Interface language",
-  "automatic": "Automatic",
+  "automatic": "Auto",
   "storageError": "Language changed for this session only. Your browser blocked saving preferences.",
   "home": "movo home",
   "main": "Main",
@@ -121,7 +121,6 @@
     "total": "{{size}} in total",
     "back": "Back",
     "download": "Download",
-    "sources": "Sources:",
     "aiTitle": "Connect an AI model",
     "aiDescription": "It answers questions about your recordings and fixes misheard names.",
     "skip": "Skip",

@@ -1,4 +1,15 @@
 {
+  "integrations": "Integracje",
+  "mcp": {
+    "title": "Połącz agenta przez MCP",
+    "description": "Claude Code, Codex i Antigravity mogą przeszukiwać bibliotekę, pobierać nagrania z linków i poprawiać transkrypcje.",
+    "show": "Jak połączyć?",
+    "hide": "Ukryj instrukcję",
+    "client": "Klient MCP",
+    "terminal": "Uruchom polecenie w terminalu na tym komputerze.",
+    "copyCommand": "Kopiuj polecenie MCP",
+    "access": "Podczas pracy z agentem pozostaw Movo włączone."
+  },
   "desktop": "Aplikacja komputerowa",
   "notifications": "Powiadomienia systemowe",
   "notificationsPurpose": "Gdy movo działa w tle, informuj o wynikach transkrypcji i pobierania. Powiadomienia mogą zawierać tytuły nagrań.",
@@ -26,9 +37,9 @@
   "captureShortcutClear": "Usuń skrót",
   "captureShortcutTaken": "Ten skrót jest używany przez inną aplikację, więc teraz nic nie robi. Wybierz inny.",
   "captureShortcutUnsupported": "To środowisko nie pozwala aplikacjom ustawiać globalnych skrótów. W systemowych ustawieniach klawiatury dodaj skrót, który uruchamia to polecenie:",
-  "captureShortcutCopy": "Kopiuj polecenie",
-  "captureShortcutCopied": "Skopiowano",
-  "captureShortcutCopyFailed": "Nie udało się skopiować polecenia. Zaznacz je i skopiuj samodzielnie.",
+  "copyCommand": "Kopiuj polecenie",
+  "copied": "Skopiowano",
+  "copyCommandFailed": "Nie udało się skopiować polecenia. Zaznacz je i skopiuj samodzielnie.",
   "captureShortcutLoadError": "Nie udało się wczytać skrótu przechwytywania dźwięku.",
   "whenShortcutPressed": "Po naciśnięciu skrótu",
   "shortcutAction": {
