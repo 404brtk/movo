@@ -388,11 +388,12 @@ export function describeFailure(
     connection.kind === "server" ? serverName(connection.baseUrl) : providerNames[connection.kind];
   const detail = error instanceof Error ? error.message : String(error);
   const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message : "";
-  if (toolsUnsupported.test(detail))
+  const apiError = providerError(error);
+  if (toolsUnsupported.test(`${detail} ${apiError?.responseBody ?? ""}`))
     return failureOf("tools", "toolsUnreadable", { name: modelName });
   if (isContextOverflow(error)) return failureOf("other", "chatTooLong", { name: modelName });
   if (isRejectedKey(error)) return failureOf("key", "keyRejected", { source });
-  const status = providerError(error)?.statusCode;
+  const status = apiError?.statusCode;
   if (status === 404) return failureOf("model", "modelRetired", { name: modelName });
   if (connection.kind === "server" && refusedConnection.test(`${detail} ${cause}`))
     return failureOf("server", "serverStopped", { source });

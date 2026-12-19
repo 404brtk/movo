@@ -66,6 +66,15 @@ describe("describeFailure", () => {
       { kind: "tools", message: "Model A can't read transcripts." },
     ],
     [
+      apiError(
+        400,
+        "Bad Request",
+        JSON.stringify({ error: { message: "Tool use is not supported" } }),
+      ),
+      ollama,
+      { kind: "tools", message: "Model A can't read transcripts." },
+    ],
+    [
       new Error("fetch failed", { cause: new Error("connect ECONNREFUSED 127.0.0.1:11434") }),
       ollama,
       { kind: "server", message: "Ollama isn't running." },

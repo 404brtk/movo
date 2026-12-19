@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { isContextOverflow } from "../../../../src/server/ask/model-errors.ts";
 import {
   isGeminiChatModel,
+  isOpenAiChatModel,
   languageModel,
   listModels,
 } from "../../../../src/server/ask/providers.ts";
@@ -62,6 +63,47 @@ const openRouterReplies = (keyStatus: number) =>
       ],
     });
   });
+
+describe("Anthropic", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("rejects repeated pagination cursors", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({
+        data: [],
+        has_more: true,
+        last_id: "stuck",
+      }),
+    );
+    await expect(
+      listModels({ kind: "anthropic", baseUrl: null, apiKey: "sk-ant-live" }),
+    ).rejects.toMatchObject({ reason: "unavailable", code: "providerList" });
+  });
+});
+
+describe("OpenAI", () => {
+  it("keeps chat models from OpenAI's list and leaves out other model families", () => {
+    expect(["gpt-5.5", "o4-mini", "gpt-4.1"].filter(isOpenAiChatModel)).toHaveLength(3);
+    expect(
+      [
+        "text-embedding-3-large",
+        "tts-1",
+        "whisper-1",
+        "gpt-4o-transcribe",
+        "dall-e-3",
+        "gpt-image-1",
+        "omni-moderation-latest",
+        "gpt-4o-realtime-preview",
+        "gpt-4o-audio-preview",
+        "sora-2",
+        "babbage-002",
+        "gpt-4o-search-preview",
+      ].filter(isOpenAiChatModel),
+    ).toEqual([]);
+  });
+});
 
 describe("OpenRouter", () => {
   afterEach(() => {

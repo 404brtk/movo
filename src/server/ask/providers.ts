@@ -155,6 +155,16 @@ async function requestJson<S extends Schema.ConstraintDecoder<unknown>>(
 const bearer = (apiKey: string | null): Record<string, string> =>
   apiKey ? { authorization: `Bearer ${apiKey}` } : {};
 
+const positiveCount = (value: number | null | undefined) =>
+  value !== null && value !== undefined && value > 0 ? value : null;
+
+function nextCursor(seen: Set<string>, next: string | null | undefined, source: string) {
+  if (!next) return undefined;
+  if (seen.has(next)) throw MediaError.withParameters("unavailable", "providerList", { source });
+  seen.add(next);
+  return next;
+}
+
 const nonChatOpenAiFamilies =
   /embedding|tts|whisper|transcribe|dall-e|image|moderation|realtime|audio|sora|babbage|davinci|search/u;
 
@@ -190,34 +200,26 @@ async function listGemini(apiKey: string, signal?: AbortSignal) {
       models.push({
         id,
         name: model.displayName?.trim() || id,
-        contextTokens:
-          model.inputTokenLimit && model.inputTokenLimit > 0 ? model.inputTokenLimit : null,
+        contextTokens: positiveCount(model.inputTokenLimit),
         tools: id.startsWith("gemini-") ? "yes" : "unknown",
       });
     }
-    const nextToken = page.nextPageToken || undefined;
-    if (nextToken) {
-      if (seenTokens.has(nextToken))
-        throw MediaError.withParameters("unavailable", "providerList", {
-          source: providerNames.gemini,
-        });
-      seenTokens.add(nextToken);
-    }
-    pageToken = nextToken;
+    pageToken = nextCursor(seenTokens, page.nextPageToken, providerNames.gemini);
   } while (pageToken);
   return models;
 }
 
 async function listAnthropic(apiKey: string, signal?: AbortSignal) {
   const models: AiModel[] = [];
-  let after: string | null = null;
+  const seenCursors = new Set<string>();
+  let after: string | undefined;
   do {
     const url = new URL("https://api.anthropic.com/v1/models");
     url.searchParams.set("limit", "1000");
     url.searchParams.set("lifecycle", "active");
     if (after) url.searchParams.set("after_id", after);
     const page: typeof AnthropicModels.Type = await requestJson(
-      "Anthropic",
+      providerNames.anthropic,
       url.href,
       {
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
@@ -231,17 +233,19 @@ async function listAnthropic(apiKey: string, signal?: AbortSignal) {
         models.push({
           id: model.id,
           name: model.display_name,
-          contextTokens: model.max_input_tokens ?? null,
+          contextTokens: positiveCount(model.max_input_tokens),
           tools: "yes",
         });
-    after = page.has_more ? page.last_id : null;
+    after = page.has_more
+      ? nextCursor(seenCursors, page.last_id, providerNames.anthropic)
+      : undefined;
   } while (after);
   return models;
 }
 
 async function listOpenAi(apiKey: string, signal?: AbortSignal) {
   const page = await requestJson(
-    "OpenAI",
+    providerNames.openai,
     "https://api.openai.com/v1/models",
     { headers: bearer(apiKey), signal, timeoutMs: listTimeoutMs },
     OpenAiModels,
@@ -255,9 +259,14 @@ async function listOpenAi(apiKey: string, signal?: AbortSignal) {
 async function listOpenRouter(apiKey: string, signal?: AbortSignal) {
   const request = { headers: bearer(apiKey), signal, timeoutMs: listTimeoutMs };
   const [, page] = await Promise.all([
-    requestJson("OpenRouter", "https://openrouter.ai/api/v1/key", request, Schema.Unknown),
     requestJson(
-      "OpenRouter",
+      providerNames.openrouter,
+      "https://openrouter.ai/api/v1/key",
+      request,
+      Schema.Unknown,
+    ),
+    requestJson(
+      providerNames.openrouter,
       "https://openrouter.ai/api/v1/models?output_modalities=text",
       request,
       OpenRouterModels,
@@ -266,7 +275,7 @@ async function listOpenRouter(apiKey: string, signal?: AbortSignal) {
   return page.data.map((model): AiModel => ({
     id: model.id,
     name: model.name,
-    contextTokens: model.top_provider?.context_length ?? model.context_length ?? null,
+    contextTokens: positiveCount(model.top_provider?.context_length ?? model.context_length),
     tools: model.supported_parameters.includes("tools") ? "yes" : "no",
   }));
 }
@@ -310,7 +319,7 @@ async function lmStudioDetails(baseUrl: string, apiKey: string | null): Promise<
             : model.capabilities.trained_for_tool_use
               ? "yes"
               : "no",
-        contextTokens: model.loaded_instances?.[0]?.config?.context_length ?? null,
+        contextTokens: positiveCount(model.loaded_instances?.[0]?.config?.context_length),
       },
     ]),
   );
@@ -328,7 +337,7 @@ async function ollamaDetails(
     OllamaRunning,
   );
   const contexts = new Map(
-    running.models.map((model) => [model.name, model.context_length ?? null]),
+    running.models.map((model) => [model.name, positiveCount(model.context_length)]),
   );
   const details: ServerDetails = new Map();
   for (let start = 0; start < ids.length; start += ollamaShowConcurrency) {
@@ -358,7 +367,7 @@ async function llamaCppDetails(
   const supportsTools = props.chat_template_caps?.supports_tools;
   const detail = {
     tools: supportsTools === undefined ? "unknown" : supportsTools ? "yes" : "no",
-    contextTokens: props.default_generation_settings?.n_ctx ?? null,
+    contextTokens: positiveCount(props.default_generation_settings?.n_ctx),
   } as const;
   return new Map(ids.map((id) => [id, detail]));
 }

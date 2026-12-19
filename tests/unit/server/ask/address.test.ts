@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readServerAddress } from "../../../../src/server/ask/address.ts";
 import { parseServerAddress, serverReach } from "../../../../src/shared/server-address.ts";
-import { isOpenAiChatModel } from "../../../../src/server/ask/providers.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 
 describe("server addresses", () => {
@@ -68,24 +67,4 @@ describe("server addresses", () => {
     expect(parseServerAddress(address)).toHaveProperty("error");
     expect(() => readServerAddress(address)).toThrow(MediaError);
   });
-});
-
-it("keeps chat models from OpenAI's list and leaves out other model families", () => {
-  expect(["gpt-5.5", "o4-mini", "gpt-4.1"].filter(isOpenAiChatModel)).toHaveLength(3);
-  expect(
-    [
-      "text-embedding-3-large",
-      "tts-1",
-      "whisper-1",
-      "gpt-4o-transcribe",
-      "dall-e-3",
-      "gpt-image-1",
-      "omni-moderation-latest",
-      "gpt-4o-realtime-preview",
-      "gpt-4o-audio-preview",
-      "sora-2",
-      "babbage-002",
-      "gpt-4o-search-preview",
-    ].filter(isOpenAiChatModel),
-  ).toEqual([]);
 });
