@@ -121,9 +121,8 @@ test("guides the first start from language to the library", async ({ page }) => 
   await expect(page.getByText(/Claude Code, Codex i Antigravity/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Kopiuj polecenie MCP" })).toHaveCount(0);
   await page.getByRole("button", { name: "Jak połączyć?" }).click();
-  await expect(
-    page.getByText("claude mcp add --transport http movo http://127.0.0.1:4311/mcp"),
-  ).toBeVisible();
+  const endpoint = new URL("/mcp", page.url()).href;
+  await expect(page.getByText(`claude mcp add --transport http movo ${endpoint}`)).toBeVisible();
   await page.getByRole("button", { name: "Ukryj instrukcję" }).click();
   expect(installs.toSorted()).toEqual([
     "POST media-tools",
