@@ -31,7 +31,11 @@ function McpSetup({ onboarding }: { onboarding: boolean }) {
   const [client, setClient] = useState<keyof typeof commands>("claude");
 
   return (
-    <div ref={onboarding ? revealSetup : undefined} className="@container mt-3 scroll-mb-24">
+    <div
+      data-mcp-setup=""
+      ref={onboarding ? revealSetup : undefined}
+      className="@container mt-3 scroll-mb-24"
+    >
       <SegmentedChoice
         label={t("mcp.client")}
         size="sm"

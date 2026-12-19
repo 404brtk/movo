@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant selected (&:is([data-pressed], [aria-current="page"]));
@@ -333,6 +334,17 @@
   html {
     @apply font-sans antialiased;
   }
+}
+
+[data-mcp-setup] code {
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 24px;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  letter-spacing: -0.015em;
 }
 
 [data-content-scrollbar] {
