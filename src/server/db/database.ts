@@ -12,6 +12,7 @@ export function openDatabase(path: string) {
         try {
           client.pragma("journal_mode = WAL");
           client.pragma("foreign_keys = ON");
+          client.pragma("secure_delete = ON");
           const database = drizzle({ client });
           migrate(database, { migrationsFolder: resolve("migrations") });
           return database;
