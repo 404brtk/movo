@@ -397,6 +397,11 @@ test("scrolls below the header by keyboard and by dragging the thumb", async ({ 
   const scrollbar = page.locator("[data-content-scrollbar]");
   const thumb = scrollbar.locator("> div");
   await expect(thumb).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy MCP command" })).toBeVisible();
+  const documentOverflow = await page
+    .locator("html")
+    .evaluate((root) => root.scrollHeight - root.clientHeight);
+  expect(documentOverflow).toBe(0);
   const header = page.getByRole("banner");
   const bottom = await header.evaluate((element) => element.getBoundingClientRect().bottom);
   const box = await thumb.boundingBox();
