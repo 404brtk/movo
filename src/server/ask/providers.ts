@@ -1,4 +1,5 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -6,11 +7,13 @@ import type { LanguageModel } from "ai";
 import { Schema } from "effect";
 import {
   localServers,
+  providerNames,
   type AiModel,
   type ConnectionKind,
   type LocalServer,
 } from "../../shared/contracts/ask.ts";
 import { errorMessage, MediaError } from "../media/error.ts";
+import { isRejectedKeyStatus } from "./model-errors.ts";
 
 export interface ConnectionSecret {
   kind: ConnectionKind;
@@ -46,6 +49,17 @@ const AnthropicModels = Schema.Struct({
   ),
   has_more: Schema.Boolean,
   last_id: Schema.NullOr(Schema.String),
+});
+const GeminiModels = Schema.Struct({
+  models: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      displayName: Schema.optional(Schema.String),
+      inputTokenLimit: Schema.optional(Schema.NullOr(Schema.Number)),
+      supportedGenerationMethods: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
+  nextPageToken: Schema.optional(Schema.String),
 });
 const OpenRouterModels = Schema.Struct({
   data: Schema.Array(
@@ -115,15 +129,22 @@ async function requestJson<S extends Schema.ConstraintDecoder<unknown>>(
       cause,
     );
   }
-  if (response.status === 401 || response.status === 403)
-    throw source === unnamedServer
+  const keyRejected = () =>
+    source === unnamedServer
       ? MediaError.fromCode("invalid", "serverKey")
       : MediaError.withParameters("invalid", "providerKey", { source });
-  if (!response.ok)
+  if (isRejectedKeyStatus(response.status)) throw keyRejected();
+  if (!response.ok) {
+    if (
+      response.status === 400 &&
+      isRejectedKeyStatus(response.status, await response.text().catch(() => ""))
+    )
+      throw keyRejected();
     throw MediaError.withParameters("unavailable", "providerHttp", {
       source,
       status: response.status,
     });
+  }
   try {
     return Schema.decodeUnknownSync(schema)(await response.json());
   } catch (cause) {
@@ -138,6 +159,54 @@ const nonChatOpenAiFamilies =
   /embedding|tts|whisper|transcribe|dall-e|image|moderation|realtime|audio|sora|babbage|davinci|search/u;
 
 export const isOpenAiChatModel = (id: string) => !nonChatOpenAiFamilies.test(id);
+
+const nonChatGeminiFamilies =
+  /(?:^|[-./])(?:aqa|tts|veo|lyria|imagen)(?:[-./]|$)|embedding|image|nano-banana|audio|transcribe|translate|robotics|computer-use|deep-research|decision/iu;
+
+export const isGeminiChatModel = (id: string) => !nonChatGeminiFamilies.test(id);
+
+async function listGemini(apiKey: string, signal?: AbortSignal) {
+  const models: AiModel[] = [];
+  const seenTokens = new Set<string>();
+  let pageToken: string | undefined;
+  do {
+    const url = new URL("https://generativelanguage.googleapis.com/v1beta/models");
+    url.searchParams.set("pageSize", "1000");
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const page: typeof GeminiModels.Type = await requestJson(
+      providerNames.gemini,
+      url.href,
+      {
+        headers: { "x-goog-api-key": apiKey },
+        signal,
+        timeoutMs: listTimeoutMs,
+      },
+      GeminiModels,
+    );
+    for (const model of page.models) {
+      if (!model.supportedGenerationMethods?.includes("generateContent")) continue;
+      const id = model.name.replace(/^models\//u, "");
+      if (!id || !isGeminiChatModel(id)) continue;
+      models.push({
+        id,
+        name: model.displayName?.trim() || id,
+        contextTokens:
+          model.inputTokenLimit && model.inputTokenLimit > 0 ? model.inputTokenLimit : null,
+        tools: id.startsWith("gemini-") ? "yes" : "unknown",
+      });
+    }
+    const nextToken = page.nextPageToken || undefined;
+    if (nextToken) {
+      if (seenTokens.has(nextToken))
+        throw MediaError.withParameters("unavailable", "providerList", {
+          source: providerNames.gemini,
+        });
+      seenTokens.add(nextToken);
+    }
+    pageToken = nextToken;
+  } while (pageToken);
+  return models;
+}
 
 async function listAnthropic(apiKey: string, signal?: AbortSignal) {
   const models: AiModel[] = [];
@@ -344,6 +413,7 @@ const modelLists: Record<
   (connection: ConnectionSecret, signal?: AbortSignal) => Promise<AiModel[]>
 > = {
   anthropic: (connection, signal) => listAnthropic(connection.apiKey ?? "", signal),
+  gemini: (connection, signal) => listGemini(connection.apiKey ?? "", signal),
   openai: (connection, signal) => listOpenAi(connection.apiKey ?? "", signal),
   openrouter: (connection, signal) => listOpenRouter(connection.apiKey ?? "", signal),
   server: (connection, signal) => listServer(connection.baseUrl ?? "", connection.apiKey, signal),
@@ -381,6 +451,7 @@ const modelFactories: Record<
   (connection: ConnectionSecret, modelId: string) => LanguageModel
 > = {
   anthropic: (connection, modelId) => createAnthropic(keyOf(connection))(modelId),
+  gemini: (connection, modelId) => createGoogle(keyOf(connection))(modelId),
   openai: (connection, modelId) => createOpenAI(keyOf(connection))(modelId),
   openrouter: (connection, modelId) =>
     createOpenRouter({

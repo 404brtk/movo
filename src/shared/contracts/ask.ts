@@ -3,12 +3,13 @@ import { MediaId, mediaKinds } from "./media.ts";
 import { TranslationLanguage } from "./languages.ts";
 import { TagIds } from "./tags.ts";
 
-export const providerKinds = ["anthropic", "openai", "openrouter"] as const;
+export const providerKinds = ["anthropic", "gemini", "openai", "openrouter"] as const;
 export type ProviderKind = (typeof providerKinds)[number];
 export const connectionKinds = [...providerKinds, "server"] as const;
 export type ConnectionKind = (typeof connectionKinds)[number];
 export const providerNames = {
   anthropic: "Anthropic",
+  gemini: "Gemini",
   openai: "OpenAI",
   openrouter: "OpenRouter",
 } as const satisfies Record<ProviderKind, string>;

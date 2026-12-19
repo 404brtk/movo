@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { streamText, type FinishReason, type LanguageModel, type LanguageModelUsage } from "ai";
 import { passageBreakSilenceMs, type TranscriptPassage } from "../../shared/transcript-passages.ts";
-import { isContextOverflow, providerError } from "../ask/model-errors.ts";
+import { isContextOverflow, isRejectedKey, providerError } from "../ask/model-errors.ts";
 import { MediaError } from "../media/error.ts";
 
 export function preparePassages(
@@ -79,10 +79,8 @@ const taskFailures = {
 export type PassageTask = keyof typeof taskFailures;
 
 function modelFailureCode(error: unknown, task: PassageTask) {
+  if (isRejectedKey(error)) return "modelKeyRejected";
   switch (providerError(error)?.statusCode) {
-    case 401:
-    case 403:
-      return "modelKeyRejected";
     case 404:
       return "modelRemoved";
     case 429:

@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  APICallError,
   generateText,
   stepCountIs,
   streamText,
@@ -71,7 +70,7 @@ import {
   unnamedSpeakersInstruction,
 } from "./transcript-context.ts";
 import { findConnection } from "./connections.ts";
-import { isContextOverflow } from "./model-errors.ts";
+import { isContextOverflow, isRejectedKey, providerError } from "./model-errors.ts";
 
 export interface AskBoundaries {
   listModels: (connection: ConnectionSecret, signal?: AbortSignal) => Promise<AiModel[]>;
@@ -96,6 +95,7 @@ interface LiveAnswer {
 export const maxAnswerSteps = 12;
 export const fallbackContextTokens: Record<ConnectionKind, number> = {
   anthropic: 200_000,
+  gemini: 1_048_576,
   openai: 128_000,
   openrouter: 128_000,
   server: 4096,
@@ -373,7 +373,7 @@ const serverName = (baseUrl: string | null) =>
 
 const refusedConnection = /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|fetch failed/u;
 const toolsUnsupported =
-  /does not support tools|tool use is not supported|tools? (?:are|is) not supported/iu;
+  /does not support tools|tool use is not supported|tools? (?:are|is) not supported|function calling is not (?:enabled|supported)/iu;
 const failureOf = (kind: FailureKind, code: ErrorCode, parameters: ErrorParameters) => ({
   kind,
   message: errorMessage(code, parameters),
@@ -391,8 +391,8 @@ export function describeFailure(
   if (toolsUnsupported.test(detail))
     return failureOf("tools", "toolsUnreadable", { name: modelName });
   if (isContextOverflow(error)) return failureOf("other", "chatTooLong", { name: modelName });
-  const status = APICallError.isInstance(error) ? error.statusCode : undefined;
-  if (status === 401 || status === 403) return failureOf("key", "keyRejected", { source });
+  if (isRejectedKey(error)) return failureOf("key", "keyRejected", { source });
+  const status = providerError(error)?.statusCode;
   if (status === 404) return failureOf("model", "modelRetired", { name: modelName });
   if (connection.kind === "server" && refusedConnection.test(`${detail} ${cause}`))
     return failureOf("server", "serverStopped", { source });

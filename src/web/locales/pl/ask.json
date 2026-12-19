@@ -152,6 +152,7 @@
   "noTags": "Brak tagów",
   "chooseRecordingsMenu": "Wybierz nagrania…",
   "anthropic": "Modele Claude firmy Anthropic",
+  "gemini": "Modele Gemini firmy Google",
   "openai": "Modele GPT firmy OpenAI",
   "openrouter": "Jeden klucz do modeli wielu dostawców",
   "newChatsModel": "Model dla nowych rozmów",

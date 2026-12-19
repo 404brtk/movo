@@ -7,6 +7,7 @@ import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { Effect, Fiber, Predicate, Schema } from "effect";
@@ -1016,6 +1017,16 @@ const chatCompletionReply = chunks(
   },
 );
 
+const geminiReply = `data: ${JSON.stringify({
+  candidates: [{ content: { role: "model", parts: [{ text: "Anna." }] }, finishReason: "STOP" }],
+  usageMetadata: {
+    promptTokenCount: 1820,
+    cachedContentTokenCount: 1600,
+    candidatesTokenCount: 3,
+    totalTokenCount: 1823,
+  },
+})}\n\n`;
+
 const sentTo = async (provider: Awaited<ReturnType<typeof fakeProvider>>, path: string) => {
   await expect.poll(() => provider.captured.some((entry) => entry.path === path)).toBe(true);
   return provider.captured.find((entry) => entry.path === path)?.body ?? {};
@@ -1028,6 +1039,7 @@ describe("requests sent to providers", () => {
   const providers: Record<string, Awaited<ReturnType<typeof fakeProvider>>> = {};
   beforeEach(async () => {
     providers.anthropic = await fakeProvider({ status: 200, body: anthropicReply });
+    providers.gemini = await fakeProvider({ status: 200, body: geminiReply });
     providers.openrouter = await fakeProvider({ status: 200, body: chatCompletionReply });
     providers.openai = await fakeProvider({
       status: 400,
@@ -1068,6 +1080,36 @@ describe("requests sent to providers", () => {
         createAnthropic({ apiKey: validKey, baseURL: `${provider("anthropic").baseUrl}/v1` })(
           modelId,
         ),
+    ),
+  );
+
+  it(
+    "sends Gemini system instructions with the transcript, tool declarations and stores input tokens",
+    withAsk(
+      () => stream(text("unused")),
+      async ({ request, mediaId, database }) => {
+        const chatId = await connectAndCreateChat(request, mediaId, null, {
+          kind: "gemini",
+          modelId: "gemini-2.5-flash",
+        });
+        await request(`/chats/${chatId}/messages`, json({ text: "Who presents?" }));
+        expect((await settled(request, chatId)).messages[1]?.state).toBe("done");
+        const sent = await sentTo(
+          provider("gemini"),
+          "/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+        );
+        expect(JSON.stringify(sent.systemInstruction)).toContain("Anna presents the numbers.");
+        expect(JSON.stringify(sent.tools)).toContain("read_transcript");
+        expect(JSON.stringify(sent.tools)).toContain("parametersJsonSchema");
+        const stored = database
+          .select({ inputTokens: chatMessages.inputTokens })
+          .from(chatMessages)
+          .all()
+          .find((row) => row.inputTokens !== null);
+        expect(stored?.inputTokens).toBe(1820);
+      },
+      (_connection, modelId) =>
+        createGoogle({ apiKey: validKey, baseURL: provider("gemini").baseUrl })(modelId),
     ),
   );
 

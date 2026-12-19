@@ -947,7 +947,7 @@ export function createApp(
       const request = await readJson(
         context.req.json(),
         ConnectRequest,
-        "Provide an API key for Anthropic, OpenAI or OpenRouter, or a server address.",
+        "Provide an API key for Anthropic, Gemini, OpenAI or OpenRouter, or a server address.",
       );
       return context.json(await runMedia(ask.connect(request), context.req.raw.signal), 201);
     })

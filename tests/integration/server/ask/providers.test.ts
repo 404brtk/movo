@@ -2,7 +2,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { generateText, streamText } from "ai";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { isContextOverflow } from "../../../../src/server/ask/model-errors.ts";
-import { languageModel, listModels } from "../../../../src/server/ask/providers.ts";
+import {
+  isGeminiChatModel,
+  languageModel,
+  listModels,
+} from "../../../../src/server/ask/providers.ts";
 import { MediaError } from "../../../../src/server/media/error.ts";
 
 type Handler = (path: string, body: string) => { status?: number; json?: unknown } | undefined;
@@ -71,7 +75,7 @@ describe("OpenRouter", () => {
     ).rejects.toEqual(
       new MediaError(
         "invalid",
-        "OpenRouter didn't accept this key. Copy it again — OpenRouter shows a key only once.",
+        "OpenRouter didn't accept this key. Check that you copied it completely and try again.",
         undefined,
         "providerKey",
         { source: "OpenRouter" },
@@ -113,6 +117,230 @@ describe("OpenRouter", () => {
     expect(bodies[0]).toMatchObject({
       plugins: [{ id: "context-compression", enabled: false }],
     });
+    expect(errors).toHaveLength(1);
+    expect(isContextOverflow(errors[0])).toBe(true);
+  });
+});
+
+describe("Gemini", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("keeps chat models from Gemini's list and leaves out other model families", () => {
+    expect(
+      [
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-3.1-pro-preview",
+        "gemma-3-27b-it",
+      ].filter(isGeminiChatModel),
+    ).toHaveLength(6);
+    expect(
+      [
+        "gemini-embedding-001",
+        "text-embedding-004",
+        "imagen-3.0-generate-002",
+        "veo-3.0-generate-001",
+        "lyria-3-pro-preview",
+        "aqa",
+        "gemini-2.5-flash-preview-tts",
+        "gemini-2.5-flash-image",
+        "nano-banana-pro-preview",
+        "gemini-2.5-flash-native-audio-preview",
+        "gemini-3.5-transcribe",
+        "gemini-3.5-live-translate-preview",
+        "gemini-robotics-er-1.5-preview",
+        "gemini-2.5-computer-use-preview-10-2025",
+        "deep-research-pro-preview-12-2025",
+        "gemini-decision-1",
+      ].filter(isGeminiChatModel),
+    ).toEqual([]);
+  });
+
+  it("paginates models with x-goog-api-key, filters non-chat models and marks non-Gemini tool support unknown", async () => {
+    const calls: { url: string; key: string | null }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const headers = new Headers(input instanceof Request ? input.headers : init?.headers);
+      calls.push({ url, key: headers.get("x-goog-api-key") });
+      if (url === "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000")
+        return Response.json({
+          models: [
+            {
+              name: "models/gemini-2.5-flash",
+              displayName: "Gemini 2.5 Flash",
+              inputTokenLimit: 1_048_576,
+              supportedGenerationMethods: ["generateContent", "countTokens"],
+            },
+            {
+              name: "models/gemini-2.5-flash-image",
+              displayName: "Gemini 2.5 Flash Image",
+              inputTokenLimit: 32_768,
+              supportedGenerationMethods: ["generateContent"],
+            },
+            {
+              name: "models/text-embedding-004",
+              displayName: "Text Embedding 004",
+              inputTokenLimit: 2048,
+              supportedGenerationMethods: ["embedContent"],
+            },
+          ],
+          nextPageToken: "page-2",
+        });
+      if (
+        url ===
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&pageToken=page-2"
+      )
+        return Response.json({
+          models: [
+            {
+              name: "models/gemma-3-27b-it",
+              displayName: "Gemma 3 27B",
+              inputTokenLimit: 131_072,
+              supportedGenerationMethods: ["generateContent"],
+            },
+            {
+              name: "models/learnlm-2.0-flash-experimental",
+              displayName: "LearnLM 2.0 Flash",
+              inputTokenLimit: 1_048_576,
+              supportedGenerationMethods: ["generateContent"],
+            },
+            {
+              name: "models/gemini-2.5-pro",
+              inputTokenLimit: 0,
+              supportedGenerationMethods: ["generateContent"],
+            },
+          ],
+        });
+      return Response.json({ error: { message: "not found" } }, { status: 404 });
+    });
+
+    expect(await listModels({ kind: "gemini", baseUrl: null, apiKey: "AIza-live-key" })).toEqual([
+      {
+        id: "gemini-2.5-flash",
+        name: "Gemini 2.5 Flash",
+        contextTokens: 1_048_576,
+        tools: "yes",
+      },
+      {
+        id: "gemma-3-27b-it",
+        name: "Gemma 3 27B",
+        contextTokens: 131_072,
+        tools: "unknown",
+      },
+      {
+        id: "learnlm-2.0-flash-experimental",
+        name: "LearnLM 2.0 Flash",
+        contextTokens: 1_048_576,
+        tools: "unknown",
+      },
+      {
+        id: "gemini-2.5-pro",
+        name: "gemini-2.5-pro",
+        contextTokens: null,
+        tools: "yes",
+      },
+    ]);
+    expect(calls).toEqual([
+      {
+        url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+        key: "AIza-live-key",
+      },
+      {
+        url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&pageToken=page-2",
+        key: "AIza-live-key",
+      },
+    ]);
+  });
+
+  it("rejects malformed model payloads and repeated pagination tokens", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({}));
+    await expect(
+      listModels({ kind: "gemini", baseUrl: null, apiKey: "AIza-live-key" }),
+    ).rejects.toMatchObject({ reason: "unavailable", code: "providerList" });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ models: [], nextPageToken: "stuck" }),
+    );
+    await expect(
+      listModels({ kind: "gemini", baseUrl: null, apiKey: "AIza-live-key" }),
+    ).rejects.toMatchObject({ reason: "unavailable", code: "providerList" });
+  });
+
+  it.each([
+    [
+      "API_KEY_INVALID",
+      {
+        code: 400,
+        message: "API key not valid. Please pass a valid API key.",
+        status: "INVALID_ARGUMENT",
+        details: [{ reason: "API_KEY_INVALID" }],
+      },
+    ],
+    [
+      "API_KEY_EXPIRED",
+      {
+        code: 400,
+        message: "API key expired. Please renew the API key.",
+        status: "INVALID_ARGUMENT",
+        details: [{ reason: "API_KEY_EXPIRED" }],
+      },
+    ],
+  ])("reports Gemini's HTTP 400 %s as a rejected key", async (_label, error) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ error }, { status: 400 }));
+    await expect(
+      listModels({ kind: "gemini", baseUrl: null, apiKey: "AIza-bad-key" }),
+    ).rejects.toEqual(
+      new MediaError(
+        "invalid",
+        "Gemini didn't accept this key. Check that you copied it completely and try again.",
+        undefined,
+        "providerKey",
+        { source: "Gemini" },
+      ),
+    );
+  });
+
+  it("recognizes Gemini's context overflow response from languageModel", async () => {
+    const requests: { url: string; key: string | null }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const headers = new Headers(input instanceof Request ? input.headers : init?.headers);
+      requests.push({ url, key: headers.get("x-goog-api-key") });
+      return Response.json(
+        {
+          error: {
+            code: 400,
+            message:
+              "The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).",
+            status: "INVALID_ARGUMENT",
+          },
+        },
+        { status: 400 },
+      );
+    });
+    const errors: unknown[] = [];
+    const result = streamText({
+      model: languageModel(
+        { kind: "gemini", baseUrl: null, apiKey: "AIza-live-key" },
+        "gemini-2.5-flash",
+      ),
+      prompt: "A long transcript",
+      maxRetries: 0,
+      onError: ({ error }) => {
+        errors.push(error);
+      },
+    });
+    await result.consumeStream();
+    expect(requests).toEqual([
+      {
+        url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+        key: "AIza-live-key",
+      },
+    ]);
     expect(errors).toHaveLength(1);
     expect(isContextOverflow(errors[0])).toBe(true);
   });

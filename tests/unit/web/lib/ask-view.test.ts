@@ -86,6 +86,7 @@ it("names connections by provider or by local server", () => {
   expect(connectionLabel({ ...base, kind: "openrouter", baseUrl: null, reach: null })).toBe(
     "OpenRouter",
   );
+  expect(connectionLabel({ ...base, kind: "gemini", baseUrl: null, reach: null })).toBe("Gemini");
 });
 
 type ToolPart = Extract<ChatPart, { type: "tool" }>;
