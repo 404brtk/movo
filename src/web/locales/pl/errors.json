@@ -279,7 +279,7 @@
   "recordingTagLimit": "Nagranie „{{name}}” miałoby więcej niż {{limit}} tagów. Najpierw usuń część z nich.",
   "providerTimeout": "Upłynął czas oczekiwania na odpowiedź ({{source}}).",
   "providerUnreachable": "Nie udało się połączyć z usługą ({{source}}).",
-  "providerKey": "Usługa odrzuciła klucz ({{source}}). Skopiuj go ponownie. Klucz wyświetla się tylko raz.",
+  "providerKey": "Usługa odrzuciła klucz ({{source}}). Sprawdź, czy skopiowano go w całości, i spróbuj ponownie.",
   "serverKey": "Serwer odrzucił ten klucz.",
   "providerHttp": "Usługa zwróciła błąd HTTP {{status}} ({{source}}).",
   "providerList": "Movo nie może odczytać listy modeli ({{source}}).",

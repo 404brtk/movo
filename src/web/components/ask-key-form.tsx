@@ -9,6 +9,7 @@ import { Button } from "./ui/button.tsx";
 
 export const keyPages = {
   anthropic: { label: "platform.claude.com", url: "https://platform.claude.com/settings/keys" },
+  gemini: { label: "aistudio.google.com", url: "https://aistudio.google.com/api-keys" },
   openai: { label: "platform.openai.com", url: "https://platform.openai.com/api-keys" },
   openrouter: { label: "openrouter.ai", url: "https://openrouter.ai/settings/keys" },
 } as const satisfies Record<ProviderKind, { label: string; url: string }>;

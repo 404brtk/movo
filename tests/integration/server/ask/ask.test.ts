@@ -7,6 +7,7 @@ import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { Effect, Fiber, Predicate, Schema } from "effect";
@@ -923,7 +924,11 @@ interface Captured {
   body: Record<string, unknown>;
 }
 
-async function fakeProvider(reply: { status: number; body: string }) {
+type FakeReply = { status: number; body: string };
+
+async function fakeProvider(
+  reply: FakeReply | ((index: number, body: Record<string, unknown>) => FakeReply),
+) {
   const captured: Captured[] = [];
   const server = createServer((request, response) => {
     let body = "";
@@ -932,16 +937,19 @@ async function fakeProvider(reply: { status: number; body: string }) {
     });
     request.on("end", () => {
       const parsed: unknown = JSON.parse(body || "{}");
-      captured.push({
+      const entry: Captured = {
         path: request.url ?? "",
         body: Predicate.isObject(parsed) ? Object.fromEntries(Object.entries(parsed)) : {},
-      });
-      response.statusCode = reply.status;
+      };
+      const index = captured.length;
+      captured.push(entry);
+      const next = typeof reply === "function" ? reply(index, entry.body) : reply;
+      response.statusCode = next.status;
       response.setHeader(
         "content-type",
-        reply.status === 200 ? "text/event-stream" : "application/json",
+        next.status === 200 ? "text/event-stream" : "application/json",
       );
-      response.end(reply.body);
+      response.end(next.body);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -1016,6 +1024,17 @@ const chatCompletionReply = chunks(
   },
 );
 
+const geminiSse = (contentParts: unknown[], promptTokenCount = 1820) =>
+  `data: ${JSON.stringify({
+    candidates: [{ content: { role: "model", parts: contentParts }, finishReason: "STOP" }],
+    usageMetadata: {
+      promptTokenCount,
+      cachedContentTokenCount: 1600,
+      candidatesTokenCount: 3,
+      totalTokenCount: promptTokenCount + 3,
+    },
+  })}\n\n`;
+
 const sentTo = async (provider: Awaited<ReturnType<typeof fakeProvider>>, path: string) => {
   await expect.poll(() => provider.captured.some((entry) => entry.path === path)).toBe(true);
   return provider.captured.find((entry) => entry.path === path)?.body ?? {};
@@ -1028,6 +1047,27 @@ describe("requests sent to providers", () => {
   const providers: Record<string, Awaited<ReturnType<typeof fakeProvider>>> = {};
   beforeEach(async () => {
     providers.anthropic = await fakeProvider({ status: 200, body: anthropicReply });
+    providers.gemini = await fakeProvider((index, body) => {
+      if (index === 0) {
+        const match = /mediaId ([0-9a-f-]{36})/iu.exec(JSON.stringify(body.systemInstruction));
+        return {
+          status: 200,
+          body: geminiSse([
+            {
+              functionCall: {
+                name: "read_transcript",
+                args: { mediaId: match?.[1] ?? "" },
+              },
+              thoughtSignature: "sig-gemini-tool-1",
+            },
+          ]),
+        };
+      }
+      return {
+        status: 200,
+        body: geminiSse([{ text: index === 1 ? "Anna [0]." : "No." }], 1900),
+      };
+    });
     providers.openrouter = await fakeProvider({ status: 200, body: chatCompletionReply });
     providers.openai = await fakeProvider({
       status: 400,
@@ -1068,6 +1108,64 @@ describe("requests sent to providers", () => {
         createAnthropic({ apiKey: validKey, baseURL: `${provider("anthropic").baseUrl}/v1` })(
           modelId,
         ),
+    ),
+  );
+
+  it(
+    "sends Gemini system instructions, completes a tool call with thoughtSignature and preserves it on the next question",
+    withAsk(
+      () => stream(text("unused")),
+      async ({ request, mediaId, database }) => {
+        const chatId = await connectAndCreateChat(request, mediaId, null, {
+          kind: "gemini",
+          modelId: "gemini-3-flash-preview",
+        });
+        await request(`/chats/${chatId}/messages`, json({ text: "Who presents?" }));
+        const first = await settled(request, chatId);
+        expect(first.messages[1]).toMatchObject({
+          state: "done",
+          parts: [
+            expect.objectContaining({ toolName: "read_transcript", state: "done" }),
+            { type: "text", text: "Anna [0]." },
+          ],
+        });
+        const geminiPath = "/models/gemini-3-flash-preview:streamGenerateContent?alt=sse";
+        await expect
+          .poll(() => provider("gemini").captured.filter((entry) => entry.path === geminiPath))
+          .toHaveLength(2);
+        const [initial, toolResult] = provider("gemini").captured.map((entry) => entry.body);
+        expect(JSON.stringify(initial?.systemInstruction)).toContain("Anna presents the numbers.");
+        expect(JSON.stringify(initial?.tools)).toContain("read_transcript");
+        expect(JSON.stringify(initial?.tools)).toContain("parametersJsonSchema");
+        expect(JSON.stringify(toolResult?.contents)).toContain("sig-gemini-tool-1");
+        expect(JSON.stringify(toolResult?.contents)).toContain("functionResponse");
+        expect(JSON.stringify(toolResult?.contents)).toContain("Anna presents the numbers.");
+        expect(JSON.stringify(toolResult?.contents)).not.toContain(
+          "skip_thought_signature_validator",
+        );
+        const stored = database
+          .select({ inputTokens: chatMessages.inputTokens })
+          .from(chatMessages)
+          .all()
+          .find((row) => row.inputTokens !== null);
+        expect(stored?.inputTokens).toBe(1820);
+
+        await request(`/chats/${chatId}/messages`, json({ text: "Anything else?" }));
+        const second = await settled(request, chatId);
+        expect(second.messages[3]).toMatchObject({
+          state: "done",
+          parts: [{ type: "text", text: "No." }],
+        });
+        const followUp = provider("gemini").captured[2]?.body;
+        expect(JSON.stringify(followUp?.contents)).toContain("sig-gemini-tool-1");
+        expect(JSON.stringify(followUp?.contents)).toContain("functionResponse");
+        expect(JSON.stringify(followUp?.contents)).toContain("Anything else?");
+        expect(JSON.stringify(followUp?.contents)).not.toContain(
+          "skip_thought_signature_validator",
+        );
+      },
+      (_connection, modelId) =>
+        createGoogle({ apiKey: validKey, baseURL: provider("gemini").baseUrl })(modelId),
     ),
   );
 

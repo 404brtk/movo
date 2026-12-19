@@ -1,4 +1,5 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -6,11 +7,13 @@ import type { LanguageModel } from "ai";
 import { Schema } from "effect";
 import {
   localServers,
+  providerNames,
   type AiModel,
   type ConnectionKind,
   type LocalServer,
 } from "../../shared/contracts/ask.ts";
 import { errorMessage, MediaError } from "../media/error.ts";
+import { isRejectedKeyStatus } from "./model-errors.ts";
 
 export interface ConnectionSecret {
   kind: ConnectionKind;
@@ -46,6 +49,17 @@ const AnthropicModels = Schema.Struct({
   ),
   has_more: Schema.Boolean,
   last_id: Schema.NullOr(Schema.String),
+});
+const GeminiModels = Schema.Struct({
+  models: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      displayName: Schema.optional(Schema.String),
+      inputTokenLimit: Schema.optional(Schema.NullOr(Schema.Number)),
+      supportedGenerationMethods: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
+  nextPageToken: Schema.optional(Schema.String),
 });
 const OpenRouterModels = Schema.Struct({
   data: Schema.Array(
@@ -115,15 +129,22 @@ async function requestJson<S extends Schema.ConstraintDecoder<unknown>>(
       cause,
     );
   }
-  if (response.status === 401 || response.status === 403)
-    throw source === unnamedServer
+  const keyRejected = () =>
+    source === unnamedServer
       ? MediaError.fromCode("invalid", "serverKey")
       : MediaError.withParameters("invalid", "providerKey", { source });
-  if (!response.ok)
+  if (isRejectedKeyStatus(response.status)) throw keyRejected();
+  if (!response.ok) {
+    if (
+      response.status === 400 &&
+      isRejectedKeyStatus(response.status, await response.text().catch(() => ""))
+    )
+      throw keyRejected();
     throw MediaError.withParameters("unavailable", "providerHttp", {
       source,
       status: response.status,
     });
+  }
   try {
     return Schema.decodeUnknownSync(schema)(await response.json());
   } catch (cause) {
@@ -134,21 +155,71 @@ async function requestJson<S extends Schema.ConstraintDecoder<unknown>>(
 const bearer = (apiKey: string | null): Record<string, string> =>
   apiKey ? { authorization: `Bearer ${apiKey}` } : {};
 
+const positiveCount = (value: number | null | undefined) =>
+  value !== null && value !== undefined && value > 0 ? value : null;
+
+function nextCursor(seen: Set<string>, next: string | null | undefined, source: string) {
+  if (!next) return undefined;
+  if (seen.has(next)) throw MediaError.withParameters("unavailable", "providerList", { source });
+  seen.add(next);
+  return next;
+}
+
 const nonChatOpenAiFamilies =
   /embedding|tts|whisper|transcribe|dall-e|image|moderation|realtime|audio|sora|babbage|davinci|search/u;
 
 export const isOpenAiChatModel = (id: string) => !nonChatOpenAiFamilies.test(id);
 
+const nonChatGeminiFamilies =
+  /(?:^|[-./])(?:aqa|tts|veo|lyria|imagen)(?:[-./]|$)|embedding|image|nano-banana|audio|transcribe|translate|robotics|computer-use|deep-research|decision/iu;
+
+export const isGeminiChatModel = (id: string) => !nonChatGeminiFamilies.test(id);
+
+async function listGemini(apiKey: string, signal?: AbortSignal) {
+  const models: AiModel[] = [];
+  const seenTokens = new Set<string>();
+  let pageToken: string | undefined;
+  do {
+    const url = new URL("https://generativelanguage.googleapis.com/v1beta/models");
+    url.searchParams.set("pageSize", "1000");
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const page: typeof GeminiModels.Type = await requestJson(
+      providerNames.gemini,
+      url.href,
+      {
+        headers: { "x-goog-api-key": apiKey },
+        signal,
+        timeoutMs: listTimeoutMs,
+      },
+      GeminiModels,
+    );
+    for (const model of page.models) {
+      if (!model.supportedGenerationMethods?.includes("generateContent")) continue;
+      const id = model.name.replace(/^models\//u, "");
+      if (!id || !isGeminiChatModel(id)) continue;
+      models.push({
+        id,
+        name: model.displayName?.trim() || id,
+        contextTokens: positiveCount(model.inputTokenLimit),
+        tools: id.startsWith("gemini-") ? "yes" : "unknown",
+      });
+    }
+    pageToken = nextCursor(seenTokens, page.nextPageToken, providerNames.gemini);
+  } while (pageToken);
+  return models;
+}
+
 async function listAnthropic(apiKey: string, signal?: AbortSignal) {
   const models: AiModel[] = [];
-  let after: string | null = null;
+  const seenCursors = new Set<string>();
+  let after: string | undefined;
   do {
     const url = new URL("https://api.anthropic.com/v1/models");
     url.searchParams.set("limit", "1000");
     url.searchParams.set("lifecycle", "active");
     if (after) url.searchParams.set("after_id", after);
     const page: typeof AnthropicModels.Type = await requestJson(
-      "Anthropic",
+      providerNames.anthropic,
       url.href,
       {
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
@@ -162,17 +233,19 @@ async function listAnthropic(apiKey: string, signal?: AbortSignal) {
         models.push({
           id: model.id,
           name: model.display_name,
-          contextTokens: model.max_input_tokens ?? null,
+          contextTokens: positiveCount(model.max_input_tokens),
           tools: "yes",
         });
-    after = page.has_more ? page.last_id : null;
+    after = page.has_more
+      ? nextCursor(seenCursors, page.last_id, providerNames.anthropic)
+      : undefined;
   } while (after);
   return models;
 }
 
 async function listOpenAi(apiKey: string, signal?: AbortSignal) {
   const page = await requestJson(
-    "OpenAI",
+    providerNames.openai,
     "https://api.openai.com/v1/models",
     { headers: bearer(apiKey), signal, timeoutMs: listTimeoutMs },
     OpenAiModels,
@@ -186,9 +259,14 @@ async function listOpenAi(apiKey: string, signal?: AbortSignal) {
 async function listOpenRouter(apiKey: string, signal?: AbortSignal) {
   const request = { headers: bearer(apiKey), signal, timeoutMs: listTimeoutMs };
   const [, page] = await Promise.all([
-    requestJson("OpenRouter", "https://openrouter.ai/api/v1/key", request, Schema.Unknown),
     requestJson(
-      "OpenRouter",
+      providerNames.openrouter,
+      "https://openrouter.ai/api/v1/key",
+      request,
+      Schema.Unknown,
+    ),
+    requestJson(
+      providerNames.openrouter,
       "https://openrouter.ai/api/v1/models?output_modalities=text",
       request,
       OpenRouterModels,
@@ -197,7 +275,7 @@ async function listOpenRouter(apiKey: string, signal?: AbortSignal) {
   return page.data.map((model): AiModel => ({
     id: model.id,
     name: model.name,
-    contextTokens: model.top_provider?.context_length ?? model.context_length ?? null,
+    contextTokens: positiveCount(model.top_provider?.context_length ?? model.context_length),
     tools: model.supported_parameters.includes("tools") ? "yes" : "no",
   }));
 }
@@ -241,7 +319,7 @@ async function lmStudioDetails(baseUrl: string, apiKey: string | null): Promise<
             : model.capabilities.trained_for_tool_use
               ? "yes"
               : "no",
-        contextTokens: model.loaded_instances?.[0]?.config?.context_length ?? null,
+        contextTokens: positiveCount(model.loaded_instances?.[0]?.config?.context_length),
       },
     ]),
   );
@@ -259,7 +337,7 @@ async function ollamaDetails(
     OllamaRunning,
   );
   const contexts = new Map(
-    running.models.map((model) => [model.name, model.context_length ?? null]),
+    running.models.map((model) => [model.name, positiveCount(model.context_length)]),
   );
   const details: ServerDetails = new Map();
   for (let start = 0; start < ids.length; start += ollamaShowConcurrency) {
@@ -289,7 +367,7 @@ async function llamaCppDetails(
   const supportsTools = props.chat_template_caps?.supports_tools;
   const detail = {
     tools: supportsTools === undefined ? "unknown" : supportsTools ? "yes" : "no",
-    contextTokens: props.default_generation_settings?.n_ctx ?? null,
+    contextTokens: positiveCount(props.default_generation_settings?.n_ctx),
   } as const;
   return new Map(ids.map((id) => [id, detail]));
 }
@@ -344,6 +422,7 @@ const modelLists: Record<
   (connection: ConnectionSecret, signal?: AbortSignal) => Promise<AiModel[]>
 > = {
   anthropic: (connection, signal) => listAnthropic(connection.apiKey ?? "", signal),
+  gemini: (connection, signal) => listGemini(connection.apiKey ?? "", signal),
   openai: (connection, signal) => listOpenAi(connection.apiKey ?? "", signal),
   openrouter: (connection, signal) => listOpenRouter(connection.apiKey ?? "", signal),
   server: (connection, signal) => listServer(connection.baseUrl ?? "", connection.apiKey, signal),
@@ -381,6 +460,7 @@ const modelFactories: Record<
   (connection: ConnectionSecret, modelId: string) => LanguageModel
 > = {
   anthropic: (connection, modelId) => createAnthropic(keyOf(connection))(modelId),
+  gemini: (connection, modelId) => createGoogle(keyOf(connection))(modelId),
   openai: (connection, modelId) => createOpenAI(keyOf(connection))(modelId),
   openrouter: (connection, modelId) =>
     createOpenRouter({

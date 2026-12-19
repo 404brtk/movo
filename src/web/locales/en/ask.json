@@ -152,6 +152,7 @@
   "noTags": "No tags yet",
   "chooseRecordingsMenu": "Choose recordings…",
   "anthropic": "Claude models from Anthropic",
+  "gemini": "Gemini models from Google",
   "openai": "GPT models from OpenAI",
   "openrouter": "One key for models from many providers",
   "newChatsModel": "New chats answer with",

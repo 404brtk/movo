@@ -3,11 +3,12 @@ import anthropic from "../assets/providers/anthropic.svg";
 import claude from "../assets/providers/claude.svg";
 import antigravity from "../assets/providers/antigravity.svg";
 import codex from "../assets/providers/codex.svg";
+import gemini from "../assets/providers/gemini.svg";
 import openai from "../assets/providers/openai.svg";
 import openrouter from "../assets/providers/openrouter.svg";
 import { cn } from "../lib/utils.ts";
 
-const providers = { anthropic, openai, openrouter } satisfies Record<ProviderKind, string>;
+const providers = { anthropic, gemini, openai, openrouter } satisfies Record<ProviderKind, string>;
 const logos = { ...providers, claude, codex, antigravity };
 
 export function ProviderLogo({

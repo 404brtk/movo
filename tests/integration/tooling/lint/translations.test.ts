@@ -14,6 +14,7 @@ test("rejects literal JSX and accessible labels while allowing translated text a
       join(cwd, ".oxlintrc.json"),
       JSON.stringify({
         ...config,
+        options: { ...config.options, typeAware: false },
         jsPlugins: config.jsPlugins.map((plugin) => ({
           ...plugin,
           specifier: resolve(plugin.specifier),
@@ -30,7 +31,12 @@ test("rejects literal JSX and accessible labels while allowing translated text a
     );
     const result = spawnSync(
       process.execPath,
-      [resolve("tooling/lint/run.ts"), "src/web/raw.tsx", "src/web/translated.tsx"],
+      [
+        resolve("tooling/lint/run.ts"),
+        "--format=unix",
+        "src/web/raw.tsx",
+        "src/web/translated.tsx",
+      ],
       { cwd, encoding: "utf8", timeout: 20000 },
     );
     expect(result.error).toBeUndefined();

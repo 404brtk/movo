@@ -1,7 +1,7 @@
 import type { LanguageModel } from "ai";
 import { Cause, Effect, Exit, Semaphore } from "effect";
 import { findConnection } from "../ask/connections.ts";
-import { providerError } from "../ask/model-errors.ts";
+import { isRejectedKey } from "../ask/model-errors.ts";
 import type { languageModel } from "../ask/providers.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { MediaError } from "../media/error.ts";
@@ -10,11 +10,6 @@ import { modelOutputTimeout, streamResponse, type ModelRequest } from "./passage
 export const cloudConcurrency = 2;
 
 const disconnected = () => MediaError.fromCode("unavailable", "modelDisconnected");
-
-const rejectedKey = (error: unknown) => {
-  const status = providerError(error)?.statusCode;
-  return status === 401 || status === 403;
-};
 
 export function createModelRequests(database: AppDatabase, createModel: typeof languageModel) {
   const cloudRequests = Semaphore.makeUnsafe(cloudConcurrency);
@@ -54,7 +49,7 @@ export function createModelRequests(database: AppDatabase, createModel: typeof l
       try {
         return await send(model);
       } catch (cause) {
-        if (!rejectedKey(cause) || signal.aborted) throw cause;
+        if (!isRejectedKey(cause) || signal.aborted) throw cause;
         const renewed = currentModel();
         if (reached.verifiedAt === verifiedAt) throw cause;
         return send(renewed);

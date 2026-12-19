@@ -36,7 +36,7 @@ const choice: ModelChoice = {
   contextTokens: 200_000,
 };
 const rejection =
-  "Anthropic didn't accept this key. Copy it again — Anthropic shows a key only once.";
+  "Anthropic didn't accept this key. Check that you copied it completely and try again.";
 
 const completedJob = (mediaId: string, text: string): TranscriptionJob => ({
   mediaId,
@@ -165,6 +165,14 @@ test("connects an API key on the Settings page after a rejected key and picks th
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Transcription", exact: true })).toBeVisible();
   await expect(page.getByText("No model server found")).toBeVisible();
+  const gemini = page.getByRole("listitem").filter({ hasText: "Gemini" });
+  await expect(gemini).toContainText("Gemini models from Google");
+  await gemini.getByRole("button", { name: "Add key" }).click();
+  await expect(page.getByLabel("Gemini API key")).toBeVisible();
+  await expect(
+    gemini.getByRole("link", { name: "Create a key on aistudio.google.com" }),
+  ).toHaveAttribute("href", "https://aistudio.google.com/api-keys");
+  await gemini.getByRole("button", { name: "Cancel", exact: true }).click();
   const anthropic = page.getByRole("listitem").filter({ hasText: "Claude models from Anthropic" });
   await anthropic.getByRole("button", { name: "Add key" }).click();
   const key = page.getByLabel("Anthropic API key");

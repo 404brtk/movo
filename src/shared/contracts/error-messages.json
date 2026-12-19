@@ -201,7 +201,7 @@
   "recordingTagLimit": "“{{name}}” would have more than {{limit}} tags. Remove some of its tags first.",
   "providerTimeout": "{{source}} didn't answer in time.",
   "providerUnreachable": "{{source}} couldn't be reached.",
-  "providerKey": "{{source}} didn't accept this key. Copy it again — {{source}} shows a key only once.",
+  "providerKey": "{{source}} didn't accept this key. Check that you copied it completely and try again.",
   "serverKey": "The server didn't accept this key.",
   "providerHttp": "{{source}} answered with HTTP {{status}}.",
   "providerList": "{{source}} returned a model list Movo can't read.",
