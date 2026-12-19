@@ -8,6 +8,7 @@ import { readPort } from "./src/server/config.ts";
 const port = readPort(loadEnv("development", import.meta.dirname, "PORT").PORT);
 
 export default defineConfig({
+  define: { "import.meta.env.MOVO_DEV_ORIGIN": JSON.stringify(`http://127.0.0.1:${port}`) },
   plugins: [
     tanstackRouter({
       target: "react",

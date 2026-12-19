@@ -58,7 +58,7 @@ function RowIcon({ icon, muted }: { icon: IconSvgElement; muted?: boolean }) {
   );
 }
 
-function Row({
+export function Row({
   icon,
   title,
   description,

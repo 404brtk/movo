@@ -3,6 +3,7 @@ import type { StatusTone } from "../lib/status-tone.ts";
 import { cn } from "../lib/utils.ts";
 
 const tones = {
+  required: { dot: "bg-primary", text: "" },
   success: { dot: "bg-success", text: "" },
   active: { dot: "bg-primary", text: "text-primary-strong" },
   idle: { dot: "bg-muted-foreground/30", text: "text-muted-foreground" },

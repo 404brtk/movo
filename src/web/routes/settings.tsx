@@ -10,6 +10,7 @@ import { CaptureShortcutSettings } from "../components/capture-shortcut-settings
 import { CorrectionRow } from "../components/correction-row.tsx";
 import { DictionaryRow } from "../components/dictionary-row.tsx";
 import { ListSkeleton } from "../components/list-skeleton.tsx";
+import { McpConnection } from "../components/mcp-connection.tsx";
 import { MediaToolsSetup } from "../components/media-tools-setup.tsx";
 import { ModelRow } from "../components/model-row.tsx";
 import { PageHeader } from "../components/page-header.tsx";
@@ -161,6 +162,9 @@ function Settings() {
       </SettingsSection>
       <SettingsSection id="ask" title={t("ask")} description={t("askPurpose")}>
         <AskSettings />
+      </SettingsSection>
+      <SettingsSection id="mcp" title={t("integrations")}>
+        <McpConnection />
       </SettingsSection>
       {isTauri() ? <DesktopSettings /> : null}
     </main>
