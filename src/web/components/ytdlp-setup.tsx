@@ -2,7 +2,15 @@ import { useTranslation } from "react-i18next";
 import { installYtdlp, ytdlpOptions } from "../lib/api.ts";
 import { ToolSetup } from "./tool-setup.tsx";
 
-export function YtdlpSetup({ onClose, className }: { onClose: () => void; className?: string }) {
+export function YtdlpSetup({
+  onClose,
+  className,
+  readyMessage,
+}: {
+  onClose: () => void;
+  className?: string;
+  readyMessage?: string;
+}) {
   const { t } = useTranslation(["settings", "errors"]);
 
   return (
@@ -17,7 +25,7 @@ export function YtdlpSetup({ onClose, className }: { onClose: () => void; classN
       tools={(status) => ({ "yt-dlp": status.ytdlp })}
       provider={t("official")}
       manualSetup={t("errors:manualDownloader")}
-      readyMessage={t("checkLink")}
+      readyMessage={readyMessage ?? t("downloaderReadyMessage")}
       onClose={onClose}
       className={className}
     />

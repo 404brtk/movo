@@ -42,6 +42,7 @@ import {
   type SaveKind,
 } from "../lib/download-links.ts";
 import { formatDuration } from "../lib/format.ts";
+import { useToolSetupPrompt } from "../lib/tool-setup-prompt.ts";
 import { cn } from "../lib/utils.ts";
 import { CollectionSource, DownloadCollection } from "./download-collection.tsx";
 import { MediaThumbnail } from "./media-thumbnail.tsx";
@@ -213,7 +214,6 @@ export function DownloadLink() {
   const [videoPreset, setVideoPreset] = useState<DownloadPreset>(defaultDownloadPreset);
   const [transcribe, setTranscribe] = useState(false);
   const [tagIds, setTagIds] = useState<readonly string[]>([]);
-  const [ytdlpDismissed, setYtdlpDismissed] = useState(false);
   const linksInput = useRef<HTMLInputElement>(null);
   const restoreInputFocus = useRef(false);
   const ytdlp = useQuery(ytdlpOptions);
@@ -223,6 +223,10 @@ export function DownloadLink() {
   const navigate = useNavigate();
   const onDownloadsPage = Boolean(useMatchRoute()({ to: "/downloads" }));
   const ready = ytdlp.data?.ytdlp.state === "ready";
+  const ytdlpPrompt = useToolSetupPrompt({
+    active: open && rows.length > 0,
+    needed: !activeCollection && ytdlp.data !== undefined && !ready,
+  });
   const checks = rows.map((row) => {
     const options = previewOptions(row.source?.url ?? "");
     const status = queryClient.getQueryState(options.queryKey)?.status;
@@ -463,14 +467,11 @@ export function DownloadLink() {
               })}
             </ul>
           ) : null}
-          {rows.length > 0 &&
-          ytdlp.data &&
-          (!ready || ytdlp.data.installation.phase === "complete") &&
-          !ytdlpDismissed ? (
+          {ytdlpPrompt.visible && ytdlp.data ? (
             <YtdlpSetup
               className="mt-4 rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]"
               onClose={() => {
-                setYtdlpDismissed(true);
+                ytdlpPrompt.dismiss();
                 linksInput.current?.focus();
               }}
             />
