@@ -6,6 +6,7 @@ import {
   type ModelInstallation,
 } from "../../shared/contracts/models.ts";
 import type { AppDatabase } from "../db/database.ts";
+import { idleInstallation, reconcileInstallation } from "../files/installation.ts";
 import { errorMessage, MediaError } from "../media/error.ts";
 import { createModelCache, huggingFaceCacheDirectory, modelCachePath } from "./cache.ts";
 import { modelCatalog, type ModelDefinition, type ModelPaths } from "./catalog.ts";
@@ -34,14 +35,6 @@ const missingMessages = {
   search: "missingSearch",
 } as const;
 
-const idleInstallation: ModelInstallation = { phase: "idle", downloadedBytes: 0, error: null };
-
-function reconcileInstallation(current: ModelInstallation, ready: boolean): ModelInstallation {
-  if (ready && current.phase !== "idle" && current.phase !== "complete") return idleInstallation;
-  if (!ready && current.phase === "complete") return idleInstallation;
-  return current;
-}
-
 function createModel(
   cacheDirectory: string,
   definition: ModelDefinition,
@@ -55,7 +48,7 @@ function createModel(
   }));
   const bytes = files.reduce((total, { file }) => total + file.bytes, 0);
   const lifetime = new AbortController();
-  let installation: ModelInstallation = idleInstallation;
+  let installation: ModelInstallation = idleInstallation();
   let running: Promise<void> | undefined;
   let controller: AbortController | undefined;
   let closed = false;

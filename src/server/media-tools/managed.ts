@@ -11,18 +11,12 @@ import type {
   ToolInstallation,
 } from "../../shared/contracts/media-tools.ts";
 import { downloadFile, type DownloadSource } from "../files/download.ts";
+import { idleInstallation, reconcileInstallation } from "../files/installation.ts";
 import { errorMessage, MediaError } from "../media/error.ts";
 import { executableName, makeExecutable } from "../process/platform.ts";
 import { extractMembers, tarExecutable } from "./archive.ts";
 
 const execute = promisify(execFile);
-const idleInstallation: ToolInstallation = { phase: "idle", downloadedBytes: 0, error: null };
-
-function reconcileInstallation(current: ToolInstallation, ready: boolean): ToolInstallation {
-  if (ready && current.phase !== "idle" && current.phase !== "complete") return idleInstallation;
-  if (!ready && current.phase === "complete") return idleInstallation;
-  return current;
-}
 const ActiveInstallation = Schema.Struct({
   directory: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9.-]+$/u)),
 });
@@ -100,7 +94,7 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
   const activePath = join(root, "active.json");
   const staging = join(root, ".installing");
   const lifetime = new AbortController();
-  let installation: ToolInstallation = idleInstallation;
+  let installation: ToolInstallation = idleInstallation();
   let running: Promise<void> | undefined;
 
   const toolsError = (cause: unknown) =>
@@ -195,20 +189,20 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
     Effect.tryPromise({
       try: async (signal) => {
         const observed = installation;
-        const tools = await Promise.all(
+        const entries = await Promise.all(
           Object.entries<ManagedExecutable>(definition.executables).map(
             async ([name, executable]) =>
               [name, (await locate(executable, signal)).status] as const,
           ),
         );
-        const availabilities = tools.map(([, availability]) => availability);
-        const allReady = availabilities.every((availability) => availability.state === "ready");
+        const tools = entries.map(([, availability]) => availability);
+        const allReady = tools.every((availability) => availability.state === "ready");
         if (!running && installation === observed)
           installation = reconcileInstallation(installation, allReady);
         return {
-          tools: availabilities,
+          tools,
           status: Schema.decodeUnknownSync(definition.status)({
-            ...Object.fromEntries(tools),
+            ...Object.fromEntries(entries),
             download: build
               ? {
                   provider: build.provider,
