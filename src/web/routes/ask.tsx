@@ -136,11 +136,11 @@ function LibraryStart() {
     <main className="mx-auto max-w-[800px] px-5 pt-9 pb-16">
       <h1 className="text-[28px]/[34px] font-semibold tracking-[-0.025em]">{t("title")}</h1>
       <p className="mt-1.5 max-w-[620px] text-[14px]/[22px] text-pretty text-muted-foreground">
-        {t("introduction")}
+        {needsConnection ? t("connectIntroduction") : t("introduction")}
       </p>
       {needsConnection ? (
-        <div className="mt-6 rounded-[16px] p-5 shadow-card">
-          <AskConnect />
+        <div className="motion-safe:slide-in-from-bottom-1.5 mt-8 animate-in duration-250 ease-snappy fade-in-0">
+          <AskConnect headed={false} otherServer />
         </div>
       ) : (
         <>
@@ -306,8 +306,8 @@ function LibraryChat({ chatId }: { chatId: string }) {
         <AskConversation state={state} mediaId={null} recordings={recordings} />
       </div>
       {needsConnection ? (
-        <div className="mb-4 rounded-[16px] p-5 shadow-card">
-          <AskConnect />
+        <div className="mb-4 max-h-[65%] overflow-y-auto rounded-[16px] p-5 shadow-card">
+          <AskConnect headingLevel="h2" otherServer />
         </div>
       ) : (
         <div className="-mx-3 pb-2">

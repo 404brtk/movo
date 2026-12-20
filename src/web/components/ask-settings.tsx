@@ -96,7 +96,7 @@ export function GroupHeading({
 }: {
   title: string;
   description: string;
-  as?: "h3" | "h4";
+  as?: "h2" | "h3" | "h4";
   className?: string;
 }) {
   return (
@@ -312,7 +312,7 @@ export function DetectedRow({ server }: { server: LocalServer }) {
   );
 }
 
-function AnotherServer() {
+export function AnotherServer() {
   const { t } = useTranslation("ask");
 
   const addressId = useId();

@@ -7,6 +7,7 @@
   "transcriptNeeded": "Aby zadawać pytania o zawartość biblioteki, utwórz transkrypcję nagrania",
   "title": "Zapytaj",
   "introduction": "Zadawaj pytania o wszystkie swoje transkrypcje. W odpowiedziach znajdziesz odnośniki do konkretnych momentów w nagraniach.",
+  "connectIntroduction": "Zadawaj pytania o wszystkie swoje transkrypcje. Aby zacząć, podłącz model lokalny lub klucz API — później zmienisz go w dowolnej rozmowie lub w ustawieniach.",
   "suggestions": "Propozycje pytań",
   "recent": "Ostatnie rozmowy",
   "moreActions": "Więcej działań",

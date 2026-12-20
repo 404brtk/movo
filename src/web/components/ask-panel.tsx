@@ -403,7 +403,7 @@ export function AskPanel({
         <MomentContext value={closeOnSmallScreens}>
           {needsConnection ? (
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              <AskConnect />
+              <AskConnect otherServer />
             </div>
           ) : (
             <>
