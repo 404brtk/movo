@@ -31,7 +31,7 @@ function revealSetup(element: HTMLDivElement | null) {
   element.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
 }
 
-function McpSetup({ collapsible }: { collapsible: boolean }) {
+function McpSetup({ animated }: { animated: boolean }) {
   const { t } = useTranslation("settings");
   const [client, setClient] = useState<keyof typeof commands>("claude");
 
@@ -40,8 +40,8 @@ function McpSetup({ collapsible }: { collapsible: boolean }) {
       data-mcp-setup=""
       className={cn(
         "@container pt-3",
-        collapsible &&
-          "transition-[translate,filter] duration-[220ms] ease-snappy in-data-ending-style:-translate-y-1 in-data-ending-style:blur-[2px] in-data-ending-style:duration-[160ms] in-data-starting-style:-translate-y-1.5 in-data-starting-style:blur-[2px] motion-reduce:transition-none motion-reduce:in-data-ending-style:translate-y-0 motion-reduce:in-data-ending-style:blur-none motion-reduce:in-data-starting-style:translate-y-0 motion-reduce:in-data-starting-style:blur-none",
+        animated &&
+          "transition-[translate] duration-[220ms] ease-snappy in-data-ending-style:-translate-y-1 in-data-ending-style:duration-[160ms] in-data-starting-style:-translate-y-1.5 motion-reduce:transition-none motion-reduce:in-data-ending-style:translate-y-0 motion-reduce:in-data-starting-style:translate-y-0",
       )}
     >
       <SegmentedChoice
@@ -67,24 +67,32 @@ function McpSetup({ collapsible }: { collapsible: boolean }) {
   );
 }
 
+const disclosurePanelClassName =
+  "-mx-1 -mb-1 h-(--collapsible-panel-height) scroll-mb-24 overflow-hidden px-1 pb-1 transition-[height,opacity] duration-[220ms] ease-snappy data-ending-style:h-0 data-ending-style:opacity-0 data-ending-style:duration-[160ms] data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-opacity motion-reduce:duration-150 motion-reduce:data-ending-style:h-auto motion-reduce:data-starting-style:h-auto";
+
 export function McpConnection({ collapsible = false }: { collapsible?: boolean }) {
   const { t } = useTranslation("settings");
   const [open, setOpen] = useState(false);
+  const [animated, setAnimated] = useState(true);
   const revealed = useRef(false);
-  const icon = (
-    <HugeiconsIcon
-      icon={McpServerIcon}
-      size={20}
-      aria-hidden="true"
-      className="text-muted-foreground"
-    />
-  );
+  const rowProps = {
+    icon: (
+      <HugeiconsIcon
+        icon={McpServerIcon}
+        size={20}
+        aria-hidden="true"
+        className="text-muted-foreground"
+      />
+    ),
+    title: t("mcp.title"),
+    description: t("mcp.description"),
+  };
 
   if (!collapsible)
     return (
       <ul className="mt-2">
-        <Row icon={icon} title={t("mcp.title")} description={t("mcp.description")}>
-          <McpSetup collapsible={false} />
+        <Row {...rowProps}>
+          <McpSetup animated={false} />
         </Row>
       </ul>
     );
@@ -99,12 +107,22 @@ export function McpConnection({ collapsible = false }: { collapsible?: boolean }
     >
       <ul className="@container mt-5">
         <Row
-          icon={icon}
-          title={t("mcp.title")}
-          description={t("mcp.description")}
+          {...rowProps}
           trailing={
             <div className="@max-[28rem]:basis-full @max-[28rem]:ps-11">
-              <CollapsibleTrigger render={<Button variant="outline" size="sm" className="pr-2" />}>
+              <CollapsibleTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="pr-2"
+                    onPointerDown={() => setAnimated(true)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") setAnimated(false);
+                    }}
+                  />
+                }
+              >
                 {open ? t("mcp.hide") : t("mcp.show")}
                 <HugeiconsIcon
                   icon={ArrowDown01Icon}
@@ -118,15 +136,22 @@ export function McpConnection({ collapsible = false }: { collapsible?: boolean }
           }
         >
           <CollapsibleContent
-            className="scroll-mb-24"
+            ref={(element) => {
+              if (!animated && open && element && !revealed.current) {
+                revealed.current = true;
+                element.scrollIntoView({ block: "nearest" });
+              }
+            }}
+            className={animated ? disclosurePanelClassName : "scroll-mb-24"}
             onTransitionEnd={(event) => {
-              if (!open || revealed.current || event.target !== event.currentTarget) return;
+              if (!animated || !open || revealed.current || event.target !== event.currentTarget)
+                return;
               if (event.propertyName !== "height" && event.propertyName !== "opacity") return;
               revealed.current = true;
               revealSetup(event.currentTarget);
             }}
           >
-            <McpSetup collapsible />
+            <McpSetup animated={animated} />
           </CollapsibleContent>
         </Row>
       </ul>
