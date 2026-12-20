@@ -1546,16 +1546,32 @@ test("selects a dynamic library scope by tag name", async ({ page, request }) =>
   ).toBeVisible();
 });
 
+const fulfillGet = (json: unknown) => (route: Route) => {
+  expect(route.request().method()).toBe("GET");
+  return route.fulfill({ json });
+};
+
+async function toggleMcp(scope: Pick<Page, "getByRole" | "getByText">, endpoint: string) {
+  await expect(scope.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
+  await scope.getByRole("button", { name: "How to connect" }).click();
+  await expect(scope.getByText(`claude mcp add --transport http movo ${endpoint}`)).toBeVisible();
+  await scope.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect(scope.getByText(`codex mcp add movo --url ${endpoint}`)).toBeVisible();
+  await scope.getByRole("button", { name: "Hide instructions" }).click();
+  await expect(scope.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
+}
+
 test("shows the open Ask connect layout with collapsible MCP on Ask and in the panel, without MCP in translation", async ({
   page,
   request,
 }) => {
-  await page.route("**/api/ask/local", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/ask/connections", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/ask/default", (route) => route.fulfill({ json: null }));
-  await page.route("**/api/ask/chats", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/media", (route) =>
-    route.fulfill({ json: { items: [], transcribing: false } satisfies LibraryList }),
+  await page.route("**/api/ask/local", fulfillGet([]));
+  await page.route("**/api/ask/connections", fulfillGet([]));
+  await page.route("**/api/ask/default", fulfillGet(null));
+  await page.route("**/api/ask/chats", fulfillGet([]));
+  await page.route(
+    "**/api/media",
+    fulfillGet({ items: [], transcribing: false } satisfies LibraryList),
   );
 
   await page.goto("/ask");
@@ -1571,17 +1587,13 @@ test("shows the open Ask connect layout with collapsible MCP on Ask and in the p
       title.boundingBox(),
       localModels.boundingBox(),
     ]);
+    expect(titleBox).not.toBeNull();
+    expect(localBox).not.toBeNull();
     expect(localBox?.x).toBe(titleBox?.x);
   }).toPass();
 
   const endpoint = new URL("/mcp", page.url()).href;
-  await expect(page.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
-  await page.getByRole("button", { name: "How to connect" }).click();
-  await expect(page.getByText(`claude mcp add --transport http movo ${endpoint}`)).toBeVisible();
-  await page.getByRole("button", { name: "Codex", exact: true }).click();
-  await expect(page.getByText(`codex mcp add movo --url ${endpoint}`)).toBeVisible();
-  await page.getByRole("button", { name: "Hide instructions" }).click();
-  await expect(page.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
+  await toggleMcp(page, endpoint);
 
   const uploaded = await request.post("/api/media", {
     data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
@@ -1589,21 +1601,18 @@ test("shows the open Ask connect layout with collapsible MCP on Ask and in the p
   });
   expect(uploaded.status()).toBe(201);
   const media: { id: string } = await uploaded.json();
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
+  await page.route(
+    `**/api/media/${media.id}/transcription`,
+    fulfillGet(completedJob(media.id, "Anna presents the numbers.")),
   );
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/ask/chats?*", fulfillGet([]));
 
   await page.goto(`/media/${media.id}`);
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   const panel = page.getByRole("complementary", { name: "Ask about this recording" });
   await expect(panel.getByRole("heading", { name: "Connect a model", level: 3 })).toBeVisible();
   await expect(panel.getByText("Another server", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
-  await panel.getByRole("button", { name: "How to connect" }).click();
-  await expect(panel.getByText(`claude mcp add --transport http movo ${endpoint}`)).toBeVisible();
-  await panel.getByRole("button", { name: "Hide instructions" }).click();
-  await expect(panel.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
+  await toggleMcp(panel, endpoint);
   await panel.getByRole("button", { name: "Close Ask" }).click();
 
   await page.getByRole("button", { name: /Language:/u }).click();
