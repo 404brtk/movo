@@ -110,7 +110,7 @@ test("does not show yt-dlp setup after installing yt-dlp from Settings earlier i
 test("does not show yt-dlp ready panel after installing from a collection view and returning", async ({
   page,
 }) => {
-  const playlistUrl = "https://www.youtube.com/playlist?list=PLtest12345";
+  const playlistUrl = "https://www.youtube.com/playlist?list=PLabcdefghijk";
   const playlistVideoUrl = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
   let status = missing;
   await page.route("**/api/ytdlp", (route) => route.fulfill({ json: status }));
@@ -131,7 +131,7 @@ test("does not show yt-dlp ready panel after installing from a collection view a
       json: {
         title: "Sample playlist",
         videos: [{ url: playlistVideoUrl, title: "Playlist clip", durationSeconds: 12 }],
-        nextPage: null,
+        nextCursor: null,
       },
     }),
   );
