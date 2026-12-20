@@ -511,3 +511,25 @@ test("lists the media tools and opens yt-dlp setup from the settings page", asyn
   await page.getByRole("button", { name: "Not now", exact: true }).click();
   await expect(page.getByRole("heading", { name: "yt-dlp is needed", exact: true })).toHaveCount(0);
 });
+
+test("hides stale installation errors once a model is ready", async ({ page }) => {
+  let model: ModelStatus = {
+    ...initial,
+    installation: { phase: "failed", downloadedBytes: 0, error: "Temporary model error." },
+  };
+  await page.route("**/api/models", (route) => route.fulfill({ json: catalog(model) }));
+  await page.route(`**/api/models/${initial.id}/install`, async (route) => {
+    model = {
+      ...model,
+      state: "ready",
+    };
+    await route.fulfill({ status: 202, json: model });
+  });
+
+  await page.goto("/settings");
+  const transcription = page.getByRole("listitem", { name: "Parakeet Ultra", exact: true });
+  await expect(transcription.getByRole("alert")).toHaveText("Temporary model error.");
+  await transcription.getByRole("button", { name: "Retry download", exact: true }).click();
+  await expect(transcription.getByText("Installed", { exact: true })).toBeVisible();
+  await expect(transcription.getByRole("alert")).toHaveCount(0);
+});
