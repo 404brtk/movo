@@ -5,7 +5,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { providerKinds } from "../../shared/contracts/ask.ts";
 import { localServersOptions } from "../lib/api.ts";
-import { cn } from "../lib/utils.ts";
 import {
   AnotherServer,
   DetectedRow,
@@ -16,25 +15,25 @@ import {
 import { McpConnection } from "./mcp-connection.tsx";
 import { Spinner } from "./spinner.tsx";
 
+const groupLevels = { h2: "h3", h3: "h4" } as const;
+
 export function AskConnect({
   purpose = "ask",
-  headed = true,
-  headingLevel = "h3",
+  heading = "h3",
 }: {
   purpose?: "ask" | "translation";
-  headed?: boolean;
-  headingLevel?: "h2" | "h3";
+  heading?: "h2" | "h3" | null;
 }) {
   const { t } = useTranslation("ask");
 
   const local = useQuery(localServersOptions);
   const servers = local.data ?? [];
-  const Heading = headingLevel;
-  const groupLevel = headed ? (headingLevel === "h2" ? "h3" : "h4") : "h2";
+  const Heading = heading;
+  const groupLevel = Heading ? groupLevels[Heading] : "h2";
   const forAsk = purpose === "ask";
   return (
     <div className="flex min-h-full flex-col">
-      {headed ? (
+      {Heading ? (
         <>
           <Heading className="text-[17px]/6 font-semibold tracking-[-0.01em]">
             {t("connectModel")}
@@ -46,7 +45,7 @@ export function AskConnect({
       ) : null}
       <GroupHeading
         as={groupLevel}
-        className={headed ? "mt-6" : "mt-0"}
+        className={Heading ? "mt-6" : "mt-0"}
         title={t("localModels")}
         description={t("localBenefit")}
       />
@@ -66,7 +65,7 @@ export function AskConnect({
       )}
       <GroupHeading
         as={groupLevel}
-        className={headed ? "mt-6" : "mt-8"}
+        className={Heading ? "mt-6" : "mt-8"}
         title={t("withKey")}
         description={t("cloudDescription")}
       />
@@ -75,7 +74,7 @@ export function AskConnect({
           <ProviderRow key={kind} kind={kind} />
         ))}
       </ul>
-      <div className={cn(headed ? "mt-auto pt-4" : "mt-6")}>
+      <div className={Heading ? "mt-auto pt-4" : "mt-6"}>
         <PrivacyNote>{forAsk ? t("askPrivacy") : t("translationPrivacy")}</PrivacyNote>
         {forAsk ? <McpConnection collapsible /> : null}
       </div>

@@ -140,7 +140,7 @@ function LibraryStart() {
       </p>
       {needsConnection ? (
         <div className="mt-8">
-          <AskConnect headed={false} />
+          <AskConnect heading={null} />
         </div>
       ) : (
         <>
@@ -307,7 +307,7 @@ function LibraryChat({ chatId }: { chatId: string }) {
       </div>
       {needsConnection ? (
         <div className="mb-4 max-h-[65%] overflow-y-auto rounded-[16px] p-5 shadow-card">
-          <AskConnect headingLevel="h2" />
+          <AskConnect heading="h2" />
         </div>
       ) : (
         <div className="-mx-3 pb-2">

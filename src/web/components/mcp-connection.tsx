@@ -25,13 +25,13 @@ const clients = [
   ["antigravity", "Antigravity"],
 ] as const;
 
-function revealSetup(element: HTMLDivElement | null) {
+function revealSetup(element: HTMLDivElement | null, instant: boolean) {
   if (!element) return;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   element.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
 }
 
-function McpSetup({ animated }: { animated: boolean }) {
+function McpSetup({ openedByPointer }: { openedByPointer: boolean }) {
   const { t } = useTranslation("settings");
   const [client, setClient] = useState<keyof typeof commands>("claude");
 
@@ -40,7 +40,7 @@ function McpSetup({ animated }: { animated: boolean }) {
       data-mcp-setup=""
       className={cn(
         "@container pt-3",
-        animated &&
+        openedByPointer &&
           "transition-[translate] duration-[220ms] ease-snappy in-data-ending-style:-translate-y-1 in-data-ending-style:duration-[160ms] in-data-starting-style:-translate-y-1.5 motion-reduce:transition-none motion-reduce:in-data-ending-style:translate-y-0 motion-reduce:in-data-starting-style:translate-y-0",
       )}
     >
@@ -73,8 +73,8 @@ const disclosurePanelClassName =
 export function McpConnection({ collapsible = false }: { collapsible?: boolean }) {
   const { t } = useTranslation("settings");
   const [open, setOpen] = useState(false);
-  const [animated, setAnimated] = useState(true);
-  const revealed = useRef(false);
+  const [openedByPointer, setOpenedByPointer] = useState(false);
+  const scrolledIntoView = useRef(false);
   const rowProps = {
     icon: (
       <HugeiconsIcon
@@ -92,7 +92,7 @@ export function McpConnection({ collapsible = false }: { collapsible?: boolean }
     return (
       <ul className="mt-2">
         <Row {...rowProps}>
-          <McpSetup animated={false} />
+          <McpSetup openedByPointer={false} />
         </Row>
       </ul>
     );
@@ -101,7 +101,7 @@ export function McpConnection({ collapsible = false }: { collapsible?: boolean }
     <Collapsible
       open={open}
       onOpenChange={(next) => {
-        if (next) revealed.current = false;
+        if (next) scrolledIntoView.current = false;
         setOpen(next);
       }}
     >
@@ -116,9 +116,12 @@ export function McpConnection({ collapsible = false }: { collapsible?: boolean }
                     variant="outline"
                     size="sm"
                     className="pr-2"
-                    onPointerDown={() => setAnimated(true)}
+                    onPointerDown={() => setOpenedByPointer(true)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") setAnimated(false);
+                      if (event.key === "Enter" || event.key === " ") setOpenedByPointer(false);
+                    }}
+                    onClick={(event) => {
+                      if (event.detail === 0) setOpenedByPointer(false);
                     }}
                   />
                 }
@@ -137,21 +140,26 @@ export function McpConnection({ collapsible = false }: { collapsible?: boolean }
         >
           <CollapsibleContent
             ref={(element) => {
-              if (!animated && open && element && !revealed.current) {
-                revealed.current = true;
-                element.scrollIntoView({ block: "nearest" });
+              if (!openedByPointer && open && element && !scrolledIntoView.current) {
+                scrolledIntoView.current = true;
+                revealSetup(element, true);
               }
             }}
-            className={animated ? disclosurePanelClassName : "scroll-mb-24"}
+            className={openedByPointer ? disclosurePanelClassName : "scroll-mb-24"}
             onTransitionEnd={(event) => {
-              if (!animated || !open || revealed.current || event.target !== event.currentTarget)
+              if (
+                !openedByPointer ||
+                !open ||
+                scrolledIntoView.current ||
+                event.target !== event.currentTarget
+              )
                 return;
               if (event.propertyName !== "height" && event.propertyName !== "opacity") return;
-              revealed.current = true;
-              revealSetup(event.currentTarget);
+              scrolledIntoView.current = true;
+              revealSetup(event.currentTarget, false);
             }}
           >
-            <McpSetup animated={animated} />
+            <McpSetup openedByPointer={openedByPointer} />
           </CollapsibleContent>
         </Row>
       </ul>
