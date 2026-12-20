@@ -2,12 +2,7 @@ import { useTranslation } from "react-i18next";
 import i18n from "../i18n.ts";
 import { jobError } from "../lib/errors.ts";
 import { useId, type ReactNode } from "react";
-import {
-  ArrowDown01Icon,
-  ArrowUpRight01Icon,
-  CpuIcon,
-  Download04Icon,
-} from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, CpuIcon, Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { activeModelPhases, type ModelStatus } from "../../shared/contracts/models.ts";
@@ -15,6 +10,7 @@ import { cancelModelInstallation, installModel, modelsOptions } from "../lib/api
 import { formatByteProgress, formatBytes } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
 import { AccentIcon } from "./accent-icon.tsx";
+import { PackageLink } from "./package-link.tsx";
 import { Spinner } from "./spinner.tsx";
 import { StatusIndicator } from "./status-indicator.tsx";
 import { Button } from "./ui/button.tsx";
@@ -276,15 +272,7 @@ export function ModelDetails({
           ) : null}
           <dt className="text-muted-foreground">{t("source")}</dt>
           <dd>
-            <a
-              href={model.sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              {t("modelSource")}
-              <HugeiconsIcon icon={ArrowUpRight01Icon} size={12} aria-hidden="true" />
-            </a>
+            <PackageLink href={model.sourceUrl} label={t("modelSource")} />
           </dd>
           <dt className="text-muted-foreground">{t("weights")}</dt>
           <dd className="flex flex-wrap items-center gap-x-1">

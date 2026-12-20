@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { jobError } from "../lib/errors.ts";
 import i18n from "../i18n.ts";
 import { type RefObject, useEffect, useId, useState } from "react";
-import { Download04Icon, ArrowDown01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
+import { Download04Icon, ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   type QueryKey,
@@ -20,9 +20,11 @@ import {
 import { formatBytes, formatToolVersion } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
 import { AccentIcon } from "./accent-icon.tsx";
+import { PackageLink } from "./package-link.tsx";
 import { Spinner } from "./spinner.tsx";
 import { StatusIndicator } from "./status-indicator.tsx";
 import { Button } from "./ui/button.tsx";
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "./ui/collapsible.tsx";
 import { Progress, ProgressLabel, ProgressValue } from "./ui/progress.tsx";
 
 const sourceLabels = {
@@ -46,19 +48,12 @@ function describeReadyTools(tools: Record<string, ToolAvailability>) {
   return source ? `${versions} · ${i18n.t(`settings:${sourceLabels[source]}`)}` : versions;
 }
 
-function PackageLink({ href, label }: { href: string; label: string }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 rounded-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-    >
-      {label}
-      <HugeiconsIcon icon={ArrowUpRight01Icon} size={12} aria-hidden="true" />
-    </a>
-  );
-}
+const gplUrl = "https://www.gnu.org/licenses/gpl-3.0.html";
+const licenseUrls: Record<ToolDownload["license"], string> = {
+  "GPL v3": gplUrl,
+  "GPL v3+": gplUrl,
+  LGPL: "https://www.gnu.org/licenses/lgpl.html",
+};
 
 function PackageDetails({ download }: { download: ToolDownload }) {
   const { t } = useTranslation("settings");
@@ -68,14 +63,7 @@ function PackageDetails({ download }: { download: ToolDownload }) {
       <dd>{download.version}</dd>
       <dt className="text-muted-foreground">{t("license")}</dt>
       <dd>
-        <PackageLink
-          href={
-            download.license === "LGPL"
-              ? "https://www.gnu.org/licenses/lgpl.html"
-              : "https://www.gnu.org/licenses/gpl-3.0.html"
-          }
-          label={download.license}
-        />
+        <PackageLink href={licenseUrls[download.license]} label={download.license} />
       </dd>
       <dt className="text-muted-foreground">{t("source")}</dt>
       <dd>
@@ -120,7 +108,6 @@ export function ToolSetup<
   const { t } = useTranslation("settings");
 
   const id = useId();
-  const [expanded, setExpanded] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const queryClient = useQueryClient();
   const query = useQuery(options);
@@ -171,7 +158,7 @@ export function ToolSetup<
 
   const settings = !onClose;
   const hasReadyTool = tools.some(([, tool]) => tool.state === "ready");
-  const detailsId = id + "-details";
+
   const canInstall = download && !query.isLoadingError;
   const showManual = !!status && !ready && !download;
   const actionLabel = busy
@@ -181,8 +168,21 @@ export function ToolSetup<
       : brokenMessages.length
         ? t("repairTool", { name })
         : t("downloadTool", { name });
+  const details = (
+    <div className="pt-3 text-xs/[18px] wrap-anywhere">
+      {download ? <PackageDetails download={download} /> : null}
+      <h3 className="font-medium">{t("manualSetup")}</h3>
+      <p className="mt-1 text-muted-foreground">
+        {status?.download ? null : t("noAutomaticDownload")}
+        {manualSetup}
+      </p>
+    </div>
+  );
   return (
-    <section aria-labelledby={id} className={cn("w-full text-left", className)}>
+    <Collapsible
+      render={<section aria-labelledby={id} />}
+      className={cn("w-full text-left", className)}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className={cn("shrink-0", settings ? "w-8" : "w-[18px]")}>
           <AccentIcon icon={icon} size={settings ? 20 : 18} />
@@ -253,17 +253,16 @@ export function ToolSetup<
                 )}
                 {busy || failure || brokenMessages.length ? actionLabel : t("download")}
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
-                aria-controls={detailsId}
-                aria-expanded={expanded}
+              <CollapsibleTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="group aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
+                  />
+                }
                 aria-label={t("details", { title })}
-                onClick={(event) => {
-                  setKeyboard(event.detail === 0);
-                  setExpanded((value) => !value);
-                }}
+                onClick={(event) => setKeyboard(event.detail === 0)}
               >
                 <HugeiconsIcon
                   icon={ArrowDown01Icon}
@@ -271,10 +270,10 @@ export function ToolSetup<
                   className={cn(
                     "ease-snappy",
                     !keyboard && "motion-safe:transition-transform motion-safe:duration-[160ms]",
-                    expanded && "rotate-180",
+                    "group-data-panel-open:rotate-180",
                   )}
                 />
-              </Button>
+              </CollapsibleTrigger>
             </>
           ) : null}
         </div>
@@ -330,26 +329,14 @@ export function ToolSetup<
             {failure}
           </p>
         ) : null}
-        {download || showManual ? (
-          <div
-            id={detailsId}
-            inert={!expanded && !showManual}
-            className="tool-details"
-            data-instant={keyboard || showManual || undefined}
-          >
-            <div className="min-h-0 overflow-hidden">
-              <div className="pt-3 text-xs/[18px] wrap-anywhere">
-                {download ? <PackageDetails download={download} /> : null}
-                <h3 className="font-medium">{t("manualSetup")}</h3>
-                <p className="mt-1 text-muted-foreground">
-                  {status?.download ? null : t("noAutomaticDownload")}
-                  {manualSetup}
-                </p>
-              </div>
-            </div>
-          </div>
+        {showManual ? (
+          details
+        ) : download ? (
+          <CollapsibleContent className="tool-details" data-instant={keyboard || undefined}>
+            {details}
+          </CollapsibleContent>
         ) : null}
       </div>
-    </section>
+    </Collapsible>
   );
 }

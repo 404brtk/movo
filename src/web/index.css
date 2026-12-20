@@ -515,22 +515,23 @@
 }
 
 .tool-details {
-  display: grid;
-  grid-template-rows: 1fr;
-}
-.tool-details[inert] {
-  visibility: hidden;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transform: translateY(-4px);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .tool-details:not([data-instant]) {
-    transition-property: grid-template-rows, opacity, transform, visibility;
-    transition-duration: 180ms;
-    transition-timing-function: var(--ease-snappy);
-    &[inert] {
-      transition-duration: 150ms;
+  overflow: hidden;
+  height: var(--collapsible-panel-height);
+  &[data-starting-style],
+  &[data-ending-style] {
+    height: 0;
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:not([data-instant]) {
+      transition:
+        height 180ms var(--ease-snappy),
+        opacity 180ms var(--ease-snappy),
+        transform 180ms var(--ease-snappy);
+      &[data-ending-style] {
+        transition-duration: 150ms;
+      }
     }
   }
 }
