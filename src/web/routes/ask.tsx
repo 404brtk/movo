@@ -139,7 +139,7 @@ function LibraryStart() {
         {needsConnection ? t("connectIntroduction") : t("introduction")}
       </p>
       {needsConnection ? (
-        <div className="motion-safe:slide-in-from-bottom-1.5 mt-8 animate-in duration-250 ease-snappy fade-in-0">
+        <div className="mt-8">
           <AskConnect headed={false} />
         </div>
       ) : (

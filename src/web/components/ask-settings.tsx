@@ -353,7 +353,7 @@ export function AnotherServer() {
     >
       {open ? (
         <form
-          className="mt-3 grid animate-in gap-2.5 duration-200 ease-snappy fade-in-0 motion-safe:slide-in-from-top-1"
+          className="mt-3 grid gap-2.5"
           onSubmit={(event) => {
             event.preventDefault();
             connect.mutate(
@@ -541,7 +541,7 @@ export function ProviderRow({
       }
     >
       {editing ? (
-        <div className="mt-3 animate-in duration-200 ease-snappy fade-in-0 motion-safe:slide-in-from-top-1">
+        <div className="mt-3">
           <ProviderKeyForm
             kind={kind}
             onDone={() => {
