@@ -9,7 +9,12 @@ export function CommandToCopy({ command, label }: { command: string; label?: str
   return (
     <>
       <div className="mt-2 flex items-center gap-2 rounded-md bg-muted py-1 ps-2.5 pe-1">
-        <code className="min-w-0 flex-1 font-mono text-xs wrap-anywhere select-all">{command}</code>
+        <code
+          key={command}
+          className="ask-fade-in min-w-0 flex-1 font-mono text-xs wrap-anywhere select-all"
+        >
+          {command}
+        </code>
         <TooltipProvider>
           <CopyButton
             label={label ?? t("copyCommand")}
