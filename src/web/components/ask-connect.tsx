@@ -20,14 +20,10 @@ export function AskConnect({
   purpose = "ask",
   headed = true,
   headingLevel = "h3",
-  mcp = purpose === "ask",
-  otherServer = false,
 }: {
   purpose?: "ask" | "translation";
   headed?: boolean;
   headingLevel?: "h2" | "h3";
-  mcp?: boolean;
-  otherServer?: boolean;
 }) {
   const { t } = useTranslation("ask");
 
@@ -35,6 +31,7 @@ export function AskConnect({
   const servers = local.data ?? [];
   const Heading = headingLevel;
   const groupLevel = headed ? (headingLevel === "h2" ? "h3" : "h4") : "h2";
+  const forAsk = purpose === "ask";
   return (
     <div className="flex min-h-full flex-col">
       {headed ? (
@@ -43,7 +40,7 @@ export function AskConnect({
             {t("connectModel")}
           </Heading>
           <p className="mt-1 text-[13px]/5 text-pretty text-muted-foreground">
-            {purpose === "translation" ? t("connectForTranslation") : t("connectForAsk")}
+            {forAsk ? t("connectForAsk") : t("connectForTranslation")}
           </p>
         </>
       ) : null}
@@ -64,7 +61,7 @@ export function AskConnect({
           ) : (
             servers.map((server) => <DetectedRow key={server.baseUrl} server={server} />)
           )}
-          {otherServer ? <AnotherServer /> : null}
+          {forAsk ? <AnotherServer /> : null}
         </ul>
       )}
       <GroupHeading
@@ -79,10 +76,8 @@ export function AskConnect({
         ))}
       </ul>
       <div className={cn(headed ? "mt-auto pt-4" : "mt-6")}>
-        <PrivacyNote>
-          {purpose === "translation" ? t("translationPrivacy") : t("askPrivacy")}
-        </PrivacyNote>
-        {mcp ? <McpConnection collapsible /> : null}
+        <PrivacyNote>{forAsk ? t("askPrivacy") : t("translationPrivacy")}</PrivacyNote>
+        {forAsk ? <McpConnection collapsible /> : null}
       </div>
     </div>
   );

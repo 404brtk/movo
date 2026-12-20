@@ -140,7 +140,7 @@ function LibraryStart() {
       </p>
       {needsConnection ? (
         <div className="motion-safe:slide-in-from-bottom-1.5 mt-8 animate-in duration-250 ease-snappy fade-in-0">
-          <AskConnect headed={false} otherServer />
+          <AskConnect headed={false} />
         </div>
       ) : (
         <>
@@ -307,7 +307,7 @@ function LibraryChat({ chatId }: { chatId: string }) {
       </div>
       {needsConnection ? (
         <div className="mb-4 max-h-[65%] overflow-y-auto rounded-[16px] p-5 shadow-card">
-          <AskConnect headingLevel="h2" otherServer />
+          <AskConnect headingLevel="h2" />
         </div>
       ) : (
         <div className="-mx-3 pb-2">

@@ -67,13 +67,7 @@ function McpSetup({ collapsible }: { collapsible: boolean }) {
   );
 }
 
-export function McpConnection({
-  collapsible = false,
-  className,
-}: {
-  collapsible?: boolean;
-  className?: string;
-}) {
+export function McpConnection({ collapsible = false }: { collapsible?: boolean }) {
   const { t } = useTranslation("settings");
   const [open, setOpen] = useState(false);
   const revealed = useRef(false);
@@ -88,7 +82,7 @@ export function McpConnection({
 
   if (!collapsible)
     return (
-      <ul className={cn("mt-2", className)}>
+      <ul className="mt-2">
         <Row icon={icon} title={t("mcp.title")} description={t("mcp.description")}>
           <McpSetup collapsible={false} />
         </Row>
@@ -103,13 +97,13 @@ export function McpConnection({
         setOpen(next);
       }}
     >
-      <ul className={cn("mt-5", className)}>
+      <ul className="@container mt-5">
         <Row
           icon={icon}
           title={t("mcp.title")}
           description={t("mcp.description")}
           trailing={
-            <div className="max-sm:basis-full max-sm:ps-11">
+            <div className="@max-[28rem]:basis-full @max-[28rem]:ps-11">
               <CollapsibleTrigger render={<Button variant="outline" size="sm" className="pr-2" />}>
                 {open ? t("mcp.hide") : t("mcp.show")}
                 <HugeiconsIcon
