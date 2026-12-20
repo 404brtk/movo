@@ -24,4 +24,26 @@ describe("tool setup prompt lifecycle", () => {
     expect(nextToolSetupPrompt("shown", { active: false, needed: false })).toBe("hidden");
     expect(nextToolSetupPrompt("shown", { active: false, needed: true })).toBe("hidden");
   });
+
+  it("resets a shown prompt while paused but preserves dismissal until inactive", () => {
+    const pausedShown = nextToolSetupPrompt("shown", {
+      active: true,
+      paused: true,
+      needed: true,
+    });
+    expect(pausedShown).toBe("hidden");
+    expect(nextToolSetupPrompt(pausedShown, { active: true, paused: false, needed: false })).toBe(
+      "hidden",
+    );
+
+    const pausedDismissed = nextToolSetupPrompt("dismissed", {
+      active: true,
+      paused: true,
+      needed: true,
+    });
+    expect(pausedDismissed).toBe("dismissed");
+    expect(
+      nextToolSetupPrompt(pausedDismissed, { active: true, paused: false, needed: true }),
+    ).toBe("dismissed");
+  });
 });

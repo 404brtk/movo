@@ -1,13 +1,14 @@
 import { useState } from "react";
 
-export type ToolSetupPromptState = "hidden" | "shown" | "dismissed";
-export type ToolSetupPromptContext = { active: boolean; needed: boolean };
+type ToolSetupPromptState = "hidden" | "shown" | "dismissed";
+type ToolSetupPromptContext = { active: boolean; needed: boolean; paused?: boolean };
 
 export function nextToolSetupPrompt(
   current: ToolSetupPromptState,
   context: ToolSetupPromptContext,
 ): ToolSetupPromptState {
   if (!context.active) return "hidden";
+  if (context.paused) return current === "dismissed" ? "dismissed" : "hidden";
   if (context.needed && current === "hidden") return "shown";
   return current;
 }
