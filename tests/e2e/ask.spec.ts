@@ -1545,3 +1545,70 @@ test("selects a dynamic library scope by tag name", async ({ page, request }) =>
     page.getByRole("textbox", { name: `Ask about recordings tagged ${name}…` }),
   ).toBeVisible();
 });
+
+test("shows the open Ask connect layout with collapsible MCP on Ask and in the panel, without MCP in translation", async ({
+  page,
+  request,
+}) => {
+  await page.route("**/api/ask/local", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/ask/connections", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/ask/default", (route) => route.fulfill({ json: null }));
+  await page.route("**/api/ask/chats", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/media", (route) =>
+    route.fulfill({ json: { items: [], transcribing: false } satisfies LibraryList }),
+  );
+
+  await page.goto("/ask");
+  const title = page.getByRole("heading", { name: "Ask", exact: true, level: 1 });
+  const localModels = page.getByRole("heading", { name: "Local models", exact: true, level: 2 });
+  await expect(title).toBeVisible();
+  await expect(localModels).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect a model" })).toHaveCount(0);
+  await expect(page.getByText("Another server", { exact: true })).toBeVisible();
+  await expect(page.getByText("Gemini models from Google", { exact: true })).toBeVisible();
+  await expect(async () => {
+    const [titleBox, localBox] = await Promise.all([
+      title.boundingBox(),
+      localModels.boundingBox(),
+    ]);
+    expect(localBox?.x).toBe(titleBox?.x);
+  }).toPass();
+
+  const endpoint = new URL("/mcp", page.url()).href;
+  await expect(page.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
+  await page.getByRole("button", { name: "How to connect" }).click();
+  await expect(page.getByText(`claude mcp add --transport http movo ${endpoint}`)).toBeVisible();
+  await page.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect(page.getByText(`codex mcp add movo --url ${endpoint}`)).toBeVisible();
+  await page.getByRole("button", { name: "Hide instructions" }).click();
+  await expect(page.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
+
+  const uploaded = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
+    headers: { "x-file-name": `${randomUUID()}.webm` },
+  });
+  expect(uploaded.status()).toBe(201);
+  const media: { id: string } = await uploaded.json();
+  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
+  );
+  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
+
+  await page.goto(`/media/${media.id}`);
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
+  await expect(panel.getByRole("heading", { name: "Connect a model", level: 3 })).toBeVisible();
+  await expect(panel.getByText("Another server", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "How to connect" }).click();
+  await expect(panel.getByText(`claude mcp add --transport http movo ${endpoint}`)).toBeVisible();
+  await panel.getByRole("button", { name: "Hide instructions" }).click();
+  await expect(panel.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Close Ask" }).click();
+
+  await page.getByRole("button", { name: /Language:/u }).click();
+  await page.getByRole("menuitem", { name: "Translate to another language…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Connect a model" })).toBeVisible();
+  await expect(dialog.getByText("Connect an agent via MCP")).toHaveCount(0);
+});
