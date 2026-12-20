@@ -1,4 +1,4 @@
-export interface InstallationState<Phase extends string = string> {
+interface InstallationState<Phase extends string = string> {
   readonly phase: Phase;
   readonly downloadedBytes: number;
   readonly error: string | null;
