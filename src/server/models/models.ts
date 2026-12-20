@@ -34,6 +34,14 @@ const missingMessages = {
   search: "missingSearch",
 } as const;
 
+const idleInstallation: ModelInstallation = { phase: "idle", downloadedBytes: 0, error: null };
+
+function reconcileInstallation(current: ModelInstallation, ready: boolean): ModelInstallation {
+  if (ready && current.phase !== "idle" && current.phase !== "complete") return idleInstallation;
+  if (!ready && current.phase === "complete") return idleInstallation;
+  return current;
+}
+
 function createModel(
   cacheDirectory: string,
   definition: ModelDefinition,
@@ -47,7 +55,7 @@ function createModel(
   }));
   const bytes = files.reduce((total, { file }) => total + file.bytes, 0);
   const lifetime = new AbortController();
-  let installation: ModelInstallation = { phase: "idle", downloadedBytes: 0, error: null };
+  let installation: ModelInstallation = idleInstallation;
   let running: Promise<void> | undefined;
   let controller: AbortController | undefined;
   let closed = false;
@@ -58,14 +66,19 @@ function createModel(
       states.find((entry) => entry.state === "missing") ?? { state: "ready", message: null }
     );
   };
-  const status = async () =>
-    Schema.decodeUnknownSync(ModelStatus)({
+  const status = async () => {
+    const observed = installation;
+    const current = await availability();
+    if (!running && installation === observed)
+      installation = reconcileInstallation(installation, current.state === "ready");
+    return Schema.decodeUnknownSync(ModelStatus)({
       ...definition,
       bytes,
       parts: files.map(({ file, role }) => ({ role, name: file.title, bytes: file.bytes })),
-      ...(await availability()),
+      ...current,
       installation,
     });
+  };
   const download = async (signal: AbortSignal) => {
     const pending = [];
     let completedBytes = 0;

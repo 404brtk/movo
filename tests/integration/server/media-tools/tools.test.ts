@@ -417,4 +417,48 @@ describe("media tools", () => {
       expect((await finished(tools)).ffprobe.state).toBe("ready");
     });
   });
+
+  it("reconciles stale installation state when tools appear manually or disappear after install", async () => {
+    await withInstallation(async ({ directory, build, response }) => {
+      const pathDir = join(directory, "manual-bin");
+      await mkdir(pathDir, { recursive: true });
+      response((_request, reply) => {
+        reply.writeHead(503);
+        reply.end("unavailable");
+      });
+      const failed = createMediaTools(
+        { dataDirectory: directory },
+        { build, environment: { PATH: pathDir }, run: readVersion },
+      );
+      try {
+        await Effect.runPromise(failed.install());
+        const failedStatus = await finished(failed);
+        expect(failedStatus.installation.phase).toBe("failed");
+        expect(failedStatus.installation.error).toContain("HTTP 503");
+
+        await writeFile(join(pathDir, ffprobe), "ffprobe version 9.0.2\n");
+        await writeFile(join(pathDir, ffmpeg), "ffmpeg version 9.0.2\n");
+        const recovered = await Effect.runPromise(failed.status());
+        expect(recovered.ffprobe.state).toBe("ready");
+        expect(recovered.ffmpeg.state).toBe("ready");
+        expect(recovered.installation).toEqual({ phase: "idle", downloadedBytes: 0, error: null });
+      } finally {
+        await Effect.runPromise(failed.close());
+      }
+    });
+
+    await withInstallation(async ({ create }) => {
+      const tools = create();
+      await Effect.runPromise(tools.install());
+      expect((await finished(tools)).installation.phase).toBe("complete");
+      await rm(await Effect.runPromise(tools.resolve("ffmpeg")));
+      const afterRemoval = await Effect.runPromise(tools.status());
+      expect(afterRemoval.ffmpeg.state).toBe("broken");
+      expect(afterRemoval.installation).toEqual({
+        phase: "idle",
+        downloadedBytes: 0,
+        error: null,
+      });
+    });
+  });
 });

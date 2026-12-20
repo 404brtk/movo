@@ -877,4 +877,35 @@ describe("shared transcription model cache", () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  it("reconciles stale installation state when cached weights appear manually or are removed", async () => {
+    await withModels(async ({ create, path, respond }) => {
+      respond((_request, response) => {
+        response.writeHead(503);
+        response.end("unavailable");
+      });
+      const models = create();
+      await Effect.runPromise(models.install(transcriptionModel.id));
+      const failed = await finished(models);
+      expect(failed.installation.phase).toBe("failed");
+      expect(failed.installation.error).toContain("HTTP 503");
+
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, weights);
+      const recovered = await status(models);
+      expect(recovered.state).toBe("ready");
+      expect(recovered.installation).toEqual({ phase: "idle", downloadedBytes: 0, error: null });
+    });
+
+    await withModels(async ({ create, path }) => {
+      const models = create();
+      await Effect.runPromise(models.install(transcriptionModel.id));
+      expect((await finished(models)).installation.phase).toBe("complete");
+
+      await rm(path);
+      const removed = await status(models);
+      expect(removed.state).toBe("missing");
+      expect(removed.installation).toEqual({ phase: "idle", downloadedBytes: 0, error: null });
+    });
+  });
 });
