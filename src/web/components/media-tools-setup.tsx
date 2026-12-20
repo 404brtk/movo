@@ -3,16 +3,13 @@ import { useTranslation } from "react-i18next";
 import { installMediaTools, mediaToolsOptions } from "../lib/api.ts";
 import { ToolSetup, type ToolSetupContext } from "./tool-setup.tsx";
 
-export function MediaToolsSetup({
-  readyMessage,
-  ...context
-}: ToolSetupContext & { readyMessage?: string }) {
+export function MediaToolsSetup(props: ToolSetupContext & { readyMessage?: string }) {
   const { t } = useTranslation(["settings", "errors"]);
 
   return (
     <ToolSetup
       icon={Wrench01Icon}
-      title={context.mode === "settings" ? t("mediaTools") : t("mediaPackage")}
+      title={props.mode === "settings" ? t("mediaTools") : t("mediaPackage")}
       readyTitle={t("mediaToolsReady")}
       name={t("mediaToolsName")}
       description={t("mediaToolsPurpose")}
@@ -20,8 +17,7 @@ export function MediaToolsSetup({
       install={installMediaTools}
       tools={(status) => ({ FFprobe: status.ffprobe, FFmpeg: status.ffmpeg })}
       manualSetup={t("errors:manualTools")}
-      readyMessage={readyMessage ?? t("importReady")}
-      {...context}
+      {...props}
     />
   );
 }

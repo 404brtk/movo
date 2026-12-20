@@ -17,7 +17,6 @@ export function YtdlpSetup(context: ToolSetupContext) {
       install={installYtdlp}
       tools={(status) => ({ "yt-dlp": status.ytdlp })}
       manualSetup={t("errors:manualDownloader")}
-      readyMessage={t("checkLink")}
       {...context}
     />
   );

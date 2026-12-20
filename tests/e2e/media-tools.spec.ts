@@ -258,17 +258,37 @@ test("shows the repair status when a configured tool prevents automatic installa
     ffprobe: { state: "broken", source: "configured", message: "Correct FFPROBE_PATH." },
     ffmpeg: { state: "ready", source: "system", version: "9.0.2" },
   };
-  await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
+  let checks = 0;
+  let releaseRecheck: (() => void) | undefined;
+  await page.route("**/api/media-tools", async (route) => {
+    checks++;
+    if (checks === 2)
+      await new Promise<void>((resolve) => {
+        releaseRecheck = resolve;
+      });
+    await route.fulfill({ json: status });
+  });
   await page.goto("/settings");
   const row = page.getByRole("region", { name: "Media tools", exact: true });
   await expect(row.getByText("Needs repair", { exact: true })).toBeVisible();
   await expect(row.getByText(/FFprobe · Needs repair and FFmpeg · Ready/u)).toBeVisible();
-  await expect(row.getByRole("button", { name: "Check again" })).toBeVisible();
+  const checkAgain = row.getByRole("button", { name: "Check again" });
+  await expect(checkAgain).toBeVisible();
   await expect(row.getByRole("button", { name: /Download/u })).toHaveCount(0);
+  await checkAgain.focus();
+  await page.keyboard.press("Enter");
+  await expect(checkAgain).toHaveAttribute("aria-busy", "true");
+  await expect(checkAgain).toBeFocused();
+  releaseRecheck?.();
+  await expect(checkAgain).toHaveAttribute("aria-busy", "false");
+  await expect(checkAgain).toBeFocused();
 });
 
 test("keeps keyboard focus on the installed tool in settings", async ({ page }) => {
-  let status = initial;
+  let status: MediaToolsStatus = {
+    ...initial,
+    installation: { phase: "failed", downloadedBytes: 0, error: "Could not reach the mirror." },
+  };
   await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
   await page.route("**/api/media-tools/install", (route) => {
     status = {
@@ -279,7 +299,8 @@ test("keeps keyboard focus on the installed tool in settings", async ({ page }) 
   });
   await page.goto("/settings");
   const row = page.getByRole("region", { name: "Media tools", exact: true });
-  await row.getByRole("button", { name: "Download media tools" }).press("Enter");
+  await expect(row.getByText("Download failed", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Retry download" }).press("Enter");
   await expect(row.getByRole("progressbar")).toBeVisible();
   await expect(row.getByText(/close this panel/u)).toHaveCount(0);
   status = {

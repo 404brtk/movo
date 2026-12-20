@@ -468,7 +468,7 @@ test("turns search by meaning on, follows the download and preparation, retries 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test("lists the media tools and shows inline yt-dlp details and starts a download from the settings page", async ({
+test("lists the media tools, shows inline yt-dlp details and reports a failed download start from settings", async ({
   page,
 }) => {
   await page.route("**/api/models", (route) => route.fulfill({ json: catalog(initial) }));

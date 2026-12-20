@@ -107,14 +107,14 @@ export function ToolSetup<
   install: () => Promise<Status>;
   tools: (status: Status) => Record<string, ToolAvailability>;
   manualSetup: string;
-  readyMessage: string;
+  readyMessage?: string;
 }) {
   const { t } = useTranslation("settings");
 
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const focusedControl = useRef<HTMLElement | null>(null);
-  const [keyboard, setKeyboard] = useState(false);
+  const [toggledByKeyboard, setToggledByKeyboard] = useState(false);
   const queryClient = useQueryClient();
   const query = useQuery(options);
   const install = useMutation({
@@ -176,10 +176,10 @@ export function ToolSetup<
     <div className="pt-3 text-xs/[18px] wrap-anywhere">
       {download ? <PackageDetails download={download} /> : null}
       <h3 className="font-medium">{t("manualSetup")}</h3>
-      <p className="mt-1 text-muted-foreground">
-        {status?.download ? null : t("noAutomaticDownload")}
-        {manualSetup}
-      </p>
+      {status?.download ? null : (
+        <p className="mt-1 text-muted-foreground">{t("noAutomaticDownload")}</p>
+      )}
+      <p className="mt-1 text-muted-foreground">{manualSetup}</p>
     </div>
   );
   const row = (
@@ -230,14 +230,18 @@ export function ToolSetup<
             brokenMessages.length ? (
               <StatusIndicator tone="warning">{t("needsRepair")}</StatusIndicator>
             ) : (
-              <span className="text-[12.5px]/[normal] font-medium">{t("missing")}</span>
+              <span className="text-[12.5px]/[normal] font-medium">
+                {status.installation.phase === "failed" ? t("downloadFailed") : t("missing")}
+              </span>
             )
           ) : null}
           {query.isLoadingError || showManual ? (
             <Button
               variant="outline"
               size="sm"
+              aria-busy={query.isFetching}
               disabled={query.isFetching}
+              focusableWhenDisabled
               onClick={() => {
                 install.reset();
                 void query.refetch();
@@ -277,18 +281,22 @@ export function ToolSetup<
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="group aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
+                    className={cn(
+                      "group aria-expanded:bg-transparent aria-expanded:hover:bg-muted",
+                      settings && "-mr-1.5",
+                    )}
                   />
                 }
                 aria-label={t("details", { title })}
-                onClick={(event) => setKeyboard(event.detail === 0)}
+                onClick={(event) => setToggledByKeyboard(event.detail === 0)}
               >
                 <HugeiconsIcon
                   icon={ArrowDown01Icon}
                   aria-hidden="true"
                   className={cn(
                     "ease-snappy",
-                    !keyboard && "motion-safe:transition-transform motion-safe:duration-[160ms]",
+                    !toggledByKeyboard &&
+                      "motion-safe:transition-transform motion-safe:duration-[160ms]",
                     "group-data-panel-open:rotate-180",
                   )}
                 />
@@ -350,7 +358,10 @@ export function ToolSetup<
         {showManual ? (
           details
         ) : download ? (
-          <CollapsibleContent className="tool-details" data-instant={keyboard || undefined}>
+          <CollapsibleContent
+            className="tool-details"
+            data-instant={toggledByKeyboard || undefined}
+          >
             {details}
           </CollapsibleContent>
         ) : null}
