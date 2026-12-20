@@ -120,7 +120,7 @@ export function DownloadCollection({
         </DialogDescription>
         {ytdlp.data && !ready ? (
           <div className="overflow-y-auto overscroll-contain scroll-shadow-y">
-            <YtdlpSetup onClose={() => onBack()} />
+            <YtdlpSetup mode="panel" onClose={() => onBack()} />
           </div>
         ) : !collection.data ? (
           error ? (

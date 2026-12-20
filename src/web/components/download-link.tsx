@@ -470,6 +470,7 @@ export function DownloadLink() {
           ) : null}
           {ytdlpPrompt.visible && ytdlp.data ? (
             <YtdlpSetup
+              mode="prompt"
               returnFocus={linksInput}
               className="mt-5"
               onClose={() => {

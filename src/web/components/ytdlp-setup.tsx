@@ -1,18 +1,9 @@
-import type { RefObject } from "react";
 import { Link01Icon } from "@hugeicons/core-free-icons";
 import { useTranslation } from "react-i18next";
 import { installYtdlp, ytdlpOptions } from "../lib/api.ts";
-import { ToolSetup } from "./tool-setup.tsx";
+import { ToolSetup, type ToolSetupContext } from "./tool-setup.tsx";
 
-export function YtdlpSetup({
-  returnFocus,
-  onClose,
-  className,
-}: {
-  returnFocus?: RefObject<HTMLElement | null>;
-  onClose?: () => void;
-  className?: string;
-}) {
+export function YtdlpSetup(context: ToolSetupContext) {
   const { t } = useTranslation(["settings", "errors"]);
 
   return (
@@ -27,9 +18,7 @@ export function YtdlpSetup({
       tools={(status) => ({ "yt-dlp": status.ytdlp })}
       manualSetup={t("errors:manualDownloader")}
       readyMessage={t("checkLink")}
-      returnFocus={returnFocus}
-      onClose={onClose}
-      className={className}
+      {...context}
     />
   );
 }

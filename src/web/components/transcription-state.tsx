@@ -251,7 +251,11 @@ export function FailedTranscriptionCard({
               {t("tools")}
             </PopoverTrigger>
             <PopoverContent align="start" className="w-[380px] max-w-[calc(100vw-2rem)] gap-0">
-              <MediaToolsSetup readyMessage={t("canRetry")} onClose={() => setShowTools(false)} />
+              <MediaToolsSetup
+                mode="panel"
+                readyMessage={t("canRetry")}
+                onClose={() => setShowTools(false)}
+              />
             </PopoverContent>
           </Popover>
         </div>

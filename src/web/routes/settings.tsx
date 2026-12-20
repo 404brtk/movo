@@ -104,10 +104,10 @@ function Settings() {
       <SettingsSection title={t("addingRecordings")} description={t("toolsNeeded")}>
         <ul className="mt-2">
           <li className="py-3">
-            <MediaToolsSetup />
+            <MediaToolsSetup mode="settings" />
           </li>
           <li className="py-3">
-            <YtdlpSetup />
+            <YtdlpSetup mode="settings" />
           </li>
         </ul>
       </SettingsSection>

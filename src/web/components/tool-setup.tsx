@@ -73,6 +73,12 @@ function PackageDetails({ download }: { download: ToolDownload }) {
   );
 }
 
+export type ToolSetupContext = { className?: string } & (
+  | { mode: "settings"; onClose?: never; returnFocus?: never }
+  | { mode: "panel"; onClose: () => void; returnFocus?: never }
+  | { mode: "prompt"; onClose: () => void; returnFocus: RefObject<HTMLElement | null> }
+);
+
 export function ToolSetup<
   Status extends { download: ToolDownload | null; installation: ToolInstallation },
   Key extends QueryKey,
@@ -87,10 +93,11 @@ export function ToolSetup<
   tools: selectTools,
   manualSetup,
   readyMessage,
+  mode,
   returnFocus,
   onClose,
   className,
-}: {
+}: ToolSetupContext & {
   icon: IconSvgElement;
   title: string;
   readyTitle: string;
@@ -101,9 +108,6 @@ export function ToolSetup<
   tools: (status: Status) => Record<string, ToolAvailability>;
   manualSetup: string;
   readyMessage: string;
-  returnFocus?: RefObject<HTMLElement | null> | undefined;
-  onClose: (() => void) | undefined;
-  className?: string | undefined;
 }) {
   const { t } = useTranslation("settings");
 
@@ -154,9 +158,9 @@ export function ToolSetup<
     if (ready && returnFocus && document.activeElement === document.body)
       returnFocus.current?.focus();
   }, [ready, returnFocus]);
-  if (ready && returnFocus) return null;
+  if (ready && mode === "prompt") return null;
 
-  const settings = !onClose;
+  const settings = mode === "settings";
   const hasReadyTool = tools.some(([, tool]) => tool.state === "ready");
 
   const canInstall = download && !query.isLoadingError;
@@ -210,6 +214,13 @@ export function ToolSetup<
               </Button>
             )
           ) : null}
+          {settings && !ready && !busy && status ? (
+            brokenMessages.length ? (
+              <StatusIndicator tone="warning">{t("needsRepair")}</StatusIndicator>
+            ) : (
+              <span className="text-[12.5px]/[normal] font-medium">{t("missing")}</span>
+            )
+          ) : null}
           {query.isLoadingError || showManual ? (
             <Button
               variant="outline"
@@ -230,11 +241,6 @@ export function ToolSetup<
           ) : null}
           {canInstall ? (
             <>
-              {settings && !busy ? (
-                <span className="text-xs">
-                  {brokenMessages.length ? t("needsRepair") : t("missing")}
-                </span>
-              ) : null}
               <Button
                 size="sm"
                 aria-label={actionLabel}
@@ -281,18 +287,19 @@ export function ToolSetup<
       <div className={settings ? "sm:pl-11" : "sm:pl-[30px]"}>
         {!ready && hasReadyTool ? (
           <p className="mt-2 text-xs text-muted-foreground">
-            {tools
-              .map(
-                ([label, tool]) =>
-                  label +
-                  " · " +
-                  (tool.state === "ready"
-                    ? t("ready")
-                    : tool.state === "broken"
-                      ? t("needsRepair")
-                      : t("notFound")),
-              )
-              .join(" / ")}
+            {new Intl.ListFormat(i18n.language).format(
+              tools.map(([label, tool]) =>
+                t("toolState", {
+                  label,
+                  state:
+                    tool.state === "ready"
+                      ? t("ready")
+                      : tool.state === "broken"
+                        ? t("needsRepair")
+                        : t("notFound"),
+                }),
+              ),
+            )}
           </p>
         ) : null}
         {brokenMessages.map((message) => (
@@ -306,9 +313,7 @@ export function ToolSetup<
             value={status.installation.downloadedBytes}
             max={status.download.bytes}
           >
-            <ProgressLabel>
-              {t("downloadingLabel")} {name}
-            </ProgressLabel>
+            <ProgressLabel>{t("toolProgress", { name })}</ProgressLabel>
             <ProgressValue>
               {() =>
                 t("progress", {
@@ -320,7 +325,9 @@ export function ToolSetup<
           </Progress>
         ) : null}
 
-        {busy ? <p className="mt-2 text-xs text-muted-foreground">{t("continues")}</p> : null}
+        {busy && !settings ? (
+          <p className="mt-2 text-xs text-muted-foreground">{t("continues")}</p>
+        ) : null}
         <span aria-live="polite" className="sr-only">
           {ready && settings ? readyTitle : announcement}
         </span>

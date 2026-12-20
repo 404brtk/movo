@@ -153,6 +153,7 @@ export function ImportMedia() {
           ) : null}
           {showTools ? (
             <MediaToolsSetup
+              mode="prompt"
               returnFocus={chooseFiles}
               className="mt-5"
               onClose={() => {

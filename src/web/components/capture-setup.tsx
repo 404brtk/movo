@@ -249,7 +249,7 @@ export function CaptureSetup({
             onChange={setTagIds}
           />
         </div>
-        {toolsMissing ? <MediaToolsSetup className="mt-5" onClose={onClose} /> : null}
+        {toolsMissing ? <MediaToolsSetup mode="panel" className="mt-5" onClose={onClose} /> : null}
         {start.error ? (
           <p role="alert" className="mt-3 text-[13px]/5 wrap-anywhere text-destructive">
             {start.error.message}

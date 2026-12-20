@@ -245,3 +245,20 @@ test("shows the ready status inline when media tools are installed from Settings
     "Reads files and prepares audio · FFprobe 9.0.2 and FFmpeg 9.0.2 · private copy",
   );
 });
+
+test("shows the repair status when a configured tool prevents automatic installation", async ({
+  page,
+}) => {
+  const status: MediaToolsStatus = {
+    ...initial,
+    ffprobe: { state: "broken", source: "configured", message: "Correct FFPROBE_PATH." },
+    ffmpeg: { state: "ready", source: "system", version: "9.0.2" },
+  };
+  await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
+  await page.goto("/settings");
+  const row = page.getByRole("region", { name: "Media tools", exact: true });
+  await expect(row.getByText("Needs repair", { exact: true })).toBeVisible();
+  await expect(row.getByText(/FFprobe · Needs repair and FFmpeg · Ready/u)).toBeVisible();
+  await expect(row.getByRole("button", { name: "Check again" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /Download/u })).toHaveCount(0);
+});
