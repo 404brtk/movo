@@ -67,11 +67,10 @@ test("offers explicit setup, retries a failed request and keeps progress after r
   await expect(
     page.getByRole("heading", { name: "Media tools are ready", exact: true }),
   ).toBeVisible();
+  const readyTools = page.getByRole("region", { name: "Media tools are ready" });
+  await expect(readyTools.getByRole("paragraph")).toHaveText("You can import files.");
   const dialog = page.getByRole("dialog", { name: "Import files" });
-  await page
-    .getByRole("region", { name: "Media tools are ready" })
-    .getByRole("button", { name: "Close", exact: true })
-    .click();
+  await readyTools.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Choose files", exact: true })).toBeFocused();
   const chooserPromise = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: "Choose files", exact: true }).click();
@@ -215,4 +214,36 @@ test("shows actionable configuration errors and supports keyboard access", async
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test("uses the general ready message when media tools are installed from Settings", async ({
+  page,
+}) => {
+  let status = initial;
+  await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
+  await page.route("**/api/media-tools/install", async (route) => {
+    status = {
+      ...initial,
+      ffprobe: { state: "ready", source: "managed", version: "9.0.2" },
+      ffmpeg: { state: "ready", source: "managed", version: "9.0.2" },
+      installation: {
+        phase: "complete",
+        downloadedBytes: initial.download?.bytes ?? 0,
+        error: null,
+      },
+    };
+    await route.fulfill({ status: 202, json: status });
+  });
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Download media tools", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Media tools are needed" })
+    .getByRole("button", { name: "Download media tools", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Media tools are ready", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Media tools are ready" }).getByRole("paragraph"),
+  ).toHaveText("Movo can read files and prepare audio.");
 });
