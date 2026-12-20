@@ -107,6 +107,59 @@ test("does not show yt-dlp setup after installing yt-dlp from Settings earlier i
   expect(previews).toBe(1);
 });
 
+test("does not show yt-dlp ready panel after installing from a collection view and returning", async ({
+  page,
+}) => {
+  const playlistUrl = "https://www.youtube.com/playlist?list=PLtest12345";
+  const playlistVideoUrl = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
+  let status = missing;
+  await page.route("**/api/ytdlp", (route) => route.fulfill({ json: status }));
+  await page.route("**/api/ytdlp/install", async (route) => {
+    status = {
+      ...missing,
+      ytdlp: { state: "ready", source: "managed", version: "2026.10.26" },
+      installation: {
+        phase: "complete",
+        downloadedBytes: missing.download?.bytes ?? 0,
+        error: null,
+      },
+    };
+    await route.fulfill({ status: 202, json: status });
+  });
+  await page.route("**/api/downloads/collection", (route) =>
+    route.fulfill({
+      json: {
+        title: "Sample playlist",
+        videos: [{ url: playlistVideoUrl, title: "Playlist clip", durationSeconds: 12 }],
+        nextPage: null,
+      },
+    }),
+  );
+  await page.route("**/api/downloads/preview", (route) =>
+    route.fulfill({
+      json: { url, title: "Initial link", durationSeconds: 2, saved: [] },
+    }),
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Download from link", exact: true }).click();
+  const links = page.getByRole("textbox", { name: "Add links" });
+  await links.fill(url);
+  await links.press("Enter");
+  await expect(page.getByRole("heading", { name: "yt-dlp is needed", exact: true })).toBeVisible();
+
+  await links.fill(playlistUrl);
+  await links.press("Enter");
+  await expect(page.getByRole("heading", { name: "Choose videos", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Download yt-dlp", exact: true }).click();
+  await expect(page.getByText("Playlist clip", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Back to links", exact: true }).click();
+
+  await expect(page.getByText("Initial link", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "yt-dlp is ready" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "yt-dlp is needed", exact: true })).toHaveCount(0);
+});
+
 test("offers yt-dlp setup again after reopening when dismissed while missing", async ({ page }) => {
   await page.route("**/api/ytdlp", (route) => route.fulfill({ json: missing }));
   await page.goto("/");

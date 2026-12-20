@@ -1,19 +1,20 @@
 import { useState } from "react";
 
 export type ToolSetupPromptState = "hidden" | "shown" | "dismissed";
+export type ToolSetupPromptContext = { active: boolean; needed: boolean };
 
 export function nextToolSetupPrompt(
   current: ToolSetupPromptState,
-  options: { active: boolean; needed: boolean },
+  context: ToolSetupPromptContext,
 ): ToolSetupPromptState {
-  if (!options.active) return "hidden";
-  if (options.needed && current === "hidden") return "shown";
+  if (!context.active) return "hidden";
+  if (context.needed && current === "hidden") return "shown";
   return current;
 }
 
-export function useToolSetupPrompt(options: { active: boolean; needed: boolean }) {
+export function useToolSetupPrompt(context: ToolSetupPromptContext) {
   const [state, setState] = useState<ToolSetupPromptState>("hidden");
-  const next = nextToolSetupPrompt(state, options);
+  const next = nextToolSetupPrompt(state, context);
   if (next !== state) setState(next);
   return {
     visible: next === "shown",

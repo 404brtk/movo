@@ -224,8 +224,8 @@ export function DownloadLink() {
   const onDownloadsPage = Boolean(useMatchRoute()({ to: "/downloads" }));
   const ready = ytdlp.data?.ytdlp.state === "ready";
   const ytdlpPrompt = useToolSetupPrompt({
-    active: open && rows.length > 0,
-    needed: !activeCollection && ytdlp.data !== undefined && !ready,
+    active: open && !activeCollection && rows.length > 0,
+    needed: ytdlp.data !== undefined && !ready,
   });
   const checks = rows.map((row) => {
     const options = previewOptions(row.source?.url ?? "");
