@@ -195,4 +195,11 @@ test("explains manual yt-dlp setup where automatic downloads are unavailable", a
   await links.press("Enter");
   await expect(page.getByText(/add it to PATH or set YTDLP_PATH/u)).toBeVisible();
   await expect(page.getByRole("button", { name: "Download yt-dlp", exact: true })).toHaveCount(0);
+  const instructions = page.getByText(/add it to PATH or set YTDLP_PATH/u);
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(instructions).toBeHidden();
+  await expect(links).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Download from link", exact: true }).click();
+  await expect(instructions).toBeVisible();
 });
