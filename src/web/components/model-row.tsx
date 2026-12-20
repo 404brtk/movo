@@ -56,12 +56,15 @@ export function useModelInstallation(model: ModelStatus) {
       ),
   });
   const { phase, error } = model.installation;
+  const ready = model.state === "ready";
   return {
     action,
     busy: activeModelPhases.includes(phase),
     failure: model.message
       ? jobError(model.message)
-      : (action.error?.message ?? (error ? jobError(error) : null)),
+      : ready
+        ? null
+        : (action.error?.message ?? (error ? jobError(error) : null)),
     checking: models.isRefetching && !activeModelPhases.includes(phase),
     checkAgain: () => {
       action.reset();

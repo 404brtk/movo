@@ -6,6 +6,7 @@ import {
   type ModelInstallation,
 } from "../../shared/contracts/models.ts";
 import type { AppDatabase } from "../db/database.ts";
+import { idleInstallation, reconcileInstallation } from "../files/installation.ts";
 import { errorMessage, MediaError } from "../media/error.ts";
 import { createModelCache, huggingFaceCacheDirectory, modelCachePath } from "./cache.ts";
 import { modelCatalog, type ModelDefinition, type ModelPaths } from "./catalog.ts";
@@ -47,7 +48,7 @@ function createModel(
   }));
   const bytes = files.reduce((total, { file }) => total + file.bytes, 0);
   const lifetime = new AbortController();
-  let installation: ModelInstallation = { phase: "idle", downloadedBytes: 0, error: null };
+  let installation: ModelInstallation = idleInstallation();
   let running: Promise<void> | undefined;
   let controller: AbortController | undefined;
   let closed = false;
@@ -58,14 +59,19 @@ function createModel(
       states.find((entry) => entry.state === "missing") ?? { state: "ready", message: null }
     );
   };
-  const status = async () =>
-    Schema.decodeUnknownSync(ModelStatus)({
+  const status = async () => {
+    const observed = installation;
+    const current = await availability();
+    if (!running && installation === observed)
+      installation = reconcileInstallation(installation, current.state === "ready");
+    return Schema.decodeUnknownSync(ModelStatus)({
       ...definition,
       bytes,
       parts: files.map(({ file, role }) => ({ role, name: file.title, bytes: file.bytes })),
-      ...(await availability()),
+      ...current,
       installation,
     });
+  };
   const download = async (signal: AbortSignal) => {
     const pending = [];
     let completedBytes = 0;

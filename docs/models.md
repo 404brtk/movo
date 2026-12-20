@@ -119,7 +119,7 @@ Shared cache files must be treated as immutable. Another tool can remove or repl
 - `POST /api/models/:id/install` starts a download and returns HTTP 202.
 - `POST /api/models/:id/cancel` waits for owned work to stop and returns its current state.
 
-Only curated IDs are accepted; callers cannot supply a URL or destination path. Loopback host and same-origin checks apply. Responses omit filesystem paths.
+Only curated IDs are accepted; callers cannot supply a URL or destination path. Loopback host and same-origin checks apply. Responses omit filesystem paths. When no installation is running, status reads reset stale failed, cancelled or interrupted states to `idle` once the cached files verify as ready, and reset a stale `complete` state to `idle` if a file disappears.
 
 Ordinary tests use tiny generated GGUF headers and model files, a loopback download server and isolated temporary caches. They verify cache reuse, changed/corrupt files, real parser rejection, models made of several files, choosing only verified speaker models, keeping the choice across restarts and choosing a speaker model when its download completes, two independent Node writers, publication collisions, cancellation and cleanup. Browser tests use an isolated cache and never inspect the user's weights. No-weights checks of both native runtimes catch missing runtime packages.
 

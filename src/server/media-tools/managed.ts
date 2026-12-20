@@ -11,6 +11,7 @@ import type {
   ToolInstallation,
 } from "../../shared/contracts/media-tools.ts";
 import { downloadFile, type DownloadSource } from "../files/download.ts";
+import { idleInstallation, reconcileInstallation } from "../files/installation.ts";
 import { errorMessage, MediaError } from "../media/error.ts";
 import { executableName, makeExecutable } from "../process/platform.ts";
 import { extractMembers, tarExecutable } from "./archive.ts";
@@ -93,7 +94,7 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
   const activePath = join(root, "active.json");
   const staging = join(root, ".installing");
   const lifetime = new AbortController();
-  let installation: ToolInstallation = { phase: "idle", downloadedBytes: 0, error: null };
+  let installation: ToolInstallation = idleInstallation();
   let running: Promise<void> | undefined;
 
   const toolsError = (cause: unknown) =>
@@ -187,16 +188,21 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
   const inspect = () =>
     Effect.tryPromise({
       try: async (signal) => {
-        const tools = await Promise.all(
+        const observed = installation;
+        const entries = await Promise.all(
           Object.entries<ManagedExecutable>(definition.executables).map(
             async ([name, executable]) =>
               [name, (await locate(executable, signal)).status] as const,
           ),
         );
+        const tools = entries.map(([, availability]) => availability);
+        const allReady = tools.every((availability) => availability.state === "ready");
+        if (!running && installation === observed)
+          installation = reconcileInstallation(installation, allReady);
         return {
-          tools: tools.map(([, availability]) => availability),
+          tools,
           status: Schema.decodeUnknownSync(definition.status)({
-            ...Object.fromEntries(tools),
+            ...Object.fromEntries(entries),
             download: build
               ? {
                   provider: build.provider,

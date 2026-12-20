@@ -25,7 +25,7 @@ export function MediaToolsSetup({
       tools={(status) => ({ FFprobe: status.ffprobe, FFmpeg: status.ffmpeg })}
       provider={t("independent")}
       manualSetup={t("errors:manualTools")}
-      readyMessage={readyMessage ?? t("importReady")}
+      readyMessage={readyMessage ?? t("mediaToolsReadyMessage")}
       onClose={onClose}
       className={className}
     />

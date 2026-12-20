@@ -91,9 +91,11 @@ export function ToolSetup<
     ([, tool]) => tool.state === "broken" && tool.source === "configured",
   );
   const failure =
-    install.error?.message ??
     query.error?.message ??
-    (status?.installation.error ? jobError(status.installation.error) : null);
+    (ready
+      ? null
+      : (install.error?.message ??
+        (status?.installation.error ? jobError(status.installation.error) : null)));
   const download = ready ? null : status?.download;
   const phase = status?.installation.phase;
   const announcement =

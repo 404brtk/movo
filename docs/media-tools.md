@@ -47,7 +47,7 @@ All are standalone executables from the [official 2026.12.06 release](https://gi
 
 - `GET /api/ytdlp` and `POST /api/ytdlp/install` provide the same status and installation behavior for yt-dlp.
 
-The existing loopback-host and same-origin checks apply to all of these routes. Status responses use the Effect schemas in `src/shared/contracts/media-tools.ts`; frontend caching and polling belong to TanStack Query. Installation state is held by the backend, while executable discovery after restart reads and checks the managed files.
+The existing loopback-host and same-origin checks apply to all of these routes. Status responses use the Effect schemas in `src/shared/contracts/media-tools.ts`; frontend caching and polling belong to TanStack Query. Installation state is held by the backend, while executable discovery after restart reads and checks the managed files. When no installation is running, status reads reset a stale `failed` installation to `idle` once all tools are ready and reset a stale `complete` installation to `idle` if a tool disappears.
 
 ## Verification
 
@@ -55,6 +55,6 @@ Ordinary Vitest tests use real temporary files, a local HTTP download server and
 
 yt-dlp tests serve a small file over loopback HTTP and cover activation without restart, rediscovery, system discovery, a broken `YTDLP_PATH` and a download that is not a working yt-dlp.
 
-Playwright checks explicit setup, failed-request retry, progress after page reload, keyboard focus and the upload preflight. For yt-dlp it checks that adding a link opens setup before any preview request and that the link is checked once setup completes. Those UI failure states use controlled HTTP responses; actual package installation is verified separately.
+Playwright checks explicit setup, failed-request retry, progress after page reload, keyboard focus, context-specific ready messages and the upload preflight. For yt-dlp it checks that adding a link opens setup before any preview request, that the link is checked once setup completes, that setup does not reappear after an earlier install from Settings or a collection view, that dismissing setup while missing resets on dialog reopen and that stale installation failures clear once ready. Those UI failure states use controlled HTTP responses; actual package installation is verified separately.
 
 Run `bun run test:tools:real` to download the pinned packages and verify real managed executables, local audio import, conversion, rediscovery and the managed yt-dlp version in an isolated temporary directory. This test requires a supported platform, network access, `tar` and Linux XZ support. Ordinary unit tests check package selection for every platform and that each catalog entry installs the expected files, but only this test proves a platform's real package, so run it on macOS after changing the macOS entries. It is excluded from normal checks and CI, and removes its temporary data afterward.

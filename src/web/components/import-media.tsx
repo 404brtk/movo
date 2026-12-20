@@ -65,7 +65,7 @@ function ImportRow({
 }
 
 export function ImportMedia() {
-  const { t } = useTranslation("library");
+  const { t } = useTranslation(["library", "settings"]);
   const [open, setOpen] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [transcribe, setTranscribe] = useState(false);
@@ -154,6 +154,7 @@ export function ImportMedia() {
           {showTools ? (
             <MediaToolsSetup
               className="mt-4 rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]"
+              readyMessage={t("settings:importReady")}
               onClose={() => {
                 setShowTools(false);
                 chooseFiles.current?.focus();

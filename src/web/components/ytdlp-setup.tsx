@@ -17,7 +17,7 @@ export function YtdlpSetup({ onClose, className }: { onClose: () => void; classN
       tools={(status) => ({ "yt-dlp": status.ytdlp })}
       provider={t("official")}
       manualSetup={t("errors:manualDownloader")}
-      readyMessage={t("checkLink")}
+      readyMessage={t("downloaderReadyMessage")}
       onClose={onClose}
       className={className}
     />
