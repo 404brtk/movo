@@ -36,6 +36,7 @@ export type ToolArtifact = DownloadSource &
 export interface ToolPackage {
   id: string;
   provider: string;
+  license: ToolDownload["license"];
   sourceUrl: string;
   version: string;
   glibc?: readonly [number, number];
@@ -206,6 +207,7 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
             download: build
               ? {
                   provider: build.provider,
+                  license: build.license,
                   sourceUrl: build.sourceUrl,
                   version: build.version,
                   bytes: downloadBytes(build),

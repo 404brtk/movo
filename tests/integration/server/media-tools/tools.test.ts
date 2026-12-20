@@ -88,6 +88,7 @@ async function withInstallation(
     const build: ToolPackage = {
       id: "fixture-9.0.2-tools",
       provider: "Local test server",
+      license: "GPL v3",
       sourceUrl: origin,
       version: "9.0.2",
       artifacts: [archiveArtifact],

@@ -18,6 +18,7 @@ function ytdlpRelease(
   return {
     id: `ytdlp-${pinnedYtdlpVersion}-${system}`,
     provider: "yt-dlp",
+    license: "GPL v3+",
     sourceUrl: `https://github.com/yt-dlp/yt-dlp/releases/tag/${pinnedYtdlpVersion}`,
     version: pinnedYtdlpVersion,
     artifacts: [

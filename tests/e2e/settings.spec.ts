@@ -468,7 +468,9 @@ test("turns search by meaning on, follows the download and preparation, retries 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test("lists the media tools and opens yt-dlp setup from the settings page", async ({ page }) => {
+test("lists the media tools and shows inline yt-dlp details and starts a download from the settings page", async ({
+  page,
+}) => {
   await page.route("**/api/models", (route) => route.fulfill({ json: catalog(initial) }));
   await page.route("**/api/media-tools", (route) =>
     route.fulfill({
@@ -489,6 +491,7 @@ test("lists the media tools and opens yt-dlp setup from the settings page", asyn
             ytdlp: { state: "missing" },
             download: {
               provider: "yt-dlp",
+              license: "GPL v3+",
               sourceUrl: "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26",
               version: "2026.10.26",
               bytes: 18874368,
@@ -506,10 +509,21 @@ test("lists the media tools and opens yt-dlp setup from the settings page", asyn
   await expect(tools.getByRole("alert")).toHaveText("Could not check yt-dlp.");
   await tools.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(tools.getByRole("alert")).toHaveCount(0);
+  const details = tools.getByRole("button", { name: "yt-dlp details" });
+  await details.press("Enter");
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+  await expect(tools.getByText(/YTDLP_PATH/u)).toBeVisible();
+  await expect(tools.getByRole("link", { name: /GPL v3\+/u })).toHaveAttribute(
+    "href",
+    "https://www.gnu.org/licenses/gpl-3.0.html",
+  );
+  await details.click();
+  await expect(tools.getByText(/YTDLP_PATH/u)).toBeHidden();
+  await page.route("**/api/ytdlp/install", (route) =>
+    route.fulfill({ status: 500, json: { error: "Could not start the download." } }),
+  );
   await tools.getByRole("button", { name: "Download yt-dlp", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "yt-dlp is needed", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Not now", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "yt-dlp is needed", exact: true })).toHaveCount(0);
+  await expect(tools.getByRole("alert")).toContainText("Could not start the download.");
 });
 
 test("hides stale installation errors once a model is ready", async ({ page }) => {

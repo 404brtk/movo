@@ -18,6 +18,7 @@ export type ToolAvailability = typeof ToolAvailability.Type;
 
 export const ToolDownload = Schema.Struct({
   provider: Schema.String,
+  license: Schema.Literals(["GPL v3", "GPL v3+", "LGPL"]),
   sourceUrl: Schema.String,
   version: Schema.String,
   bytes: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),

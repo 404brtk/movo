@@ -249,12 +249,7 @@ export function CaptureSetup({
             onChange={setTagIds}
           />
         </div>
-        {toolsMissing ? (
-          <MediaToolsSetup
-            className="mt-4 rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]"
-            onClose={onClose}
-          />
-        ) : null}
+        {toolsMissing ? <MediaToolsSetup className="mt-5" onClose={onClose} /> : null}
         {start.error ? (
           <p role="alert" className="mt-3 text-[13px]/5 wrap-anywhere text-destructive">
             {start.error.message}

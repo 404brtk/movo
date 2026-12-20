@@ -513,3 +513,24 @@
     color: var(--muted-foreground);
   }
 }
+
+.tool-details {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.tool-details[inert] {
+  visibility: hidden;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tool-details:not([data-instant]) {
+    transition-property: grid-template-rows, opacity, transform, visibility;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-snappy);
+    &[inert] {
+      transition-duration: 150ms;
+    }
+  }
+}

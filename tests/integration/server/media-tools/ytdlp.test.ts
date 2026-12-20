@@ -36,6 +36,7 @@ async function withRelease(
     const build: ToolPackage = {
       id: "ytdlp-fixture",
       provider: "Local test server",
+      license: "GPL v3",
       sourceUrl: `http://127.0.0.1:${address.port}`,
       version: "2026.10.26",
       artifacts: [

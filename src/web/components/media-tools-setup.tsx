@@ -1,13 +1,17 @@
+import type { RefObject } from "react";
+import { Wrench01Icon } from "@hugeicons/core-free-icons";
 import { useTranslation } from "react-i18next";
 import { installMediaTools, mediaToolsOptions } from "../lib/api.ts";
 import { ToolSetup } from "./tool-setup.tsx";
 
 export function MediaToolsSetup({
+  returnFocus,
   onClose,
   className,
   readyMessage,
 }: {
-  onClose: () => void;
+  returnFocus?: RefObject<HTMLElement | null>;
+  onClose?: () => void;
   className?: string;
   readyMessage?: string;
 }) {
@@ -15,17 +19,17 @@ export function MediaToolsSetup({
 
   return (
     <ToolSetup
-      id="media-tools-setup"
-      title={t("mediaToolsRequired")}
+      icon={Wrench01Icon}
+      title={onClose ? t("mediaPackage") : t("mediaTools")}
       readyTitle={t("mediaToolsReady")}
       name={t("mediaToolsName")}
-      description={t("mediaToolsDescription")}
+      description={t("mediaToolsPurpose")}
       options={mediaToolsOptions}
       install={installMediaTools}
       tools={(status) => ({ FFprobe: status.ffprobe, FFmpeg: status.ffmpeg })}
-      provider={t("independent")}
       manualSetup={t("errors:manualTools")}
-      readyMessage={readyMessage ?? t("mediaToolsReadyMessage")}
+      readyMessage={readyMessage ?? t("importReady")}
+      returnFocus={returnFocus}
       onClose={onClose}
       className={className}
     />

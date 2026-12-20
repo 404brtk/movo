@@ -65,7 +65,7 @@ function ImportRow({
 }
 
 export function ImportMedia() {
-  const { t } = useTranslation(["library", "settings"]);
+  const { t } = useTranslation("library");
   const [open, setOpen] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [transcribe, setTranscribe] = useState(false);
@@ -153,8 +153,8 @@ export function ImportMedia() {
           ) : null}
           {showTools ? (
             <MediaToolsSetup
-              className="mt-4 rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]"
-              readyMessage={t("settings:importReady")}
+              returnFocus={chooseFiles}
+              className="mt-5"
               onClose={() => {
                 setShowTools(false);
                 chooseFiles.current?.focus();
@@ -168,7 +168,7 @@ export function ImportMedia() {
             </p>
           ) : null}
         </div>
-        <DialogFooter className="sm:justify-between">
+        <DialogFooter className="mt-2 border-t-0 sm:justify-between">
           <p className="text-xs text-muted-foreground">{t("fileSizeLimit")}</p>
           <div className="flex justify-end gap-2">
             {queue.pending ? (

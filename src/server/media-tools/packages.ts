@@ -19,6 +19,7 @@ function riedlRelease(
   return {
     id: `riedl-9.1-darwin-${arch}`,
     provider: "Martin Riedl",
+    license: "GPL v3",
     sourceUrl: `https://ffmpeg.martin-riedl.de/info/detail/${release}`,
     version: "9.1",
     artifacts: [
@@ -43,6 +44,7 @@ export const mediaToolsCatalog: ToolCatalog = {
   "win32-x64": {
     id: "gyan-9.1-win32-x64",
     provider: "Gyan",
+    license: "GPL v3",
     sourceUrl: "https://github.com/GyanD/codexffmpeg/releases/tag/9.1",
     version: "9.1",
     artifacts: [
@@ -62,6 +64,7 @@ export const mediaToolsCatalog: ToolCatalog = {
   "linux-x64": {
     id: "btbn-9.1-7-linux-x64",
     provider: "BtbN",
+    license: "LGPL",
     sourceUrl: "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45",
     version: "9.1-7",
     glibc: [2, 28],

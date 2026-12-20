@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { LanguageSettings } from "../components/language-settings.tsx";
 import { type ReactNode, useId } from "react";
-import { Link01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import { createFileRoute } from "@tanstack/react-router";
@@ -16,14 +15,13 @@ import { ModelRow } from "../components/model-row.tsx";
 import { PageHeader } from "../components/page-header.tsx";
 import { SearchByMeaningRow } from "../components/search-by-meaning-row.tsx";
 import { SpeakerLabels } from "../components/speaker-labels.tsx";
-import { ToolRow } from "../components/tool-row.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Switch } from "../components/ui/switch.tsx";
 import { UpdateSettings } from "../components/update-settings.tsx";
 import { WindowSettings } from "../components/window-settings.tsx";
 import { notificationsEnabled, setNotifications } from "../lib/desktop-notifications.ts";
 import { YtdlpSetup } from "../components/ytdlp-setup.tsx";
-import { mediaToolsOptions, modelsOptions, ytdlpOptions } from "../lib/api.ts";
+import { modelsOptions } from "../lib/api.ts";
 
 export const Route = createFileRoute("/settings")({ component: Settings });
 
@@ -105,27 +103,12 @@ function Settings() {
       <LanguageSettings />
       <SettingsSection title={t("addingRecordings")} description={t("toolsNeeded")}>
         <ul className="mt-2">
-          <ToolRow
-            icon={Wrench01Icon}
-            name={t("mediaToolsName")}
-            title={t("mediaTools")}
-            description={t("mediaToolsPurpose")}
-            options={mediaToolsOptions}
-            tools={(status) => ({
-              FFprobe: status.ffprobe,
-              FFmpeg: status.ffmpeg,
-            })}
-            setup={MediaToolsSetup}
-          />
-          <ToolRow
-            icon={Link01Icon}
-            name="yt-dlp"
-            title="yt-dlp"
-            description={t("downloaderPurpose")}
-            options={ytdlpOptions}
-            tools={(status) => ({ "yt-dlp": status.ytdlp })}
-            setup={YtdlpSetup}
-          />
+          <li className="py-3">
+            <MediaToolsSetup />
+          </li>
+          <li className="py-3">
+            <YtdlpSetup />
+          </li>
         </ul>
       </SettingsSection>
       <SettingsSection title={t("transcription")} description={t("transcriptionLocation")}>

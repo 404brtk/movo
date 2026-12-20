@@ -11,6 +11,7 @@ const idle = { phase: "idle", downloadedBytes: 0, error: null } as const;
 const downloading = { phase: "downloading", downloadedBytes: 1024, error: null } as const;
 const download = {
   provider: "Example builds",
+  license: "GPL v3" as const,
   sourceUrl: "https://example.com/builds",
   version: "1.0",
   bytes: 50_000_000,

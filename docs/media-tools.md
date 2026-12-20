@@ -14,7 +14,7 @@ Each candidate must successfully run `-version` and identify itself as the reque
 
 ## Managed downloads
 
-The package catalog lives in `src/server/media-tools/packages.ts`. `src/server/media-tools/targets.ts` maps the running platform and architecture to one catalog entry, together with the yt-dlp catalog. A package pins the provider, version and release page, plus one or more downloads, each with its URL, byte size and SHA-256. A download is either a single file or an archive with the paths of the members to extract. Every target uses FFmpeg 9.1:
+The package catalog lives in `src/server/media-tools/packages.ts`. `src/server/media-tools/targets.ts` maps the running platform and architecture to one catalog entry, together with the yt-dlp catalog. A package pins the provider, license, version and release page, plus one or more downloads, each with its URL, byte size and SHA-256. A download is either a single file or an archive with the paths of the members to extract. Every target uses FFmpeg 9.1:
 
 - Windows x64: Gyan FFmpeg 9.1 essentials ZIP, 119,467,219 bytes. [Release and assets](https://github.com/GyanD/codexffmpeg/releases/tag/9.1).
 - Linux x64 with glibc 2.28 or newer: BtbN static LGPL 9.1 build `n9.1-7-gb19b76de55`, monthly release `autobuild-2026-11-30-12-45`, 58,722,972 bytes. BtbN builds the head of FFmpeg's `release/9.1` branch, here the 9.1 tag plus seven upstream fixes. [Release and assets](https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45).

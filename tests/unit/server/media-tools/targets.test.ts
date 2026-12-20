@@ -11,6 +11,7 @@ import { ytdlpCatalog } from "../../../../src/server/media-tools/ytdlp.ts";
 const fixture = (id: string, glibc?: readonly [number, number]): ToolPackage => ({
   id,
   provider: "Fixture",
+  license: "GPL v3",
   sourceUrl: "https://example.test",
   version: "1",
   ...(glibc ? { glibc } : {}),

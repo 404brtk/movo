@@ -470,7 +470,8 @@ export function DownloadLink() {
           ) : null}
           {ytdlpPrompt.visible && ytdlp.data ? (
             <YtdlpSetup
-              className="mt-4 rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]"
+              returnFocus={linksInput}
+              className="mt-5"
               onClose={() => {
                 ytdlpPrompt.dismiss();
                 linksInput.current?.focus();
@@ -594,7 +595,7 @@ export function DownloadLink() {
             </p>
           ) : null}
         </div>
-        <DialogFooter className="mt-3 sm:justify-between">
+        <DialogFooter className="mt-3 border-t-0 sm:justify-between">
           <p className="text-xs text-muted-foreground">
             {skipped > 0 ? t("skipped", { count: skipped }) : t("sequential")}
           </p>

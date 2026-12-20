@@ -120,10 +120,7 @@ export function DownloadCollection({
         </DialogDescription>
         {ytdlp.data && !ready ? (
           <div className="overflow-y-auto overscroll-contain scroll-shadow-y">
-            <YtdlpSetup
-              className="rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--color-border)]"
-              onClose={() => onBack()}
-            />
+            <YtdlpSetup onClose={() => onBack()} />
           </div>
         ) : !collection.data ? (
           error ? (
@@ -321,7 +318,7 @@ export function DownloadCollection({
           </div>
         )}
       </div>
-      <DialogFooter className="mt-0 shrink-0 flex-row justify-end max-sm:px-4">
+      <DialogFooter className="mt-0 shrink-0 flex-row justify-end border-t-0 max-sm:px-4">
         <Button
           disabled={!ready || selected.size === 0}
           onClick={() =>
