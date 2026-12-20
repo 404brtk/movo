@@ -41,12 +41,18 @@ test("installs yt-dlp before checking a link and returns focus after setup", asy
   expect(previews).toBe(0);
   await page.getByRole("button", { name: "Download yt-dlp", exact: true }).click();
   await expect(page.getByRole("progressbar", { name: "Downloading yt-dlp" })).toBeVisible();
+  const liveStatus = await page.getByText("Downloading yt-dlp…", { exact: true }).elementHandle();
   status = {
     ...missing,
     ytdlp: { state: "ready", source: "managed", version: "2026.10.26" },
     installation: { phase: "complete", downloadedBytes: missing.download?.bytes ?? 0, error: null },
   };
   await expect(page.getByRole("region", { name: "yt-dlp", exact: true })).toHaveCount(0);
+  await expect(page.getByText("yt-dlp is ready", { exact: true })).toHaveAttribute(
+    "aria-live",
+    "polite",
+  );
+  expect(await liveStatus?.textContent()).toBe("yt-dlp is ready");
   await expect(links).toBeFocused();
   await expect(page.getByText("A source recording", { exact: true })).toBeVisible();
   expect(previews).toBe(1);

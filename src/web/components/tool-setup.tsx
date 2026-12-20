@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { jobError } from "../lib/errors.ts";
 import i18n from "../i18n.ts";
-import { type RefObject, useEffect, useId, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Download04Icon, ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
@@ -112,6 +112,8 @@ export function ToolSetup<
   const { t } = useTranslation("settings");
 
   const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusedControl = useRef<HTMLElement | null>(null);
   const [keyboard, setKeyboard] = useState(false);
   const queryClient = useQueryClient();
   const query = useQuery(options);
@@ -150,17 +152,15 @@ export function ToolSetup<
           ? t("installingTool", { name })
           : phase === "validating"
             ? t("checkingTool", { name })
-            : ready
-              ? readyMessage
-              : "";
-
-  useEffect(() => {
-    if (ready && returnFocus && document.activeElement === document.body)
-      returnFocus.current?.focus();
-  }, [ready, returnFocus]);
-  if (ready && mode === "prompt") return null;
+            : "";
 
   const settings = mode === "settings";
+  useEffect(() => {
+    if (!ready || document.activeElement !== document.body) return;
+    if (settings && focusedControl.current?.isConnected === false) heading.current?.focus();
+    else returnFocus?.current?.focus();
+  }, [ready, returnFocus, settings]);
+
   const hasReadyTool = tools.some(([, tool]) => tool.state === "ready");
 
   const canInstall = download && !query.isLoadingError;
@@ -182,9 +182,16 @@ export function ToolSetup<
       </p>
     </div>
   );
-  return (
+  const row = (
     <Collapsible
-      render={<section aria-labelledby={id} />}
+      render={
+        <section
+          aria-labelledby={id}
+          onFocusCapture={(event) => {
+            focusedControl.current = event.target;
+          }}
+        />
+      }
       className={cn("w-full text-left", className)}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -192,7 +199,12 @@ export function ToolSetup<
           <AccentIcon icon={icon} size={settings ? 20 : 18} />
         </span>
         <div className="min-w-[min(calc(100%_-_3rem),12rem)] flex-1">
-          <h2 id={id} className="text-[13.5px]/[normal] font-medium">
+          <h2
+            id={id}
+            ref={heading}
+            tabIndex={settings ? -1 : undefined}
+            className="w-fit rounded-sm text-[13.5px]/[normal] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
             {ready && !settings ? readyTitle : title}
           </h2>
           <p className="mt-px text-xs/[normal] text-muted-foreground">
@@ -246,6 +258,7 @@ export function ToolSetup<
                 aria-label={actionLabel}
                 aria-busy={busy}
                 disabled={busy}
+                focusableWhenDisabled
                 onClick={() => install.mutate()}
               >
                 {busy ? (
@@ -328,9 +341,7 @@ export function ToolSetup<
         {busy && !settings ? (
           <p className="mt-2 text-xs text-muted-foreground">{t("continues")}</p>
         ) : null}
-        <span aria-live="polite" className="sr-only">
-          {ready && settings ? readyTitle : announcement}
-        </span>
+
         {failure ? (
           <p role="alert" className="mt-2 text-xs/[17px] wrap-anywhere text-destructive">
             {failure}
@@ -345,5 +356,13 @@ export function ToolSetup<
         ) : null}
       </div>
     </Collapsible>
+  );
+  return (
+    <>
+      <span aria-live="polite" aria-atomic="true" className="sr-only">
+        {ready ? readyTitle : announcement}
+      </span>
+      {ready && mode === "prompt" ? null : row}
+    </>
   );
 }

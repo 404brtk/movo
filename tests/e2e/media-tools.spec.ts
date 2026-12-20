@@ -75,6 +75,10 @@ test("offers explicit setup, retries a failed request and keeps progress after r
   const dialog = page.getByRole("dialog", { name: "Import files" });
   await expect(dialog.getByRole("region", { name: "FFmpeg and FFprobe" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Choose files", exact: true })).toBeFocused();
+  await expect(dialog.getByText("Media tools are ready", { exact: true })).toHaveAttribute(
+    "aria-live",
+    "polite",
+  );
   const chooserPromise = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: "Choose files", exact: true }).click();
   const chooser = await chooserPromise;
@@ -261,4 +265,29 @@ test("shows the repair status when a configured tool prevents automatic installa
   await expect(row.getByText(/FFprobe · Needs repair and FFmpeg · Ready/u)).toBeVisible();
   await expect(row.getByRole("button", { name: "Check again" })).toBeVisible();
   await expect(row.getByRole("button", { name: /Download/u })).toHaveCount(0);
+});
+
+test("keeps keyboard focus on the installed tool in settings", async ({ page }) => {
+  let status = initial;
+  await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
+  await page.route("**/api/media-tools/install", (route) => {
+    status = {
+      ...initial,
+      installation: { phase: "downloading", downloadedBytes: 120, error: null },
+    };
+    return route.fulfill({ status: 202, json: status });
+  });
+  await page.goto("/settings");
+  const row = page.getByRole("region", { name: "Media tools", exact: true });
+  await row.getByRole("button", { name: "Download media tools" }).press("Enter");
+  await expect(row.getByRole("progressbar")).toBeVisible();
+  await expect(row.getByText(/close this panel/u)).toHaveCount(0);
+  status = {
+    ...initial,
+    ffmpeg: { state: "ready", source: "managed", version: "9.0.2" },
+    ffprobe: { state: "ready", source: "managed", version: "9.0.2" },
+    installation: { phase: "complete", downloadedBytes: initial.download?.bytes ?? 0, error: null },
+  };
+  await expect(row.getByText("Ready", { exact: true })).toBeVisible();
+  await expect(row.getByRole("heading")).toBeFocused();
 });
