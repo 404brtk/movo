@@ -1,7 +1,7 @@
 import { contentViewport, scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Route, test } from "@playwright/test";
 import { desktop, rejection } from "../helpers/desktop.ts";
 
 test("changes native preferences, restores the previous choice on failure and translates it", async ({
@@ -303,6 +303,42 @@ test("announces an update, retries a failed download and restarts offline only a
   await expect(dialog.getByRole("button", { name: /Restarting…/u })).toBeDisabled();
 });
 
+async function expectCenteredNavigation(header: Locator) {
+  const navigation = header.getByRole("navigation");
+  await expect(navigation).toBeVisible();
+  const bounds = await header.boundingBox();
+  const tabs = await navigation.boundingBox();
+  if (!bounds || !tabs) throw new Error("Missing header geometry");
+  expect(Math.abs(tabs.x + tabs.width / 2 - (bounds.x + bounds.width / 2))).toBeLessThan(1);
+}
+
+for (const frame of ["controls", "inset"] as const) {
+  test(`keeps navigation clear of window controls at narrow widths (${frame})`, async ({
+    page,
+  }) => {
+    await desktop(
+      page,
+      {
+        "plugin:window|is_fullscreen": () => false,
+        "plugin:window|is_maximized": () => false,
+        place_maximize_button: () => undefined,
+      },
+      frame,
+    );
+    await page.goto("/");
+    const header = page.getByRole("banner");
+    for (const width of [480, 320]) {
+      await page.setViewportSize({ width, height: 600 });
+      await expectCenteredNavigation(header);
+      const home = await header.getByRole("link", { name: "movo home" }).boundingBox();
+      const tabs = await header.getByRole("navigation").boundingBox();
+      if (!home || !tabs) throw new Error("Missing navigation geometry");
+      expect(tabs.y).toBeGreaterThanOrEqual(home.y + home.height);
+      await expect(header.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
+
 test("draws Windows window buttons in the header and places the native maximize button over its own", async ({
   page,
 }) => {
@@ -321,6 +357,7 @@ test("draws Windows window buttons in the header and places the native maximize 
   );
   await page.goto("/");
   const header = page.getByRole("banner");
+  await expectCenteredNavigation(header);
   const controls = header;
   const maximize = controls.getByRole("button", { name: "Maximize" });
   await expect(header).toHaveCSS("app-region", "drag");
@@ -453,11 +490,15 @@ test("leaves room for the macOS window buttons and drags the window by its heade
   await page.goto("/");
   const header = page.getByRole("banner");
   await expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
-  await expect(header).toHaveCSS("padding-left", "88px");
+  const home = header.getByRole("link", { name: "movo home" });
+  await expectCenteredNavigation(header);
+  const inset = await home.boundingBox();
+  expect(inset?.x).toBeGreaterThanOrEqual(96);
   await expect(header.getByRole("button", { name: "Minimize" })).toHaveCount(0);
   fullscreen = true;
   await bridge.emit("tauri://resize", { width: 1440, height: 900 });
-  await expect(header).toHaveCSS("padding-left", "24px");
+  await expect.poll(async () => (await home.boundingBox())?.x).toBe(24);
+  await expectCenteredNavigation(header);
   expect(bridge.callsFor("place_maximize_button")).toEqual([]);
 });
 

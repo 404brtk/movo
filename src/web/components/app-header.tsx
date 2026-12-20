@@ -12,7 +12,7 @@ import { WindowControls } from "./window-controls.tsx";
 
 const tabClassName = cn(toggleVariants({ variant: "segmented" }), "max-sm:px-2");
 const titleBarClassName =
-  "z-30 grid h-(--app-header-height) grid-cols-[1fr_auto_1fr] items-center gap-x-4 bg-background select-none";
+  "z-30 grid grid-cols-[1fr_auto_1fr] grid-rows-[var(--app-header-height)] items-center gap-x-4 bg-background select-none max-sm:has-[>nav]:grid-cols-[1fr_auto] max-sm:[&>nav]:row-start-2 max-sm:[&>nav]:col-span-full max-sm:[&>nav]:mb-3 max-sm:[&>nav]:justify-self-center";
 
 function HeaderActivity({ interactive }: { interactive: boolean }) {
   return (
@@ -31,7 +31,7 @@ export function AppHeader({ center }: { center?: ReactNode }) {
       <header
         className={cn(
           titleBarClassName,
-          "pl-6 [app-region:drag] [&_:is(a,button)]:[app-region:no-drag]",
+          "[app-region:drag] [&_:is(a,button)]:[app-region:no-drag] [&>a]:ml-6",
         )}
       >
         <HeaderContent onRecording={onRecording} center={center} />
@@ -57,10 +57,10 @@ function InsetHeader({ onRecording, center }: { onRecording: boolean; center: Re
   return (
     <header
       data-tauri-drag-region="deep"
-      className={cn(titleBarClassName, "pr-6", fullscreen ? "pl-6" : "pl-[88px]")}
+      className={cn(titleBarClassName, fullscreen ? "[&>a]:ml-6" : "[&>a]:ml-24")}
     >
       <HeaderContent onRecording={onRecording} center={center} />
-      <div className="flex items-center gap-4 justify-self-end">
+      <div className="mr-6 flex items-center gap-4 justify-self-end">
         <HeaderActivity interactive={center === undefined} />
       </div>
     </header>
