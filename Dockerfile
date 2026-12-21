@@ -6,8 +6,9 @@ WORKDIR /app
 
 FROM base AS build
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
-COPY package.json bun.lock ./
-RUN --mount=type=cache,target=/root/.bun/install/cache HUSKY=0 bun install --frozen-lockfile
+COPY package.json bun.lock bunfig.toml ./
+COPY website/package.json ./website/
+RUN --mount=type=cache,target=/root/.bun/install/cache HUSKY=0 bun install --frozen-lockfile --filter movo
 COPY src/server ./src/server
 COPY src/shared ./src/shared
 COPY tooling/install-media-tools.ts ./tooling/

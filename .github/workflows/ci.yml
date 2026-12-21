@@ -37,6 +37,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: bun run audit:runtime
       - run: bun run check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Install Chromium
         timeout-minutes: 5
         run: bun run test:e2e:install --only-shell

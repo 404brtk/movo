@@ -1,0 +1,140 @@
+---
+import { LibraryDemo } from "../islands/LibraryDemo";
+import { ReadDemo } from "../islands/ReadDemo";
+import { AskDemo } from "../islands/AskDemo";
+import { AgentDemo } from "../islands/AgentDemo";
+import { Commands } from "../islands/Commands";
+import { PowerSwitch } from "../islands/PowerSwitch";
+import { Icon } from "../components/Icon";
+import { Download01Icon } from "@hugeicons/core-free-icons";
+import type { Locale, Messages } from "../i18n/en";
+import { tags } from "../demo/metadata";
+import logo from "@/assets/logo.svg?url";
+interface Props {
+  t: Messages;
+  locale: Locale;
+}
+const { t, locale } = Astro.props;
+---
+
+<div class="house">
+  <section class="room library" id="library" aria-labelledby="h-library">
+    <div class="side l">
+      <h2 id="h-library">{t.libraryTitle}</h2>
+    </div>
+    <div class="in">
+      <LibraryDemo {locale} t={t.demo} words={t.rooms} client:visible={{ rootMargin: "400px" }} />
+    </div>
+    <div class="side r">
+      <p>{t.libraryText}</p>
+    </div>
+  </section>
+  <section class="room read" id="read" aria-labelledby="h-read" tabindex="-1">
+    <div class="in">
+      <div class="lead">
+        <div class="sill">
+          <div id="view" class="pic" aria-hidden="true"></div>
+          <button id="tail" aria-label={t.demo.cat}></button>
+          <p class="sr" id="miaow" role="status"></p>
+        </div>
+        <div>
+          <h2 id="h-read">{t.demo.readTitle}</h2>
+          <p>{t.demo.readText}</p>
+        </div>
+      </div>
+      <ReadDemo {locale} t={t.demo} reader={t.reader} client:visible={{ rootMargin: "400px" }} />
+    </div>
+  </section>
+  <section class="room ask" id="ask" aria-labelledby="h-ask">
+    <div class="in">
+      <AskDemo {locale} t={t.demo} words={t.rooms} client:visible={{ rootMargin: "400px" }} />
+    </div>
+  </section>
+  <section class="room agents" id="agents" aria-labelledby="h-agents">
+    <div class="in">
+      <div class="left">
+        <h2 id="h-agents">{t.agentTitle}</h2>
+        <p>{t.agentText}</p>
+        <AgentDemo t={t.jobs} />
+        <Commands t={t.commands} agent client:visible={{ rootMargin: "400px" }} />
+      </div>
+      <div class="mid">
+        <div class="machine" id="machine" aria-hidden="true">
+          <div class="pic" id="tw-body"></div>
+          <div class="pic" id="tw-keys"></div>
+          <div id="tw-carriage">
+            <div class="pic" id="tw-roller"></div>
+            <div id="tw-feed"></div>
+            <div class="pic" id="tw-guide"></div>
+          </div>
+          <div id="tw-bars"></div>
+        </div>
+        <p class="sr" id="typed" role="status"></p>
+      </div>
+      <div id="stair" aria-hidden="true"></div>
+    </div>
+  </section>
+  <section class="room local" id="local" aria-labelledby="h-local">
+    <div class="in">
+      <h2 id="h-local">{t.localTitle}</h2>
+      <div class="pull">
+        <p>{t.localText}</p>
+        <PowerSwitch t={t.power} client:visible={{ rootMargin: "400px" }} />
+        <div id="hooks" class="pic" aria-hidden="true"></div>
+        <div id="socket"></div>
+      </div>
+      <div class="set">
+        <div class="screen" id="lap">
+          <div class="apphead" aria-hidden="true">
+            <b class="wordmark">
+              <img src={logo} class="mark" alt="" />
+              <span>movo</span>
+            </b>
+            <span class="seg">
+              <span aria-current="true">{t.demo.library}</span>
+              <span>{t.demo.ask}</span>
+              <span>{t.demo.settings}</span>
+            </span>
+            <Icon icon={Download01Icon} />
+          </div>
+          <h3>{t.power.night}</h3>
+          <div class="meta">
+            <span>{t.demo.audio} · 48:20 · 44 MiB</span>
+            <span class="tag tag-row" style="--h:275">
+              {tags.Interviews?.[locale]}
+            </span>
+          </div>
+          <div class="prog">
+            <span class="status active">{t.power.transcribing}</span>
+            <span id="pct">41%</span>
+          </div>
+          <div class="track">
+            <i id="bar"></i>
+          </div>
+          <div class="live">
+            <p id="live"></p>
+          </div>
+        </div>
+        <div id="desk" class="pic" aria-hidden="true"></div>
+      </div>
+      <svg
+        id="cord"
+        aria-hidden="true"
+        stroke="var(--line)"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      ></svg>
+      <button id="plug" aria-label={t.power.plug} aria-pressed="true">
+        <svg
+          viewBox="-40 -20 60 40"
+          aria-hidden="true"
+          stroke="var(--line)"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+        ></svg>
+      </button>
+    </div>
+  </section>
+</div>

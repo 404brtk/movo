@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "astro": true,
   "semi": true,
   "singleQuote": false,
   "printWidth": 100,
@@ -7,6 +8,9 @@
   "ignorePatterns": [
     "bun.lock",
     "dist/**",
+    "website/dist/**",
+    "website/.astro/**",
+    "website/.wrangler/**",
     ".bootstrap/**",
     ".agent-notes/**",
     "playwright-report/**",

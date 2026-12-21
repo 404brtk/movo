@@ -1,0 +1,157 @@
+@media (hover: hover) {
+  footer nav a:hover {
+    text-decoration-color: #fff;
+  }
+}
+.sign {
+  position: relative;
+}
+.language-switch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  position: absolute;
+  top: 100%;
+  margin-top: 8px;
+  font-size: 14px;
+}
+@media (min-width: 900px) {
+  .language-switch {
+    position: static;
+    margin-top: 16px;
+  }
+}
+@media (max-width: 699px) {
+  .language-switch {
+    top: 14px;
+    right: 0;
+    margin: 0;
+    font-size: 13px;
+  }
+}
+.language-switch a[aria-current],
+.language-switch a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+footer {
+  position: relative;
+  color: #fff;
+}
+footer .deep {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  align-content: start;
+  gap: 72px;
+  width: var(--house);
+  height: 620px;
+  margin: 0 auto;
+  padding: 230px var(--pad) 0;
+}
+footer .wordmark {
+  display: inline-block;
+  margin-left: -4px;
+  font-size: 64px;
+  line-height: 1;
+}
+footer .sign p {
+  margin-top: 18px;
+  font-size: 16px;
+  color: var(--pale);
+}
+footer nav {
+  display: flex;
+  gap: 56px;
+  padding-top: 14px;
+}
+footer h3 {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: oklch(0.9 0.045 253);
+}
+footer nav a {
+  display: block;
+  width: max-content;
+  padding: 6px 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: #fff0;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 150ms;
+}
+footer :focus-visible {
+  outline-color: #fff;
+}
+#anchor {
+  position: absolute;
+  right: 70px;
+  bottom: 58px;
+  width: 110px;
+  height: 100px;
+}
+@media (max-width: 1199px) {
+  footer .deep {
+    gap: 44px;
+    grid-template-columns: 230px minmax(0, 1fr);
+  }
+  footer nav {
+    gap: 36px;
+  }
+}
+@media (max-width: 899px) {
+  footer .sign p {
+    max-width: 300px;
+  }
+  footer .deep {
+    grid-template-columns: 1fr;
+    height: auto;
+    padding-top: 160px;
+    padding-bottom: 210px;
+  }
+  footer .wordmark {
+    font-size: 56px;
+  }
+}
+@media (max-width: 699px) {
+  footer .deep {
+    padding: 120px 30px 196px;
+    gap: 30px;
+  }
+  footer .sign p {
+    max-width: 250px;
+  }
+  footer nav {
+    display: grid;
+    grid-template-columns: max-content max-content;
+    gap: 0 44px;
+    padding-top: 0;
+  }
+  footer nav div:first-child {
+    grid-row: 1/3;
+  }
+  footer nav a {
+    padding: 10px 0;
+  }
+  footer nav div + div + div {
+    margin-top: 8px;
+  }
+  #anchor {
+    right: 40px;
+  }
+}
+@media (max-width: 359px) {
+  footer nav {
+    gap: 0 16px !important;
+  }
+  footer nav a {
+    font-size: 14px;
+  }
+  footer .sign p {
+    max-width: 210px !important;
+  }
+}

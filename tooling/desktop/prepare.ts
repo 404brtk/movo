@@ -82,7 +82,10 @@ await copy(`node_modules/onnxruntime-node/bin/napi-v6/${process.platform}/${proc
 
 const inputs = Object.keys(result.metafile.inputs);
 const bundled = new Set(
-  inputs.flatMap((file) => file.match(/^node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0] ?? []),
+  inputs.flatMap(
+    (file) =>
+      file.match(/^node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(?:@[^/]+\/)?[^/]+/)?.[0] ?? [],
+  ),
 );
 for (const path of bundled) {
   await cp(path, join(output, "licenses", path.slice("node_modules/".length)), {

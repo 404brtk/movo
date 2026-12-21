@@ -1,0 +1,103 @@
+header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 56px;
+  margin-bottom: -56px;
+  padding: 0 28px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+header::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -16px;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(#fff 62%, #fff0);
+  transition: opacity 200ms;
+}
+header.off::before {
+  opacity: 1;
+}
+header .wordmark {
+  justify-self: start;
+}
+header > a[data-slot="button"] {
+  justify-self: end;
+}
+header .seg {
+  align-items: center;
+}
+header .seg > * {
+  transition: none;
+}
+.gauge.gauge {
+  width: 26px;
+  height: 28px;
+  margin: 0 -2px 0 8px;
+  padding: 0;
+  border-radius: 0;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.gauge rect {
+  fill: #fff;
+  transition: fill 200ms;
+}
+.gauge .lit {
+  fill: var(--primary);
+}
+@media (max-width: 699px) {
+  header {
+    padding: 0 14px;
+    grid-template-columns: auto 1fr auto;
+  }
+  header {
+    gap: 10px;
+  }
+  header .seg {
+    justify-self: center;
+    max-width: 100%;
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    -webkit-mask: linear-gradient(
+      90deg,
+      #0000,
+      #000 var(--l, 0px),
+      #000 calc(100% - var(--r, 0px)),
+      #0000
+    );
+    mask: linear-gradient(90deg, #0000, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), #0000);
+  }
+  header .seg > a {
+    flex: none;
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
+  header > a[data-slot="button"] {
+    padding: 0 10px;
+  }
+  header > a[data-slot="button"] .i {
+    display: none;
+  }
+  header .gauge.gauge {
+    display: none;
+  }
+  header .wordmark {
+    position: relative;
+  }
+  header .wordmark span {
+    display: none;
+  }
+  header .wordmark::after {
+    content: "";
+    position: absolute;
+    inset: -12px -14px;
+  }
+}

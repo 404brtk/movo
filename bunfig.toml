@@ -1,0 +1,8 @@
+[install]
+publicHoistPattern = [
+  "onnxruntime-common",
+  "koffi",
+  "@koromix/koffi-*",
+  "@transcribe-cpp/*",
+  "sherpa-onnx-*",
+]

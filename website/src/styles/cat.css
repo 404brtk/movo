@@ -1,0 +1,88 @@
+.nape,
+.face,
+.whiskers,
+.head,
+.ear {
+  transform-box: view-box;
+}
+.nape,
+.face,
+.whiskers {
+  transform-origin: 96px 180px;
+  transition:
+    transform 300ms var(--ease-snappy),
+    opacity 160ms;
+}
+.head,
+.ear {
+  transition: transform 300ms var(--ease-snappy);
+}
+.inner {
+  opacity: 0;
+  transition: opacity 160ms;
+}
+.cross .inner {
+  opacity: 1;
+}
+.face {
+  transform: translateX(26px) scaleX(0.3);
+  opacity: 0;
+}
+.whiskers {
+  opacity: 0;
+  transform: scaleX(0.5);
+}
+.cross .nape {
+  transform: translateX(-26px) scaleX(0.3);
+  opacity: 0;
+}
+.cross .face,
+.cross .whiskers {
+  transform: none;
+  opacity: 1;
+}
+.cross .head {
+  transform: rotate(-5deg) translateY(1px);
+}
+.cross .ear.r {
+  transform: rotate(46deg) scaleY(0.82);
+}
+.cross .ear.l {
+  transform: rotate(-46deg) scaleY(0.82);
+}
+.cross :is(.nape, .face, .whiskers, .head, .ear) {
+  transition-duration: 180ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bob {
+    animation: bob 6.5s ease-in-out infinite alternate;
+    transform-box: fill-box;
+    transform-origin: 50% 80%;
+  }
+  @keyframes bob {
+    from {
+      transform: translateY(-2px) rotate(-0.8deg);
+    }
+    to {
+      transform: translateY(3px) rotate(1deg);
+    }
+  }
+  .ear {
+    animation: ear 7s infinite;
+  }
+  @keyframes ear {
+    0%,
+    90%,
+    94%,
+    100% {
+      transform: none;
+    }
+    92%,
+    96% {
+      transform: rotate(9deg);
+    }
+  }
+  .cross .ear {
+    animation: none;
+  }
+}

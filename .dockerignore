@@ -1,6 +1,8 @@
 **
 !package.json
+!website/package.json
 !bun.lock
+!bunfig.toml
 !.node-version
 !tsconfig*.json
 !tsr.config.json

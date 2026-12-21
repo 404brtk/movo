@@ -1,0 +1,127 @@
+#page {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: #fff;
+}
+#main {
+  outline: 0;
+}
+#art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#life {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+#life > div {
+  position: absolute;
+}
+#life svg,
+.pic svg {
+  display: block;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+.pic {
+  pointer-events: none;
+}
+.house {
+  width: var(--house);
+  margin: 0 auto;
+}
+.room {
+  position: relative;
+}
+.room .in {
+  position: relative;
+  padding-inline: var(--pad);
+}
+#lens {
+  will-change: transform;
+  contain: layout;
+}
+.steam .wisp {
+  position: absolute;
+  inset: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .steam .wisp {
+    animation: steam 3.4s linear infinite;
+  }
+  @keyframes steam {
+    0% {
+      transform: translateY(14px);
+      opacity: 0;
+    }
+    30% {
+      opacity: 0.8;
+    }
+    100% {
+      transform: translateY(-18px);
+      opacity: 0;
+    }
+  }
+  .sail,
+  .far {
+    animation: sail 60s ease-in-out infinite alternate;
+  }
+  .sail.b {
+    animation-duration: 80s;
+    animation-direction: alternate-reverse;
+  }
+  @keyframes sail {
+    from {
+      transform: translateX(-22px);
+    }
+    to {
+      transform: translateX(26px);
+    }
+  }
+  .rock svg {
+    animation: rock 4s ease-in-out infinite alternate;
+    transform-origin: 50% 80%;
+  }
+  @keyframes rock {
+    from {
+      transform: rotate(-5deg);
+    }
+    to {
+      transform: rotate(6deg) translateY(2px);
+    }
+  }
+  .fly {
+    animation: fly 14s ease-in-out infinite alternate;
+  }
+  @keyframes fly {
+    from {
+      transform: translate(-14px, 6px);
+    }
+    to {
+      transform: translate(18px, -8px);
+    }
+  }
+  .swim {
+    animation: swim 46s ease-in-out infinite alternate;
+  }
+  .swim.b {
+    animation-duration: 58s;
+    animation-direction: alternate-reverse;
+  }
+  @keyframes swim {
+    from {
+      transform: translateX(-40px);
+    }
+    to {
+      transform: translateX(90px);
+    }
+  }
+}

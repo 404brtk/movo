@@ -1,0 +1,129 @@
+---
+import Page from "../../layouts/Page.astro";
+import Hero from "../../sections/Hero.astro";
+import Tower from "../../sections/Tower.astro";
+import Get from "../../sections/Get.astro";
+import { LinkButton } from "../../components/LinkButton";
+import { NAV_FLOORS } from "../../floors";
+import { github, latestRelease } from "../../release";
+import { messages as en } from "../../i18n/en";
+import { messages as pl } from "../../i18n/pl";
+import logo from "@/assets/logo.svg?url";
+
+export async function getStaticPaths() {
+  const release = await latestRelease();
+  return [
+    { params: { locale: undefined }, props: { release } },
+    { params: { locale: "pl" }, props: { release } },
+  ];
+}
+const { release } = Astro.props;
+const locale = Astro.params.locale === "pl" ? "pl" : "en";
+const t = locale === "pl" ? pl : en;
+const floorTitle = (key: (typeof NAV_FLOORS)[number]["key"]) =>
+  key === "ask" ? t.demo.ask : t[key];
+---
+
+<Page {t} {locale} {release}>
+  <div id="page">
+    <header>
+      <a class="wordmark" href="#top" aria-label="movo">
+        <img src={logo} class="mark" alt="" />
+        <span>movo</span>
+      </a>
+      <nav class="seg" aria-label={t.sections}>
+        <svg class="gauge" viewBox="0 0 26 28" aria-hidden="true">
+          <path d="M13 1v3M9 7a4 3.4 0 0 1 8 0" />
+          {NAV_FLOORS.map(({ gaugeRadius: r }, i) => (
+            <rect x={13 - r} y={(7 + (i * 10) / 3).toFixed(2)} width={2 * r} height="3.33" />
+          ))}
+        </svg>
+        {NAV_FLOORS.map(({ id, key }) => (
+          <a href={"#" + id} aria-current={id === "top" ? "true" : undefined}>
+            {floorTitle(key)}
+          </a>
+        ))}
+      </nav>
+      <LinkButton href="#get" label={t.get} />
+    </header>
+    <svg
+      id="art"
+      fill="none"
+      aria-hidden="true"
+      stroke="var(--line)"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    ></svg>
+    <div id="life" aria-hidden="true"></div>
+    <main id="main" tabindex="-1">
+      <Hero {t} {locale} />
+      <Tower {t} {locale} />
+      <Get {t} {release} />
+    </main>
+    <footer>
+      <div class="deep">
+        <div class="sign">
+          <a class="wordmark" href="#top">
+            movo
+          </a>
+          <p>{t.slogan}</p>
+          <div class="language-switch" role="group" aria-label={t.language}>
+            <a lang="en" hreflang="en" aria-current={locale === "en" ? "page" : undefined} href="/">
+              English
+            </a>{" "}
+            ·
+            <a
+              lang="pl"
+              hreflang="pl"
+              aria-current={locale === "pl" ? "page" : undefined}
+              href="/pl/"
+            >
+              Polski
+            </a>
+          </div>
+        </div>
+        <nav aria-label={t.footer}>
+          <div>
+            <h3>{t.tower}</h3>
+            <a href="#library">{t.demo.library}</a>
+            <a href="#read">{t.readAlong}</a>
+            <a href="#ask">{t.demo.ask}</a>
+            <a href="#agents">{t.agents}</a>
+            <a href="#local">{t.privacy}</a>
+          </div>
+          <div>
+            <h3>{t.getIt}</h3>
+            <a href="#get">{t.desktop}</a>
+            <a href="#get" data-way="0">
+              Docker
+            </a>
+            <a href="#get" data-way="1">
+              Bun
+            </a>
+          </div>
+          <div>
+            <h3>{t.project}</h3>
+            <a href={github}>GitHub</a>
+            <a href={github + "/releases"}>{t.releases}</a>
+            <a href={github + "/issues"}>{t.issues}</a>
+          </div>
+        </nav>
+        <div id="anchor" aria-hidden="true"></div>
+      </div>
+    </footer>
+  </div>
+</Page>
+<script>
+  import { initialize } from "../../scenes/index";
+
+  document.addEventListener("click", (event) => {
+    const link = event.target instanceof Element && event.target.closest<HTMLElement>("[data-way]");
+    const host = document.getElementById("how");
+    if (link && host && link.dataset.way !== undefined) {
+      host.dataset.way = link.dataset.way;
+      document.dispatchEvent(new Event("waychange"));
+    }
+  });
+
+  void initialize();
+</script>
