@@ -100,12 +100,14 @@
     "transcribe-cpp": "0.5.2"
   },
   "devDependencies": {
+    "@ai-sdk/provider": "4.0.39",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "catalog:",
     "@tanstack/router-cli": "1.168.1",
     "@tanstack/router-plugin": "1.170.0",
     "@tauri-apps/cli": "2.13.0",
     "@types/better-sqlite3": "9.6.0",
+    "@types/hast": "3.0.5",
     "@types/node": "26.6.11",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
