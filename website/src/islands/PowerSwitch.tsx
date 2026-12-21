@@ -1,14 +1,16 @@
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Messages } from "../i18n/en";
 
+function subscribeConnection(notify: () => void) {
+  window.addEventListener("connectionchange", notify);
+  return () => window.removeEventListener("connectionchange", notify);
+}
+
+const readConnection = () => !document.body.classList.contains("offline");
+
 export function PowerSwitch({ t }: { t: Messages["power"] }) {
-  const [online, setOnline] = useState(true);
-  useEffect(() => {
-    const update = (event: CustomEvent<boolean>) => setOnline(event.detail);
-    window.addEventListener("connectionchange", update);
-    return () => window.removeEventListener("connectionchange", update);
-  }, []);
+  const online = useSyncExternalStore(subscribeConnection, readConnection, () => true);
   return (
     <>
       <ToggleGroup
