@@ -16,6 +16,8 @@ playwright-report/
 test-results/
 coverage/
 .tanstack/
+website/.astro/
+website/.wrangler/
 .movo/
 .DS_Store
 .idea/

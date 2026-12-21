@@ -1,0 +1,66 @@
+.seg {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--muted);
+  box-shadow: var(--shadow-well);
+}
+.seg > * {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font:
+    500 13px/1 "Inter Variable",
+    system-ui,
+    sans-serif;
+  color: var(--muted-foreground);
+  transition: color 150ms;
+}
+.seg > [aria-current] {
+  background: linear-gradient(#fff, oklch(0.99 0.002 262));
+  color: var(--foreground);
+  box-shadow: var(--shadow-raised);
+}
+@media (hover: hover) {
+  .seg > :hover {
+    color: var(--foreground);
+  }
+}
+.seg .i[class="i"] {
+  stroke-width: 1.9;
+}
+.apphead {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 48px;
+}
+.apphead .wordmark {
+  font-size: 15px;
+  gap: 6px;
+}
+.apphead .mark {
+  height: 19px;
+}
+.apphead .seg > * {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.apphead > .i {
+  justify-self: end;
+  color: var(--muted-foreground);
+}
+@media (max-width: 699px) {
+  .apphead .seg > * {
+    padding: 0 8px;
+  }
+}

@@ -1,0 +1,201 @@
+import type { Messages } from "./en";
+import ask from "@/locales/pl/ask.json";
+import common from "@/locales/pl/common.json";
+import recording from "@/locales/pl/recording.json";
+import downloads from "@/locales/pl/downloads.json";
+import library from "@/locales/pl/library.json";
+import transcript from "@/locales/pl/transcript.json";
+export const messages = {
+  title: "movo: zamień nagrania w tekst",
+  description:
+    "Twórz transkrypcje audio i wideo na swoim komputerze. Przeszukuj nagrania, sprawdzaj, kto mówi, i wracaj do wybranego momentu. Bezpłatnie na Windows, macOS i Linux.",
+  language: common.language,
+  skip: "Przejdź do treści",
+  sections: "Sekcje",
+  get: "Pobierz movo",
+  source: "GitHub",
+  search: "Szukaj",
+  add: "Dodaj",
+  read: "Czytaj",
+  agents: "Agenci",
+  privacy: "Prywatność",
+  headline: "Zamień nagrania",
+  ending: "w tekst.",
+  pitch:
+    "movo zamienia dźwięk i wideo w tekst na Twoim komputerze. Widzisz, kto mówi i kiedy. Wpisz słowo, żeby wrócić do chwili, w której padło.",
+  hero: {
+    scene: "Latarnia na morzu. Jej światło wydobywa z mgły zdania z nagrań.",
+    suggestions: "Spróbuj innego słowa",
+    empty: "Wpisz słowo, a światło je odnajdzie.",
+    trySearch: "Spróbuj znaleźć zdanie we mgle.",
+    placeholder: "Szukaj w nagraniach",
+    initial: "sygnał mgłowy",
+    birds: "ptaki",
+    letter: "list",
+    ship: "statek",
+    jump: "Czytaj dalej",
+    none: "Nie ma tu słowa „{query}”. Spróbuj wpisać ptaki, list lub statek.",
+    hits: "{index} z {total}, {speaker}, {time}",
+  },
+  libraryTitle: "Dodaj plik albo link.",
+  libraryText:
+    "Wywiady, spotkania, wykłady, notatki głosowe, podcasty. movo zapisze, kto i kiedy zabrał głos.",
+  demo: {
+    library: common.library,
+    ask: common.ask,
+    settings: common.settings,
+    play: common.play,
+    pause: common.pause,
+    summary: recording.summary,
+    chapters: recording.chapters,
+    original: recording.original,
+    copyTranscript: transcript.copyTranscript,
+    copiedTranscript: transcript.copied,
+    copyError: transcript.copyError,
+    exportTranscript: recording.exportTranscript,
+    speakers: transcript.speakers,
+    fromLink: downloads.fromLink,
+    download: downloads.download,
+    addLinks: downloads.addLinks,
+    importFiles: library.importFiles,
+    transcribed: library.transcribed,
+    audio: library.audio,
+    video: library.video,
+    readTitle: "Czytaj podczas słuchania.",
+    readText:
+      "Kliknij zdanie, żeby przejść do tego miejsca w nagraniu. Możesz też przesuwać lampkę wzdłuż tekstu.",
+    note: "Fragmenty dłuższego nagrania, bez dźwięku.",
+    previous: "Poprzednie zdanie",
+    next: "Następne zdanie",
+    position: "Pozycja w nagraniu",
+    language: "Język transkrypcji",
+    cat: "Pociągnij kota za ogon",
+    askTitle: "Zapytaj i sprawdź, kto to powiedział.",
+    askText:
+      "Przy odpowiedzi znajdziesz odnośniki do nagrań. Kliknij czas, żeby wrócić do tej wypowiedzi.",
+    askNote:
+      "Użyj własnego klucza API lub lokalnego modelu przez Ollama, LM Studio, Jan albo serwer zgodny z OpenAI. Do modelu online trafiają Twoje pytanie i fragmenty transkrypcji.",
+    questions: "Przykładowe pytania",
+    father: "Co jej ojciec zapisywał co wieczór?",
+    distance: "Jak daleko było słychać sygnał mgłowy?",
+    pier: "Który stopień na molo się rusza?",
+    askPlaceholder: "Dopytaj o szczegóły…",
+    send: "Wyślij pytanie",
+  },
+  agentTitle: "Zostaw pisanie agentowi.",
+  agentText:
+    "Kiedy movo działa, Claude Code, Codex, Antigravity i inni agenci mogą przeszukiwać bibliotekę, czytać transkrypcje, dodawać linki i poprawiać imiona.",
+  jobs: {
+    label: "Przykładowe zadania",
+    tasks: [
+      {
+        q: "Zbierz cytaty o sygnale mgłowym",
+        log: [
+          "Przeszukuję bibliotekę pod kątem sygnału mgłowego",
+          "Czytam „Ostatnią latarniczkę”",
+          "Czytam „Drugą rozmowę z kapitanką portu”",
+        ],
+        end: "Dwa cytaty do notatek. Edda w 9:15 i Marit w 3:24.",
+      },
+      {
+        q: "Zapisz film i zrób transkrypcję",
+        log: ["Pobrano „Spacer po północnym molo”", "Rozpoczęto transkrypcję"],
+        end: "Film jest już w bibliotece. Trwa 18:24. Rozmawiają Ines i Tom.",
+      },
+      {
+        q: "Kapitanka portu ma na imię Marit, nie Mary",
+        log: [
+          "Znaleziono imię w rozmowie z kapitanką portu",
+          "Poprawiono transkrypcję",
+          "Zmieniono imię rozmówczyni",
+        ],
+        end: "Gotowe. Przy każdej jej wypowiedzi jest już Marit.",
+      },
+    ],
+  },
+  commands: {
+    copy: "Kopiuj",
+    copied: "Skopiowano",
+    failed: "Nie udało się skopiować. Zaznacz tekst polecenia.",
+    how: "Sposoby uruchomienia movo",
+    agent: "Agent",
+    openLocal: "Następnie otwórz",
+    mcp: "Agent łączy się z movo przez MCP na Twoim komputerze.",
+    gpu: "Dla kart NVIDIA użyj movo:cuda z opcją --gpus all.",
+  },
+  localTitle: "Nagrania zostają u Ciebie.",
+  localText:
+    "Pobierz model mowy (740 MB) tylko raz. Od tej pory movo tworzy transkrypcje bez internetu. Spróbuj odłączyć kabel.",
+  power: {
+    transcribing: transcript.transcribing,
+    network: "Połączenie z siecią",
+    online: "Online",
+    offline: "Offline",
+    connected: "Kabel jest podłączony.",
+    disconnected: "Kabel odłączony. Transkrypcja trwa.",
+    plug: "Wtyczka kabla sieciowego",
+    night: "Nocna wachta",
+  },
+  install: "Zainstaluj movo na komputerze.",
+  open: "Uruchom aplikację i otwórz pierwsze nagranie.",
+  browser: "Możesz też uruchomić movo samodzielnie i korzystać z niego w przeglądarce.",
+  downloads: {
+    windows:
+      "Windows może pokazać „System Windows ochronił ten komputer”. Wszystko w porządku, movo po prostu nie jest jeszcze podpisane. Kliknij Więcej informacji, a potem Uruchom mimo to.",
+    mac: "Dla komputerów Mac z czipem Apple. movo nie jest jeszcze podpisane, więc macOS zablokuje pierwsze uruchomienie. Wejdź w Ustawienia systemowe, Prywatność i ochrona, i kliknij Otwórz mimo to.",
+    linux:
+      "Przeglądarka zapisuje go jako zwykły plik, więc najpierw nadaj mu prawo uruchamiania: chmod +x albo zaznacz to we Właściwościach.",
+    mobile: "movo instaluje się na komputerze, nie na telefonie ani tablecie.",
+    version: "Wczesna wersja {version}.",
+    downloadFor: "Pobierz dla systemu {name}",
+    gpu: "Karta NVIDIA? Użyj {image} z {flags}.",
+  },
+  reader: {
+    speaker: "Mówca {number}",
+    renameHint: "Zmień imię, a zmieni się w każdej wypowiedzi.",
+    span: "Od {from} do {to}",
+    grip: "Lampka do czytania, przesuwa się po transkrypcji",
+    download: "Pobierz {format}",
+    formats: {
+      TXT: transcript.plainText,
+      SRT: transcript.subRip,
+      VTT: transcript.webVtt,
+    },
+  },
+  rooms: {
+    close: common.close,
+    downloading: downloads.downloading,
+    fromLinks: downloads.fromLinks,
+    sampleLink:
+      "Ten link jest zmyślony. W movo wklejasz linki z YouTube, podcastów i innych stron.",
+    importing: "Importowanie",
+    transcribing: "Transkrybowanie",
+    job: {
+      downloading: "{title}: pobieranie",
+      importing: "{title}: importowanie",
+      transcribing: "{title}: transkrybowanie",
+      transcribed: "{title}: gotowe",
+    },
+    askText:
+      "Każda odpowiedź podaje momenty, na których się opiera. Kliknij jeden, a nagranie wysunie się z półki.",
+    answers: [
+      "Cztery rzeczy: wiatr, widoczność, lampę i gości {0}. Gośćmi były głównie ptaki, które uderzyły w szybę {1}.",
+      "W dobrą noc na jedenaście mil, mówi Marit, która kierowała portem {0}. Film o sygnałach mgłowych dodaje, że najpierw czuć go w piersi {1}.",
+      "Trzeci. Ines ostrzega Toma, zanim wyruszą {0}. Rusza się od zimy, kiedy zamarzł port {1}.",
+    ],
+    noModel:
+      "Za tą stroną nie stoi żaden model, są tu tylko trzy przygotowane odpowiedzi. W movo model, który podłączysz, czyta Twoje własne transkrypcje.",
+    showLine: "Pokaż wypowiedź z {time}",
+    askRecordings: "Zapytaj o swoje nagrania",
+    allRecordings: ask.allRecordings,
+  },
+  slogan: "Z nagrania w tekst. Otwarty kod, wszystko na Twoim komputerze.",
+  readAlong: "Czytaj i słuchaj",
+  getIt: "Pobieranie",
+  tower: "W latarni",
+  project: "Projekt",
+  releases: "Wydania",
+  issues: "Zgłoś problem",
+  desktop: "Aplikacja",
+  footer: "Stopka",
+} satisfies Messages;

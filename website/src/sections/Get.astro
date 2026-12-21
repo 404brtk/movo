@@ -1,0 +1,29 @@
+---
+import { Commands } from "../islands/Commands";
+import { Downloads } from "../islands/Downloads";
+import type { Messages } from "../i18n/en";
+import type { Release } from "../release";
+interface Props {
+  t: Messages;
+  release: Release;
+}
+const { t, release } = Astro.props;
+---
+
+<section class="get" id="get" aria-labelledby="h-get">
+  <div class="install">
+    <h2 id="h-get">{t.install}</h2>
+    <p>{t.open}</p>
+    <Downloads
+      {release}
+      t={t.downloads}
+      downloadFor={t.downloads.downloadFor}
+      client:visible={{ rootMargin: "400px" }}
+    />
+  </div>
+  <div class="self">
+    <p>{t.browser}</p>
+    <Commands t={t.commands} gpu={t.downloads.gpu} client:visible={{ rootMargin: "400px" }} />
+  </div>
+  <div id="boat" class="pic" aria-hidden="true"></div>
+</section>

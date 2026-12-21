@@ -1,0 +1,147 @@
+.player {
+  padding: 18px 16px 10px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+#still {
+  height: 140px;
+  margin: -10px -8px 18px;
+  border-radius: 11px;
+  overflow: hidden;
+}
+.times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.keys {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.keys button .i,
+.play .i {
+  width: 18px;
+  height: 18px;
+}
+.keys .play {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 13px;
+}
+.play .i {
+  grid-area: 1/1;
+  transition:
+    opacity 180ms,
+    scale 180ms var(--ease-snappy);
+}
+.play .i + .i,
+.play.on .i:first-child {
+  opacity: 0;
+  scale: 0.6;
+}
+.play.on .i + .i {
+  opacity: 1;
+  scale: 1;
+}
+#title {
+  margin-top: 22px;
+  font-size: 20px;
+  line-height: 26px;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 5px;
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.meta > span:first-child {
+  margin-right: 3px;
+}
+.chaphead {
+  margin: 30px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.chaphead span {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.chap {
+  display: flex;
+  align-items: center;
+  width: calc(100% + 24px);
+  min-height: 36px;
+  margin: 0 -12px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font:
+    400 14px/20px "Inter Variable",
+    system-ui,
+    sans-serif;
+  color: inherit;
+  text-align: left;
+  transition: background-color 150ms;
+}
+.chap span {
+  flex: none;
+  width: 52px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.chap[aria-current] {
+  background: var(--tint);
+  font-weight: 500;
+}
+.chap[aria-current] span {
+  color: var(--primary-strong);
+}
+@media (max-width: 899px) {
+  .player {
+    grid-row: 1/5;
+    align-self: start;
+  }
+  #title {
+    margin-top: 4px;
+  }
+  .chaphead {
+    margin-top: 16px;
+  }
+}
+@media (max-width: 699px) {
+  #title {
+    margin-top: 20px;
+  }
+  .chaphead {
+    margin-top: 22px;
+  }
+  .chap {
+    min-height: 44px;
+  }
+  .keys button {
+    width: 44px;
+    height: 44px;
+  }
+  .keys .play {
+    width: 48px;
+    height: 48px;
+  }
+}

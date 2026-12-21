@@ -1,0 +1,91 @@
+.get {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 408px);
+  justify-content: center;
+  align-items: center;
+  gap: 0 56px;
+  padding: 164px 20px 0;
+}
+.get h2 {
+  font-size: 58px;
+  letter-spacing: -0.042em;
+}
+.install > p {
+  margin-top: 18px;
+  font-size: 18px;
+}
+.gets {
+  display: flex;
+  gap: 8px;
+  margin-top: 26px;
+}
+.install .note {
+  margin-top: 16px;
+}
+.install #first {
+  margin-top: 2px;
+  display: grid;
+}
+#first:empty {
+  display: none;
+}
+#first span {
+  grid-area: 1/1;
+  visibility: hidden;
+}
+#first .on {
+  visibility: visible;
+}
+.self > p {
+  font-size: 15.5px;
+}
+.self .code {
+  margin-top: 14px;
+}
+#boat {
+  grid-column: 1/-1;
+  justify-self: center;
+  width: 560px;
+  max-width: 100%;
+  aspect-ratio: 560/232;
+  margin: 34px 0 0 30px;
+}
+@media (max-width: 899px) {
+  .get h2 {
+    font-size: 42px;
+  }
+  .get {
+    padding: 164px 50px 0;
+    gap: 0 26px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 699px) {
+  .get h2 {
+    font-size: 38px;
+  }
+  .get {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 112px 24px 0;
+  }
+  .install > p {
+    font-size: 16px;
+    margin-top: 14px;
+  }
+  .gets {
+    margin-top: 20px;
+  }
+  .gets a[data-slot="button"] {
+    flex: 1;
+    padding: 0 4px;
+    gap: 6px;
+  }
+  .self {
+    margin-top: 30px;
+  }
+  #boat {
+    width: 330px;
+    margin: 34px 0 0 6px;
+  }
+}

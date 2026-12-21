@@ -1,0 +1,8 @@
+# movo
+
+> movo is a local workspace for audio, video and searchable transcripts. Speech recognition runs on your computer after the model is downloaded. Ask can use a local model or send the question and relevant text to a configured provider.
+
+- [Desktop downloads and browser setup](https://movo.bzielonka.pl/#get) for Windows, macOS, Linux, Docker and Bun.
+- [Polish version](https://movo.bzielonka.pl/pl/)
+- [Source and setup](https://github.com/404brtk/movo)
+- [MCP tools](https://github.com/404brtk/movo#readme) for agents working with the local library.

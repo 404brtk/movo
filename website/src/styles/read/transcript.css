@@ -1,0 +1,110 @@
+@media (hover: hover) {
+  .passage:hover {
+    color: var(--foreground);
+  }
+}
+.label {
+  margin: 30px 0 6px;
+  padding-left: 84px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+#summary {
+  min-height: 96px;
+  padding-left: 84px;
+  font-size: 20px;
+  line-height: 32px;
+  letter-spacing: -0.014em;
+  color: var(--muted-foreground);
+}
+#summary b {
+  font-weight: 600;
+  color: var(--foreground);
+}
+#script {
+  position: relative;
+  height: 430px;
+  margin-top: 30px;
+  padding-left: 84px;
+}
+#lines {
+  position: relative;
+}
+.span {
+  display: block;
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+#lines h3 {
+  margin: 3px 0 20px;
+  font-size: 20px;
+  line-height: 27px;
+}
+.speaker {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.passage {
+  display: block;
+  width: 100%;
+  margin-bottom: 17px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  font:
+    400 19px/29px "Inter Variable",
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.012em;
+  --lit: 0%;
+  color: color-mix(in oklab, var(--foreground) var(--lit), var(--muted-foreground));
+}
+.passage small {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 12px;
+  line-height: 17px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.passage > span {
+  display: block;
+  text-wrap: pretty;
+}
+.passage small {
+  color: color-mix(in oklab, var(--primary-strong) var(--lit), var(--muted-foreground));
+}
+@media (max-width: 699px) {
+  .tools,
+  .label,
+  #summary,
+  .read .note {
+    padding-left: 0;
+  }
+  #summary {
+    min-height: 0;
+    font-size: 18px;
+    line-height: 27px;
+  }
+  #script {
+    height: 472px;
+    margin: 22px 0 0 -16px;
+    padding-left: 66px;
+  }
+  .passage {
+    font-size: 18px;
+    line-height: 27px;
+  }
+}
+@media (max-width: 359px) {
+  #script {
+    height: 546px;
+  }
+}

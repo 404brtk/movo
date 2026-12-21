@@ -26,6 +26,7 @@ const buttonStyles = cva(
         xs: "h-5 gap-1 rounded-sm px-2 text-[0.625rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-2.5",
         sm: "h-7 gap-1.5 rounded-[7px] px-2.5 text-[12.5px]",
         lg: "h-9 gap-1.5 rounded-[9px] px-3.5 text-[13.5px] has-data-[icon=inline-start]:pl-3",
+        xl: "h-11 gap-2 rounded-[11px] px-4.5 text-[15px] has-data-[icon=inline-start]:pl-3.75 [&_svg:not([class*='size-'])]:size-4.5",
         icon: "size-8",
         "icon-xs": "size-5 rounded-sm [&_svg:not([class*='size-'])]:size-2.5",
         "icon-sm": "size-7 rounded-[7px]",

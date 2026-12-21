@@ -4,7 +4,7 @@ A local browser application for managing media and optional local transcription.
 
 ## Project constraints
 
-- Node runs the application and tooling; Bun manages packages and invokes scripts. Keep one Bun lockfile.
+- Node runs the application and tooling. Bun manages packages and invokes scripts. Keep one root lockfile and use the workspace catalog for shared dependency versions.
 - Browser code belongs in `src/web`, server code in `src/server`, and browser-safe contracts in `src/shared`. Browser imports of server definitions must be type-only.
 - Hono owns HTTP, Effect owns backend orchestration and shared schemas, and Drizzle owns SQLite. Validate external inputs and process output with Effect Schema.
 - TanStack Query owns cached backend data, Router owns navigable URL state, and React owns temporary UI state. Keep each value in one owner.
@@ -12,6 +12,13 @@ A local browser application for managing media and optional local transcription.
 - Authored code is comment-free: explain intent with names, structure and tests. Generate `src/web/routeTree.gen.ts` through the routing tools rather than editing it; its lint exemption is specific to that file.
 - Jobs continue independently of browser requests. Invoke external executables with argument arrays, and keep managed files separate from imported originals.
 - Model weights are optional at startup and downloaded only through an explicit action. Ordinary tests run without model downloads, media websites or credentials.
+
+## Website
+
+- The Astro workspace lives in `website/`. Keep its English and Polish messages together in `website/src/i18n`.
+- Use the shared `src/web/theme.css` and import UI components directly from `@/components/ui`. Keep shared controls independent of application routing, cached data and backend services.
+- Render static sections at build time. Hydrate only interactive islands. Keep sample transcript language separate from the page language.
+- Run `bun run --cwd website check` for website changes. The static build checks the latest public GitHub release. See [website setup](website/README.md).
 
 ## Interface languages
 

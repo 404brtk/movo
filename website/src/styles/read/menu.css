@@ -1,0 +1,51 @@
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-left: 84px;
+}
+.pop {
+  position: relative;
+}
+.pop button .i:last-child {
+  width: 13px;
+  height: 13px;
+  color: var(--muted-foreground);
+}
+.tools-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+#m-out {
+  width: 236px;
+}
+#m-who {
+  width: 232px;
+  padding: 12px;
+}
+@media (max-width: 699px) {
+  .tools {
+    gap: 6px;
+  }
+  .tools button {
+    height: 42px;
+    padding: 0 10px;
+  }
+  .tools .pop button .i:last-child {
+    display: none;
+  }
+  .tools .tools-end button {
+    width: 42px;
+    padding: 0;
+  }
+}
+@media (max-width: 359px) {
+  .tools button {
+    padding: 0 8px;
+  }
+  .tools .pop button .i {
+    display: none;
+  }
+}

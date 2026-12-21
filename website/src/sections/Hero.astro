@@ -1,0 +1,33 @@
+---
+import { github } from "../release";
+import { LinkButton } from "../components/LinkButton";
+import { HeroSearch } from "../islands/HeroSearch";
+import type { Locale, Messages } from "../i18n/en";
+
+interface Props {
+  t: Messages;
+  locale: Locale;
+}
+const { t } = Astro.props;
+---
+
+<section class="hero" id="top" aria-labelledby="h1">
+  <canvas id="fogc" role="img" aria-label={t.hero.scene}></canvas>
+  <canvas id="beamc" aria-hidden="true" hidden></canvas>
+  <canvas id="voicec" aria-hidden="true" hidden></canvas>
+  <div class="say">
+    <div class="pitch">
+      <h1 id="h1">
+        {t.headline} <br />
+        {t.ending}
+      </h1>
+      <p>{t.pitch}</p>
+      <div class="acts">
+        <LinkButton href="#get" large label={t.get} />
+        <LinkButton href={github} large label={t.source} />
+      </div>
+    </div>
+    <HeroSearch t={t.hero} />
+  </div>
+  <a id="hit" href="#read" tabindex="-1" hidden></a>
+</section>

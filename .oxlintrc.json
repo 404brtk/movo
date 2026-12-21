@@ -21,6 +21,8 @@
   "ignorePatterns": [
     "node_modules",
     "dist",
+    "website/.astro/**",
+    "website/.wrangler/**",
     ".bootstrap",
     ".agent-notes",
     ".worktrees/**",

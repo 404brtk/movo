@@ -11,6 +11,8 @@ const targets = filenames.length
   ? filenames
   : globSync([
       "src/**/*.{ts,tsx,js,jsx}",
+      "website/src/**/*.{ts,tsx,js,jsx}",
+      "website/*.ts",
       "tooling/**/*.{ts,js}",
       "tests/**/*.ts",
       "*.{ts,js,mjs,cjs}",
