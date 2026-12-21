@@ -48,17 +48,15 @@ export function ReadDemo({
   const word = language === "en" ? wordAt(line, time) : -1;
   const [gist, ...rest] = recording.summary[language].split(/(?<=[.!?])\s+/);
 
-  const plainTranscript = () =>
-    transcriptFile(
-      "TXT",
-      recording.lines.map((each) => ({
-        start: each.time,
-        end: each.time + lasts(each),
-        speaker: called(each.speaker),
-        text: each[language],
-      })),
-      clock,
-    );
+  const spokenLines = () =>
+    recording.lines.map((each) => ({
+      start: each.time,
+      end: each.time + lasts(each),
+      speaker: called(each.speaker),
+      text: each[language],
+    }));
+
+  const plainTranscript = () => transcriptFile("TXT", spokenLines(), clock);
 
   useEffect(() => {
     if (!arrival || !app.current) return;
@@ -132,10 +130,8 @@ export function ReadDemo({
                 <ExportMenu
                   t={t}
                   text={reader}
-                  locale={locale}
-                  recording={recording}
-                  language={language}
-                  called={called}
+                  filename={recording.title[locale]}
+                  getLines={spokenLines}
                 />
               </div>
             </div>

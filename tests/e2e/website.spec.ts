@@ -18,14 +18,14 @@ const mimeTypes: Record<string, string> = {
   ".xml": "application/xml; charset=utf-8",
 };
 
-let server: Server;
+let server: Server | undefined;
 let siteUrl = "";
 
 test.beforeAll(async () => {
   if (!existsSync(join(distDirectory, "index.html"))) {
     throw new Error("Run bun run --cwd website build before running website browser tests");
   }
-  server = createServer((request, response) => {
+  const instance = createServer((request, response) => {
     const pathname = (request.url ?? "/").split("?")[0] ?? "/";
     const candidate = resolve(distDirectory, pathname.replace(/^\/+/, ""));
     if (!candidate.startsWith(distDirectory)) {
@@ -48,9 +48,10 @@ test.beforeAll(async () => {
     createReadStream(target).pipe(response);
   });
   await new Promise<void>((done) => {
-    server.listen(0, "127.0.0.1", () => done());
+    instance.listen(0, "127.0.0.1", () => done());
   });
-  const address = server.address();
+  server = instance;
+  const address = instance.address();
   if (!address || typeof address === "string") {
     throw new Error("Website test server did not bind a TCP port");
   }
@@ -58,8 +59,10 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  const active = server;
+  if (!active) return;
   await new Promise<void>((done, fail) => {
-    server.close((error) => (error ? fail(error) : done()));
+    active.close((error) => (error ? fail(error) : done()));
   });
 });
 
@@ -108,6 +111,7 @@ test("opens a matched passage from the hero before ReadDemo hydrates", async ({ 
   await expect(page.locator("#read")).toHaveAttribute("data-ready", "");
   await expect(page.locator("#read h3").first()).toContainText("Walking the north pier");
   await expect(page.locator("#lines")).toContainText("Mind the third step, it moves.");
+  await expect(page.locator("#lines .passage.now")).toBeFocused();
 });
 
 test("switches transcript language without width shift and copies the transcript", async ({
@@ -150,12 +154,14 @@ test("switches transcript language without width shift and copies the transcript
 test("syncs PowerSwitch with an earlier unplug and toggles without shifting layout", async ({
   page,
 }) => {
+  let intercepted = false;
   let releaseSwitchIsland: (() => void) | undefined;
   const switchIslandHeld = new Promise<void>((resolveHold) => {
     releaseSwitchIsland = resolveHold;
   });
 
   await page.route("**/*PowerSwitch*.js", async (route) => {
+    intercepted = true;
     await switchIslandHeld;
     await route.continue();
   });
@@ -170,6 +176,7 @@ test("syncs PowerSwitch with an earlier unplug and toggles without shifting layo
   await expect(plug).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("body")).toHaveClass(/offline/);
 
+  await expect.poll(() => intercepted).toBe(true);
   releaseSwitchIsland?.();
 
   const offlineButton = page.locator("#net").getByRole("button", { name: "Offline" });

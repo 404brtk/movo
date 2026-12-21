@@ -28,10 +28,11 @@ export function CopyButton({
   const status = copied?.key === resetKey ? copied : undefined;
 
   useEffect(() => {
-    if (!status) return undefined;
-    const timer = setTimeout(() => setCopied(undefined), 1600);
+    if (!copied) return undefined;
+    const delay = copied.key === resetKey ? 1600 : 0;
+    const timer = setTimeout(() => setCopied(undefined), delay);
     return () => clearTimeout(timer);
-  }, [status]);
+  }, [copied, resetKey]);
 
   async function copy() {
     try {

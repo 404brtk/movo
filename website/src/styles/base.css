@@ -70,7 +70,6 @@ a,
 .row:is(button),
 .chap,
 .passage,
-.moment,
 .cite {
   cursor: pointer;
 }

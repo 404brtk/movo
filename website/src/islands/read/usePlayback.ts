@@ -3,6 +3,20 @@ import { isRecordingId, recordings, type RecordingId } from "../../demo/data";
 import type { Recording } from "../../demo/recording";
 import { advance, finished, lineAt, seekable, wordAt } from "../../demo/reading";
 
+function locate(recording: Recording, target: number) {
+  const clamped = seekable(recording, target);
+  const line = lineAt(recording.lines, clamped);
+  const spoken = recording.lines[line];
+  return {
+    clamped,
+    rendered: {
+      second: Math.round(clamped),
+      line,
+      word: spoken ? wordAt(spoken, clamped) : -1,
+    },
+  };
+}
+
 export function usePlayback() {
   const [id, setId] = useState<RecordingId>("edda");
   const [time, setTime] = useState(7);
@@ -16,16 +30,10 @@ export function usePlayback() {
   const current = lineAt(lines, time);
 
   const commit = (target: number) => {
-    const clamped = seekable(recording, target);
-    const nextLineIndex = lineAt(lines, clamped);
-    const nextLine = lines[nextLineIndex];
-    liveTime.current = clamped;
-    rendered.current = {
-      second: Math.round(clamped),
-      line: nextLineIndex,
-      word: nextLine ? wordAt(nextLine, clamped) : -1,
-    };
-    setTime(clamped);
+    const position = locate(recording, target);
+    liveTime.current = position.clamped;
+    rendered.current = position.rendered;
+    setTime(position.clamped);
   };
   const seek = (target: number) => commit(target);
   const hop = (step: number) => {
@@ -46,18 +54,11 @@ export function usePlayback() {
       const start = Number(reader.dataset.time);
       if (!isRecordingId(target) || !Number.isFinite(start))
         throw new Error(`Cannot open passage ${target} at ${reader.dataset.time}`);
-      const nextRecording = recordings[target];
-      const clamped = seekable(nextRecording, start);
-      const nextLineIndex = lineAt(nextRecording.lines, clamped);
-      const nextLine = nextRecording.lines[nextLineIndex];
-      liveTime.current = clamped;
-      rendered.current = {
-        second: Math.round(clamped),
-        line: nextLineIndex,
-        word: nextLine ? wordAt(nextLine, clamped) : -1,
-      };
+      const position = locate(recordings[target], start);
+      liveTime.current = position.clamped;
+      rendered.current = position.rendered;
       setId(target);
-      setTime(clamped);
+      setTime(position.clamped);
       setPlaying(false);
       return true;
     };
@@ -66,7 +67,7 @@ export function usePlayback() {
     };
     reader.dataset.ready = "";
     reader.dispatchEvent(new Event("readerready"));
-    open();
+    visit();
     reader.addEventListener("passage", visit);
     const watch = new IntersectionObserver(([entry]) => {
       if (entry && !entry.isIntersecting) setPlaying(false);
@@ -123,16 +124,10 @@ export function usePlayback() {
       )
         throw new Error("lampseek needs a time in seconds");
       setPlaying(false);
-      const clamped = seekable(recording, event.detail);
-      const nextLineIndex = lineAt(recording.lines, clamped);
-      const nextLine = recording.lines[nextLineIndex];
-      liveTime.current = clamped;
-      rendered.current = {
-        second: Math.round(clamped),
-        line: nextLineIndex,
-        word: nextLine ? wordAt(nextLine, clamped) : -1,
-      };
-      setTime(clamped);
+      const position = locate(recording, event.detail);
+      liveTime.current = position.clamped;
+      rendered.current = position.rendered;
+      setTime(position.clamped);
     };
     addEventListener("lampseek", follow);
     return () => removeEventListener("lampseek", follow);
