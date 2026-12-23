@@ -210,7 +210,7 @@ export function ChapterList({
 
   const writing = data.writing?.scope === "all" || data.writing?.scope === "chapters";
   const chapterFailure = data.failure?.scope === "chapters" ? data.failure : null;
-  const vacant = chapters.length === 0 && !writing && !chapterFailure && draft === null;
+  const vacant = chapters.length === 0 && !writing && !chapterFailure && draft?.id !== null;
   const modelFoundNone = vacant && chaptersSource === "model";
   if (variant === "column" && vacant && !modelFoundNone) return null;
   const style = variants[variant];
@@ -484,7 +484,7 @@ export function ChapterList({
                 <MenuIcon icon={Copy01Icon} />
                 {t("copyForDescription")}
               </DropdownMenuItem>
-              <DropdownMenuItem disabled={defaultModel.data === null} onClick={startWriting}>
+              <DropdownMenuItem disabled={!modelName || write.isPending} onClick={startWriting}>
                 <MenuIcon icon={RefreshIcon} />
                 {t("rewriteChapters")}
               </DropdownMenuItem>

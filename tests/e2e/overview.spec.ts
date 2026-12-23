@@ -555,6 +555,41 @@ test("explains that the model found no chapters and still lets one be added by h
   ]);
 });
 
+test("shows the note when the chapter being edited is gone after a rewrite elsewhere", async ({
+  page,
+  request,
+}) => {
+  const state = await openRecording(page, request, { ...empty, chapters, chaptersSource: "model" });
+  const list = page.getByRole("navigation", { name: "Chapters" });
+  await list.getByRole("button", { name: "0:00 Opening", exact: true }).focus();
+  await page.keyboard.press("F2");
+  await expect(list.getByRole("textbox", { name: "Chapter title" })).toBeVisible();
+  state.overview = { ...empty, chaptersSource: "model" };
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  await expect(list.getByText(/^No chapters:/u)).toBeVisible();
+});
+
+test("does not offer to write chapters before the default model is known", async ({
+  page,
+  request,
+}) => {
+  const heldModels: Route[] = [];
+  await page.route("**/api/ask/default", (route) => {
+    heldModels.push(route);
+  });
+  await openRecording(page, request, { ...empty, summary, chaptersSource: "model" });
+  await page
+    .getByRole("navigation", { name: "Chapters" })
+    .getByRole("button", { name: "Chapter actions" })
+    .click();
+  const write = page.getByRole("menuitem", { name: "Write chapters again…" });
+  await expect(write).toBeDisabled();
+  await Promise.all(heldModels.map((route) => route.fallback()));
+  await expect(write).toBeEnabled();
+});
+
 test("writes chapters again without asking to replace any when there are none", async ({
   page,
   request,
