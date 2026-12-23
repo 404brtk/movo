@@ -604,6 +604,28 @@ it(
 );
 
 it(
+  "remembers that the model found no chapters until one is added by hand",
+  withOverviews(
+    async () => JSON.stringify({ chapters: [{ startMs: 0, title: "Everything" }] }),
+    async ({ request, mediaId, settled, overview }) => {
+      await request(`/media/${mediaId}/overview/write`, json({ scope: "chapters" }));
+      expect(await settled()).toMatchObject({
+        chapters: [],
+        chaptersSource: "model",
+        failure: null,
+      });
+      await request(`/media/${mediaId}/chapters`, json({ startMs: 0, title: "Opening" }));
+      expect(await overview()).toMatchObject({
+        chapters: [{ title: "Opening" }],
+        chaptersSource: "manual",
+      });
+      await request(`/media/${mediaId}/chapters`, { method: "DELETE" });
+      expect(await overview()).toMatchObject({ chapters: [], chaptersSource: null });
+    },
+  ),
+);
+
+it(
   "removes the overview with the recording",
   withOverviews(
     async () => overviewAnswer,

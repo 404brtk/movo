@@ -486,6 +486,8 @@ export function createOverviews(
         if (database.select().from(recordingChapters).where(eq(recordingChapters.id, id)).get())
           throw MediaError.fromCode("conflict", "chapterExists");
         ensureOverview(database, mediaId);
+        if (chapters(mediaId).length === 0)
+          updateOverview(database, mediaId, { chaptersSource: "manual" });
         database
           .insert(recordingChapters)
           .values({
@@ -496,8 +498,6 @@ export function createOverviews(
             createdAt: Date.now(),
           })
           .run();
-        if (!row(mediaId)?.chaptersSource)
-          updateOverview(database, mediaId, { chaptersSource: "manual" });
         restoreChapterTranslations(database, mediaId, id, chapter.translations ?? []);
         if (language)
           setTranslatedChapter(database, mediaId, language, id, chapterTitle(chapter.title));
@@ -549,7 +549,7 @@ export function createOverviews(
       }).pipe(Effect.map((changed) => ({ overview: changed.overview, removed: changed.applied }))),
 
     deleteChapters: (mediaId: string) =>
-      change(mediaId, "chapters", () => replaceChapters(database, mediaId, [], "manual")),
+      change(mediaId, "chapters", () => replaceChapters(database, mediaId, [], null)),
 
     close: () =>
       Effect.promise(async () => {

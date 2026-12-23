@@ -210,14 +210,9 @@ export function ChapterList({
 
   const writing = data.writing?.scope === "all" || data.writing?.scope === "chapters";
   const chapterFailure = data.failure?.scope === "chapters" ? data.failure : null;
-  if (
-    variant === "column" &&
-    chapters.length === 0 &&
-    !writing &&
-    !chapterFailure &&
-    draft === null
-  )
-    return null;
+  const vacant = chapters.length === 0 && !writing && !chapterFailure && draft?.id !== null;
+  const modelFoundNone = vacant && chaptersSource === "model";
+  if (variant === "column" && vacant && !modelFoundNone) return null;
   const style = variants[variant];
   const hours = chapters.some((chapter) => chapter.startMs >= 3_600_000);
   const current = positionMs === undefined ? -1 : currentChapterIndex(chapters, positionMs);
@@ -231,6 +226,10 @@ export function ChapterList({
     (draft ? null : (remove.error ?? create.error)) ??
     null;
 
+  const startWriting = () => {
+    if (chapters.length > 0) setDialog("write");
+    else write.mutate(undefined);
+  };
   const focusRow = (from: HTMLElement, step: number) => {
     const rows = [...(list.current?.querySelectorAll<HTMLElement>(rowSelector) ?? [])];
     rows[rows.indexOf(from) + step]?.focus();
@@ -485,10 +484,7 @@ export function ChapterList({
                 <MenuIcon icon={Copy01Icon} />
                 {t("copyForDescription")}
               </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={defaultModel.data === null}
-                onClick={() => setDialog("write")}
-              >
+              <DropdownMenuItem disabled={!modelName || write.isPending} onClick={startWriting}>
                 <MenuIcon icon={RefreshIcon} />
                 {t("rewriteChapters")}
               </DropdownMenuItem>
@@ -513,11 +509,21 @@ export function ChapterList({
             size="sm"
             className="mt-2"
             disabled={!modelName || write.isPending}
-            onClick={() => setDialog("write")}
+            onClick={startWriting}
           >
             {t("retry")}
           </Button>
         </div>
+      ) : null}
+      {modelFoundNone ? (
+        <p
+          className={cn(
+            "text-pretty text-muted-foreground",
+            variant === "sheet" ? "px-4 pb-2 text-[15px]/5" : "text-[13px]/[18px]",
+          )}
+        >
+          {t("noChaptersFound")}
+        </p>
       ) : null}
       {error ? (
         <p role="alert" className="mb-2 text-xs/4 text-destructive">
