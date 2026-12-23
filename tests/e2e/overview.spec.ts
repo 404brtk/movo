@@ -531,6 +531,45 @@ test("adds the first chapter on a phone without a model", async ({ page, request
   ]);
 });
 
+test("explains that the model found no chapters and still lets one be added by hand", async ({
+  page,
+  request,
+}) => {
+  const state = await openRecording(page, request, { ...empty, summary, chaptersSource: "model" });
+  const list = page.getByRole("navigation", { name: "Chapters" });
+  const note = list.getByText("No chapters: the recording is too short or covers a single topic.", {
+    exact: true,
+  });
+  await expect(note).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(0);
+  await list.getByRole("button", { name: "Chapter actions" }).click();
+  await page.getByRole("menuitem", { name: "Add chapter at 0:00" }).click();
+  await expect(note).toHaveCount(0);
+  const title = list.getByRole("textbox", { name: "Chapter title" });
+  await title.fill("Opening");
+  await title.press("Enter");
+  await expect(list.getByRole("button", { name: "0:00 Opening", exact: true })).toBeVisible();
+  await expect(note).toHaveCount(0);
+  expect(state.requests).toEqual([
+    { method: "POST", path: "/chapters", body: { startMs: 0, title: "Opening" } },
+  ]);
+});
+
+test("writes chapters again without asking to replace any when there are none", async ({
+  page,
+  request,
+}) => {
+  const state = await openRecording(page, request, { ...empty, summary, chaptersSource: "model" });
+  await page
+    .getByRole("navigation", { name: "Chapters" })
+    .getByRole("button", { name: "Chapter actions" })
+    .click();
+  await page.getByRole("menuitem", { name: "Write chapters again…" }).click();
+  await expect
+    .poll(() => state.requests)
+    .toEqual([{ method: "POST", path: "/overview/write", body: { scope: "chapters" } }]);
+});
+
 test("retries only the chapters when chapter generation fails", async ({ page, request }) => {
   const state = await openRecording(page, request, {
     ...empty,

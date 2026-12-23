@@ -31,7 +31,7 @@ export function replaceChapters(
   database: OverviewDatabase,
   mediaId: string,
   chapters: readonly { startMs: number; title: string }[],
-  source: ChaptersSource,
+  source: ChaptersSource | null,
 ) {
   database.delete(recordingChapters).where(eq(recordingChapters.mediaId, mediaId)).run();
   const createdAt = Date.now();
@@ -40,7 +40,7 @@ export function replaceChapters(
       .insert(recordingChapters)
       .values(chapters.map((chapter) => ({ ...chapter, id: randomUUID(), mediaId, createdAt })))
       .run();
-  updateOverview(database, mediaId, { chaptersSource: chapters.length > 0 ? source : null });
+  updateOverview(database, mediaId, { chaptersSource: source });
 }
 
 export function saveSiteChapters(
