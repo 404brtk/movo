@@ -30,6 +30,7 @@
   "deleteAllChapters": "Usuń wszystkie rozdziały…",
   "retry": "Spróbuj ponownie",
   "writingChapters": "Tworzenie rozdziałów",
+  "noChaptersFound": "Brak rozdziałów: nagranie jest za krótkie lub dotyczy jednego tematu.",
   "replaceChapters": "Zastąpić te rozdziały?",
   "replaceChaptersHint": "Model {{model}} utworzy rozdziały na podstawie bieżącej transkrypcji. Liczba rozdziałów do zastąpienia: {{total}}. Podsumowanie pozostanie bez zmian.",
   "writeNewChapters": "Utwórz nowe rozdziały",

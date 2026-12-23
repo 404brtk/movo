@@ -311,7 +311,10 @@ describe("media HTTP interface", () => {
     });
   });
 
-  it("discards an import whose request is cancelled before the recording is saved", async () => {
+  it.each([
+    { source: "a caller", reason: new DOMException("Aborted", "AbortError") },
+    { source: "a closed connection", reason: "Error: aborted" },
+  ])("discards an import cancelled by $source before it is saved", async ({ reason }) => {
     let probeResolutions = 0;
     let saving = false;
     await withApp(
@@ -332,8 +335,8 @@ describe("media HTTP interface", () => {
           signal: controller.signal,
         });
         await expect.poll(() => saving).toBe(true);
-        controller.abort();
-        await upload;
+        controller.abort(reason);
+        expect((await upload).status).toBe(499);
         expect(await (await app.request(tagsUrl)).json()).toEqual([{ ...tag, recordingCount: 0 }]);
         expect(await (await app.request(base)).json()).toEqual({ items: [], transcribing: false });
         expect(readdirSync(join(directory, "media"))).toEqual([]);

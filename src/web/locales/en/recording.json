@@ -30,6 +30,7 @@
   "deleteAllChapters": "Delete all chapters…",
   "retry": "Try again",
   "writingChapters": "Writing chapters",
+  "noChaptersFound": "No chapters: the recording is too short or covers a single topic.",
   "replaceChapters": "Replace these chapters?",
   "replaceChaptersHint": "{{model}} writes new chapters from the current transcript. The {{total}} chapters here are replaced. The summary stays as it is.",
   "writeNewChapters": "Write new chapters",

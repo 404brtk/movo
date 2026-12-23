@@ -1,6 +1,6 @@
 {
   "name": "movo",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "description": "Local media workspace",
   "workspaces": {
@@ -72,8 +72,8 @@
     "@effect/platform-node": "4.1.7",
     "@fontsource-variable/inter": "catalog:",
     "@fontsource-variable/jetbrains-mono": "catalog:",
-    "@hono/node-server": "2.1.11",
-    "@hono/standard-validator": "0.4.1",
+    "@hono/node-server": "2.1.13",
+    "@hono/standard-validator": "0.4.3",
     "@hugeicons/core-free-icons": "catalog:",
     "@hugeicons/react": "catalog:",
     "@huggingface/gguf": "0.4.6",
@@ -88,7 +88,7 @@
     "cn": "catalog:",
     "drizzle-orm": "0.45.4",
     "effect": "catalog:",
-    "hono": "4.13.23",
+    "hono": "5.0.5",
     "i18next": "27.2.12",
     "i18next-browser-languagedetector": "8.3.1",
     "onnxruntime-node": "1.31.1",

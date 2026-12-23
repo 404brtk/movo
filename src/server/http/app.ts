@@ -1153,7 +1153,9 @@ export function createApp(
     app.get("*", serveStatic({ path: `${staticDirectory}/index.html` }));
   }
   app.onError((error, context) => {
-    if (error === context.req.raw.signal.reason) return new Response(null, { status: 499 });
+    const { aborted, reason } = context.req.raw.signal;
+    if (aborted && (error === reason || error.cause === reason))
+      return new Response(null, { status: 499 });
     if (error instanceof MediaError) {
       if (error.reason === "storage") console.error(error);
       return context.json(error.response, errorStatuses[error.reason]);
