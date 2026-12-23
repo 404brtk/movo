@@ -213,6 +213,36 @@ function RemoveDialog({
   );
 }
 
+function ConnectionMenu({
+  connection,
+  label,
+  onReplaceKey,
+}: {
+  connection: AiConnection;
+  label: string;
+  onReplaceKey?: () => void;
+}) {
+  const { t } = useTranslation("ask");
+
+  const [removing, setRemoving] = useState(false);
+  return (
+    <>
+      <RowMenu
+        label={t("moreFor", { label })}
+        items={[
+          ...(onReplaceKey ? [{ label: t("replaceKey"), onSelect: onReplaceKey }] : []),
+          {
+            label: connection.kind === "server" ? t("removeServer") : t("removeKey"),
+            danger: true,
+            onSelect: () => setRemoving(true),
+          },
+        ]}
+      />
+      <RemoveDialog connection={connection} open={removing} onOpenChange={setRemoving} />
+    </>
+  );
+}
+
 const modelNames = (ids: readonly string[]) =>
   ids.length === 0 ? null : ids.slice(0, 4).join(", ") + (ids.length > 4 ? ", …" : "");
 
@@ -223,7 +253,6 @@ function Address({ baseUrl }: { baseUrl: string }) {
 function ServerRow({ connection }: { connection: AiConnection }) {
   const { t } = useTranslation("ask");
 
-  const [removing, setRemoving] = useState(false);
   const models = useQuery(connectionModelsOptions(connection.id, connection.kind));
   const names = modelNames(models.data?.map((model) => model.id) ?? []);
   const status = models.isPending ? (
@@ -255,11 +284,7 @@ function ServerRow({ connection }: { connection: AiConnection }) {
       trailing={
         <>
           {status}
-          <RowMenu
-            label={t("moreFor", { label: connectionLabel(connection) })}
-            items={[{ label: t("removeServer"), danger: true, onSelect: () => setRemoving(true) }]}
-          />
-          <RemoveDialog connection={connection} open={removing} onOpenChange={setRemoving} />
+          <ConnectionMenu connection={connection} label={connectionLabel(connection)} />
         </>
       }
     />
@@ -485,7 +510,6 @@ export function ProviderRow({
   const { t } = useTranslation("ask");
 
   const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const addKey = useRef<HTMLButtonElement>(null);
   const models = useQuery({
     ...connectionModelsOptions(connection?.id ?? "", kind),
@@ -518,14 +542,11 @@ export function ProviderRow({
             <StatusIndicator tone={models.isError ? "warning" : "success"}>
               {models.isError ? t("checkKey") : t("connected")}
             </StatusIndicator>
-            <RowMenu
-              label={t("moreFor", { label: name })}
-              items={[
-                { label: t("replaceKey"), onSelect: () => setEditing(true) },
-                { label: t("removeKey"), danger: true, onSelect: () => setRemoving(true) },
-              ]}
+            <ConnectionMenu
+              connection={connection}
+              label={name}
+              onReplaceKey={() => setEditing(true)}
             />
-            <RemoveDialog connection={connection} open={removing} onOpenChange={setRemoving} />
           </>
         ) : editing ? null : (
           <Button
