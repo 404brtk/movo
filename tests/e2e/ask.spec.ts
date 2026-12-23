@@ -211,6 +211,48 @@ test("connects an API key on the Settings page after a rejected key and picks th
   await expect.poll(() => noHorizontalScroll(page)).toBe(true);
 });
 
+test("adds a key again after removing it without asking to remove the new one", async ({
+  page,
+}) => {
+  let connected = true;
+  let finishServerScan: (() => void) | undefined;
+  let serverScan = Promise.resolve();
+  await connectedModel(page);
+  await page.route("**/api/ask/local", async (route) => {
+    await serverScan;
+    return route.fulfill({ json: [] });
+  });
+  await page.route("**/api/ask/connections", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: connected ? [connection] : [] });
+    connected = true;
+    return route.fulfill({ status: 201, json: connection });
+  });
+  await page.route(`**/api/ask/connections/${connection.id}`, (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    connected = false;
+    serverScan = new Promise((finish) => {
+      finishServerScan = finish;
+    });
+    return route.fulfill({ json: connection });
+  });
+
+  await page.goto("/settings");
+  await expect(page.getByText("No model server found")).toBeVisible();
+  await page.getByRole("button", { name: "More for Anthropic" }).click();
+  await page.getByRole("menuitem", { name: "Remove key" }).click();
+  const confirmation = page.getByRole("alertdialog");
+  await confirmation.getByRole("button", { name: "Remove key" }).click();
+  await expect(confirmation).toBeHidden();
+  await page.getByRole("button", { name: "Add key for Anthropic" }).click();
+  finishServerScan?.();
+  await page.getByLabel("Anthropic API key").fill("sk-good-1234");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText("Key ending 1234 · 2 models")).toBeVisible();
+  await expect(page.getByLabel("Anthropic API key")).toBeHidden();
+  await expect(confirmation).toBeHidden();
+});
+
 test("asks about a recording in the side panel, streams the answer and shows the change it made", async ({
   page,
   request,
