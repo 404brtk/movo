@@ -89,6 +89,9 @@
 .wave i {
   flex: 1;
   border-radius: 1px;
+}
+.wave i,
+.vid i {
   background: linear-gradient(oklch(0.73 0.15 var(--hue)), oklch(0.6 0.18 calc(var(--hue) + 6)));
 }
 .vid {
@@ -123,7 +126,6 @@
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: linear-gradient(oklch(0.73 0.15 var(--hue)), oklch(0.6 0.18 calc(var(--hue) + 6)));
   box-shadow:
     0 0 0 1.5px #fff,
     0 1px 2px oklch(0.35 0.1 var(--hue)/0.35);
