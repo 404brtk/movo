@@ -235,8 +235,7 @@ impl Recording {
         std::mem::replace(&mut status.connected, connected) != connected
     }
 
-    fn finish(self, stopped: Duration) -> (Result<(), String>, Result<(), String>) {
-        self.encoder.end_at(stopped);
+    fn finish(self) -> (Result<(), String>, Result<(), String>) {
         let recorded = self.streams.close().and(self.encoder.kept_up());
         (recorded, self.encoder.finish())
     }
@@ -703,10 +702,11 @@ fn fail(
 pub async fn stop(app: &AppHandle) -> Result<(), Value> {
     let stopped = platform::clock();
     let recording = app.state::<Captures>().advance(saving_recording)?;
+    recording.encoder.end_at(stopped);
     announce(app);
     let details = recording.details.clone();
     let path = recording.path.clone();
-    match blocking(move || recording.finish(stopped)).await {
+    match blocking(move || recording.finish()).await {
         (_, Err(error)) => {
             remove(&path);
             fail(app, details, None, failed(error))

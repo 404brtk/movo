@@ -515,10 +515,13 @@ impl Recorder {
 
     fn once_heard(self, sink: &Sink) -> Result<Self, String> {
         let opened_at = clock();
-        while sink.delivered_at() < opened_at && clock() - opened_at < START_LIMIT {
+        while sink.delivered_at() < opened_at {
             if self.reader.is_finished() {
                 Box::new(self).stop()?;
                 return Err("pw-cat stopped before it recorded any sound.".into());
+            }
+            if clock() - opened_at >= START_LIMIT {
+                break;
             }
             thread::sleep(START_INTERVAL);
         }
@@ -607,5 +610,5 @@ pub fn start_microphone(id: Option<&str>, sink: Sink) -> Result<Box<dyn Stream>,
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/desktop/capture/linux.rs"]
+#[path = "../../../tests/integration/desktop/capture/linux.rs"]
 mod tests;

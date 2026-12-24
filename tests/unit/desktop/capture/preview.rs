@@ -24,8 +24,8 @@ fn closes_a_microphone_that_opened_after_its_preview_was_replaced() {
     assert!(!preview.awaits(replaced) && preview.awaits(current));
 
     let [late, kept] = [FakeStream::default(), FakeStream::default()];
-    preview.keep(replaced, microphone(&late));
-    preview.keep(current, microphone(&kept));
+    assert!(!preview.keep(replaced, microphone(&late)));
+    assert!(preview.keep(current, microphone(&kept)));
     assert!(eventually(|| late.stopped()));
     assert!(!kept.stopped());
     preview.close();

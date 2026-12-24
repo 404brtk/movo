@@ -38,11 +38,13 @@ impl Preview {
         self.0.lock().unwrap().generation == generation
     }
 
-    fn keep(&self, generation: u64, microphone: Microphone) {
+    fn keep(&self, generation: u64, microphone: Microphone) -> bool {
         let mut current = self.0.lock().unwrap();
-        if current.generation == generation {
+        let awaited = current.generation == generation;
+        if awaited {
             current.microphone = Some(microphone);
         }
+        awaited
     }
 }
 
@@ -111,7 +113,9 @@ pub async fn preview_microphone(app: AppHandle, microphone: Choice) -> Result<()
     let sink = Sink::new(sender, Input::Microphone, Arc::default());
     let opened_at = platform::clock();
     let opened = blocking(move || Microphone::open(microphone, sink)).await?;
-    captures.preview.keep(generation, opened);
+    if !captures.preview.keep(generation, opened) {
+        return Ok(());
+    }
     let app = app.clone();
     thread::spawn(move || {
         if let Err(error) = report_levels(&app, &messages, opened_at) {
