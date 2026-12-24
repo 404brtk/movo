@@ -1,4 +1,6 @@
 use super::*;
+use crate::capture::sink::{Input, Message, QUEUED_MESSAGES, Sound};
+use std::sync::Arc;
 
 const GRAPH: &str = r#"[
   {"id": 30, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
@@ -25,6 +27,18 @@ const GRAPH: &str = r#"[
     "application.process.binary": "electron", "application.process.id": 105}}},
   {"id": 40, "type": "PipeWire:Interface:Node", "info": {"state": "idle", "props": {
     "media.class": "Stream/Input/Audio", "node.name": "movo-capture-a"}}},
+  {"id": 41, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {
+    "media.class": "Audio/Source", "node.name": "alsa_input.usb",
+    "node.description": "USB Microphone", "node.nick": "USB"}}},
+  {"id": 42, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {
+    "media.class": "Audio/Source/Virtual", "node.name": "clean_input",
+    "node.description": "", "node.nick": "Clean"}}},
+  {"id": 43, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {
+    "media.class": "Audio/Source", "node.name": "bare_input"}}},
+  {"id": 44, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": {
+    "media.class": "Audio/Sink", "node.name": "speakers", "node.description": "Speakers"}}},
+  {"id": 45, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {
+    "media.class": "Audio/Source/Internal", "node.name": "bluez_input_internal"}}},
   {"id": 50, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {
     "node.id": 30, "audio.channel": "FL"}}},
   {"id": 51, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {
@@ -43,11 +57,17 @@ const GRAPH: &str = r#"[
     "output-node-id": 30, "output-port-id": 50, "input-node-id": 40, "input-port-id": 60}},
   {"id": 80, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
     "metadata": [{"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON",
-    "value": {"name": "speakers"}}]}
+    "value": {"name": "speakers"}},
+    {"subject": 0, "key": "default.audio.source", "type": "Spa:String:JSON",
+    "value": {"name": "DEFAULT_SOURCE"}}]}
 ]"#;
 
+fn objects_with_default_source(name: &str) -> Vec<Object> {
+    serde_json::from_str(&GRAPH.replace("DEFAULT_SOURCE", name)).unwrap()
+}
+
 fn objects() -> Vec<Object> {
-    serde_json::from_str(GRAPH).unwrap()
+    objects_with_default_source("alsa_input.usb")
 }
 
 #[test]
@@ -126,14 +146,132 @@ fn links_every_stream_of_the_application_to_matching_capture_channels_once() {
 }
 
 #[test]
-fn gives_up_linking_only_after_repeated_failures_in_a_row() {
+fn lists_physical_and_virtual_microphones_under_their_friendliest_name() {
+    let microphone = |id: &str, name: &str| Device {
+        id: id.into(),
+        name: name.into(),
+    };
+    assert_eq!(
+        listed_microphones(&objects()),
+        [
+            microphone("alsa_input.usb", "USB Microphone"),
+            microphone("clean_input", "Clean"),
+            microphone("bare_input", "bare_input"),
+        ]
+    );
+}
+
+#[test]
+fn opens_the_chosen_microphone_or_the_default_one_only_while_it_is_connected() {
+    let objects = objects();
+    let connected = |chosen| connected_microphone(&objects, chosen);
+    assert_eq!(connected(None), Some("alsa_input.usb"));
+    assert_eq!(connected(Some("clean_input")), Some("clean_input"));
+    assert_eq!(connected(Some("unplugged")), None);
+}
+
+#[test]
+fn never_takes_speakers_for_the_default_microphone() {
+    let speakers = objects_with_default_source("speakers");
+    assert_eq!(connected_microphone(&speakers, None), None);
+    assert_eq!(connected_microphone(&[], None), None);
+}
+
+fn assert_arguments(source: &Source, channels: &str, target: Option<&str>, properties: Value) {
+    let arguments = source.arguments();
+    let (before, after) = arguments.split_at(10);
+    let common = ["--record", "--format", "f32", "--latency", "20ms", "--rate"];
+    assert_eq!(before[..6], common);
+    assert_eq!(
+        before[6..],
+        ["48000", "--channels", channels, "--properties"]
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&after[0]).unwrap(),
+        properties
+    );
+    let end: Vec<_> = target.into_iter().flat_map(|id| ["--target", id]).collect();
+    assert_eq!(after[1..], [end, vec!["-"]].concat());
+}
+
+#[test]
+fn records_the_computer_in_stereo_from_the_default_output_or_from_linked_applications() {
+    let properties = |whole_system: bool| {
+        json!({
+            "node.name": "movo-capture-a",
+            "node.description": "movo capture",
+            "stream.capture.sink": whole_system,
+        })
+    };
+    let system = Source::computer(&Target::System, "movo-capture-a");
+    assert_arguments(&system, "2", None, properties(true));
+    let application = Source::computer(&Target::Application("a".into()), "movo-capture-a");
+    assert_arguments(&application, "2", Some("0"), properties(false));
+}
+
+#[test]
+fn records_a_microphone_in_mono_without_ever_moving_to_another_one() {
+    assert_arguments(
+        &Source::microphone("alsa_input.usb"),
+        "1",
+        Some("alsa_input.usb"),
+        json!({
+            "node.name": "movo-microphone",
+            "node.description": "movo microphone",
+            "node.dont-fallback": true,
+            "node.dont-move": true,
+            "node.dont-reconnect": true,
+        }),
+    );
+}
+
+struct Pieces(Vec<Vec<u8>>);
+
+impl Read for Pieces {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.0.is_empty() {
+            return Ok(0);
+        }
+        let piece = self.0.remove(0);
+        buffer[..piece.len()].copy_from_slice(&piece);
+        Ok(piece.len())
+    }
+}
+
+#[test]
+fn delivers_every_read_at_once_and_joins_split_frames() {
+    let bytes: Vec<u8> = [0.1f32, 0.2, 0.3, 0.4, 0.5, 0.6]
+        .iter()
+        .flat_map(|sample| sample.to_le_bytes())
+        .collect();
+    let pieces = [&bytes[..11], &bytes[11..15], &bytes[15..]].map(<[u8]>::to_vec);
+    let format = Format {
+        rate: RATE,
+        channels: 2,
+    };
+    let (sender, messages) = mpsc::sync_channel(QUEUED_MESSAGES);
+    let sink = Sink::new(sender, Input::Computer, Arc::default());
+    deliver(Pieces(pieces.into()), format, &sink).unwrap();
+    drop(sink);
+    let chunks: Vec<Vec<f32>> = messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::Heard(_, Sound::Chunk { samples, .. }) => Some(samples),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(chunks, [vec![0.1, 0.2], vec![0.3, 0.4, 0.5, 0.6]]);
+}
+
+#[test]
+fn gives_up_checking_only_after_repeated_failures_in_a_row() {
     let (_running, stopped) = mpsc::channel();
     let mut rounds = 0;
-    let result = keep_linking(
+    let result = keep_checking(
         || {
             rounds += 1;
-            if rounds == LINK_ATTEMPTS {
-                Ok(())
+            if rounds == GRAPH_ATTEMPTS {
+                Ok(ControlFlow::Continue(()))
             } else {
                 Err(format!("round {rounds}"))
             }
@@ -141,15 +279,34 @@ fn gives_up_linking_only_after_repeated_failures_in_a_row() {
         &stopped,
         Duration::ZERO,
     );
-    assert_eq!(result, Err(format!("round {}", 2 * LINK_ATTEMPTS)));
+    assert_eq!(result, Err(format!("round {}", 2 * GRAPH_ATTEMPTS)));
 }
 
 #[test]
-fn stops_linking_as_soon_as_the_capture_stops() {
-    let (stop_linking, stopped) = mpsc::channel::<()>();
-    drop(stop_linking);
+fn stops_checking_once_the_check_is_over() {
+    let (_running, stopped) = mpsc::channel();
     let mut rounds = 0;
-    let result = keep_linking(
+    let result = keep_checking(
+        || {
+            rounds += 1;
+            Ok(if rounds == 3 {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            })
+        },
+        &stopped,
+        Duration::ZERO,
+    );
+    assert_eq!((result, rounds), (Ok(()), 3));
+}
+
+#[test]
+fn stops_checking_as_soon_as_the_capture_stops() {
+    let (stop_checking, stopped) = mpsc::channel::<()>();
+    drop(stop_checking);
+    let mut rounds = 0;
+    let result = keep_checking(
         || {
             rounds += 1;
             Err("unlinked".into())
