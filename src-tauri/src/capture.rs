@@ -775,6 +775,9 @@ pub async fn discard_capture(app: AppHandle) -> Result<(), Value> {
 #[path = "../../tests/helpers/desktop/fake_stream.rs"]
 mod fake_stream;
 #[cfg(test)]
+#[path = "../../tests/integration/desktop/capture/hardware.rs"]
+mod hardware_tests;
+#[cfg(test)]
 #[path = "../../tests/integration/desktop/capture.rs"]
 mod recording_tests;
 #[cfg(test)]
