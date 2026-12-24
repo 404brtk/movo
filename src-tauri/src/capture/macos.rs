@@ -6,8 +6,8 @@ use super::{
 };
 pub use audio::clock;
 use audio::{
-    Callbacks, Event, Input, Listener, SYSTEM, checked, last, read, read_if_present, read_list,
-    read_text, translate,
+    Callbacks, Endpoint, Event, Input, Listener, SYSTEM, checked, last, read, read_if_present,
+    read_list, read_text, translate,
 };
 use objc2::{AnyThread, rc::Retained, runtime::AnyObject};
 use objc2_core_audio::{
@@ -42,7 +42,7 @@ use std::{
 };
 
 pub const SYSTEM_CAPTURE_HEARS_MOVO: bool = true;
-const PROCESS_CHECK: Duration = Duration::from_secs(1);
+const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
 fn executable(pid: i32) -> Option<PathBuf> {
     let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
@@ -327,19 +327,23 @@ impl Drop for Aggregate {
     }
 }
 
+fn default_output() -> Result<Option<Endpoint>, String> {
+    Endpoint::of(read(SYSTEM, kAudioHardwarePropertyDefaultOutputDevice)?)
+}
+
 struct Session {
     _input: Input,
     _aggregate: Aggregate,
     tap: Tap,
-    _listener: Listener,
+    output: Endpoint,
+    _listeners: Vec<Listener>,
 }
 
 impl Session {
     fn open(target: &Target, callbacks: &Callbacks) -> Result<Self, String> {
-        let listener =
-            Listener::register(SYSTEM, kAudioHardwarePropertyDefaultOutputDevice, callbacks)?;
-        let output = read(SYSTEM, kAudioHardwarePropertyDefaultOutputDevice)?;
-        let uid = read_text(output, kAudioDevicePropertyDeviceUID)?
+        let output = default_output()?.ok_or("There is no output device.")?;
+        let listeners = output.listen(kAudioHardwarePropertyDefaultOutputDevice, callbacks)?;
+        let uid = read_text(output.device, kAudioDevicePropertyDeviceUID)?
             .ok_or("The output device has no identifier.")?;
         let tap = create_tap(target)?;
         let aggregate = Aggregate::create(uid, tap.uid.clone())?;
@@ -354,8 +358,14 @@ impl Session {
             _input: input,
             _aggregate: aggregate,
             tap,
-            _listener: listener,
+            output,
+            _listeners: listeners,
         })
+    }
+
+    fn outdated(&self, target: &Target) -> Result<bool, String> {
+        let output_changed = default_output()?.is_some_and(|output| output != self.output);
+        Ok(output_changed || self.gained_processes(target)?)
     }
 
     fn gained_processes(&self, target: &Target) -> Result<bool, String> {
@@ -385,12 +395,11 @@ impl Capture {
 
     fn follow(mut self, events: &Receiver<Event>) -> Result<(), String> {
         loop {
-            let outdated = match events.recv_timeout(PROCESS_CHECK) {
-                Ok(Event::Changed) => true,
+            match events.recv_timeout(CHECK_INTERVAL) {
+                Ok(Event::Changed) | Err(RecvTimeoutError::Timeout) => {}
                 Ok(Event::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
-                Err(RecvTimeoutError::Timeout) => self.session.gained_processes(&self.target)?,
-            };
-            if outdated {
+            }
+            if self.session.outdated(&self.target)? {
                 drop(self.session);
                 self.callbacks.sink.interrupted()?;
                 self.session = Session::open(&self.target, &self.callbacks)?;

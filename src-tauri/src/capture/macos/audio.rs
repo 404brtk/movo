@@ -9,7 +9,8 @@ use objc2_core_audio::{
     AudioDeviceIOProcID, AudioDeviceStart, AudioDeviceStop, AudioGetCurrentHostTime,
     AudioObjectAddPropertyListenerBlock, AudioObjectGetPropertyData,
     AudioObjectGetPropertyDataSize, AudioObjectID, AudioObjectPropertyAddress,
-    AudioObjectRemovePropertyListenerBlock, kAudioHardwareBadObjectError,
+    AudioObjectRemovePropertyListenerBlock, kAudioDevicePropertyDeviceIsAlive,
+    kAudioDevicePropertyNominalSampleRate, kAudioHardwareBadObjectError,
     kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
 };
 use objc2_core_audio_types::{AudioBuffer, AudioBufferList, AudioTimeStamp, AudioTimeStampFlags};
@@ -355,6 +356,40 @@ impl Drop for Listener {
                 RcBlock::as_ptr(&self.block),
             );
         }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Endpoint {
+    pub device: AudioObjectID,
+    pub rate: u32,
+}
+
+impl Endpoint {
+    pub(super) fn of(device: AudioObjectID) -> Result<Option<Self>, String> {
+        let alive = read_if_present::<u32>(device, kAudioDevicePropertyDeviceIsAlive)?;
+        let rate = read_if_present::<f64>(device, kAudioDevicePropertyNominalSampleRate)?;
+        Ok(rate
+            .filter(|_| alive.is_some_and(|alive| alive != 0))
+            .map(|rate| Self {
+                device,
+                rate: rate.round() as u32,
+            }))
+    }
+
+    pub(super) fn listen(
+        self,
+        default_device: u32,
+        callbacks: &Callbacks,
+    ) -> Result<Vec<Listener>, String> {
+        [
+            (SYSTEM, default_device),
+            (self.device, kAudioDevicePropertyDeviceIsAlive),
+            (self.device, kAudioDevicePropertyNominalSampleRate),
+        ]
+        .into_iter()
+        .map(|(object, selector)| Listener::register(object, selector, callbacks))
+        .collect()
     }
 }
 
