@@ -1,0 +1,24 @@
+name: Website
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Rebuild website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Trigger the Cloudflare build
+        env:
+          DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+        run: |
+          if [[ -z "$DEPLOY_HOOK" ]]; then
+            echo "::error::Add the CLOUDFLARE_DEPLOY_HOOK secret to rebuild the website."
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 3 --max-time 30 --output /dev/null --request POST "$DEPLOY_HOOK"
