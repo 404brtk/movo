@@ -4,5 +4,7 @@
 <dict>
   <key>NSAudioCaptureUsageDescription</key>
   <string>movo records the sound an app plays when you start an audio capture and saves it to your library.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>movo shows the level of the microphone you choose for an audio capture, records it when the capture starts and saves it to your library.</string>
 </dict>
 </plist>
