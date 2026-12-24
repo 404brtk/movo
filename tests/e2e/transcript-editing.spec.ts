@@ -205,10 +205,11 @@ test("previews and applies find and replace, then undoes and restores versions",
     /^Transcription result/u,
   ]);
   await versions.first().getByRole("button", { name: "Show changes" }).click();
-  await page
-    .getByRole("button", { name: /^Jump to / })
-    .last()
-    .click();
+  const jump = page.getByRole("button", { name: /^Jump to / }).last();
+  await jump.click();
+  await expect(page.getByRole("list", { name: "Transcript versions" })).toBeVisible();
+  await page.setViewportSize({ width: 800, height: 720 });
+  await jump.click();
   await expect(page.getByRole("list", { name: "Transcript versions" })).toBeHidden();
   await expect(passages(page).last()).toContainText("Kubernetes still keeps working.");
 });

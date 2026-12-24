@@ -6,6 +6,7 @@
   "emptyLibrary": "Your library is empty. Import or download a recording first.",
   "transcriptNeeded": "Transcribe a recording to ask across your library",
   "title": "Ask",
+  "panel": "Side panel",
   "introduction": "Questions across everything you have transcribed. Answers come back with the recordings and moments they are from.",
   "connectIntroduction": "Questions across everything you have transcribed. Connect a local model or API key to get started — you can switch in any chat, or later in Settings.",
   "suggestions": "Suggestions",

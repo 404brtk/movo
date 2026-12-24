@@ -2,7 +2,9 @@ import { contentViewport, scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { desktop, rejection } from "../helpers/desktop.ts";
+import { timedWords } from "../helpers/timed-words.ts";
 
 const recordingFrom = (application: string) => ({
   state: "recording",
@@ -679,6 +681,64 @@ test("replaces the browser menu with text commands in fields and selected text",
     "aria-disabled",
     "true",
   );
+});
+
+test("keeps the window buttons uncovered while a side panel is open at any window size", async ({
+  page,
+  request,
+}) => {
+  const uploaded = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+    headers: { "x-file-name": `${randomUUID()}.wav` },
+  });
+  const media: { id: string } = await uploaded.json();
+  const job: TranscriptionJob = {
+    mediaId: media.id,
+    modelId: "parakeet-ultra-q8",
+    speakerModelId: null,
+    resultSpeakerModelId: null,
+    status: "completed",
+    phase: "finished",
+    phaseProgress: null,
+    transcript: { language: "en", words: timedWords(0, 1500, "Anna presents the numbers.") },
+    revision: 0,
+    resultRevision: 0,
+    device: null,
+    speakerDevice: null,
+    resultDevice: null,
+    resultSpeakerDevice: null,
+    error: null,
+    cleanupError: null,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+    route.fulfill({ json: job }),
+  );
+  const bridge = await desktop(page, { "plugin:window|close": () => undefined }, "controls");
+  const closeWindow = page.getByRole("button", { name: "Close", exact: true });
+  const panels = [
+    { button: "History", panel: "History" },
+    { button: "Ask", panel: "Ask about this recording" },
+  ];
+
+  await page.goto(`/media/${media.id}`);
+  for (const [index, width] of [1180, 480].entries()) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const { button, panel } of panels) {
+      const opened = page.getByRole("complementary", { name: panel });
+      await page.getByRole("button", { name: button, exact: true }).click();
+      await expect(opened).toBeVisible();
+      const header = await page.getByRole("banner").boundingBox();
+      expect((await opened.boundingBox())?.y).toBeGreaterThanOrEqual(
+        (header?.y ?? 0) + (header?.height ?? Infinity),
+      );
+      await closeWindow.click();
+      await opened.getByRole("button", { name: /^Close/u }).click();
+      await expect(opened).toHaveCount(0);
+    }
+    expect(bridge.callsFor("plugin:window|close")).toHaveLength((index + 1) * panels.length);
+  }
 });
 
 const pixel =

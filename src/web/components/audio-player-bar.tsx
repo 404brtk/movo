@@ -59,7 +59,7 @@ export function AudioPlayerBar({
     <section
       aria-label={t("player")}
       className={cn(
-        "fixed bottom-6 left-[calc((100%-var(--ask-inset,0px))/2)] z-40 flex w-[680px] max-w-[calc(100%-var(--ask-inset,0px)-2rem)] -translate-x-1/2 items-center gap-3 py-2 pr-4 pl-2 transition-[left,max-width] duration-260 ease-move motion-reduce:transition-none",
+        "fixed bottom-6 left-[calc((100%-var(--panel-inset,0px))/2)] z-40 flex w-[680px] max-w-[calc(100%-var(--panel-inset,0px)-2rem)] -translate-x-1/2 items-center gap-3 py-2 pr-4 pl-2 transition-[left,max-width] duration-260 ease-move motion-reduce:transition-none",
         floatingSurfaceClassName,
         className,
       )}

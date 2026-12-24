@@ -57,27 +57,34 @@ export function bindContentScroll(area: HTMLDivElement | null) {
   };
 }
 
+const isSidePanel = (target: EventTarget | null) =>
+  target instanceof Element && Boolean(target.closest("[data-side-panel]"));
+
 export function onManualContentScroll(stop: () => void) {
   const viewport = contentViewport();
   const area = viewport.parentElement;
   if (!area) throw new Error("Missing scroll area");
   const stopOnWheel = (event: WheelEvent) => {
-    if (!event.ctrlKey) stop();
+    if (!event.ctrlKey && !isSidePanel(event.target)) stop();
+  };
+  const stopOnTouch = (event: TouchEvent) => {
+    if (!isSidePanel(event.target)) stop();
   };
   const stopOnKey = (event: KeyboardEvent) => {
     if (viewport.contains(document.activeElement) && scrollsPage(event)) stop();
   };
   const stopOnScrollGesture = (event: PointerEvent) => {
+    if (isSidePanel(event.target)) return;
     if (event.button === middleButton || (event.button === 0 && isContentScrollbar(event.target)))
       stop();
   };
   area.addEventListener("wheel", stopOnWheel, { passive: true });
-  area.addEventListener("touchmove", stop, { passive: true });
+  area.addEventListener("touchmove", stopOnTouch, { passive: true });
   window.addEventListener("keydown", stopOnKey);
   area.addEventListener("pointerdown", stopOnScrollGesture);
   return () => {
     area.removeEventListener("wheel", stopOnWheel);
-    area.removeEventListener("touchmove", stop);
+    area.removeEventListener("touchmove", stopOnTouch);
     window.removeEventListener("keydown", stopOnKey);
     area.removeEventListener("pointerdown", stopOnScrollGesture);
   };

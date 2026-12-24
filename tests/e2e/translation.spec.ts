@@ -288,4 +288,24 @@ test("keeps the language menu and offers a retry when a translation fails to loa
   await languageMenu(page).click();
   await page.getByRole("menuitemradio", { name: /^Polish/u }).click();
   await expect(panel.getByText("Dzień dobry wszystkim.", { exact: true })).toBeVisible();
+
+  failing = false;
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((open) => {
+    release = open;
+  });
+  await page.route("**/api/media/*/translations/en", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.setViewportSize({ width: 480, height: 800 });
+  await page.goto(`${recording.url}?language=en`);
+  await panel.getByRole("button", { name: "Ask", exact: true }).click();
+  const ask = page.getByRole("complementary", { name: "Ask about this recording" });
+  await ask.getByRole("button", { name: "History", exact: true }).click();
+  const history = page.getByRole("complementary", { name: "History" });
+  await expect(history.getByText("Loading history…")).toBeVisible();
+  await expect(history.getByRole("button", { name: "Close history" })).toBeVisible();
+  release?.();
+  await expect(history.getByRole("list", { name: "Transcript versions" })).toBeVisible();
 });

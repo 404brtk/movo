@@ -16,7 +16,7 @@ export function ChapterSheetContent({
 }) {
   const { t } = useTranslation("recording");
   return (
-    <SheetContent side="bottom" aria-label={t("chapters")} className="pt-2">
+    <SheetContent aria-label={t("chapters")} className="pt-2">
       <span aria-hidden="true" className="mx-auto mb-3 h-1 w-9 shrink-0 rounded-full bg-border" />
       <ChapterList context={context} variant="sheet" onPicked={onPicked} />
     </SheetContent>
