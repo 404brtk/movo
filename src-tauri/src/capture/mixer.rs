@@ -1,8 +1,8 @@
 use super::{
-    echo::{EchoRemoval, FRAME, LEAD_FRAMES},
     platform,
     sink::{Input, Message, Sound},
     track::{RATE, Track},
+    voice::{FRAME, LEAD_FRAMES, VoiceProcessing},
 };
 use serde::Serialize;
 use std::{
@@ -100,7 +100,7 @@ impl Mute {
 pub struct Mixer {
     computer: Option<Track>,
     microphone: Option<Track>,
-    echo: Option<EchoRemoval>,
+    voice: Option<VoiceProcessing>,
     mute: Mute,
     meters: Arc<Meters>,
     origin: Option<Duration>,
@@ -111,11 +111,15 @@ pub struct Mixer {
 impl Mixer {
     pub fn new(meters: Arc<Meters>) -> Self {
         let layout = meters.layout;
-        let echo = (layout == Layout::ComputerAndMicrophone).then(EchoRemoval::new);
+        let voice = match layout {
+            Layout::Computer => None,
+            Layout::Microphone => Some(VoiceProcessing::new(false)),
+            Layout::ComputerAndMicrophone => Some(VoiceProcessing::new(true)),
+        };
         Self {
             computer: (layout != Layout::Microphone).then(|| Track::new(2)),
             microphone: (layout != Layout::Computer).then(|| Track::new(1)),
-            echo,
+            voice,
             mute: Mute::default(),
             meters,
             origin: None,
@@ -160,7 +164,7 @@ impl Mixer {
     }
 
     fn reached(&self) -> i64 {
-        let lead = if self.echo.is_some() { LEAD } else { 0 };
+        let lead = if self.voice.is_some() { LEAD } else { 0 };
         let computer = self.computer.iter().map(|track| track.end() - lead);
         let microphone = self.microphone.iter().map(Track::end);
         computer.chain(microphone).min().unwrap_or(0)
@@ -207,16 +211,20 @@ impl Mixer {
         if let Some(track) = &self.microphone {
             track.copy_from(self.position, &mut microphone);
         }
-        if let (Some(echo), Some(reference)) = (&mut self.echo, &self.computer) {
-            let mut ahead = [0.0; 2 * FRAME];
-            if self.position == 0 {
-                for start in (0..LEAD).step_by(FRAME) {
-                    reference.copy_from(start, &mut ahead);
-                    echo.clean(&ahead, &mut [0.0; FRAME]);
+        if let Some(voice) = &mut self.voice {
+            if let Some(reference) = &self.computer {
+                let mut ahead = [0.0; 2 * FRAME];
+                if self.position == 0 {
+                    for start in (0..LEAD).step_by(FRAME) {
+                        reference.copy_from(start, &mut ahead);
+                        voice.expect_echo_of(&ahead);
+                        voice.clean(&mut [0.0; FRAME]);
+                    }
                 }
+                reference.copy_from(self.position + LEAD, &mut ahead);
+                voice.expect_echo_of(&ahead);
             }
-            reference.copy_from(self.position + LEAD, &mut ahead);
-            echo.clean(&ahead, &mut microphone);
+            voice.clean(&mut microphone);
         }
         if self.mute.covers_delayed_frame_until(next) {
             microphone.fill(0.0);

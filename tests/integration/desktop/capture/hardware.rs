@@ -211,8 +211,8 @@ fn removes_the_echo_when_only_the_computer_talks() {
         "echo",
         &[
             format!("Computer sound: {played:.1} dBFS"),
-            format!("Microphone before echo removal: {heard:.1} dBFS"),
-            format!("Microphone after echo removal: {left:.1} dBFS"),
+            format!("Microphone without echo removal: {heard:.1} dBFS"),
+            format!("Microphone with echo removal: {left:.1} dBFS"),
             format!("Removed: {removed:.1} dB, at least 25 dB is needed"),
         ],
     );
@@ -249,8 +249,8 @@ fn records_the_text_read_over_the_computer() {
     report(
         "reading-over-computer",
         &[
-            format!("Microphone before echo removal: {heard:.1} dBFS"),
-            format!("Microphone after echo removal: {kept:.1} dBFS"),
+            format!("Microphone without echo removal: {heard:.1} dBFS"),
+            format!("Microphone with echo removal: {kept:.1} dBFS"),
         ],
     );
     assert!(kept > SILENCE_DB, "The microphone heard nothing.");

@@ -26,9 +26,10 @@ fn cleaned(computer: &[f32], microphone: &[f32]) -> Vec<f32> {
         }
         frame
     };
-    let mut echo = EchoRemoval::new();
+    let mut voice = VoiceProcessing::new(true);
     for start in (0..LEAD).step_by(FRAME) {
-        echo.clean(&reference(start), &mut [0.0; FRAME]);
+        voice.expect_echo_of(&reference(start));
+        voice.clean(&mut [0.0; FRAME]);
     }
     microphone
         .as_chunks::<FRAME>()
@@ -37,7 +38,8 @@ fn cleaned(computer: &[f32], microphone: &[f32]) -> Vec<f32> {
         .enumerate()
         .flat_map(|(index, frame)| {
             let mut frame = *frame;
-            echo.clean(&reference(index * FRAME + LEAD), &mut frame);
+            voice.expect_echo_of(&reference(index * FRAME + LEAD));
+            voice.clean(&mut frame);
             frame
         })
         .collect()
@@ -97,4 +99,23 @@ fn delays_the_microphone_by_less_than_one_frame() {
         .max_by(|a, b| similarity(*a).total_cmp(&similarity(*b)))
         .unwrap();
     assert!(delay < FRAME, "{delay} samples");
+}
+
+#[test]
+fn raises_a_quiet_voice_and_leaves_room_above_a_loud_one() {
+    let voice = speech(7, 24_000);
+    let settled = 3 * RATE as usize..;
+    let heard_at = |gain: f32| {
+        let heard: Vec<f32> = voice.iter().map(|sample| sample * gain).collect();
+        let cleaned = cleaned(&vec![0.0; FRAMES], &heard);
+        (
+            heard[settled.clone()].to_vec(),
+            cleaned[settled.clone()].to_vec(),
+        )
+    };
+    let (quiet, raised) = heard_at(0.03);
+    let change = decibels(&raised) - decibels(&quiet);
+    assert!(change > 10.0, "{change} dB");
+    let (_, loud) = heard_at(3.0);
+    assert!(crate::capture::mixer::peak(&loud) <= 1.0);
 }

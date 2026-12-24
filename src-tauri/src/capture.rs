@@ -1,4 +1,3 @@
-mod echo;
 mod encoder;
 mod icons;
 pub mod microphone;
@@ -10,6 +9,7 @@ mod platform;
 pub mod preview;
 mod sink;
 mod track;
+mod voice;
 
 use crate::{capture_panel, capture_tray, notifications, service::Service};
 use encoder::Encoder;
