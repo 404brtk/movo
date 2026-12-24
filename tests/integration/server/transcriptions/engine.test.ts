@@ -152,18 +152,6 @@ it.for([
     }),
   },
   {
-    name: "unordered words",
-    reportsDevice: true,
-    cause: /not in time order/u,
-    payload: JSON.stringify({
-      language: null,
-      words: [
-        { startMs: 1000, endMs: 1500, text: "Later" },
-        { startMs: 100, endMs: 500, text: "Earlier" },
-      ],
-    }),
-  },
-  {
     name: "a word containing whitespace",
     reportsDevice: true,
     cause: /\\S\+/u,

@@ -27,7 +27,7 @@ describe("joining the microphone with the computer sound", () => {
     expect(joined).toMatchObject({ self: 1, others: 2 });
   });
 
-  it("keeps what people say at the same time together instead of mixing their words", () => {
+  it("keeps what people say at the same time together and at the time they said it", () => {
     const joined = joinMicrophone(
       transcript([0, 400, "We"], [400, 800, "should"], [800, 1200, "go."], [1900, 2300, "Now."]),
       transcript([300, 600, "Yes,"], [600, 1000, "sure."]),
@@ -37,8 +37,8 @@ describe("joining the microphone with the computer sound", () => {
       [0, 400],
       [400, 800],
       [800, 1200],
-      [800, 800],
-      [800, 1000],
+      [300, 600],
+      [600, 1000],
       [1900, 2300],
     ]);
   });

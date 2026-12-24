@@ -58,20 +58,19 @@ function retimedReplacement(
       inserted: removed.map((word, index) => ({ ...word, text: texts[index] ?? word.text })),
     };
   const next = words[firstWord + removedCount];
-  const latestStartMs = next?.startMs ?? Number.POSITIVE_INFINITY;
+  const speaker =
+    removed[0]?.speaker ?? passageSpeaker ?? words[firstWord - 1]?.speaker ?? next?.speaker;
+  const latestStartMs = next && next.speaker === speaker ? next.startMs : Number.POSITIVE_INFINITY;
   const startMs = Math.min(
     removed[0]?.startMs ?? words[firstWord - 1]?.endMs ?? next?.startMs ?? 0,
     latestStartMs,
   );
   const endMs = removed.reduce(
     (latest, word) => Math.max(latest, word.endMs),
-    removed.length > 0 ? startMs : (next?.startMs ?? startMs),
+    removed.length > 0 ? startMs : Math.max(startMs, next?.startMs ?? 0),
   );
   const characters = texts.reduce((total, text) => total + text.length, 0);
   const at = (offset: number) => Math.round(startMs + ((endMs - startMs) * offset) / characters);
-  const speaker = spokenBy(
-    removed[0]?.speaker ?? passageSpeaker ?? words[firstWord - 1]?.speaker ?? next?.speaker,
-  );
   let offset = 0;
   return {
     firstWord,
@@ -79,7 +78,7 @@ function retimedReplacement(
     inserted: texts.map((text) => {
       const wordStartMs = Math.min(at(offset), latestStartMs);
       offset += text.length;
-      return { startMs: wordStartMs, endMs: at(offset), text, ...speaker };
+      return { startMs: wordStartMs, endMs: at(offset), text, ...spokenBy(speaker) };
     }),
   };
 }

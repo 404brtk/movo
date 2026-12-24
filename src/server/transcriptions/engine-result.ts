@@ -19,5 +19,7 @@ export function readEngineTranscript(result: TranscriptionResult) {
   });
   if (heardSpeech && transcript.words.length === 0)
     throw new Error("The engine returned text without timestamped words.");
+  if (transcript.words.some((word, at) => word.startMs < (transcript.words[at - 1]?.startMs ?? 0)))
+    throw new Error("The engine returned words out of time order.");
   return transcript;
 }

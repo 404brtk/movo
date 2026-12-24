@@ -46,7 +46,6 @@ export function joinMicrophone(computer: Transcript, microphone: Transcript): Tr
   if (microphone.words.length === 0) return computer;
   if (computer.words.length === 0) return microphone;
   const identified = computer.words.some((word) => word.speaker !== undefined);
-  let latestStartMs = 0;
   return {
     language: computer.language ?? microphone.language,
     words: [
@@ -54,11 +53,7 @@ export function joinMicrophone(computer: Transcript, microphone: Transcript): Tr
       ...utterances(spokenBy(microphone.words, self)),
     ]
       .toSorted((first, second) => first.startMs - second.startMs)
-      .flatMap(({ words }) => words)
-      .map((word) => {
-        latestStartMs = Math.max(latestStartMs, word.startMs);
-        return { ...word, startMs: latestStartMs, endMs: Math.max(latestStartMs, word.endMs) };
-      }),
+      .flatMap(({ words }) => words),
     self,
     ...(identified ? {} : { others }),
   };
