@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { formatMoment } from "../../shared/chapters.ts";
 import type { ChangePlace } from "../../shared/contracts/transcriptions.ts";
-import { speakerLabel as unnamedSpeakerLabel } from "../lib/speaker-labels.ts";
 import { changePlacesOptions, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { MomentLink } from "./ask-markdown.tsx";
@@ -72,13 +71,13 @@ export function PlaceLine({
   place,
   mediaId,
   onSeek,
-  speakerLabel = unnamedSpeakerLabel,
+  speakerLabel,
   className,
 }: {
   place: ChangePlace;
   mediaId: string;
   onSeek?: ((milliseconds: number) => void) | undefined;
-  speakerLabel?: SpeakerLabel | undefined;
+  speakerLabel: SpeakerLabel;
   className?: string;
 }) {
   return (
@@ -102,13 +101,13 @@ export function ChangePlaces({
   version,
   revision,
   onSeek,
-  speakerLabel = unnamedSpeakerLabel,
+  speakerLabel,
   className,
 }: {
   version: TranscriptVersion;
   revision: number;
   onSeek?: ((milliseconds: number) => void) | undefined;
-  speakerLabel?: SpeakerLabel | undefined;
+  speakerLabel: SpeakerLabel;
   className?: string;
 }) {
   const { t } = useTranslation("transcript");

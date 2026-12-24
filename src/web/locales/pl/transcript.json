@@ -48,7 +48,7 @@
   "savePassage": "Zapisz fragment",
   "nameSpeaker": "Nazwij mówcę",
   "name": "Nazwa",
-  "nameHint": "Nazwa będzie widoczna w całej transkrypcji. Pozostaw puste pole, aby użyć numeru.",
+  "nameHint": "Nazwa będzie widoczna w całej transkrypcji. Pozostaw puste pole, aby użyć nazwy „{{speaker}}”.",
   "saveName": "Zapisz nazwę",
   "speakerOptions": "{{label}}, opcje mówcy",
   "renameSpeaker": "Zmień nazwę mówcy…",

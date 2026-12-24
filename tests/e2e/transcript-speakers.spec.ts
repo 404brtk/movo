@@ -10,15 +10,19 @@ import { createApp } from "../../src/server/http/app.ts";
 import { createMediaTools } from "../../src/server/media-tools/tools.ts";
 import { createModels } from "../../src/server/models/models.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
-import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
+import type { Transcript, TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 const spoken = (speaker: number, startMs: number, endMs: number, text: string) =>
   timedWords(startMs, endMs, text).map((word) => ({ ...word, speaker }));
 
-const test = base.extend<{ recording: { origin: string; mediaId: string; url: string } }>({
-  recording: async ({ request }, use) => {
+const test = base.extend<{
+  microphone: Pick<Transcript, "self" | "others">;
+  recording: { origin: string; mediaId: string; url: string };
+}>({
+  microphone: [{}, { option: true }],
+  recording: async ({ request, microphone }, use) => {
     const directory = await mkdtemp(join(tmpdir(), "movo-browser-speakers-"));
     try {
       await Effect.runPromise(
@@ -41,6 +45,7 @@ const test = base.extend<{ recording: { origin: string; mediaId: string; url: st
                       ...spoken(2, 1000, 1900, "Thanks for having me."),
                       ...spoken(1, 2000, 2900, "Let us begin."),
                     ],
+                    ...microphone,
                   };
                 }),
             });
@@ -153,6 +158,75 @@ test("labels unnamed speakers in Polish on screen, in a copy and in an export", 
     .getByRole("menuitem", { name: /TXT/u })
     .evaluate((link: HTMLAnchorElement) => link.href);
   expect(await (await request.get(url)).text()).toBe(expected);
+});
+
+test.describe("a recording with a microphone", () => {
+  test.use({ microphone: { self: 1, others: 2 } });
+
+  test("labels its owner You and everyone else Others wherever speakers are shown", async ({
+    page,
+  }) => {
+    const panel = transcription(page);
+    await expect(speakerHeadings(page)).toHaveText(["You", "Others", "You"]);
+
+    await speakerHeadings(page).first().click();
+    await page.getByRole("menuitem", { name: "Name speaker…" }).click();
+    const naming = page.getByRole("dialog", { name: "Speaker name: You" });
+    await expect(naming.getByRole("textbox")).toHaveAttribute("placeholder", "You");
+    await expect(naming.getByText("Leave it empty to use “You”.")).toBeVisible();
+    await naming.getByRole("textbox").fill("Ann");
+    await page.keyboard.press("Enter");
+    await expect(speakerHeadings(page)).toHaveText(["Ann", "Others", "Ann"]);
+    await speakerHeadings(page).first().click();
+    await page.getByRole("menuitem", { name: "Rename speaker…" }).click();
+    await page.getByRole("dialog", { name: "Speaker name: Ann" }).getByRole("textbox").fill("");
+    await page.keyboard.press("Enter");
+    await expect(speakerHeadings(page)).toHaveText(["You", "Others", "You"]);
+
+    await speakerHeadings(page).nth(1).click();
+    await page.getByRole("menuitem", { name: "Merge into" }).click();
+    await page.getByRole("menuitem", { name: "You", exact: true }).click();
+    await expect(speakerHeadings(page)).toHaveText(["You"]);
+    await panel.getByRole("button", { name: "History" }).click();
+    const versions = page.getByRole("list", { name: "Transcript versions" }).getByRole("listitem");
+    await versions.first().getByRole("button", { name: "Show changes" }).click();
+    await expect(
+      versions.first().getByRole("list", { name: "Changed places" }).getByRole("listitem"),
+    ).toHaveText([/^0:01Others → You: \S/u]);
+    await versions
+      .last()
+      .getByRole("button", { name: /^Restore/u })
+      .click();
+    await page.getByRole("button", { name: "Close history" }).click();
+    await expect(speakerHeadings(page)).toHaveText(["You", "Others", "You"]);
+
+    await panel.getByRole("button", { name: "Speakers", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Others" }).click();
+    await page.keyboard.press("Escape");
+    await expect(panel.getByRole("button", { name: "Copy passages by Others" })).toBeVisible();
+    await expect(passages(page).first()).toHaveText(/^You · 1 passage/u);
+  });
+
+  test("uses the Polish labels in the transcript, its filter and the name dialog", async ({
+    page,
+  }) => {
+    await page.evaluate(() => localStorage.setItem("movo.language", "pl"));
+    await page.reload();
+    await expect(page.getByRole("button", { name: /, opcje mówcy$/u })).toHaveText([
+      "Ty",
+      "Rozmówcy",
+      "Ty",
+    ]);
+    await page.getByRole("button", { name: "Ty, opcje mówcy" }).first().click();
+    await page.getByRole("menuitem", { name: "Nazwij mówcę…" }).click();
+    const naming = page.getByRole("dialog", { name: "Nazwa mówcy: Ty" });
+    await expect(naming.getByText("aby użyć nazwy „Ty”.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Mówcy", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Rozmówcy" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Kopiuj fragmenty (Rozmówcy)" })).toBeVisible();
+  });
 });
 
 test("remembers which details to include when copying and exporting the transcript", async ({

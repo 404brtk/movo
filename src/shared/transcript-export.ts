@@ -7,7 +7,7 @@ import {
   type TranscriptExportOptions,
 } from "./contracts/transcriptions.ts";
 import { transcriptPassages, type TranscriptPassage } from "./transcript-passages.ts";
-import { transcriptSpeakers } from "./transcript-speakers.ts";
+import { type SpeakerLabelStyle, transcriptSpeakers } from "./transcript-speakers.ts";
 
 type LabeledPassage = {
   passage: TranscriptPassage;
@@ -23,7 +23,7 @@ interface TranscriptTextOptions extends TranscriptExportOptions {
 export function labeledPassages(
   transcript: Transcript,
   placement: SpeakerNamePlacement = "turn",
-  labels?: InterfaceLanguage,
+  labels?: SpeakerLabelStyle,
 ) {
   const speakers = transcriptSpeakers(transcript, labels);
   return transcriptPassages(transcript.words).map((passage, index, passages): LabeledPassage => {

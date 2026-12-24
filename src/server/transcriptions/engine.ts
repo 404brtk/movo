@@ -15,12 +15,45 @@ import { transcriptionModel } from "../models/catalog.ts";
 import type { Models } from "../models/models.ts";
 import { runCommand } from "../process/command.ts";
 import type { TranscriptionReport, TranscriptionRequest } from "./jobs.ts";
+import { preparedSampleRate } from "./prepared-audio.ts";
 import { SpeakerDiarizer } from "./speaker-diarization.ts";
 
 const EnginePhase = Schema.Literals(["loading", "transcribing", "speakers"]);
 
 const readDevice = (line: string, prefix: string) =>
   Schema.decodeUnknownSync(TranscriptionDevice)(JSON.parse(line.slice(prefix.length)));
+
+const microphoneTrackName = "movo microphone";
+const AudioTracks = Schema.fromJsonString(
+  Schema.Struct({
+    streams: Schema.Array(
+      Schema.Struct({
+        index: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+        tags: Schema.optional(Schema.Struct({ handler_name: Schema.optional(Schema.String) })),
+      }),
+    ),
+  }),
+);
+
+const preparedTrack = (track: string, path: string) => [
+  "-map",
+  track,
+  "-vn",
+  "-sn",
+  "-dn",
+  "-ac",
+  "1",
+  "-ar",
+  String(preparedSampleRate),
+  "-c:a",
+  "pcm_f32le",
+  "-f",
+  "f32le",
+  path,
+];
+
+const preparationFailed = (cause: unknown) =>
+  MediaError.fromCode("unsupported", "audioPreparation", cause);
 
 const missingFile = () => MediaError.fromCode("unavailable", "modelFile");
 
@@ -32,11 +65,12 @@ export function createTranscriptionEngine(
   const transcriber = () =>
     Effect.all({
       ffmpeg: tools.resolve("ffmpeg"),
+      ffprobe: tools.resolve("ffprobe"),
       model: models.resolve(transcriptionModel.id),
     }).pipe(
-      Effect.flatMap(({ ffmpeg, model }) =>
+      Effect.flatMap(({ model, ...executables }) =>
         model.transcription
-          ? Effect.succeed({ ffmpeg, modelPath: model.transcription })
+          ? Effect.succeed({ ...executables, modelPath: model.transcription })
           : Effect.fail(missingFile()),
       ),
     );
@@ -52,6 +86,29 @@ export function createTranscriptionEngine(
             }),
           ),
         );
+  const findMicrophoneTrack = (ffprobe: string, path: string) =>
+    run(
+      ffprobe,
+      [
+        "-v",
+        "error",
+        ...localMediaOptions,
+        "-select_streams",
+        "a",
+        "-show_entries",
+        "stream=index:stream_tags=handler_name",
+        "-of",
+        "json",
+        path,
+      ],
+      { timeoutMs: 15_000 },
+    ).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(AudioTracks)),
+      Effect.map(({ streams }) =>
+        streams.find(({ tags }) => tags?.handler_name === microphoneTrackName),
+      ),
+      Effect.mapError(preparationFailed),
+    );
   return {
     check: (speakerModelId: SpeakerModelId | null) =>
       Effect.all([transcriber(), diarizer(speakerModelId)]).pipe(Effect.asVoid),
@@ -60,11 +117,13 @@ export function createTranscriptionEngine(
       report: TranscriptionReport,
     ) =>
       Effect.gen(function* () {
-        const { ffmpeg, modelPath } = yield* transcriber();
+        const { ffmpeg, ffprobe, modelPath } = yield* transcriber();
         const speakers = yield* diarizer(speakerModelId);
         const pcm = join(directory, "audio.f32");
+        const microphonePcm = join(directory, "microphone.f32");
         const resultPath = join(directory, "result.json");
         report.phase("preparing");
+        const microphoneTrack = yield* findMicrophoneTrack(ffprobe, path);
         yield* run(
           ffmpeg,
           [
@@ -76,25 +135,11 @@ export function createTranscriptionEngine(
             ...localMediaOptions,
             "-i",
             path,
-            "-map",
-            "0:a:0",
-            "-vn",
-            "-sn",
-            "-dn",
-            "-ac",
-            "1",
-            "-ar",
-            "16000",
-            "-c:a",
-            "pcm_f32le",
-            "-f",
-            "f32le",
-            pcm,
+            ...preparedTrack("0:a:0", pcm),
+            ...(microphoneTrack ? preparedTrack(`0:${microphoneTrack.index}`, microphonePcm) : []),
           ],
           { timeoutMs: 30 * 60 * 1000 },
-        ).pipe(
-          Effect.mapError((cause) => MediaError.fromCode("unsupported", "audioPreparation", cause)),
-        );
+        ).pipe(Effect.mapError(preparationFailed));
         const worker = new URL(
           import.meta.url.endsWith(".ts") ? "./worker.ts" : "./worker.js",
           import.meta.url,
@@ -107,7 +152,8 @@ export function createTranscriptionEngine(
             modelPath,
             pcm,
             resultPath,
-            ...(speakers ? [JSON.stringify(speakers)] : []),
+            JSON.stringify(speakers),
+            ...(microphoneTrack ? [microphonePcm] : []),
           ],
           {
             timeoutMs: 6 * 60 * 60 * 1000,

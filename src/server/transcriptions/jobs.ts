@@ -238,7 +238,9 @@ export function createTranscriptions(
               )
             )
               throw MediaError.fromCode("unsupported", "wordTiming");
-            const labeled = transcript.words.some((word) => word.speaker !== undefined);
+            const labeledByModel =
+              transcript.others === undefined &&
+              transcript.words.some((word) => word.speaker !== undefined);
             const correcting = database.transaction((transaction) => {
               const completed = updateRunning(
                 job.mediaId,
@@ -246,9 +248,9 @@ export function createTranscriptions(
                   status: "completed",
                   phase: "finished",
                   transcript,
-                  resultSpeakerModelId: labeled ? job.speakerModelId : null,
+                  resultSpeakerModelId: labeledByModel ? job.speakerModelId : null,
                   resultDevice: transcriptionJobs.device,
-                  resultSpeakerDevice: labeled ? transcriptionJobs.speakerDevice : null,
+                  resultSpeakerDevice: labeledByModel ? transcriptionJobs.speakerDevice : null,
                   error: null,
                 },
                 transaction,
@@ -622,21 +624,20 @@ export function createTranscriptions(
         if (!transcriptSpeakers(transcript).known(request.speaker))
           return yield* Effect.fail(MediaError.fromCode("invalid", "speakerRequired"));
         const name = request.name.trim();
-        const previousName =
-          transcript.speakers?.find((speaker) => speaker.id === request.speaker)?.name ?? null;
+        const { speakers: names = [], ...unnamed } = transcript;
+        const previousName = names.find((speaker) => speaker.id === request.speaker)?.name ?? null;
         if (
           request.expectedName !== undefined &&
           request.expectedName.trim() !== (previousName ?? "")
         )
           return yield* Effect.fail(MediaError.fromCode("conflict", "speakerRenamed"));
         const named = [
-          ...(transcript.speakers ?? []).filter((speaker) => speaker.id !== request.speaker),
+          ...names.filter((speaker) => speaker.id !== request.speaker),
           ...(name ? [{ id: request.speaker, name }] : []),
         ].toSorted((first, second) => first.id - second.id);
         yield* storage(() => {
           const renamed = Schema.decodeUnknownSync(Transcript)({
-            language: transcript.language,
-            words: transcript.words,
+            ...unnamed,
             ...(named.length > 0 ? { speakers: named } : {}),
           });
           database.transaction((transaction) => {

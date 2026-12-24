@@ -10,6 +10,7 @@ import { createMediaTools, type MediaTools } from "../../../../src/server/media-
 import { MediaError } from "../../../../src/server/media/error.ts";
 import type { MediaItem } from "../../../../src/shared/contracts/media.ts";
 import type { Transcript } from "../../../../src/shared/contracts/transcriptions.ts";
+import { transcriptSpeakers } from "../../../../src/shared/transcript-speakers.ts";
 import {
   createTranscriptions,
   type TranscriptionRequest,
@@ -915,6 +916,69 @@ it("lists a speaker change across two speakers as one place for each of them", a
       expect((yield* jobs.places(media.id, 7)).places).toEqual([
         expect.objectContaining({ before: "word", after: "passage. Another", speaker: null }),
       ]);
+      yield* Fiber.interrupt(worker);
+    }),
+  );
+});
+
+const shown = (job: { transcript: Transcript | null } | null) => {
+  if (!job?.transcript) throw new Error("No transcript");
+  const { ids, label } = transcriptSpeakers(job.transcript);
+  return ids.map(label);
+};
+
+it("keeps who made the recording through every change and credits no speaker model for it", async ({
+  signal,
+}) => {
+  await withRecording(signal, (database, directory, tools, _library, media) =>
+    Effect.gen(function* () {
+      const jobs = createTranscriptions(database, { dataDirectory: directory }, tools, {
+        check: () => Effect.void,
+        transcribe: (_request, report) =>
+          Effect.sync(() => {
+            report.device(device);
+            report.speakerDevice(speakerDevice);
+            return {
+              language: "en",
+              words: transcript.words.map((word, index) => ({
+                ...word,
+                speaker: index < 3 ? 1 : 2,
+              })),
+              self: 2,
+              others: 1,
+            };
+          }),
+      });
+      saveSpeakerModelId(database, "sortformer-4spk-q8");
+      yield* jobs.enqueue(media.id);
+      const worker = yield* jobs.start();
+      yield* waitFor(jobs, media.id, "completed");
+      const saved = yield* jobs.get(media.id);
+      expect(saved).toMatchObject({
+        speakerModelId: "sortformer-4spk-q8",
+        resultSpeakerModelId: null,
+        resultSpeakerDevice: null,
+      });
+      expect(shown(saved)).toEqual(["Others", "You"]);
+
+      const merge = { revision: 1, speaker: 2, into: 1 };
+      expect(shown(yield* jobs.mergeSpeakers(media.id, merge, "app"))).toEqual(["Others"]);
+      const undone = yield* jobs.undo(media.id, { revision: 2, change: 2 }, "app");
+      expect(shown(undone)).toEqual(["Others", "You"]);
+
+      const added = { revision: 3, firstWord: 0, wordCount: 1, speaker: 3 };
+      expect(shown(yield* jobs.assignSpeaker(media.id, added, "app"))).toEqual([
+        "Speaker 3",
+        "Others",
+        "You",
+      ]);
+      const restored = yield* jobs.restore(media.id, { revision: 4, target: 1 }, "app");
+      expect(shown(restored)).toEqual(["Others", "You"]);
+
+      const named = yield* jobs.renameSpeaker(media.id, { speaker: 2, name: "Ann" });
+      expect(shown(named.job)).toEqual(["Others", "Ann"]);
+      const cleared = yield* jobs.renameSpeaker(media.id, { speaker: 2, name: "" });
+      expect(cleared.job?.transcript).toEqual(saved?.transcript);
       yield* Fiber.interrupt(worker);
     }),
   );

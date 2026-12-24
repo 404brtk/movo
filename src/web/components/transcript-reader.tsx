@@ -9,12 +9,13 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { formatMoment, type ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
+import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import {
   currentTimedIndex,
   transcriptPassages,
   type TranscriptPassage,
 } from "../../shared/transcript-passages.ts";
-import { transcriptSpeakers } from "../lib/speaker-labels.ts";
+import { interfaceLanguage } from "../i18n.ts";
 import { formatDuration } from "../lib/format.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
 import {
@@ -349,7 +350,8 @@ export function TranscriptReader({
   const [openingMs, setOpeningMs] = useState(revealMs);
   if (openingMs !== undefined && openingMs !== revealMs) setOpeningMs(undefined);
   const passages = useMemo(() => transcriptPassages(transcript.words), [transcript.words]);
-  const speakers = useMemo(() => transcriptSpeakers(transcript), [transcript]);
+  const language = interfaceLanguage();
+  const speakers = useMemo(() => transcriptSpeakers(transcript, language), [transcript, language]);
   const speakerEditing = useMemo(
     () =>
       editing && editing.version.language === null && speakers.ids.length > 0

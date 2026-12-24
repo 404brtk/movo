@@ -48,7 +48,7 @@
   "savePassage": "Save passage",
   "nameSpeaker": "Name speaker",
   "name": "Name",
-  "nameHint": "The name appears everywhere in this transcript. Leave it empty to use the number.",
+  "nameHint": "The name appears everywhere in this transcript. Leave it empty to use “{{speaker}}”.",
   "saveName": "Save name",
   "speakerOptions": "{{label}}, speaker options",
   "renameSpeaker": "Rename speaker…",
