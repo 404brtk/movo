@@ -27,6 +27,10 @@ impl Session {
     }
 
     fn hear(&mut self, input: Input, from: u64, to: u64) {
+        self.hear_at(0.5, input, from, to);
+    }
+
+    fn hear_at(&mut self, loudness: f32, input: Input, from: u64, to: u64) {
         let channels = if input == Input::Computer { 2 } else { 1 };
         let format = Format {
             rate: RATE,
@@ -38,7 +42,7 @@ impl Session {
                 Sound::Chunk {
                     start: at(start),
                     format,
-                    samples: vec![0.5; FRAME * usize::from(channels)],
+                    samples: vec![loudness; FRAME * usize::from(channels)],
                 },
             ));
         }
@@ -48,16 +52,16 @@ impl Session {
         self.mixer.advance(at(now), &mut self.written).unwrap();
     }
 
+    fn finish(&mut self, stopped: u64) {
+        self.receive(Message::End(at(stopped)));
+        self.receive(Message::Finish);
+    }
+
     fn channel(&self, index: usize) -> Vec<f32> {
-        let channels = match self.meters.layout {
-            Layout::Microphone => 1,
-            Layout::Computer => 2,
-            Layout::ComputerAndMicrophone => 3,
-        };
         samples_from_le_bytes(&self.written)
             .into_iter()
             .skip(index)
-            .step_by(channels)
+            .step_by(self.meters.layout.channels())
             .collect()
     }
 
@@ -144,6 +148,20 @@ fn mute_silences_the_muted_part_and_the_frames_delayed_by_voice_processing() {
 }
 
 #[test]
+fn mute_covers_a_voice_that_follows_a_short_unreported_gap() {
+    let mut session = Session::new(Layout::Microphone);
+    session.hear_at(0.0, Input::Microphone, 0, 300);
+    session.hear_at(0.0, Input::Microphone, 450, 600);
+    session.receive(Message::Mute {
+        at: at(600),
+        muted: true,
+    });
+    session.hear(Input::Microphone, 600, 1_000);
+    session.advance(1_000);
+    assert!(peak(&session.channel(0)) < COMFORT_NOISE);
+}
+
+#[test]
 fn mute_keeps_the_computer_sound_and_empties_the_microphone_meter() {
     let mut session = Session::new(Layout::ComputerAndMicrophone);
     session.receive(Message::Mute {
@@ -175,10 +193,21 @@ fn stopping_writes_everything_heard_until_then_and_nothing_later() {
     let mut session = Session::new(Layout::ComputerAndMicrophone);
     session.hear(Input::Computer, 0, 1_200);
     session.hear(Input::Microphone, 0, 700);
-    session.receive(Message::Finish(at(1_000)));
+    session.finish(1_000);
     assert_eq!(session.milliseconds(), 1_000);
     assert!(peak(between(&session.channel(0), 990, 1_000)) > 0.49);
     assert!(peak(between(&session.channel(2), 800, 1_000)) < COMFORT_NOISE);
+}
+
+#[test]
+fn sound_that_arrives_while_the_streams_close_is_not_recorded() {
+    let mut session = Session::new(Layout::Microphone);
+    session.hear(Input::Microphone, 0, 500);
+    session.receive(Message::End(at(505)));
+    session.hear(Input::Microphone, 500, 900);
+    session.advance(900);
+    session.receive(Message::Finish);
+    assert_eq!(session.milliseconds(), 500);
 }
 
 #[test]
@@ -188,7 +217,7 @@ fn sound_from_before_the_session_is_not_recorded() {
     session.hear(Input::Microphone, 0, 100);
     session.receive(Message::Begin(at(100)));
     session.hear(Input::Microphone, 100, 200);
-    session.receive(Message::Finish(at(200)));
+    session.finish(200);
     let microphone = session.channel(0);
     assert_eq!(microphone.len(), 100 * 48);
     assert!(peak(between(&microphone, 0, 10)) > 0.49);

@@ -82,9 +82,10 @@ fn captures_a_test_tone_from_its_own_process() {
     let played = unsafe { PlaySoundW(&tone, None, SND_FILENAME | SND_NODEFAULT | SND_SYNC) };
     thread::sleep(Duration::from_millis(150));
     let stopped = clock();
+    encoder.end_at(stopped);
     stream.stop().unwrap();
     assert!(played.as_bool());
-    encoder.finish(stopped).unwrap();
+    encoder.finish().unwrap();
     let decoded = std::process::Command::new("ffmpeg")
         .args(["-v", "error", "-i"])
         .arg(output)

@@ -1,5 +1,5 @@
 use super::*;
-use crate::capture::mixer::peak;
+use crate::capture::{mixer::peak, noise::noise};
 use std::f32::consts::TAU;
 
 const DEVICE: Format = Format {
@@ -83,10 +83,8 @@ fn keeps_every_minute_within_ten_milliseconds_of_a_drifting_device() {
 #[test]
 fn neither_adds_nor_removes_sound_when_chunks_arrive_with_jitter() {
     let mut track = Track::new(1);
-    let mut random = 1u32;
-    for index in 0..1_000 {
-        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let jitter = ms(f64::from(random >> 16) / 65_536.0 * 40.0 - 20.0);
+    for (index, noise) in noise(1).take(1_000).enumerate() {
+        let jitter = ms(f64::from(noise) * 20.0);
         let position = ms(1_000.0) + (index * CHUNK) as f64 + jitter;
         track
             .push(position, DEVICE, &sine(RATE, index * CHUNK, CHUNK))

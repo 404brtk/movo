@@ -39,6 +39,8 @@ const GRAPH: &str = r#"[
     "media.class": "Audio/Sink", "node.name": "speakers", "node.description": "Speakers"}}},
   {"id": 45, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {
     "media.class": "Audio/Source/Internal", "node.name": "bluez_input_internal"}}},
+  {"id": 46, "type": "PipeWire:Interface:Node", "info": {"state": "suspended", "props": {
+    "media.class": "Audio/Duplex", "node.name": "interface", "node.description": "Audio Interface"}}},
   {"id": 50, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {
     "node.id": 30, "audio.channel": "FL"}}},
   {"id": 51, "type": "PipeWire:Interface:Port", "info": {"direction": "output", "props": {
@@ -157,6 +159,7 @@ fn lists_physical_and_virtual_microphones_under_their_friendliest_name() {
             microphone("alsa_input.usb", "USB Microphone"),
             microphone("clean_input", "Clean"),
             microphone("bare_input", "bare_input"),
+            microphone("interface", "Audio Interface"),
         ]
     );
 }
@@ -223,6 +226,32 @@ fn records_a_microphone_in_mono_without_ever_moving_to_another_one() {
             "node.dont-reconnect": true,
         }),
     );
+}
+
+#[test]
+fn asks_for_raw_sound_only_when_pw_cat_knows_the_option() {
+    assert_eq!(raw_option("  -a, --raw    RAW mode"), Some("--raw"));
+    assert_eq!(raw_option("  -r, --record    Recording mode"), None);
+}
+
+fn recorder(script: &str) -> Result<(), String> {
+    let mut command = Command::new("sh");
+    command.args(["-c", script]);
+    let format = Format {
+        rate: RATE,
+        channels: 1,
+    };
+    let (sender, _messages) = mpsc::sync_channel(QUEUED_MESSAGES);
+    let sink = Sink::new(sender, Input::Microphone, Arc::default());
+    let recorder = Recorder::run(command, format, sink.clone())?.once_heard(&sink)?;
+    Box::new(recorder).stop()
+}
+
+#[test]
+fn starts_once_sound_arrives_and_reports_a_recorder_that_ends_before() {
+    assert_eq!(recorder("head -c 4000 /dev/zero; exec sleep 60"), Ok(()));
+    assert!(recorder("exit 3").is_err());
+    assert!(recorder("exit 0").is_err());
 }
 
 struct Pieces(Vec<Vec<u8>>);

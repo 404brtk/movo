@@ -30,7 +30,9 @@ const PIPE_CAPACITY: usize = 65_536;
 const CLOCK_START: Duration = Duration::from_secs(3_600);
 const GRAPH_INTERVAL: Duration = Duration::from_millis(500);
 const GRAPH_ATTEMPTS: u32 = 6;
-const MICROPHONE_CLASSES: [&str; 2] = ["Audio/Source", "Audio/Source/Virtual"];
+const START_LIMIT: Duration = Duration::from_secs(1);
+const START_INTERVAL: Duration = Duration::from_millis(10);
+const MICROPHONE_CLASSES: [&str; 3] = ["Audio/Source", "Audio/Source/Virtual", "Audio/Duplex"];
 const ICON_SIZES: [&str; 6] = ["48x48", "64x64", "32x32", "128x128", "256x256", "scalable"];
 const ICON_TYPES: [(&str, &str); 2] = [("png", "image/png"), ("svg", "image/svg+xml")];
 
@@ -276,11 +278,8 @@ fn available(tool: &str) -> bool {
     run(tool, &["--version"]).is_ok_and(|output| output.status.success())
 }
 
-fn raw_option() -> Result<Option<&'static str>, String> {
-    let help = run("pw-cat", &["--help"])?.stdout;
-    Ok(String::from_utf8_lossy(&help)
-        .contains(RAW_OPTION)
-        .then_some(RAW_OPTION))
+fn raw_option(help: &str) -> Option<&'static str> {
+    help.contains(RAW_OPTION).then_some(RAW_OPTION)
 }
 
 pub fn clock() -> Duration {
@@ -487,24 +486,43 @@ struct Recorder {
 
 impl Recorder {
     fn start(source: &Source, sink: Sink) -> Result<Self, String> {
-        let mut process = Command::new("pw-cat")
-            .args(raw_option()?)
-            .args(source.arguments())
+        let help = run("pw-cat", &["--help"])?.stdout;
+        let mut command = Command::new("pw-cat");
+        command
+            .args(raw_option(&String::from_utf8_lossy(&help)))
+            .args(source.arguments());
+        let format = Format {
+            rate: RATE,
+            channels: source.channels,
+        };
+        Self::run(command, format, sink)
+    }
+
+    fn run(mut command: Command, format: Format, sink: Sink) -> Result<Self, String> {
+        let mut process = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .map_err(|error| format!("Could not start pw-cat. {error}"))?;
         let output = process.stdout.take().expect("pw-cat writes to a pipe");
-        let format = Format {
-            rate: RATE,
-            channels: source.channels,
-        };
         Ok(Self {
             process,
             reader: thread::spawn(move || deliver(output, format, &sink)),
             watcher: None,
         })
+    }
+
+    fn once_heard(self, sink: &Sink) -> Result<Self, String> {
+        let opened_at = clock();
+        while sink.delivered_at() < opened_at && clock() - opened_at < START_LIMIT {
+            if self.reader.is_finished() {
+                Box::new(self).stop()?;
+                return Err("pw-cat stopped before it recorded any sound.".into());
+            }
+            thread::sleep(START_INTERVAL);
+        }
+        Ok(self)
     }
 
     fn watched(
@@ -552,9 +570,9 @@ impl Stream for Recorder {
 
 pub fn start(target: Target, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
     let capture = format!("movo-capture-{}", Uuid::new_v4());
-    let recorder = Recorder::start(&Source::computer(&target, &capture), sink)?;
+    let recorder = Recorder::start(&Source::computer(&target, &capture), sink.clone())?;
     Ok(Box::new(match target {
-        Target::System => recorder,
+        Target::System => recorder.once_heard(&sink)?,
         Target::Application(application) => recorder.watched(move || {
             link_missing(&capture, &application)?;
             Ok(ControlFlow::Continue(()))
@@ -573,7 +591,8 @@ pub fn microphones() -> Result<Vec<Device>, String> {
 pub fn start_microphone(id: Option<&str>, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
     let objects = graph()?;
     let microphone = connected_microphone(&objects, id).ok_or(CaptureError::MicrophoneMissing)?;
-    let recorder = Recorder::start(&Source::microphone(microphone), sink)?;
+    let recorder =
+        Recorder::start(&Source::microphone(microphone), sink.clone())?.once_heard(&sink)?;
     if id.is_some() {
         return Ok(Box::new(recorder));
     }

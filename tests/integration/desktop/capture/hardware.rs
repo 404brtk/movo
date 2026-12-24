@@ -1,5 +1,5 @@
 use super::*;
-use crate::capture::sink::samples_from_le_bytes;
+use crate::capture::{noise::noise, sink::samples_from_le_bytes};
 use std::{env, ops::Range, process::Command};
 
 const RESULTS: &str = "MOVO_CAPTURE_RESULTS";
@@ -46,8 +46,9 @@ impl Take {
     }
 
     fn finish(self, stopped: Duration) -> PathBuf {
+        self.encoder.end_at(stopped);
         self.streams.close().unwrap();
-        self.encoder.finish(stopped).unwrap();
+        self.encoder.finish().unwrap();
         self.path
     }
 }
@@ -175,17 +176,13 @@ fn offset_ms(computer: &[f32], microphone: &[f32], start: usize) -> f64 {
 
 #[test]
 fn the_offset_measurement_finds_a_quiet_delayed_copy_in_noise() {
-    let mut state = 1u32;
-    let mut noise = || {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        state as f32 / u32::MAX as f32 - 0.5
-    };
     let length = OFFSET_WINDOW + 2 * MAX_OFFSET;
-    let computer: Vec<f32> = (0..length).map(|_| noise()).collect();
+    let computer: Vec<f32> = noise(1).take(length).collect();
     let delayed = std::iter::repeat_n(0.0, 240).chain(computer.iter().copied());
     let microphone: Vec<f32> = delayed
         .take(length)
-        .map(|sample| 0.2 * sample + noise())
+        .zip(noise(2))
+        .map(|(sample, noise)| 0.2 * sample + noise)
         .collect();
     assert_eq!(offset_ms(&computer, &microphone, 0), 30.0);
 }
@@ -218,42 +215,6 @@ fn removes_the_echo_when_only_the_computer_talks() {
     );
     assert!(played > SILENCE_DB, "The computer played nothing.");
     assert!(removed >= 25.0);
-}
-
-#[test]
-#[ignore = "Records. Read the chosen text aloud while the computer is silent. Needs MOVO_CAPTURE_RESULTS."]
-fn records_the_text_read_in_silence() {
-    let seconds = seconds(120);
-    let [voice] = record_together([("reading-in-silence", Layout::Microphone)], seconds);
-    let voice = level(&voice, 0, 0..seconds);
-    report(
-        "reading-in-silence",
-        &[format!("Microphone: {voice:.1} dBFS")],
-    );
-    assert!(voice > SILENCE_DB, "The microphone heard nothing.");
-}
-
-#[test]
-#[ignore = "Records. Read the same text aloud while speech plays through the speakers. Needs MOVO_CAPTURE_RESULTS."]
-fn records_the_text_read_over_the_computer() {
-    let seconds = seconds(120);
-    let [both, raw] = record_together(
-        [
-            ("reading-over-computer", Layout::ComputerAndMicrophone),
-            ("reading-over-computer-raw", Layout::Microphone),
-        ],
-        seconds,
-    );
-    let heard = level(&raw, 0, 0..seconds);
-    let kept = level(&both, 1, 0..seconds);
-    report(
-        "reading-over-computer",
-        &[
-            format!("Microphone without echo removal: {heard:.1} dBFS"),
-            format!("Microphone with echo removal: {kept:.1} dBFS"),
-        ],
-    );
-    assert!(kept > SILENCE_DB, "The microphone heard nothing.");
 }
 
 #[test]

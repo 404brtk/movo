@@ -104,7 +104,8 @@ fn record(
     let origin = platform::clock();
     encoder.begin(origin).unwrap();
     push(&encoder, origin);
-    encoder.finish(origin + Duration::from_secs(2))
+    encoder.end_at(origin + Duration::from_secs(2));
+    encoder.finish()
 }
 
 #[test]

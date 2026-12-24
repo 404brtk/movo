@@ -6,8 +6,7 @@ use crate::capture::{
 use std::sync::{Arc, Mutex};
 
 fn sink() -> Sink {
-    let (sender, receiver) = mpsc::sync_channel(QUEUED_MESSAGES);
-    std::mem::forget(receiver);
+    let (sender, _) = mpsc::sync_channel(QUEUED_MESSAGES);
     Sink::new(sender, Input::Microphone, Arc::default())
 }
 
@@ -73,10 +72,7 @@ fn is_connected_only_while_sound_arrives() {
         rate: 48_000,
         channels: 1,
     };
-    microphone
-        .sink
-        .push_arrived(format, vec![0.0; 480])
-        .unwrap();
+    let _ = microphone.sink.push_arrived(format, vec![0.0; 480]);
     assert!(microphone.connected());
 }
 

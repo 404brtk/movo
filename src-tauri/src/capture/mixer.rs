@@ -29,6 +29,16 @@ pub enum Layout {
     ComputerAndMicrophone,
 }
 
+impl Layout {
+    pub fn channels(self) -> usize {
+        match self {
+            Self::Microphone => 1,
+            Self::Computer => 2,
+            Self::ComputerAndMicrophone => 3,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]
 pub struct Levels {
     pub computer: Option<f32>,
@@ -109,6 +119,7 @@ pub struct Mixer {
     meters: Arc<Meters>,
     origin: Option<Duration>,
     position: i64,
+    end: Option<i64>,
     late: bool,
 }
 
@@ -128,6 +139,7 @@ impl Mixer {
             meters,
             origin: None,
             position: 0,
+            end: None,
             late: false,
         }
     }
@@ -139,9 +151,17 @@ impl Mixer {
             Message::Mute { at, muted } => {
                 if let Some(origin) = self.origin {
                     self.mute.changes.push_back((position(at, origin), muted));
+                    if let Some(track) = &mut self.microphone {
+                        track.interrupt().map_err(io::Error::other)?;
+                    }
                 }
             }
-            Message::Finish(stopped) => self.finish(stopped, output)?,
+            Message::End(stopped) => {
+                self.end = self
+                    .origin
+                    .map(|origin| position(stopped, origin).round() as i64);
+            }
+            Message::Finish => self.finish(output)?,
         }
         Ok(())
     }
@@ -179,7 +199,7 @@ impl Mixer {
             return Ok(());
         };
         let overdue = position(now, origin) as i64 - DEADLINE;
-        loop {
+        while self.end.is_none_or(|end| self.precedes(end)) {
             let late = self.reached() < self.position + FRAME_LENGTH;
             if late && self.position > overdue {
                 return Ok(());
@@ -190,16 +210,21 @@ impl Mixer {
             self.late = late;
             self.emit(output)?;
         }
+        Ok(())
     }
 
-    fn finish(&mut self, stopped: Duration, output: &mut impl Write) -> io::Result<()> {
-        let Some(origin) = self.origin else {
+    fn precedes(&self, end: i64) -> bool {
+        self.position + FRAME_LENGTH <= end
+    }
+
+    fn finish(&mut self, output: &mut impl Write) -> io::Result<()> {
+        let Some(end) = self.end else {
             return Ok(());
         };
         for track in self.computer.iter_mut().chain(&mut self.microphone) {
             track.interrupt().map_err(io::Error::other)?;
         }
-        while (self.position as f64) < position(stopped, origin) {
+        while self.precedes(end) {
             self.emit(output)?;
         }
         Ok(())
@@ -275,7 +300,7 @@ pub fn write(input: impl Write, messages: &Receiver<Message>, mut mixer: Mixer) 
         }
         let now = platform::clock();
         for message in first.into_iter().chain(messages.try_iter()) {
-            let finished = matches!(message, Message::Finish(_));
+            let finished = matches!(message, Message::Finish);
             mixer.receive(message, &mut output)?;
             if finished {
                 return output.flush();

@@ -235,6 +235,12 @@ impl Recording {
         std::mem::replace(&mut status.connected, connected) != connected
     }
 
+    fn finish(self, stopped: Duration) -> (Result<(), String>, Result<(), String>) {
+        self.encoder.end_at(stopped);
+        let recorded = self.streams.close().and(self.encoder.kept_up());
+        (recorded, self.encoder.finish())
+    }
+
     fn discard(self) {
         if let Err(error) = self.streams.close() {
             eprintln!("The discarded audio capture had failed: {error}");
@@ -698,14 +704,9 @@ pub async fn stop(app: &AppHandle) -> Result<(), Value> {
     let stopped = platform::clock();
     let recording = app.state::<Captures>().advance(saving_recording)?;
     announce(app);
-    let Recording {
-        details,
-        path,
-        streams,
-        encoder,
-        ..
-    } = *recording;
-    match blocking(move || (streams.close(), encoder.finish(stopped))).await {
+    let details = recording.details.clone();
+    let path = recording.path.clone();
+    match blocking(move || recording.finish(stopped)).await {
         (_, Err(error)) => {
             remove(&path);
             fail(app, details, None, failed(error))
@@ -777,6 +778,9 @@ mod fake_stream;
 #[cfg(test)]
 #[path = "../../tests/integration/desktop/capture/hardware.rs"]
 mod hardware_tests;
+#[cfg(test)]
+#[path = "../../tests/helpers/desktop/noise.rs"]
+mod noise;
 #[cfg(test)]
 #[path = "../../tests/integration/desktop/capture.rs"]
 mod recording_tests;

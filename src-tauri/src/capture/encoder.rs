@@ -24,14 +24,6 @@ const MIX_AND_SOURCES: &str = "[0:a]asplit=3[sum][voice][played];\
     [played]pan=mono|c0=0.5*c0+0.5*c1[computer]";
 
 impl Layout {
-    fn channels(self) -> usize {
-        match self {
-            Self::Microphone => 1,
-            Self::Computer => 2,
-            Self::ComputerAndMicrophone => 3,
-        }
-    }
-
     fn encode(self, command: &mut Command) {
         match self {
             Self::Computer => command.args(["-b:a", "160k"]),
@@ -126,11 +118,22 @@ impl Encoder {
     }
 
     pub fn failed(&self) -> bool {
-        self.overflowed.load(Ordering::Relaxed) || self.writer.is_finished()
+        self.kept_up().is_err() || self.writer.is_finished()
     }
 
-    pub fn finish(mut self, stopped: Duration) -> Result<(), String> {
-        let _ = self.sender.send(Message::Finish(stopped));
+    pub fn kept_up(&self) -> Result<(), String> {
+        if self.overflowed.load(Ordering::Relaxed) {
+            return Err("The audio encoder could not keep up.".into());
+        }
+        Ok(())
+    }
+
+    pub fn end_at(&self, stopped: Duration) {
+        let _ = self.sender.send(Message::End(stopped));
+    }
+
+    pub fn finish(mut self) -> Result<(), String> {
+        let _ = self.sender.send(Message::Finish);
         drop(self.sender);
         let written = self.writer.join().map_err(|_| "The audio writer failed.")?;
         let status = self.child.wait().map_err(|error| error.to_string())?;

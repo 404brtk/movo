@@ -28,8 +28,6 @@ tests/
 - On Windows with process loopback support and an active audio output, run `cargo test --locked captures_a_test_tone -- --ignored` from `src-tauri/`. This opt-in test plays a quiet 440 Hz tone for 0.4 seconds, captures only the test process tree and verifies the tone in the decoded M4A file.
 - The ignored tests in `tests/integration/desktop/capture/hardware.rs` record the real microphone and computer sound. Set `MOVO_CAPTURE_RESULTS` to a folder for the recordings and measurements, then run one at a time from `src-tauri/` with `cargo test --locked <name> -- --ignored --nocapture`. `MOVO_CAPTURE_SECONDS`, `MOVO_CAPTURE_APPLICATION` and `MOVO_CAPTURE_MICROPHONE` change the length, the captured application and the device. Delete the recordings afterwards.
   - `removes_the_echo_when_only_the_computer_talks`: Play speech through the speakers and stay silent.
-  - `records_the_text_read_in_silence`: Read a text aloud while the computer is silent. This is the reference for the next test.
-  - `records_the_text_read_over_the_computer`: Read the same text while speech plays, then compare the transcripts of the second track and the reference.
   - `keeps_both_tracks_together_for_an_hour`: Play a quiet sound without pauses through the speakers.
   - `opening_the_microphone_does_not_lower_another_application`: Play a steady tone in another application.
   - `reports_a_microphone_that_the_system_does_not_allow`: Turn off microphone access for desktop apps first.

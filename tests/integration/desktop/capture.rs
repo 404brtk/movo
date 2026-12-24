@@ -10,11 +10,17 @@ fn microphone(stream: &FakeStream, sink: Sink) -> Result<Microphone, CaptureErro
 }
 
 struct Fixture {
-    _directory: tempfile::TempDir,
     captures: Captures,
     computer: FakeStream,
     microphone: FakeStream,
     path: PathBuf,
+    _directory: tempfile::TempDir,
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        self.captures.discard_all();
+    }
 }
 
 fn recording() -> Fixture {
@@ -50,11 +56,11 @@ fn recording() -> Fixture {
         }),
     }));
     Fixture {
-        _directory: directory,
         captures,
         computer,
         microphone: voice,
         path,
+        _directory: directory,
     }
 }
 
@@ -71,13 +77,11 @@ fn microphone_status(captures: &Captures) -> MicrophoneStatus {
 
 #[test]
 fn a_computer_stream_that_cannot_open_closes_the_microphone() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("capture.m4a");
-    let encoder =
-        Encoder::start(Path::new("ffmpeg"), &path, Layout::ComputerAndMicrophone).unwrap();
+    let (sender, _) = std::sync::mpsc::sync_channel(sink::QUEUED_MESSAGES);
+    let sink = Sink::new(sender, Input::Microphone, Default::default());
     let voice = FakeStream::default();
     let opened = Streams::open(
-        Some(|| microphone(&voice, encoder.sink(Input::Microphone))),
+        Some(|| microphone(&voice, sink)),
         Some(|| Err(CaptureError::Failed("unavailable".into()))),
     );
     assert_eq!(
@@ -85,7 +89,6 @@ fn a_computer_stream_that_cannot_open_closes_the_microphone() {
         Some(CaptureError::Failed("unavailable".into()))
     );
     assert!(voice.stopped());
-    encoder.abort();
 }
 
 #[test]
@@ -130,4 +133,26 @@ fn muting_is_part_of_the_status_and_quitting_closes_every_stream() {
     assert!(!fixture.captures.active());
     assert!(fixture.computer.stopped() && fixture.microphone.stopped());
     assert!(!fixture.path.exists());
+}
+
+#[test]
+fn a_capture_that_lost_sound_reports_it_and_keeps_its_file() {
+    let fixture = recording();
+    let format = sink::Format {
+        rate: 48_000,
+        channels: 1,
+    };
+    with_recording(&fixture.captures, |recording| {
+        let sink = recording.encoder.sink(Input::Microphone);
+        while sink
+            .push_at(platform::clock(), format, vec![0.0; 4_800])
+            .is_ok()
+        {}
+        assert!(recording.ended());
+    });
+    let recording = fixture.captures.advance(saving_recording).unwrap();
+    let (recorded, encoded) = recording.finish(platform::clock());
+    assert!(recorded.is_err());
+    assert_eq!(encoded, Ok(()));
+    assert!(fixture.path.exists());
 }

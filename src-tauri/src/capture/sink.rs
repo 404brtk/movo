@@ -38,7 +38,8 @@ pub enum Message {
     Begin(Duration),
     Heard(Input, Sound),
     Mute { at: Duration, muted: bool },
-    Finish(Duration),
+    End(Duration),
+    Finish,
 }
 
 #[derive(Clone)]
