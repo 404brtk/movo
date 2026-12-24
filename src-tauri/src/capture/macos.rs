@@ -24,7 +24,7 @@ use objc2_core_audio::{
     kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
 };
 use objc2_core_audio_types::{
-    AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioTimeStamp,
+    AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioTimeStamp, AudioTimeStampFlags,
     kAudioFormatFlagIsFloat, kAudioFormatFlagIsNonInterleaved, kAudioFormatLinearPCM,
 };
 use objc2_core_foundation::CFDictionary;
@@ -227,8 +227,18 @@ fn processes() -> Result<Vec<Process>, String> {
         .collect()
 }
 
+fn since_boot(host_time: u64) -> Duration {
+    Duration::from_nanos(unsafe { AudioConvertHostTimeToNanos(host_time) })
+}
+
 pub fn clock() -> Duration {
-    Duration::from_nanos(unsafe { AudioConvertHostTimeToNanos(AudioGetCurrentHostTime()) })
+    since_boot(unsafe { AudioGetCurrentHostTime() })
+}
+
+fn heard_at(time: &AudioTimeStamp) -> Option<Duration> {
+    time.mFlags
+        .contains(AudioTimeStampFlags::HostTimeValid)
+        .then(|| since_boot(time.mHostTime))
 }
 
 pub fn unsupported() -> Option<&'static str> {
@@ -532,16 +542,23 @@ fn open_device(tap: &Tap, sink: Sink, failed: Arc<AtomicBool>) -> Result<Device,
     let block = device.block.insert(RcBlock::new(
         move |_: NonNull<AudioTimeStamp>,
               input: NonNull<AudioBufferList>,
-              _: NonNull<AudioTimeStamp>,
+              time: NonNull<AudioTimeStamp>,
               _: NonNull<AudioBufferList>,
               _: NonNull<AudioTimeStamp>| {
             let tapped = last(buffers(input), count);
+            let samples = interleave(tapped);
+            if samples.is_empty() {
+                return;
+            }
             let format = Format {
                 rate,
                 channels: channels(tapped) as u16,
             };
-            let samples = interleave(tapped);
-            if !samples.is_empty() && sink.push_arrived(format, samples).is_err() {
+            let pushed = match heard_at(unsafe { time.as_ref() }) {
+                Some(start) => sink.push_at(start, format, samples),
+                None => sink.push_arrived(format, samples),
+            };
+            if pushed.is_err() {
                 failed.store(true, Ordering::Relaxed);
             }
         },

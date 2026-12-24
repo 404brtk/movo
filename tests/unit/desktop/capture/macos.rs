@@ -52,3 +52,12 @@ fn a_disabled_or_absent_stream_gives_no_sound() {
     assert!(interleave(&[buffer(1, &mut left), disabled]).is_empty());
     assert!(interleave(last(&[], 2)).is_empty());
 }
+
+#[test]
+fn only_a_valid_host_time_places_the_sound() {
+    let mut time: AudioTimeStamp = unsafe { std::mem::zeroed() };
+    time.mHostTime = 48_000;
+    assert_eq!(heard_at(&time), None);
+    time.mFlags = AudioTimeStampFlags::SampleHostTimeValid;
+    assert_eq!(heard_at(&time), Some(since_boot(48_000)));
+}
