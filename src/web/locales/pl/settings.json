@@ -48,7 +48,7 @@
   },
   "shortcutActionDescription": {
     "choose": "Małe okno pokaże aplikacje, które odtwarzają dźwięk. Enter rozpoczyna, Esc je zamyka.",
-    "system": "Rozpoczyna od razu z transkrypcją i tagami wybranymi ostatnio."
+    "system": "Rozpoczyna od razu z mikrofonem, transkrypcją i tagami wybranymi ostatnio."
   },
   "updates": {
     "title": "Aktualizacje",
@@ -213,7 +213,7 @@
   "speakerLabels": "Oznaczenia mówców",
   "optional": "Opcjonalne",
   "off": "Wyłączone",
-  "labelsOff": "W nowych transkrypcjach mówcy nie będą oznaczani",
+  "labelsOff": "W nowych transkrypcjach mówcy nie będą oznaczani. W nagraniach z mikrofonem Twoje wypowiedzi nadal będą oddzielone od wypowiedzi rozmówców",
   "removeTerm": "Usuń „{{term}}”",
   "addTerm": "Dodaj do pola „{{label}}”",
   "addMenu": "Dodaj…",

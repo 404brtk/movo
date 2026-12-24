@@ -8,8 +8,10 @@ import { expect, it, onTestFinished } from "vitest";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
 import { runCommand } from "../../../../src/server/process/command.ts";
 import { createTranscriptionEngine } from "../../../../src/server/transcriptions/engine.ts";
+import { readPreparedAudio } from "../../../../src/server/transcriptions/prepared-audio.ts";
 
 const deviceReport = 'MOVO_DEVICE:{"backend":"vulkan","name":"Test GPU"}';
+const oneAudioTrack = JSON.stringify({ streams: [{ index: 0 }] });
 
 it.for(["tone.wav", "sample.webm"])(
   "prepares real %s audio and validates the isolated engine result",
@@ -32,6 +34,7 @@ it.for(["tone.wav", "sample.webm"])(
     const phases: string[] = [];
     const devices: unknown[] = [];
     let prepared = Buffer.alloc(0);
+    let workerArguments: string[] = [];
     const tools = createMediaTools({ dataDirectory: directory });
     const engine = createTranscriptionEngine(
       tools,
@@ -41,6 +44,7 @@ it.for(["tone.wav", "sample.webm"])(
       (file, args, options) =>
         file === process.execPath
           ? Effect.promise(async () => {
+              workerArguments = args.slice(1);
               prepared = await readFile(args[2] ?? "");
               options.onLine?.("MOVO_PHASE:loading");
               options.onLine?.(deviceReport);
@@ -65,6 +69,12 @@ it.for(["tone.wav", "sample.webm"])(
     expect(result).toEqual(expected);
     expect(phases).toEqual(["preparing", "loading", "transcribing"]);
     expect(devices).toEqual([{ backend: "vulkan", name: "Test GPU" }]);
+    expect(workerArguments).toEqual([
+      "verified-model.gguf",
+      join(staging, "audio.f32"),
+      join(staging, "result.json"),
+      "null",
+    ]);
     expect(prepared.length).toBe(2 * 16000 * 4);
     const samples = new Float32Array(prepared.buffer, prepared.byteOffset, prepared.byteLength / 4);
     expect(samples.every((sample) => Number.isFinite(sample) && Math.abs(sample) <= 1)).toBe(true);
@@ -72,6 +82,57 @@ it.for(["tone.wav", "sample.webm"])(
     expect(await readFile(source)).toEqual(original);
   },
 );
+
+async function loudestInEachSecond(path: string) {
+  const pcm = await readPreparedAudio(path);
+  const samples = new Float32Array(pcm.buffer, 0, pcm.length / 4);
+  return [samples.subarray(1_600, 14_400), samples.subarray(17_600, 30_400)].map((second) =>
+    second.reduce((loudest, sample) => Math.max(loudest, Math.abs(sample)), 0),
+  );
+}
+
+it("prepares the computer and the microphone of a capture as separate audio", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "movo-transcription-microphone-"));
+  onTestFinished(() =>
+    rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
+  );
+  let computer: number[] = [];
+  let microphone: number[] = [];
+  const engine = createTranscriptionEngine(
+    createMediaTools({ dataDirectory: directory }),
+    { resolve: () => Effect.succeed({ transcription: "verified-model.gguf" }) },
+    (file, args, options) =>
+      file === process.execPath
+        ? Effect.promise(async () => {
+            const [, , computerPath = "", result = "", , microphonePath = ""] = args;
+            options.onLine?.(deviceReport);
+            computer = await loudestInEachSecond(computerPath);
+            microphone = await loudestInEachSecond(microphonePath);
+            await writeFile(result, JSON.stringify({ language: null, words: [] }), { flag: "wx" });
+            return "";
+          })
+        : runCommand(file, args, options),
+  );
+  await Effect.runPromise(
+    engine.transcribe(
+      {
+        path: fileURLToPath(new URL("../../../fixtures/microphone.m4a", import.meta.url)),
+        directory,
+        speakerModelId: null,
+      },
+      {
+        phase: () => undefined,
+        device: () => undefined,
+        speakerDevice: () => undefined,
+        progress: () => undefined,
+      },
+    ),
+  );
+  expect(computer[0]).toBeGreaterThan(0.1);
+  expect(computer[1]).toBeLessThan(0.01);
+  expect(microphone[0]).toBeLessThan(0.01);
+  expect(microphone[1]).toBeGreaterThan(0.1);
+});
 
 it.for([
   {
@@ -88,18 +149,6 @@ it.for([
     payload: JSON.stringify({
       language: null,
       words: [{ startMs: 1000, endMs: 100, text: "Invalid" }],
-    }),
-  },
-  {
-    name: "unordered words",
-    reportsDevice: true,
-    cause: /not in time order/u,
-    payload: JSON.stringify({
-      language: null,
-      words: [
-        { startMs: 1000, endMs: 1500, text: "Later" },
-        { startMs: 100, endMs: 500, text: "Earlier" },
-      ],
     }),
   },
   {
@@ -128,7 +177,7 @@ it.for([
           if (reportsDevice) options.onLine?.(deviceReport);
           await writeFile(args[3] ?? "", payload, { flag: "wx" });
         }
-        return "";
+        return oneAudioTrack;
       }),
   );
   await expect(
@@ -196,7 +245,7 @@ it.for([
             for (const percent of expectedProgress) options.onLine?.(`MOVO_PROGRESS:${percent}`);
             await writeFile(args[3] ?? "", JSON.stringify(expected), { flag: "wx" });
           }
-          return "";
+          return oneAudioTrack;
         }),
     );
     const result = await Effect.runPromise(

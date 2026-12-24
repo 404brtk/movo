@@ -13,7 +13,7 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
     <SelectPrimitive.Value
       data-slot="select-value"
       className={cn(
-        "min-w-0 truncate font-medium data-placeholder:text-muted-foreground",
+        "min-w-0 truncate leading-normal font-medium data-placeholder:text-muted-foreground",
         className,
       )}
       {...props}

@@ -48,7 +48,7 @@
   },
   "shortcutActionDescription": {
     "choose": "A small window lists the apps playing sound. Enter starts, Esc closes it.",
-    "system": "Starts right away with the transcription and tags you chose last time."
+    "system": "Starts right away with the microphone, transcription and tags you chose last time."
   },
   "updates": {
     "title": "Updates",
@@ -213,7 +213,7 @@
   "speakerLabels": "Speaker labels",
   "optional": "Optional",
   "off": "Off",
-  "labelsOff": "New transcripts don’t label speakers",
+  "labelsOff": "New transcripts don’t label speakers. Recordings with your microphone still separate you from others",
   "removeTerm": "Remove “{{term}}”",
   "addTerm": "Add to {{label}}",
   "addMenu": "Add…",

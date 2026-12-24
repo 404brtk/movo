@@ -9,7 +9,7 @@ import {
   maxSummaryCharacters,
   paragraphsText,
 } from "./overview.ts";
-import { Transcript } from "./transcriptions.ts";
+import { SpeakerId, Transcript } from "./transcriptions.ts";
 
 const Count = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
 const Timestamp = Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0));
@@ -77,6 +77,7 @@ export type TranslatedChapter = typeof TranslatedChapter.Type;
 const TranslatedOriginal = Schema.Struct({
   startMs: Count,
   endMs: Count,
+  speaker: Schema.optionalKey(SpeakerId),
   text: Schema.NullOr(Schema.String),
 });
 

@@ -18,7 +18,7 @@ const focusAtEnd = (input: HTMLTextAreaElement | null) => {
 export interface TranslationSource {
   originalName: string;
   translationName: string;
-  textAt: (startMs: number, endMs: number) => string;
+  textAt: (passage: TranscriptPassage) => string;
 }
 
 export function PassageEditor({
@@ -41,7 +41,7 @@ export function PassageEditor({
   const save = useTranscriptChange(version, (value: string) =>
     version.edit({ ...target, text: value }),
   );
-  const originalText = original?.textAt(passage.startMs, passage.endMs);
+  const originalText = original?.textAt(passage);
   const stale = target.revision !== revision;
   const submit = () => {
     if (!save.isPending && !stale) save.mutate(text, { onSuccess: onClose });

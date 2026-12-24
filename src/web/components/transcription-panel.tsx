@@ -7,9 +7,10 @@ import { useQuery } from "@tanstack/react-query";
 import { maxSearchLength } from "../../shared/contracts/library.ts";
 import type { ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
-import type { TranslationView } from "../../shared/contracts/translations.ts";
-import { transcriptSpeakers } from "../lib/speaker-labels.ts";
+import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { interfaceLanguage } from "../i18n.ts";
 import { transcriptionOptions } from "../lib/api.ts";
+import { originalText } from "../lib/original-text.ts";
 import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { focusPinned } from "../lib/match-stepper.ts";
 import { useReplaceAll } from "../lib/replace-all.ts";
@@ -177,7 +178,7 @@ function TranscriptView({
         resultRevision={resultRevision}
         result={result}
         onSeek={playback?.onSeek}
-        speakerLabel={transcriptSpeakers(transcript).label}
+        speakerLabel={transcriptSpeakers(transcript, interfaceLanguage()).label}
         expandedRevision={expandedRevision}
         open={historyOpen}
         onOpenChange={(next) => {
@@ -455,13 +456,6 @@ export function TranscriptionPanel({
   );
 }
 
-function originalText(originals: TranslationView["originals"], startMs: number, endMs: number) {
-  return originals
-    .filter((original) => original.startMs <= endMs && original.endMs >= startMs)
-    .flatMap((original) => (original.text === null ? [] : [original.text]))
-    .join(" ");
-}
-
 function useShownVersion(job: TranscriptionJob | null | undefined): ShownVersion | null {
   const { t } = useTranslation("transcript");
   const describeResult = useResultDescription();
@@ -474,7 +468,7 @@ function useShownVersion(job: TranscriptionJob | null | undefined): ShownVersion
         ? {
             originalName: nameOf(null),
             translationName: nameOf(language),
-            textAt: (startMs, endMs) => originalText(originals, startMs, endMs),
+            textAt: (passage) => originalText(originals, passage),
           }
         : undefined,
     [originals, language, nameOf],

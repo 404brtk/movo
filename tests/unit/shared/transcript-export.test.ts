@@ -99,6 +99,16 @@ describe("speaker labels", () => {
     expect(exportTranscript(conversation, "vtt", options)).toContain("<v Mówca 1>");
   });
 
+  it("names the person who made the recording and the others in every format", () => {
+    const options = { speakers: "turn", timestamps: false, labels: "pl" } as const;
+    const { speakers: _names, ...unnamed } = conversation;
+    const call = { ...unnamed, self: 1, others: 2 };
+    expect(transcriptText(call)).toBe("You: Hello.\nAgain.\n\nOthers: <Hi>.");
+    expect(transcriptText(call, options)).toBe("Ty: Hello.\nAgain.\n\nRozmówcy: <Hi>.");
+    expect(exportTranscript(call, "srt", options)).toContain("Rozmówcy: &lt;Hi&gt;.");
+    expect(exportTranscript(call, "vtt", options)).toContain("<v Ty>Again.");
+  });
+
   it("names each turn once in plain text and separates turns with a blank line", () => {
     expect(transcriptText(conversation)).toBe("Speaker 1: Hello.\nAgain.\n\nAnn & Co: <Hi>.");
   });

@@ -100,13 +100,21 @@ jobs:
           node_bin=$(find "$RUNNER_TEMP/squashfs-root" -type f -path '*/runtime/node' -print -quit)
           test -x "$node_bin"
           MOVO_TEST_RUNTIME="$(dirname "$node_bin")" bun run test:desktop
-      - name: Verify the runtime inside the disk image
+      - name: Verify the entitlements and the runtime inside the disk image
         if: runner.os == 'macOS'
         run: |
           volume="$RUNNER_TEMP/movo-volume"
           hdiutil attach -readonly -nobrowse -mountpoint "$volume" src-tauri/target/release/bundle/dmg/*.dmg
           trap 'hdiutil detach "$volume"' EXIT
-          MOVO_TEST_RUNTIME="$volume/movo.app/Contents/Resources/runtime" bun run test:desktop
+          app="$volume/movo.app"
+          runtime="$app/Contents/Resources/runtime"
+          entitlement() {
+            /usr/libexec/PlistBuddy -c "Print :$2" /dev/stdin <<< "$(codesign -d --entitlements - --xml "$1")"
+          }
+          test "$(entitlement "$app" com.apple.security.device.audio-input)" = true
+          test "$(entitlement "$runtime/node" com.apple.security.cs.allow-jit)" = true
+          test "$(entitlement "$runtime/node" com.apple.security.cs.disable-library-validation)" = true
+          MOVO_TEST_RUNTIME="$runtime" bun run test:desktop
       - uses: ./.github/actions/media-tools
         timeout-minutes: 5
         with:

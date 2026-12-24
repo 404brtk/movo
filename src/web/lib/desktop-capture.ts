@@ -9,7 +9,7 @@ import {
 import { type InvokeArgs, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Result, Schema } from "effect";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { ApiErrorResponse, MediaItem } from "../../shared/contracts/media.ts";
 import { ApiError, cacheImportedItem } from "./api.ts";
 
@@ -20,6 +20,19 @@ export const CaptureApplication = Schema.Struct({
 });
 export type CaptureApplication = typeof CaptureApplication.Type;
 
+const CaptureMicrophone = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+const CaptureSource = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("system") }),
+  Schema.Struct({ kind: Schema.Literal("microphone") }),
+  Schema.Struct({
+    kind: Schema.Literal("application"),
+    id: Schema.String,
+    name: Schema.String,
+  }),
+]);
+export type CaptureSource = typeof CaptureSource.Type;
+
 const CaptureSupport = Schema.Struct({
   unavailable: Schema.NullOr(Schema.Literals(["windows", "macos", "pipewire"])),
   systemPausesPlayback: Schema.Boolean,
@@ -29,10 +42,12 @@ export const CaptureStatus = Schema.Union([
   Schema.Struct({ state: Schema.Literal("starting"), pausesPlayback: Schema.Boolean }),
   Schema.Struct({
     state: Schema.Literal("recording"),
+    kind: Schema.Literals(["system", "application", "microphone"]),
     title: Schema.String,
     source: Schema.NullOr(Schema.String),
     startedAt: Schema.Number,
     pausesPlayback: Schema.Boolean,
+    microphone: Schema.NullOr(Schema.Struct({ muted: Schema.Boolean, connected: Schema.Boolean })),
   }),
   Schema.Struct({
     state: Schema.Literal("saving"),
@@ -47,7 +62,12 @@ export const CaptureStatus = Schema.Union([
   }),
 ]);
 export type CaptureStatus = typeof CaptureStatus.Type;
+export type RecordingStatus = Extract<CaptureStatus, { state: "recording" }>;
 const Level = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
+const Levels = Schema.Struct({
+  computer: Schema.NullOr(Level),
+  microphone: Schema.NullOr(Level),
+});
 const silentLevel = 0.001;
 
 const supportRecheckMs = 10_000;
@@ -76,6 +96,14 @@ export const captureSourcesOptions = queryOptions({
   queryKey: ["desktop", "capture", "sources"],
   queryFn: () =>
     command("capture_sources", Schema.decodeUnknownSync(Schema.Array(CaptureApplication))),
+  retry: false,
+  refetchInterval: 2000,
+});
+
+export const captureMicrophonesOptions = queryOptions({
+  queryKey: ["desktop", "capture", "microphones"],
+  queryFn: () =>
+    command("capture_microphones", Schema.decodeUnknownSync(Schema.Array(CaptureMicrophone))),
   retry: false,
   refetchInterval: 2000,
 });
@@ -128,36 +156,87 @@ export function useCapturePausesPlayback() {
 
 const levelHistoryLength = 30;
 
-export function useCaptureLevel() {
-  const [level, setLevel] = useState<{
-    level: number;
-    quietSince: number | null;
-    history: readonly number[];
-  }>({ level: 0, quietSince: null, history: Array.from({ length: levelHistoryLength }, () => 0) });
+type SourceLevel = { level: number; quietSince: number | null };
+const unheard: SourceLevel = { level: 0, quietSince: null };
+
+const nextLevel = (current: SourceLevel, level: number | null): SourceLevel =>
+  level === null
+    ? unheard
+    : { level, quietSince: level > silentLevel ? null : (current.quietSince ?? Date.now()) };
+
+export function useCaptureLevels(microphoneListens: boolean) {
+  const [levels, setLevels] = useState({
+    computer: unheard,
+    microphone: unheard,
+    history: Array.from({ length: levelHistoryLength }, () => 0),
+  });
+  const receive = useEffectEvent((payload: unknown) => {
+    const { computer, microphone } = Schema.decodeUnknownSync(Levels)(payload);
+    setLevels((current) => ({
+      computer: nextLevel(current.computer, computer),
+      microphone: nextLevel(current.microphone, microphoneListens ? microphone : null),
+      history: [...current.history.slice(1), Math.max(computer ?? 0, microphone ?? 0)],
+    }));
+  });
+  useEffect(() => subscribe("capture-level", (payload) => receive(payload)), []);
+  return levels;
+}
+
+const previewDelayMs = 250;
+type MicrophonePreview = { level: number; error: Error | null };
+const startingPreview: MicrophonePreview = { level: 0, error: null };
+
+export function useMicrophonePreview(active: boolean, id: string | null) {
+  const [preview, setPreview] = useState(startingPreview);
   useEffect(
     () =>
-      subscribe("capture-level", (payload) => {
-        const next = Schema.decodeUnknownSync(Level)(payload);
-        setLevel((current) => ({
-          level: next,
-          quietSince: next > silentLevel ? null : (current.quietSince ?? Date.now()),
-          history: [...current.history.slice(1), next],
-        }));
-      }),
-    [],
+      active
+        ? () => {
+            void invoke("stop_microphone_preview").catch(reportError);
+          }
+        : undefined,
+    [active],
   );
-  return level;
+  useEffect(() => {
+    if (!active) return undefined;
+    let current = true;
+    const opening = setTimeout(() => {
+      command("preview_microphone", () => undefined, { microphone: { id } }).catch(
+        (error: Error) => {
+          if (current) setPreview({ level: 0, error });
+        },
+      );
+    }, previewDelayMs);
+    const unsubscribe = subscribe("microphone-preview-level", (payload) => {
+      const level = Schema.decodeUnknownSync(Level)(payload);
+      setPreview(({ error }) => ({ level, error }));
+    });
+    return () => {
+      current = false;
+      clearTimeout(opening);
+      unsubscribe();
+      setPreview(startingPreview);
+    };
+  }, [active, id]);
+  return preview;
 }
 
 const CaptureChoices = Schema.Struct({
-  sourceId: Schema.NullOr(Schema.String),
+  source: CaptureSource,
+  microphone: Schema.Struct({ on: Schema.Boolean, device: Schema.NullOr(CaptureMicrophone) }),
   transcribe: Schema.Boolean,
   tagIds: Schema.Array(Schema.String),
 });
 export type CaptureChoices = typeof CaptureChoices.Type;
+export type MicrophoneChoice = CaptureChoices["microphone"];
 
 const choicesKey = "movo.capture.choices";
-const firstChoices: CaptureChoices = { sourceId: null, transcribe: false, tagIds: [] };
+const firstChoices: CaptureChoices = {
+  source: { kind: "system" },
+  microphone: { on: false, device: null },
+  transcribe: false,
+  tagIds: [],
+};
 
 export function rememberedChoices(): CaptureChoices {
   const stored = localStorage.getItem(choicesKey);
@@ -169,8 +248,9 @@ export function rememberedChoices(): CaptureChoices {
 export const rememberChoices = (choices: CaptureChoices) =>
   localStorage.setItem(choicesKey, JSON.stringify(choices));
 
-export type CaptureRequest = {
-  application: CaptureApplication | null;
+type CaptureRequest = {
+  source: CaptureSource;
+  microphone: { id: string | null } | null;
   title: string;
   transcribe: boolean;
   tagIds: readonly string[];
@@ -188,10 +268,6 @@ export function useStartCapture() {
     mutationFn: (request: CaptureRequest) =>
       command("start_capture", () => undefined, {
         ...request,
-        application: request.application && {
-          id: request.application.id,
-          name: request.application.name,
-        },
         tagIds: [...request.tagIds],
       }),
   });
@@ -224,6 +300,12 @@ export const useRetryCapture = () => useSaveCapture("retry_capture");
 export function useDiscardCapture() {
   return useMutation({
     mutationFn: () => command("discard_capture", () => undefined),
+  });
+}
+
+export function useMuteMicrophone() {
+  return useMutation({
+    mutationFn: (muted: boolean) => command("mute_capture_microphone", () => undefined, { muted }),
   });
 }
 

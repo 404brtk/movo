@@ -134,7 +134,7 @@ describe("answer receipts", () => {
     const changes = [1, 2, 12, 22].map((count) => replace(count, 5));
     try {
       await i18n.changeLanguage("pl");
-      expect(changes.map((part) => editEffect(part).text)).toEqual([
+      expect(changes.map((part) => editEffect(part, label).text)).toEqual([
         "Zmieniono 1 miejsce",
         "Zmieniono 2 miejsca",
         "Zmieniono 12 miejsc",
@@ -144,7 +144,7 @@ describe("answer receipts", () => {
         "Wyszukano „Q&A <2026>”",
       );
       await i18n.changeLanguage("en");
-      expect(changes.map((part) => editEffect(part).text)).toEqual([
+      expect(changes.map((part) => editEffect(part, label).text)).toEqual([
         "Replaced 1 place",
         "Replaced 2 places",
         "Replaced 12 places",
@@ -223,23 +223,25 @@ describe("answer receipts", () => {
   });
 
   it("shows a change that changed something and only notes one that didn't", () => {
-    expect([replace(3, 5), replace(1, 5), replace(0, 4)].map((part) => editEffect(part))).toEqual([
+    expect(
+      [replace(3, 5), replace(1, 5), replace(0, 4)].map((part) => editEffect(part, label)),
+    ).toEqual([
       { tone: "done", text: "Replaced 3 places" },
       { tone: "done", text: "Replaced 1 place" },
       { tone: "note", text: "Nothing matched, so nothing changed" },
     ]);
-    expect([edit(5), edit(4), edit(null)].map((part) => editEffect(part))).toEqual([
+    expect([edit(5), edit(4), edit(null)].map((part) => editEffect(part, label))).toEqual([
       { tone: "done", text: "Changed a passage" },
       { tone: "note", text: "Nothing changed" },
       { tone: "note", text: "Nothing changed" },
     ]);
     expect([edit(5), edit(4)].map(changedRevision)).toEqual([5, null]);
     expect(changedRevision({ ...edit(5), state: "running" })).toBeNull();
-    expect(editEffect({ ...edit(null), state: "running" })).toEqual({
+    expect(editEffect({ ...edit(null), state: "running" }, label)).toEqual({
       tone: "working",
       text: "Changing the transcript…",
     });
-    expect(editEffect({ ...edit(null), state: "failed" })).toEqual({
+    expect(editEffect({ ...edit(null), state: "failed" }, label)).toEqual({
       tone: "problem",
       text: "The change couldn't be made",
     });
@@ -300,8 +302,8 @@ describe("answer receipts", () => {
       "Merged Speaker 2 into Bob",
       "Named Speaker 2 “Ann”",
     ]);
-    expect(editEffect(tool("rename_speaker", { speaker: 2, name: "" })).text).toBe(
-      "Removed the name of Speaker 2",
+    expect(editEffect(tool("rename_speaker", { speaker: 2, name: "" }), label).text).toBe(
+      "Removed the name (Speaker 2)",
     );
     expect([assign, merge, rename].map(editRevision)).toEqual([4, 4, null]);
     expect(stepReceipt([assign, merge, rename], false)).toEqual([]);

@@ -150,6 +150,7 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
             window.state::<imports::Imports>().clear();
             window.state::<closing::Closing>().page_loading();
             frame::release(&window);
+            capture::preview::close(window.app_handle());
         }
     })
     .on_navigation(move |url| url.origin() == origin)
@@ -200,12 +201,20 @@ fn launch(app: &AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
         eprintln!("Could not create tray icon: {error}");
     }
     let handle = app.clone();
+    let main = window.clone();
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::DragDrop(event) = event {
             imports::drag(&handle, event);
         }
         if let tauri::WindowEvent::Focused(_) = event {
             capture_panel::follow(&handle);
+        }
+        if matches!(
+            event,
+            tauri::WindowEvent::Focused(false) | tauri::WindowEvent::Resized(_)
+        ) && main.is_minimized().unwrap_or(false)
+        {
+            capture::preview::close(&handle);
         }
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
@@ -232,9 +241,13 @@ fn main() {
             capture::capture_sources,
             capture::capture_status,
             capture::start_capture,
+            capture::mute_capture_microphone,
             capture::stop_capture,
             capture::retry_capture,
             capture::discard_capture,
+            capture::microphone::capture_microphones,
+            capture::preview::preview_microphone,
+            capture::preview::stop_microphone_preview,
             capture_panel::capture_panel_ready,
             capture_panel::open_capture_picker,
             capture_panel::close_capture_panel,

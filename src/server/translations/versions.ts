@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { TranscriptWord } from "../../shared/contracts/transcriptions.ts";
 import { wordTokens } from "../../shared/transcript-edits.ts";
-import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
+import { currentTimedIndex, type TranscriptPassage } from "../../shared/transcript-passages.ts";
 import type { TranslatedSource } from "./translations.schema.ts";
 
 type TimedPassage = Pick<TranscriptPassage, "startMs" | "endMs" | "speaker">;
@@ -17,18 +17,27 @@ interface PassageSpan {
 export function withSpans<P extends TimedPassage>(passages: readonly P[]) {
   const starts: number[] = [];
   for (const { startMs } of passages) starts.push(Math.max(startMs, (starts.at(-1) ?? -1) + 1));
-  return passages.map((passage, index) => {
-    const startMs = starts[index] ?? passage.startMs;
-    const next = starts[index + 1];
-    const endMs = next === undefined ? passage.endMs : Math.min(passage.endMs, next - 1);
-    return { ...passage, span: { startMs, endMs: Math.max(startMs, endMs) } };
-  });
+  const nextStarts = new Map<number | undefined, number>();
+  return passages
+    .toReversed()
+    .map((passage, index) => {
+      const startMs = starts[passages.length - 1 - index] ?? passage.startMs;
+      const next = nextStarts.get(passage.speaker) ?? Number.POSITIVE_INFINITY;
+      nextStarts.set(passage.speaker, startMs);
+      const endMs = Math.max(startMs, Math.min(passage.endMs, next - 1));
+      return { ...passage, span: { startMs, endMs } };
+    })
+    .toReversed();
 }
 
-export const translatedSources = (passages: readonly TranscriptPassage[]): TranslatedSource[] =>
-  withSpans(passages).map((passage) => ({ key: sourceKey(passage), ...passage.span }));
-
 const spokenBy = (speaker: number | undefined) => (speaker === undefined ? {} : { speaker });
+
+export const translatedSources = (passages: readonly TranscriptPassage[]): TranslatedSource[] =>
+  withSpans(passages).map((passage) => ({
+    key: sourceKey(passage),
+    ...passage.span,
+    ...spokenBy(passage.speaker),
+  }));
 
 export function passageWords(
   { startMs, endMs }: PassageSpan,
@@ -48,11 +57,18 @@ export function passageWords(
 
 function wordsBySource(sources: readonly TranslatedSource[], words: readonly TranscriptWord[]) {
   const groups: TranscriptWord[][] = sources.map(() => []);
-  let source = 0;
+  const everyone = sources.map(({ startMs }, index) => ({ startMs, index }));
+  const bySpeaker = new Map<number | undefined, typeof everyone>();
+  for (const place of everyone) {
+    const speaker = sources[place.index]?.speaker;
+    const places = bySpeaker.get(speaker);
+    if (places) places.push(place);
+    else bySpeaker.set(speaker, [place]);
+  }
   for (const word of words) {
-    while (source + 1 < sources.length && word.startMs >= (sources[source + 1]?.startMs ?? 0))
-      source++;
-    groups[source]?.push(word);
+    const places = bySpeaker.get(word.speaker) ?? everyone;
+    const place = places[Math.max(0, currentTimedIndex(places, word.startMs))];
+    if (place) groups[place.index]?.push(word);
   }
   return groups;
 }
@@ -101,9 +117,10 @@ export function translatedOriginals(
     const text = passages[index]?.text;
     if (found !== undefined && text !== undefined) texts.set(found, text);
   });
-  return sources.map(({ startMs, endMs }, index) => ({
+  return sources.map(({ startMs, endMs, speaker }, index) => ({
     startMs,
     endMs,
+    ...spokenBy(speaker),
     text: texts.get(index) ?? null,
   }));
 }

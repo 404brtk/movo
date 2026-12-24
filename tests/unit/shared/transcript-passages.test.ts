@@ -5,6 +5,7 @@ import {
   maxPassageCharacters,
   maxPassageMs,
   passageBreakSilenceMs,
+  spokenPassages,
   transcriptPassages,
 } from "../../../src/shared/transcript-passages.ts";
 
@@ -202,6 +203,83 @@ describe("current word", () => {
       expect(currentTimedIndex(long, positionMs)).toBe(
         long.findLastIndex((word) => word.startMs <= positionMs),
       );
+  });
+});
+
+const said = (speaker: number, startMs: number, text: string): TranscriptWord[] =>
+  words(text).map((word) => ({
+    ...word,
+    startMs: word.startMs + startMs,
+    endMs: word.endMs + startMs,
+    speaker,
+  }));
+const starts = (value: readonly TranscriptWord[]) =>
+  transcriptPassages(value).map(({ startMs, speaker }) => [startMs, speaker]);
+
+describe("people talking at the same time", () => {
+  it("keeps the time each of them started", () => {
+    const spoken = [...said(2, 0, "We should all go now."), ...said(1, 600, "Yes, sure.")];
+    expect(starts(spoken)).toEqual([
+      [0, 2],
+      [600, 1],
+    ]);
+  });
+
+  it("leaves a long passage whole when its middle comes after the next speaker has started", () => {
+    const long = Array.from({ length: 30 }, () => "word").join(" ");
+    expect(starts([...said(2, 0, long), ...said(1, 1000, "Right.")])).toEqual([
+      [0, 2],
+      [1000, 1],
+    ]);
+  });
+
+  it("does not end a passage where the next one would have to change its time", () => {
+    const spoken = [...said(2, 0, "One. Two. Three."), ...said(1, 100, "Hm.")];
+    expect(starts(spoken)).toEqual([
+      [0, 2],
+      [100, 1],
+    ]);
+  });
+
+  it("never lists a passage before one that starts later", () => {
+    const spoken = [...said(2, 0, "One"), ...said(3, 1000, "two"), ...said(1, 500, "Hm.")];
+    expect(starts(spoken).map(([startMs]) => startMs)).toEqual([0, 500, 500]);
+  });
+
+  it("keeps the words of merged speakers in the order they were spoken", () => {
+    const merged = [...said(1, 0, "We should all go now"), ...said(1, 600, "yes sure")];
+    const passages = transcriptPassages(merged);
+    expect(passages.map(({ text, startMs }) => [text, startMs])).toEqual([
+      ["We should all go now", 0],
+      ["yes sure", 600],
+    ]);
+  });
+
+  it("measures a silence only within one person's speech", () => {
+    const long = { startMs: 0, endMs: 15000, text: "Hmmm", speaker: 2 };
+    const spoken = [long, ...said(1, 1000, "yeah"), ...said(1, 6500, "okay")];
+    expect(starts(spoken)).toEqual([
+      [0, 2],
+      [1000, 1],
+      [6500, 1],
+    ]);
+  });
+
+  it.each([
+    [-1, []],
+    [500, [0]],
+    [2500, [0, 1]],
+    [5000, [0]],
+    [11000, [0]],
+    [12000, [2]],
+    [60000, [2]],
+  ])("marks everyone who is speaking at %i ms", (positionMs, expected) => {
+    const passages = [
+      { startMs: 0, endMs: 10000 },
+      { startMs: 2000, endMs: 4000 },
+      { startMs: 12000, endMs: 13000 },
+    ];
+    expect(spokenPassages(passages, positionMs)).toEqual(expected);
   });
 });
 

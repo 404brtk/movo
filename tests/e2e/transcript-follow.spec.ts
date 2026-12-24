@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { maxSearchLength } from "../../src/shared/contracts/library.ts";
-import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
+import type {
+  TranscriptionJob,
+  TranscriptWord,
+} from "../../src/shared/contracts/transcriptions.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 const passageCount = 20;
@@ -26,11 +29,19 @@ async function openTranscribedVideo(
     mediaReady = Promise.resolve(),
     startMs,
     query,
+    words = Array.from({ length: passageCount }, (_, index) =>
+      timedWords(
+        passageStartMs(index),
+        passageStartMs(index) + 90,
+        `Step ${index + 1} of the tour explains one more part of the library.`,
+      ),
+    ).flat(),
   }: {
     transcriptReady?: Promise<void>;
     mediaReady?: Promise<void>;
     startMs?: number;
     query?: string;
+    words?: TranscriptWord[];
   } = {},
 ) {
   const uploaded = await request.post("/api/media", {
@@ -49,13 +60,7 @@ async function openTranscribedVideo(
     phaseProgress: null,
     transcript: {
       language: "en",
-      words: Array.from({ length: passageCount }, (_, index) =>
-        timedWords(
-          passageStartMs(index),
-          passageStartMs(index) + 90,
-          `Step ${index + 1} of the tour explains one more part of the library.`,
-        ),
-      ).flat(),
+      words,
     },
     revision: 0,
     resultRevision: 0,
@@ -119,6 +124,27 @@ async function openTranscribedVideo(
     },
   };
 }
+
+const said = (speaker: number, startMs: number, endMs: number, text: string) =>
+  timedWords(startMs, endMs, text).map((word) => ({ ...word, speaker }));
+
+test("marks everyone who talks at the same time", async ({ page, request }) => {
+  const { passages, seek } = await openTranscribedVideo(page, request, {
+    words: [
+      ...said(2, 0, 1000, "We should leave before noon."),
+      ...said(1, 400, 700, "Yes, sure."),
+      ...said(2, 1200, 1500, "Good."),
+    ],
+  });
+  await expect(passages).toHaveCount(3);
+  const current = passages.and(page.locator('[aria-current="time"]'));
+  await seek(0.5);
+  await expect(current).toHaveText([/We should leave/u, /Yes, sure/u]);
+  await seek(0.9);
+  await expect(current).toHaveText([/We should leave/u]);
+  await seek(1.3);
+  await expect(current).toHaveText([/Good/u]);
+});
 
 test("keeps the video beside the transcript, follows the spoken passage and pauses when scrolled by hand", async ({
   page,

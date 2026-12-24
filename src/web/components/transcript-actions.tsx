@@ -111,17 +111,18 @@ export function TranscriptActions({
   mediaId: string;
   transcript: Transcript;
   language: TranslationLanguage | null;
-  filter: Pick<SpeakerFilter, "chosen" | "owner">;
+  filter: Pick<SpeakerFilter, "chosen" | "label">;
 }) {
   const { t } = useTranslation("transcript");
-  const { chosen, owner } = filter;
+  const { chosen, label } = filter;
   const { state: copyState, copyText } = useCopyTranscript(transcript, chosen);
-  const copyLabel = owner === undefined ? t("copyTranscript") : t("copyPassages", { owner });
+  const copyLabel =
+    chosen === undefined ? t("copyTranscript") : t("copyPassages", { speakers: label });
 
   return (
     <div className="relative flex items-center">
       <output className="sr-only">
-        {copyState === "copied" ? (owner === undefined ? t("copied") : t("passagesCopied")) : ""}
+        {copyState === "copied" ? (chosen === undefined ? t("copied") : t("passagesCopied")) : ""}
       </output>
       <TooltipProvider>
         <CopyButton label={copyLabel} state={copyState} onCopy={() => void copyText()} />

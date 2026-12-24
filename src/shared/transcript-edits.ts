@@ -3,7 +3,7 @@ import type {
   TranscriptWord,
   WordReplacement,
 } from "./contracts/transcriptions.ts";
-import { changedRuns } from "./sequence-diff.ts";
+import { alignedRuns, changedRuns } from "./sequence-diff.ts";
 
 const edgePunctuation = /^(\p{P}*)(.*?)(\p{P}*)$/su;
 
@@ -28,11 +28,8 @@ const sameWord = (first: TranscriptWord, second: TranscriptWord) =>
   first.text === second.text &&
   first.speaker === second.speaker;
 
-const wordOrder = (first: TranscriptWord, second: TranscriptWord) =>
-  first.startMs - second.startMs ||
-  first.endMs - second.endMs ||
-  (first.text < second.text ? -1 : first.text > second.text ? 1 : 0) ||
-  (first.speaker ?? 0) - (second.speaker ?? 0);
+const wordKey = ({ startMs, endMs, speaker, text }: TranscriptWord) =>
+  `${startMs} ${endMs} ${speaker} ${text}`;
 
 const spokenBy = (speaker: number | undefined) => (speaker === undefined ? {} : { speaker });
 
@@ -58,20 +55,19 @@ function retimedReplacement(
       inserted: removed.map((word, index) => ({ ...word, text: texts[index] ?? word.text })),
     };
   const next = words[firstWord + removedCount];
-  const latestStartMs = next?.startMs ?? Number.POSITIVE_INFINITY;
+  const speaker =
+    removed[0]?.speaker ?? passageSpeaker ?? words[firstWord - 1]?.speaker ?? next?.speaker;
+  const latestStartMs = next && next.speaker === speaker ? next.startMs : Number.POSITIVE_INFINITY;
   const startMs = Math.min(
     removed[0]?.startMs ?? words[firstWord - 1]?.endMs ?? next?.startMs ?? 0,
     latestStartMs,
   );
   const endMs = removed.reduce(
     (latest, word) => Math.max(latest, word.endMs),
-    removed.length > 0 ? startMs : (next?.startMs ?? startMs),
+    removed.length > 0 ? startMs : Math.max(startMs, next?.startMs ?? 0),
   );
   const characters = texts.reduce((total, text) => total + text.length, 0);
   const at = (offset: number) => Math.round(startMs + ((endMs - startMs) * offset) / characters);
-  const speaker = spokenBy(
-    removed[0]?.speaker ?? passageSpeaker ?? words[firstWord - 1]?.speaker ?? next?.speaker,
-  );
   let offset = 0;
   return {
     firstWord,
@@ -79,7 +75,7 @@ function retimedReplacement(
     inserted: texts.map((text) => {
       const wordStartMs = Math.min(at(offset), latestStartMs);
       offset += text.length;
-      return { startMs: wordStartMs, endMs: at(offset), text, ...speaker };
+      return { startMs: wordStartMs, endMs: at(offset), text, ...spokenBy(speaker) };
     }),
   };
 }
@@ -271,33 +267,10 @@ export function diffWords(
   before: readonly TranscriptWord[],
   after: readonly TranscriptWord[],
 ): TranscriptPatch {
-  const patch: WordReplacement[] = [];
-  let removedUntil = 0;
-  let insertedUntil = 0;
-  const matches = () => {
-    const removed = before[removedUntil];
-    const inserted = after[insertedUntil];
-    return removed !== undefined && inserted !== undefined && sameWord(removed, inserted);
-  };
-  while (removedUntil < before.length || insertedUntil < after.length) {
-    if (matches()) {
-      removedUntil++;
-      insertedUntil++;
-      continue;
-    }
-    const firstWord = removedUntil;
-    const firstInserted = insertedUntil;
-    while ((removedUntil < before.length || insertedUntil < after.length) && !matches()) {
-      const removed = before[removedUntil];
-      const inserted = after[insertedUntil];
-      if (removed && (!inserted || wordOrder(removed, inserted) < 0)) removedUntil++;
-      else insertedUntil++;
-    }
-    patch.push({
-      firstWord,
-      removed: before.slice(firstWord, removedUntil),
-      inserted: after.slice(firstInserted, insertedUntil),
-    });
-  }
-  return patch;
+  const keys = [before.map(wordKey), after.map(wordKey)] as const;
+  return (alignedRuns(...keys) ?? changedRuns(...keys)).map((run) => ({
+    firstWord: run.beforeStart,
+    removed: before.slice(run.beforeStart, run.beforeEnd),
+    inserted: after.slice(run.afterStart, run.afterEnd),
+  }));
 }

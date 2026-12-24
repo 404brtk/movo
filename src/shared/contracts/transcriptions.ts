@@ -65,13 +65,9 @@ export const Transcript = Schema.Struct({
   language: Schema.NullOr(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))),
   words: Schema.Array(TranscriptWord).check(Schema.isMaxLength(maxTranscriptWords)),
   speakers: Schema.optionalKey(Schema.Array(TranscriptSpeaker)),
+  self: Schema.optionalKey(SpeakerId),
+  others: Schema.optionalKey(SpeakerId),
 }).check(
-  Schema.makeFilter(
-    (transcript) =>
-      transcript.words.every(
-        (word, index) => index === 0 || word.startMs >= (transcript.words[index - 1]?.startMs ?? 0),
-      ) || "Words are not in time order.",
-  ),
   Schema.makeFilter(
     ({ speakers = [] }) =>
       new Set(speakers.map((speaker) => speaker.id)).size === speakers.length ||

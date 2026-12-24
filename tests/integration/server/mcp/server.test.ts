@@ -113,6 +113,13 @@ const conversationEngine: TranscriptionEngine = {
       words: words.map((word, index) => ({ ...word, speaker: index < 4 ? 1 : 2 })),
     }),
 };
+const callEngine: TranscriptionEngine = {
+  ...conversationEngine,
+  transcribe: (...request) =>
+    conversationEngine
+      .transcribe(...request)
+      .pipe(Effect.map((transcript) => ({ ...transcript, self: 1, others: 2 }))),
+};
 const missingModelEngine: TranscriptionEngine = {
   check: () => Effect.fail(new MediaError("unavailable", "Install the transcription model first.")),
   transcribe: () => Effect.never,
@@ -676,6 +683,39 @@ describe("MCP endpoint", () => {
       expect(merged).toMatchObject({
         revision: 3,
         transcript: { speakers: [{ id: 2, name: "Ann" }] },
+      });
+    }),
+  );
+
+  it(
+    "tells an agent which speaker made the recording until that speaker is named",
+    withMovo(callEngine, async (app) => {
+      const item = await toolSuccess(MediaItem, app, "import_file", { path: fixture });
+      await toolSuccess(TranscriptionSummary, app, "transcribe_recording", { mediaId: item.id });
+      const read = async () =>
+        (await callTool(app, "read_transcript", { mediaId: item.id })).structuredContent;
+      await expect.poll(read).toMatchObject({
+        speakers: [
+          { id: 1, name: "Speaker 1 (made this recording)" },
+          { id: 2, name: "Others (one or more people)" },
+        ],
+      });
+      const renamed = await callTool(app, "rename_speaker", {
+        mediaId: item.id,
+        speaker: 1,
+        name: "Ann",
+      });
+      expect(renamed.structuredContent).toMatchObject({
+        transcription: {
+          resultSpeakerModelId: null,
+          transcript: {
+            speakers: [
+              { id: 1, name: "Ann" },
+              { id: 2, name: "Others (one or more people)" },
+            ],
+          },
+        },
+        previousName: null,
       });
     }),
   );

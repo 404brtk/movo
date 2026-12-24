@@ -1,5 +1,5 @@
 use crate::{
-    capture::Captures,
+    capture::{Captures, preview},
     language,
     preferences::{self, CloseAction, Settings},
 };
@@ -59,6 +59,7 @@ pub fn keep_running(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    preview::close(app);
     let result = if app.state::<Closing>().can_hide.load(Ordering::Relaxed) {
         window.hide()
     } else {
