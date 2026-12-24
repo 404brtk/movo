@@ -268,46 +268,12 @@ function HistoryVersions({
 
 export const historyTriggerId = "history-panel-trigger";
 
-export interface RevealedChange {
-  revision: number;
-  request: number;
-}
-
-function HistoryContent({
-  open,
-  ...props
-}: { open: boolean } & Omit<Parameters<typeof HistoryVersions>[0], "keepFocus">) {
-  const { t } = useTranslation("transcript");
-  const content = useRef<HTMLDivElement>(null);
-  const focusContent = useCallback(() => content.current?.focus({ preventScroll: true }), []);
-  useEffect(() => {
-    if (open) focusContent();
-  }, [open, focusContent]);
-  return (
-    <div
-      ref={content}
-      tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-b-[inherit] pb-4 text-[13px] outline-none"
-    >
-      <p className="px-4 pt-3 text-[12.5px]/[19px] text-pretty text-muted-foreground">
-        {t("historyHint")}
-      </p>
-      <HistoryVersions
-        key={props.version.language ?? "original"}
-        keepFocus={focusContent}
-        {...props}
-      />
-    </div>
-  );
-}
-
 export function ChangeHistory({
   open,
   motion,
   switcher,
   onOpenChange,
   onSeek,
-  revealed,
   ...props
 }: {
   version: TranscriptVersion;
@@ -316,13 +282,18 @@ export function ChangeHistory({
   result: VersionResult;
   onSeek: ((milliseconds: number) => void) | undefined;
   speakerLabel: SpeakerLabel;
-  revealed: RevealedChange | null;
+  expandedRevision: number | null;
   open: boolean;
   motion: PanelMotion;
   switcher: ReactNode;
   onOpenChange: SetPanelOpen;
 }) {
   const { t } = useTranslation("transcript");
+  const content = useRef<HTMLDivElement>(null);
+  const focusContent = useCallback(() => content.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (open) focusContent();
+  }, [open, focusContent]);
   return (
     <SidePanel
       label={t("history")}
@@ -334,19 +305,27 @@ export function ChangeHistory({
       motion={motion}
       onOpenChange={onOpenChange}
     >
-      <HistoryContent
-        key={revealed?.request}
-        {...props}
-        open={open}
-        expandedRevision={revealed?.revision ?? null}
-        onSeek={
-          onSeek &&
-          ((milliseconds) => {
-            onSeek(milliseconds);
-            if (panelCoversContent()) onOpenChange(false);
-          })
-        }
-      />
+      <div
+        ref={content}
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-b-[inherit] pb-4 text-[13px] outline-none"
+      >
+        <p className="px-4 pt-3 text-[12.5px]/[19px] text-pretty text-muted-foreground">
+          {t("historyHint")}
+        </p>
+        <HistoryVersions
+          key={`${props.version.language ?? "original"}:${props.expandedRevision}`}
+          {...props}
+          keepFocus={focusContent}
+          onSeek={
+            onSeek &&
+            ((milliseconds) => {
+              onSeek(milliseconds);
+              if (panelCoversContent()) onOpenChange(false);
+            })
+          }
+        />
+      </div>
     </SidePanel>
   );
 }

@@ -200,8 +200,7 @@
     --panel-from-x: 12px;
     transition:
       opacity 220ms var(--ease-snappy),
-      transform 220ms var(--ease-snappy),
-      box-shadow 120ms ease-out;
+      transform 220ms var(--ease-snappy);
     @starting-style {
       opacity: 0;
       transform: translateX(var(--panel-from-x));
@@ -217,14 +216,11 @@
       transition: opacity 120ms ease-out;
     }
     &[data-motion="none"] {
-      transition: box-shadow 120ms ease-out;
+      transition: none;
     }
     &[data-covered] {
       visibility: hidden;
-      box-shadow: none;
-      transition:
-        box-shadow 120ms ease-out,
-        visibility 0s 120ms;
+      transition: visibility 0s 120ms;
     }
   }
   .ask-rise {

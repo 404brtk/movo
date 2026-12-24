@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { SidebarRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createPortal } from "react-dom";
@@ -39,14 +39,9 @@ export function SidePanel({
 }) {
   const area = useContext(ContentAreaContext);
   const panel = useRef<HTMLElement>(null);
-  const opener = useRef<Element | null>(null);
   const [present, setPresent] = useState(open);
   if (open && !present) setPresent(true);
   if (!open && present && motion === "none") setPresent(false);
-
-  useLayoutEffect(() => {
-    if (open) opener.current = document.activeElement;
-  }, [open]);
 
   useEffect(() => {
     if (!open || covered) return undefined;
@@ -56,7 +51,7 @@ export function SidePanel({
       if (onEscape) onEscape();
       else {
         onOpenChange(false, "keyboard");
-        returnFocus(opener.current, triggerId);
+        focusAfterUpdate(`#${triggerId}`);
       }
     };
     window.addEventListener("keydown", closeOnEscape);
@@ -68,7 +63,6 @@ export function SidePanel({
     <aside
       ref={panel}
       aria-label={label}
-      aria-hidden={!open || covered || undefined}
       inert={!open || covered}
       data-side-panel=""
       data-motion={motion}
@@ -78,7 +72,7 @@ export function SidePanel({
         if (!open && event.target === event.currentTarget) setPresent(false);
       }}
       className={cn(
-        "side-panel absolute inset-0 z-40 flex flex-col bg-background min-[700px]:inset-auto min-[700px]:top-2 min-[700px]:right-4 min-[700px]:bottom-4 min-[700px]:w-[392px] min-[700px]:rounded-[16px] min-[700px]:not-data-covered:shadow-sheet",
+        "side-panel absolute inset-0 z-40 flex flex-col bg-background min-[700px]:inset-auto min-[700px]:top-2 min-[700px]:right-4 min-[700px]:bottom-4 min-[700px]:w-[392px] min-[700px]:rounded-[16px] min-[700px]:shadow-sheet",
         windowFrame === null && "max-[700px]:fixed",
       )}
     >
@@ -101,7 +95,7 @@ export function SidePanel({
           aria-label={closeLabel}
           onClick={() => {
             onOpenChange(false);
-            returnFocus(opener.current, triggerId);
+            focusAfterUpdate(`#${triggerId}`);
           }}
         >
           <HugeiconsIcon icon={SidebarRight01Icon} aria-hidden="true" />
@@ -113,14 +107,10 @@ export function SidePanel({
   );
 }
 
-function returnFocus(opener: Element | null, triggerId: string) {
-  requestAnimationFrame(() => {
-    const target =
-      opener instanceof HTMLElement && opener.isConnected && opener !== document.body
-        ? opener
-        : document.getElementById(triggerId);
-    target?.focus({ preventScroll: true });
-  });
+function focusAfterUpdate(selector: string) {
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }),
+  );
 }
 
 export function SidePanelSwitch({
@@ -141,11 +131,7 @@ export function SidePanelSwitch({
       ]}
       onValueChange={(next) => {
         onSwitch(next);
-        requestAnimationFrame(() =>
-          document
-            .querySelector<HTMLElement>("[data-side-panel]:not([inert]) [aria-pressed=true]")
-            ?.focus({ preventScroll: true }),
-        );
+        focusAfterUpdate("[data-side-panel]:not([inert]) [aria-pressed=true]");
       }}
     />
   );

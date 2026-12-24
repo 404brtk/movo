@@ -22,12 +22,7 @@ import {
   type TranscriptionActionMutation,
   useResultDescription,
 } from "../lib/transcription-actions.ts";
-import {
-  ChangeHistory,
-  historyTriggerId,
-  type RevealedChange,
-  type VersionResult,
-} from "./change-history.tsx";
+import { ChangeHistory, historyTriggerId, type VersionResult } from "./change-history.tsx";
 import { CorrectionStatusLine } from "./correction-status.tsx";
 import { ReplaceEditsDialog } from "./confirm-dialog.tsx";
 import { useFindAndReplace } from "./find-and-replace.tsx";
@@ -349,7 +344,7 @@ export function TranscriptionPanel({
   const active = isActiveTranscription(job);
   const shown = useShownVersion(job);
   const recordingLanguage = useRecordingLanguage();
-  const [revealed, setRevealed] = useState<RevealedChange | null>(null);
+  const [expandedRevision, setExpandedRevision] = useState<number | null>(null);
   const historyAvailable = shown
     ? hasHistory(shown)
     : recordingLanguage.language !== null && !recordingLanguage.viewError;
@@ -447,11 +442,11 @@ export function TranscriptionPanel({
           shown={shown}
           historyOpen={historyOpen}
           onHistoryToggle={() => {
-            if (!historyOpen) setRevealed(null);
+            if (!historyOpen) setExpandedRevision(null);
             onHistoryOpenChange(!historyOpen);
           }}
           onShowChange={(revision) => {
-            setRevealed((current) => ({ revision, request: (current?.request ?? 0) + 1 }));
+            setExpandedRevision(revision);
             onHistoryOpenChange(true);
           }}
           playback={playback}
@@ -484,8 +479,8 @@ export function TranscriptionPanel({
           result={shown.result}
           speakerLabel={transcriptSpeakers(shown.transcript).label}
           onSeek={playback?.onSeek}
-          revealed={revealed}
-          open={historyOpen && historyAvailable}
+          expandedRevision={expandedRevision}
+          open={historyOpen}
           motion={history.motion}
           switcher={history.switcher}
           onOpenChange={onHistoryOpenChange}
