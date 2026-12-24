@@ -278,6 +278,7 @@ export function ChangeHistory({
   motion,
   switcher,
   onOpenChange,
+  onShowTranscript,
   onSeek,
   expandedRevision,
   shown,
@@ -295,6 +296,7 @@ export function ChangeHistory({
   motion: PanelMotion;
   switcher: ReactNode;
   onOpenChange: SetPanelOpen;
+  onShowTranscript: () => void;
 }) {
   const { t } = useTranslation("transcript");
   const content = useRef<HTMLDivElement>(null);
@@ -331,7 +333,7 @@ export function ChangeHistory({
               onSeek &&
               ((milliseconds) => {
                 onSeek(milliseconds);
-                if (panelCoversContent()) onOpenChange(false);
+                if (panelCoversContent()) onShowTranscript();
               })
             }
           />

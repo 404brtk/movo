@@ -484,6 +484,7 @@ function MediaDetail() {
               motion: panels.historyMotion,
               switcher,
               onOpenChange: panels.setHistoryOpen,
+              onShowTranscript: () => panels.setAskOpen(false),
               onAvailableChange: panels.setHistoryAvailable,
             }}
             startMs={startMs}

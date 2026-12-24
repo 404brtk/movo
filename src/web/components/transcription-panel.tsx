@@ -93,6 +93,7 @@ export interface HistoryPanel {
   motion: PanelMotion;
   switcher: ReactNode;
   onOpenChange: SetPanelOpen;
+  onShowTranscript: () => void;
   onAvailableChange: (available: boolean) => void;
 }
 
@@ -487,6 +488,7 @@ export function TranscriptionPanel({
         motion={history.motion}
         switcher={history.switcher}
         onOpenChange={onHistoryOpenChange}
+        onShowTranscript={history.onShowTranscript}
       />
       <ReplaceEditsDialog
         open={confirmingRetry}

@@ -608,6 +608,13 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
     await expect(ask).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(ask).toHaveCount(0);
+
+    await askButton.click();
+    await toHistory.click();
+    await history.getByRole("button", { name: "Show changes" }).click();
+    await history.getByRole("button", { name: "Jump to 0:00" }).click();
+    await expect(history).toHaveCount(0);
+    await expect(ask).toHaveCount(0);
   }
 });
 
