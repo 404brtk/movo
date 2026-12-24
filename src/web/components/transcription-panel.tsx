@@ -347,7 +347,7 @@ export function TranscriptionPanel({
   const [expandedRevision, setExpandedRevision] = useState<number | null>(null);
   const historyAvailable = shown
     ? hasHistory(shown)
-    : recordingLanguage.language !== null && !recordingLanguage.viewError;
+    : Boolean(transcript) && recordingLanguage.language !== null && !recordingLanguage.viewError;
   const { open: historyOpen, onOpenChange: onHistoryOpenChange, onAvailableChange } = history;
   useEffect(() => {
     onAvailableChange(historyAvailable);
@@ -471,21 +471,23 @@ export function TranscriptionPanel({
           <div className={statusClassName}>{status}</div>
         </>
       )}
-      {shown ? (
-        <ChangeHistory
-          version={shown.version}
-          revision={shown.revision}
-          resultRevision={shown.resultRevision}
-          result={shown.result}
-          speakerLabel={transcriptSpeakers(shown.transcript).label}
-          onSeek={playback?.onSeek}
-          expandedRevision={expandedRevision}
-          open={historyOpen}
-          motion={history.motion}
-          switcher={history.switcher}
-          onOpenChange={onHistoryOpenChange}
-        />
-      ) : null}
+      <ChangeHistory
+        shown={
+          shown && {
+            version: shown.version,
+            revision: shown.revision,
+            resultRevision: shown.resultRevision,
+            result: shown.result,
+            speakerLabel: transcriptSpeakers(shown.transcript).label,
+          }
+        }
+        onSeek={playback?.onSeek}
+        expandedRevision={expandedRevision}
+        open={historyOpen}
+        motion={history.motion}
+        switcher={history.switcher}
+        onOpenChange={onHistoryOpenChange}
+      />
       <ReplaceEditsDialog
         open={confirmingRetry}
         onOpenChange={setConfirmingRetry}

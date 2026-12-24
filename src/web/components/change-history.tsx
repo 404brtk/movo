@@ -79,6 +79,16 @@ function describeDetails(change: TranscriptChange) {
   return `${target}${count}${formatDayAndTime(change.createdAt)}${agent}`;
 }
 
+function LoadingHistory() {
+  const { t } = useTranslation("transcript");
+  return (
+    <output className="mx-4 mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+      <Spinner />
+      {t("loadingHistory")}
+    </output>
+  );
+}
+
 function HistoryVersions({
   version: target,
   revision,
@@ -143,12 +153,7 @@ function HistoryVersions({
           {restore.error.message}
         </p>
       ) : null}
-      {history.isPending ? (
-        <output className="mx-4 mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-          <Spinner />
-          {t("loadingHistory")}
-        </output>
-      ) : null}
+      {history.isPending ? <LoadingHistory /> : null}
       {history.isError ? (
         <div role="alert" className="mx-4 mt-4 space-y-3 text-xs">
           <p>{history.error.message}</p>
@@ -274,14 +279,17 @@ export function ChangeHistory({
   switcher,
   onOpenChange,
   onSeek,
-  ...props
+  expandedRevision,
+  shown,
 }: {
-  version: TranscriptVersion;
-  revision: number;
-  resultRevision: number;
-  result: VersionResult;
+  shown: {
+    version: TranscriptVersion;
+    revision: number;
+    resultRevision: number;
+    result: VersionResult;
+    speakerLabel: SpeakerLabel;
+  } | null;
   onSeek: ((milliseconds: number) => void) | undefined;
-  speakerLabel: SpeakerLabel;
   expandedRevision: number | null;
   open: boolean;
   motion: PanelMotion;
@@ -313,18 +321,23 @@ export function ChangeHistory({
         <p className="px-4 pt-3 text-[12.5px]/[19px] text-pretty text-muted-foreground">
           {t("historyHint")}
         </p>
-        <HistoryVersions
-          key={`${props.version.language ?? "original"}:${props.expandedRevision}`}
-          {...props}
-          keepFocus={focusContent}
-          onSeek={
-            onSeek &&
-            ((milliseconds) => {
-              onSeek(milliseconds);
-              if (panelCoversContent()) onOpenChange(false);
-            })
-          }
-        />
+        {shown ? (
+          <HistoryVersions
+            key={`${shown.version.language ?? "original"}:${expandedRevision}`}
+            {...shown}
+            expandedRevision={expandedRevision}
+            keepFocus={focusContent}
+            onSeek={
+              onSeek &&
+              ((milliseconds) => {
+                onSeek(milliseconds);
+                if (panelCoversContent()) onOpenChange(false);
+              })
+            }
+          />
+        ) : (
+          <LoadingHistory />
+        )}
       </div>
     </SidePanel>
   );
