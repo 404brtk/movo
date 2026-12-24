@@ -16,7 +16,7 @@ import { searchIndex, searchPassages } from "./search.schema.ts";
 
 type SearchDatabase = Pick<AppDatabase, "run" | "all" | "insert" | "delete" | "select">;
 
-export const searchIndexVersion = 5;
+export const searchIndexVersion = 6;
 const maxPassageMatches = 3;
 const passagesPerInsert = 1000;
 

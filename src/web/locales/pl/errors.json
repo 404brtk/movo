@@ -44,6 +44,7 @@
   "transcriptFiles": "Nie udało się przygotować plików transkrypcji.",
   "transcriptCancelled": "Anulowano transkrypcję.",
   "wordTiming": "Silnik zwrócił słowa poza czasem trwania nagrania.",
+  "wordOrder": "Silnik zwrócił słowa w złej kolejności.",
   "transcriptState": "Nie udało się zaktualizować stanu transkrypcji.",
   "editIncomplete": "Poczekaj na zakończenie transkrypcji przed edycją.",
   "editBusy": "Anuluj nową transkrypcję przed edycją. Jej wynik zastąpiłby Twoje zmiany.",

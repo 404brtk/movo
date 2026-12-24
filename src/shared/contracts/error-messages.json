@@ -44,6 +44,7 @@
   "transcriptFiles": "Could not prepare transcription files.",
   "transcriptCancelled": "Transcription was cancelled.",
   "wordTiming": "The engine returned words outside this recording.",
+  "wordOrder": "The engine returned words out of time order.",
   "transcriptState": "The transcription worker could not update its state.",
   "editIncomplete": "Complete the transcription before editing it.",
   "editBusy": "Cancel the new transcription before editing. Its result would replace your changes.",

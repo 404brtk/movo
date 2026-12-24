@@ -132,15 +132,13 @@ export function transcriptPassages(words: readonly TranscriptWord[]) {
   let firstWord = 0;
   let latestEndMs = 0;
   words.forEach((word, index) => {
-    latestEndMs = Math.max(latestEndMs, word.endMs);
+    latestEndMs = Math.max(index === firstWord ? 0 : latestEndMs, word.endMs);
     const next = words[index + 1];
-    if (
-      next &&
-      next.speaker === word.speaker &&
-      !endsSentence(word.text) &&
-      next.startMs - latestEndMs < passageBreakSilenceMs
-    )
-      return;
+    if (next && next.speaker === word.speaker && next.startMs >= word.startMs) {
+      const pauses = endsSentence(word.text) || next.startMs - latestEndMs >= passageBreakSilenceMs;
+      const keepsItsTime = next.startMs === earliestStarts[index + 1];
+      if (!pauses || !keepsItsTime) return;
+    }
     appendFittingPassages(passages, words.slice(firstWord, index + 1), firstWord, earliestStarts);
     firstWord = index + 1;
   });

@@ -3,6 +3,7 @@ import { matchKey } from "../../shared/transcript-edits.ts";
 import { transcriptPassages } from "../../shared/transcript-passages.ts";
 
 const echoMs = 500;
+const minEchoedWords = 3;
 const pauseMs = 300;
 const self = 1;
 const others = 2;
@@ -20,7 +21,10 @@ export function withoutEcho(microphone: Transcript, computer: Transcript): Trans
   return {
     ...microphone,
     words: transcriptPassages(microphone.words)
-      .filter(({ words }) => words.filter(echoes).length <= words.length / 2)
+      .filter(({ words }) => {
+        const echoed = words.filter(echoes).length;
+        return echoed < minEchoedWords || echoed <= words.length / 2;
+      })
       .flatMap(({ words }) => words),
   };
 }

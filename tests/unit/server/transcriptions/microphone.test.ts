@@ -82,11 +82,17 @@ describe("computer sound that leaked into the microphone", () => {
   it("is dropped when the same words were played at the same moment", () => {
     const microphone = transcript(
       [1100, 1500, "open"],
-      [1500, 1900, "a"],
+      [1500, 1700, "the"],
+      [1700, 1900, "old"],
       [1900, 2300, "door."],
       [5000, 5400, "Done."],
     );
     expect(withoutEcho(microphone, computer).words.map(({ text }) => text)).toEqual(["Done."]);
+  });
+
+  it("keeps a short answer that both sides give at the same moment", () => {
+    const answer = transcript([1000, 1300, "Dzień"], [1300, 1600, "dobry."]);
+    expect(withoutEcho(answer, answer)).toEqual(answer);
   });
 
   it("does not take a later repetition or a few shared words for an echo", () => {

@@ -233,9 +233,36 @@ describe("people talking at the same time", () => {
     ]);
   });
 
-  it("never lists a passage before one that starts later", () => {
+  it("does not end a passage where the next one would have to change its time", () => {
     const spoken = [...said(2, 0, "One. Two. Three."), ...said(1, 100, "Hm.")];
-    expect(starts(spoken).map(([startMs]) => startMs)).toEqual([0, 100, 100, 100]);
+    expect(starts(spoken)).toEqual([
+      [0, 2],
+      [100, 1],
+    ]);
+  });
+
+  it("never lists a passage before one that starts later", () => {
+    const spoken = [...said(2, 0, "One"), ...said(3, 1000, "two"), ...said(1, 500, "Hm.")];
+    expect(starts(spoken).map(([startMs]) => startMs)).toEqual([0, 500, 500]);
+  });
+
+  it("keeps the words of merged speakers in the order they were spoken", () => {
+    const merged = [...said(1, 0, "We should all go now"), ...said(1, 600, "yes sure")];
+    const passages = transcriptPassages(merged);
+    expect(passages.map(({ text, startMs }) => [text, startMs])).toEqual([
+      ["We should all go now", 0],
+      ["yes sure", 600],
+    ]);
+  });
+
+  it("measures a silence only within one person's speech", () => {
+    const long = { startMs: 0, endMs: 15000, text: "Hmmm", speaker: 2 };
+    const spoken = [long, ...said(1, 1000, "yeah"), ...said(1, 6500, "okay")];
+    expect(starts(spoken)).toEqual([
+      [0, 2],
+      [1000, 1],
+      [6500, 1],
+    ]);
   });
 
   it.each([

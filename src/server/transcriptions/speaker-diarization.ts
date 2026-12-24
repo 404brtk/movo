@@ -33,6 +33,7 @@ async function diarizeWithPyannote(
   embeddingPath: string,
   samples: Float32Array,
   report: DiarizationReport,
+  speakerLimit: number,
 ) {
   const { default: sherpaOnnx } = await import("sherpa-onnx-node/addon.js");
   const numThreads = availableParallelism();
@@ -51,9 +52,9 @@ async function diarizeWithPyannote(
       ),
     );
   let segments = await diarize();
-  if (new Set(segments.map(({ speaker }) => speaker)).size > maxSpeakers) {
+  if (new Set(segments.map(({ speaker }) => speaker)).size > speakerLimit) {
     sherpaOnnx.offlineSpeakerDiarizationSetConfig(diarization, {
-      clustering: { numClusters: maxSpeakers, threshold: speakerDistanceThreshold },
+      clustering: { numClusters: speakerLimit, threshold: speakerDistanceThreshold },
     });
     segments = await diarize();
   }
@@ -103,6 +104,7 @@ export async function diarizeSpeakers(
   diarizer: SpeakerDiarizer,
   pcm: Uint8Array,
   report: DiarizationReport,
+  speakerLimit = maxSpeakers,
 ) {
   const samples = new Float32Array(
     pcm.buffer,
@@ -111,7 +113,13 @@ export async function diarizeSpeakers(
   );
   return Schema.decodeUnknownSync(SpeakerTurns)(
     diarizer.model === "pyannote-wespeaker"
-      ? await diarizeWithPyannote(diarizer.segmentation, diarizer.embedding, samples, report)
+      ? await diarizeWithPyannote(
+          diarizer.segmentation,
+          diarizer.embedding,
+          samples,
+          report,
+          speakerLimit,
+        )
       : await diarizeWithSortformer(diarizer.diarization, samples, report),
   );
 }

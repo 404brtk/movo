@@ -114,14 +114,11 @@ const conversationEngine: TranscriptionEngine = {
     }),
 };
 const callEngine: TranscriptionEngine = {
-  check: () => Effect.void,
-  transcribe: () =>
-    Effect.succeed({
-      language: "en",
-      words: words.map((word, index) => ({ ...word, speaker: index < 4 ? 1 : 2 })),
-      self: 1,
-      others: 2,
-    }),
+  ...conversationEngine,
+  transcribe: (...request) =>
+    conversationEngine
+      .transcribe(...request)
+      .pipe(Effect.map((transcript) => ({ ...transcript, self: 1, others: 2 }))),
 };
 const missingModelEngine: TranscriptionEngine = {
   check: () => Effect.fail(new MediaError("unavailable", "Install the transcription model first.")),

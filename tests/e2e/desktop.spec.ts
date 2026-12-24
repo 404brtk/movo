@@ -4,6 +4,16 @@ import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { desktop, rejection } from "../helpers/desktop.ts";
 
+const recordingFrom = (application: string) => ({
+  state: "recording",
+  kind: "application",
+  title: `${application}, now`,
+  source: application,
+  startedAt: Date.now(),
+  pausesPlayback: false,
+  microphone: null,
+});
+
 test("changes native preferences, restores the previous choice on failure and translates it", async ({
   page,
 }) => {
@@ -732,15 +742,7 @@ test("captures an application without pausing playback and saves the capture to 
     transcribe: true,
     tagIds: [],
   });
-  await announce({
-    state: "recording",
-    kind: "application",
-    title: "Spotify, now",
-    source: "Spotify",
-    startedAt: Date.now(),
-    pausesPlayback: false,
-    microphone: null,
-  });
+  await announce(recordingFrom("Spotify"));
   const indicator = page.getByRole("button", { name: /Capturing · \d+:\d\d/u });
   await expect(indicator).toBeVisible();
   await expect(page.getByRole("button", { name: "Capture audio" })).toBeDisabled();
@@ -839,15 +841,7 @@ test("explains why audio capture is unavailable and reports failures", async ({ 
 test("warns in the header whenever a capture goes silent", async ({ page }) => {
   await page.clock.install();
   const bridge = await desktop(page, {
-    capture_status: () => ({
-      state: "recording",
-      kind: "application",
-      title: "Spotify, now",
-      source: "Spotify",
-      startedAt: Date.now(),
-      pausesPlayback: false,
-      microphone: null,
-    }),
+    capture_status: () => recordingFrom("Spotify"),
   });
   await page.goto("/");
   const sounding = page.getByRole("button", { name: /^Capturing · \d+:\d\d$/u });
@@ -886,15 +880,7 @@ test("pauses playback only for a capture that would record movo, also while it s
   status = Promise.resolve({ state: "idle" });
   await page.reload();
   await expect(play).toBeEnabled();
-  await bridge.emit("capture-status", {
-    state: "recording",
-    kind: "application",
-    title: "Spotify, now",
-    source: "Spotify",
-    startedAt: Date.now(),
-    pausesPlayback: false,
-    microphone: null,
-  });
+  await bridge.emit("capture-status", recordingFrom("Spotify"));
   await expect(page.getByRole("button", { name: /^Capturing/u })).toBeVisible();
   await expect(play).toBeEnabled();
   await bridge.emit("capture-status", { state: "starting", pausesPlayback: true });
@@ -1179,9 +1165,10 @@ test("starts a microphone-only capture from the shortcut window without changing
         tagIds: [],
       },
     ]);
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("movo.capture.choices")))
-    .toContain('"source":{"kind":"microphone"},"microphone":{"on":false');
+  await bridge.emit("capture-shortcut", false);
+  await expect(page.getByRole("radio", { name: "Microphone only" })).toBeChecked();
+  await page.getByRole("radio", { name: "Whole system" }).click();
+  await expect(page.getByRole("switch", { name: "Microphone" })).not.toBeChecked();
 });
 
 test("keeps a remembered microphone closed until it is chosen again and waits for a missing one", async ({
@@ -1262,11 +1249,7 @@ test("mutes the microphone and shows a silent or disconnected one in the header"
 }) => {
   await page.clock.install();
   const recording = {
-    state: "recording",
-    kind: "application",
-    title: "Teams, now",
-    source: "Teams",
-    startedAt: Date.now(),
+    ...recordingFrom("Teams"),
     pausesPlayback: true,
     microphone: { muted: false, connected: true },
   };
@@ -1457,18 +1440,9 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
     tagIds: [],
   });
 
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("movo.capture.choices")))
-    .toContain('"source":{"kind":"application","id":"4343","name":"Teams"}');
-  await announce({
-    state: "recording",
-    kind: "application",
-    title: "Teams, now",
-    source: "Teams",
-    startedAt: Date.now(),
-    pausesPlayback: false,
-    microphone: null,
-  });
+  await bridge.emit("capture-shortcut", false);
+  await expect(page.getByRole("radio", { name: "Teams" })).toBeChecked();
+  await announce(recordingFrom("Teams"));
   await expect(page.getByText(/^\d+:\d\d$/u)).toBeVisible();
   await expect(page.getByText("Teams", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Stop and save" }).click();

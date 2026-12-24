@@ -14,6 +14,8 @@ const words = [
   ...timedWords(9000, 9600, "Dziękuję!"),
   ...timedWords(9600, 10200, "Teraz cisza"),
   ...timedWords(13500, 14100, "i dalej."),
+  ...timedWords(15000, 16200, "Raz. Dwa. Trzy.").map((word) => ({ ...word, speaker: 1 })),
+  ...timedWords(15100, 15300, "Tak.").map((word) => ({ ...word, speaker: 2 })),
 ];
 
 it("requires a new search index version when stored passages or their search text change", () => {
@@ -24,7 +26,7 @@ it("requires a new search index version when stored passages or their search tex
       foldSearchText(passage.text),
     ]),
   }).toEqual({
-    version: 5,
+    version: 6,
     passages: [
       [0, "dr. kowalski omowil np."],
       [889, "budzet lodzi na rok 2026."],
@@ -33,6 +35,8 @@ it("requires a new search index version when stored passages or their search tex
       [9000, "dziekuje!"],
       [9600, "teraz cisza"],
       [13500, "i dalej."],
+      [15000, "raz. dwa. trzy."],
+      [15100, "tak."],
     ],
   });
 });
