@@ -1,6 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
 import { join } from "node:path";
-import { onboardingKey } from "./src/web/lib/onboarding-key.ts";
 
 const dataDirectory = process.env.MOVO_TEST_DATA_DIR;
 if (!dataDirectory) {
@@ -11,6 +10,7 @@ const baseURL = "http://127.0.0.1:4311";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  globalSetup: "./tests/helpers/e2e-setup.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
@@ -18,10 +18,6 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "retain-on-failure",
-    storageState: {
-      cookies: [],
-      origins: [{ origin: baseURL, localStorage: [{ name: onboardingKey, value: "done" }] }],
-    },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

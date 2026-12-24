@@ -87,6 +87,7 @@
   "modelPrepare": "Nie udało się przygotować modelu. Sprawdź połączenie, wolne miejsce i uprawnienia folderu, a następnie spróbuj ponownie.",
   "modelShutdown": "Trwa zamykanie Movo. Uruchom aplikację ponownie przed pobraniem modelu.",
   "speakerStorage": "Nie można odczytać ustawień etykiet mówców. Sprawdź bazę danych i wolne miejsce na dysku.",
+  "onboardingStorage": "Nie można odczytać stanu konfiguracji początkowej. Sprawdź bazę danych i wolne miejsce na dysku.",
   "modelMissing": "Nie znaleziono modelu.",
   "modelValidation": "Proces weryfikacji modelu zwrócił nieprawidłowy wynik.",
   "unpack": "Nie udało się rozpakować pliku. Sprawdź, czy program tar jest dostępny i obsługuje to archiwum.",

@@ -23,7 +23,7 @@ function HeaderActivity({ interactive }: { interactive: boolean }) {
   );
 }
 
-export function AppHeader({ center }: { center?: ReactNode }) {
+export function AppHeader({ center, activity = true }: { center?: ReactNode; activity?: boolean }) {
   const matchRoute = useMatchRoute();
   const onRecording = Boolean(matchRoute({ to: "/media/$mediaId" }));
   if (windowFrame === "controls")
@@ -36,23 +36,32 @@ export function AppHeader({ center }: { center?: ReactNode }) {
       >
         <HeaderContent onRecording={onRecording} center={center} />
         <div className="flex h-full items-center gap-4 justify-self-end">
-          <HeaderActivity interactive={center === undefined} />
+          {activity ? <HeaderActivity interactive={center === undefined} /> : null}
           <WindowControls />
         </div>
       </header>
     );
-  if (windowFrame === "inset") return <InsetHeader onRecording={onRecording} center={center} />;
+  if (windowFrame === "inset")
+    return <InsetHeader onRecording={onRecording} center={center} activity={activity} />;
   return (
     <header className="z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-background px-4 py-3 sm:grid sm:h-(--app-header-height) sm:grid-cols-[1fr_auto_1fr] sm:px-6 sm:py-0">
       <HeaderContent onRecording={onRecording} center={center} wraps />
       <div className="flex items-center gap-4 justify-self-end max-sm:order-last">
-        <HeaderActivity interactive={center === undefined} />
+        {activity ? <HeaderActivity interactive={center === undefined} /> : null}
       </div>
     </header>
   );
 }
 
-function InsetHeader({ onRecording, center }: { onRecording: boolean; center: ReactNode }) {
+function InsetHeader({
+  onRecording,
+  center,
+  activity,
+}: {
+  onRecording: boolean;
+  center: ReactNode;
+  activity: boolean;
+}) {
   const fullscreen = useFullscreen();
   return (
     <header
@@ -61,7 +70,7 @@ function InsetHeader({ onRecording, center }: { onRecording: boolean; center: Re
     >
       <HeaderContent onRecording={onRecording} center={center} />
       <div className="mr-6 flex items-center gap-4 justify-self-end">
-        <HeaderActivity interactive={center === undefined} />
+        {activity ? <HeaderActivity interactive={center === undefined} /> : null}
       </div>
     </header>
   );

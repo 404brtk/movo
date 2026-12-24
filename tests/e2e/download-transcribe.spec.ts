@@ -13,7 +13,6 @@ import { createModels } from "../../src/server/models/models.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
 import { timedWords } from "../helpers/timed-words.ts";
-import { onboardingKey } from "../../src/web/lib/onboarding-key.ts";
 
 const sourceUrl = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
 const title = "Download and transcribe example";
@@ -113,7 +112,6 @@ test("downloads and transcribes once, reports missing prerequisites and shows th
   workflow,
 }) => {
   await page.setViewportSize({ width: 320, height: 760 });
-  await page.addInitScript((key) => localStorage.setItem(key, "done"), onboardingKey);
   await page.goto(workflow.origin);
   await page.getByRole("button", { name: "Download from link", exact: true }).click();
   const links = page.getByRole("textbox", { name: "Add links" });

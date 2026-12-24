@@ -14,6 +14,7 @@ import { McpConnection } from "./mcp-connection.tsx";
 import { OnboardingSetup } from "./onboarding-setup.tsx";
 import { PageHeader } from "./page-header.tsx";
 import { SegmentedChoice } from "./segmented-choice.tsx";
+import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 
 const steps = ["language", "setup", "ai"] as const;
@@ -87,7 +88,15 @@ function LanguageStep({ onNext }: { onNext: () => void }) {
   );
 }
 
-function AiStep({ onDone }: { onDone: () => void }) {
+function AiStep({
+  onDone,
+  finishing,
+  finishError,
+}: {
+  onDone: () => void;
+  finishing: boolean;
+  finishError: string | null;
+}) {
   const { t } = useTranslation(["common", "ask"]);
   const { connections } = useModelGroups({ enabled: true });
   const connected = (connections.data?.length ?? 0) > 0;
@@ -101,8 +110,20 @@ function AiStep({ onDone }: { onDone: () => void }) {
         <PrivacyNote>{t("ask:askPrivacy")}</PrivacyNote>
         <McpConnection collapsible />
       </div>
+      {finishError ? (
+        <p role="alert" className="mt-4 text-xs/[18px] wrap-anywhere text-destructive">
+          {finishError}
+        </p>
+      ) : null}
       <div className="sticky bottom-0 mt-2 flex justify-end bg-linear-to-t from-background from-60% to-transparent pt-6 pb-5">
-        <Button variant={connected ? "default" : "outline"} size="lg" onClick={onDone}>
+        <Button
+          variant={connected ? "default" : "outline"}
+          size="lg"
+          aria-busy={finishing}
+          disabled={finishing}
+          onClick={onDone}
+        >
+          {finishing ? <Spinner /> : null}
           {connected ? t("onboarding.done") : t("onboarding.skip")}
         </Button>
       </div>
@@ -114,7 +135,15 @@ function StepColumn({ children }: { children: ReactNode }) {
   return <main className="mx-auto max-w-[680px] px-5 pt-[max(2.25rem,9vh)]">{children}</main>;
 }
 
-export function Onboarding({ onDone }: { onDone: () => void }) {
+export function Onboarding({
+  onDone,
+  finishing = false,
+  finishError = null,
+}: {
+  onDone: () => void;
+  finishing?: boolean;
+  finishError?: string | null;
+}) {
   const [step, setStep] = useState<Step>("language");
   const [backward, setBackward] = useState(false);
   const moved = useRef(false);
@@ -148,7 +177,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             </StepColumn>
           ) : (
             <StepColumn>
-              <AiStep onDone={onDone} />
+              <AiStep onDone={onDone} finishing={finishing} finishError={finishError} />
             </StepColumn>
           )}
         </div>

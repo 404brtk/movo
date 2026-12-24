@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-query";
 import type { AppType } from "../../server/http/app.ts";
 import { Activity } from "../../shared/contracts/activity.ts";
+import { OnboardingStatus } from "../../shared/contracts/onboarding.ts";
 import { importNative, type ImportFile } from "./desktop-media.ts";
 import { correctionActive, CorrectionView } from "../../shared/contracts/corrections.ts";
 import {
@@ -340,6 +341,17 @@ export const chooseCorrection = (choice: CorrectionSetting) =>
   readResponse(client.api.models.correction.$put({}, jsonBody(choice)), CorrectionSetting);
 export const chooseSpeakerLabels = (choice: SpeakerLabels) =>
   readResponse(client.api.models["speaker-labels"].$put({}, jsonBody(choice)), SpeakerLabels);
+
+export const onboardingOptions = queryOptions({
+  queryKey: ["onboarding"],
+  queryFn: ({ signal }) =>
+    readResponse(client.api.onboarding.$get({}, { init: { signal } }), OnboardingStatus),
+  staleTime: Infinity,
+  retry: 2,
+  retryDelay: (attempt) => Math.min(250 * 2 ** attempt, 1000),
+});
+export const completeOnboarding = () =>
+  readResponse(client.api.onboarding.complete.$post(), OnboardingStatus);
 
 export const activityOptions = queryOptions({
   queryKey: ["activity"],
