@@ -10,8 +10,9 @@ use objc2_core_audio::{
     AudioObjectAddPropertyListenerBlock, AudioObjectGetPropertyData,
     AudioObjectGetPropertyDataSize, AudioObjectID, AudioObjectPropertyAddress,
     AudioObjectRemovePropertyListenerBlock, kAudioDevicePropertyDeviceIsAlive,
-    kAudioDevicePropertyNominalSampleRate, kAudioHardwareBadObjectError,
-    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+    kAudioDevicePropertyNominalSampleRate, kAudioDevicePropertyStreams,
+    kAudioHardwareBadObjectError, kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
+    kAudioObjectPropertyScopeInput, kAudioObjectSystemObject,
 };
 use objc2_core_audio_types::{AudioBuffer, AudioBufferList, AudioTimeStamp, AudioTimeStampFlags};
 use objc2_foundation::NSString;
@@ -37,12 +38,23 @@ pub(super) fn checked(status: i32, action: &str) -> Result<(), String> {
     }
 }
 
-fn address(selector: u32) -> AudioObjectPropertyAddress {
+fn found(status: i32, action: &str) -> Result<bool, String> {
+    if status == kAudioHardwareBadObjectError {
+        return Ok(false);
+    }
+    checked(status, action).map(|()| true)
+}
+
+fn address(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress {
         mSelector: selector,
-        mScope: kAudioObjectPropertyScopeGlobal,
+        mScope: scope,
         mElement: kAudioObjectPropertyElementMain,
     }
+}
+
+fn global(selector: u32) -> AudioObjectPropertyAddress {
+    address(selector, kAudioObjectPropertyScopeGlobal)
 }
 
 fn query<T: Copy, Q>(
@@ -55,17 +67,16 @@ fn query<T: Copy, Q>(
     let status = unsafe {
         AudioObjectGetPropertyData(
             object,
-            NonNull::from(&address(selector)),
+            NonNull::from(&global(selector)),
             qualifier.map_or(0, size_of_val) as u32,
             qualifier.map_or(std::ptr::null(), |value| std::ptr::from_ref(value).cast()),
             NonNull::from(&mut size),
             NonNull::new_unchecked(value.as_mut_ptr().cast()),
         )
     };
-    if status == kAudioHardwareBadObjectError {
+    if !found(status, "read an audio property")? {
         return Ok(None);
     }
-    checked(status, "read an audio property")?;
     if size as usize != size_of::<T>() {
         return Err(format!(
             "An audio property returned {size} bytes instead of {}.",
@@ -102,24 +113,24 @@ pub(super) fn translate<Q>(selector: u32, value: &Q) -> Result<AudioObjectID, St
     existing(query(SYSTEM, selector, Some(value))?)
 }
 
-pub(super) fn read_list(
-    object: AudioObjectID,
-    selector: u32,
-) -> Result<Vec<AudioObjectID>, String> {
-    let property = address(selector);
-    let mut size = 0u32;
-    checked(
-        unsafe {
-            AudioObjectGetPropertyDataSize(
-                object,
-                NonNull::from(&property),
-                0,
-                std::ptr::null(),
-                NonNull::from(&mut size),
-            )
-        },
-        "measure a list of audio objects",
-    )?;
+fn list_size(object: AudioObjectID, property: &AudioObjectPropertyAddress) -> Result<u32, String> {
+    let mut size = 0;
+    let status = unsafe {
+        AudioObjectGetPropertyDataSize(
+            object,
+            NonNull::from(property),
+            0,
+            std::ptr::null(),
+            NonNull::from(&mut size),
+        )
+    };
+    let present = found(status, "measure a list of audio objects")?;
+    Ok(if present { size } else { 0 })
+}
+
+pub(super) fn system_objects(selector: u32) -> Result<Vec<AudioObjectID>, String> {
+    let property = global(selector);
+    let mut size = list_size(SYSTEM, &property)?;
     let mut objects = vec![0; size as usize / size_of::<AudioObjectID>()];
     if objects.is_empty() {
         return Ok(objects);
@@ -127,7 +138,7 @@ pub(super) fn read_list(
     checked(
         unsafe {
             AudioObjectGetPropertyData(
-                object,
+                SYSTEM,
                 NonNull::from(&property),
                 0,
                 std::ptr::null(),
@@ -139,6 +150,11 @@ pub(super) fn read_list(
     )?;
     objects.truncate(size as usize / size_of::<AudioObjectID>());
     Ok(objects)
+}
+
+pub(super) fn has_inputs(device: AudioObjectID) -> Result<bool, String> {
+    let streams = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput);
+    Ok(list_size(device, &streams)? > 0)
 }
 
 fn since_boot(host_time: u64) -> Duration {
@@ -331,7 +347,7 @@ impl Listener {
             unsafe {
                 AudioObjectAddPropertyListenerBlock(
                     object,
-                    NonNull::from(&address(selector)),
+                    NonNull::from(&global(selector)),
                     None,
                     RcBlock::as_ptr(&block),
                 )
@@ -351,7 +367,7 @@ impl Drop for Listener {
         unsafe {
             AudioObjectRemovePropertyListenerBlock(
                 self.object,
-                NonNull::from(&address(self.selector)),
+                NonNull::from(&global(self.selector)),
                 None,
                 RcBlock::as_ptr(&self.block),
             );
@@ -375,6 +391,10 @@ impl Endpoint {
                 device,
                 rate: rate.round() as u32,
             }))
+    }
+
+    pub(super) fn of_default(selector: u32) -> Result<Option<Self>, String> {
+        Self::of(read(SYSTEM, selector)?)
     }
 
     pub(super) fn listen(

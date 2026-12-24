@@ -43,6 +43,15 @@ fn a_tap_alone_is_read_whole() {
 }
 
 #[test]
+fn streams_of_one_microphone_are_joined_whatever_their_channels() {
+    let mut stereo = [1.0, 2.0, 4.0, 5.0];
+    let mut mono = [3.0, 6.0];
+    let buffers = [buffer(2, &mut stereo), buffer(1, &mut mono)];
+    assert_eq!(channels(&buffers), 3);
+    assert_eq!(interleave(&buffers), [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+}
+
+#[test]
 fn a_disabled_or_absent_stream_gives_no_sound() {
     let mut left = [1.0, 3.0];
     let disabled = AudioBuffer {

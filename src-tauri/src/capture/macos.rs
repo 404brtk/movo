@@ -1,14 +1,15 @@
 #[path = "macos/audio.rs"]
 mod audio;
+#[path = "macos/microphone.rs"]
+mod microphone;
 
-use super::{
-    Application, CaptureError, Stream, Target, icons, microphone::Device as Microphone, sink::Sink,
-};
+use super::{Application, CaptureError, Stream, Target, icons, sink::Sink};
 pub use audio::clock;
 use audio::{
-    Callbacks, Endpoint, Event, Input, Listener, SYSTEM, checked, last, read, read_if_present,
-    read_list, read_text, translate,
+    Callbacks, Endpoint, Event, Input, Listener, checked, last, read, read_if_present, read_text,
+    system_objects, translate,
 };
+pub use microphone::{microphones, request_microphone, start_microphone};
 use objc2::{AnyThread, rc::Retained, runtime::AnyObject};
 use objc2_core_audio::{
     AudioHardwareCreateAggregateDevice, AudioHardwareCreateProcessTap,
@@ -117,7 +118,7 @@ fn processes() -> Result<Vec<Process>, String> {
             playing: running.is_some_and(|running| running != 0),
         }))
     };
-    read_list(SYSTEM, kAudioHardwarePropertyProcessObjectList)?
+    system_objects(kAudioHardwarePropertyProcessObjectList)?
         .into_iter()
         .filter_map(|object| process(object).transpose())
         .collect()
@@ -327,10 +328,6 @@ impl Drop for Aggregate {
     }
 }
 
-fn default_output() -> Result<Option<Endpoint>, String> {
-    Endpoint::of(read(SYSTEM, kAudioHardwarePropertyDefaultOutputDevice)?)
-}
-
 struct Session {
     _input: Input,
     _aggregate: Aggregate,
@@ -341,7 +338,8 @@ struct Session {
 
 impl Session {
     fn open(target: &Target, callbacks: &Callbacks) -> Result<Self, String> {
-        let output = default_output()?.ok_or("There is no output device.")?;
+        let output = Endpoint::of_default(kAudioHardwarePropertyDefaultOutputDevice)?
+            .ok_or("There is no output device.")?;
         let listeners = output.listen(kAudioHardwarePropertyDefaultOutputDevice, callbacks)?;
         let uid = read_text(output.device, kAudioDevicePropertyDeviceUID)?
             .ok_or("The output device has no identifier.")?;
@@ -364,7 +362,8 @@ impl Session {
     }
 
     fn outdated(&self, target: &Target) -> Result<bool, String> {
-        let output_changed = default_output()?.is_some_and(|output| output != self.output);
+        let output_changed = Endpoint::of_default(kAudioHardwarePropertyDefaultOutputDevice)?
+            .is_some_and(|output| output != self.output);
         Ok(output_changed || self.gained_processes(target)?)
     }
 
@@ -414,16 +413,4 @@ pub fn start(target: Target, sink: Sink) -> Result<Box<dyn Stream>, CaptureError
         |callbacks| Capture::open(target, callbacks),
         Capture::follow,
     )
-}
-
-pub fn request_microphone() -> Result<(), CaptureError> {
-    Ok(())
-}
-
-pub fn microphones() -> Result<Vec<Microphone>, String> {
-    Ok(Vec::new())
-}
-
-pub fn start_microphone(_: Option<&str>, _: Sink) -> Result<Box<dyn Stream>, CaptureError> {
-    Err(CaptureError::MicrophoneMissing)
 }
