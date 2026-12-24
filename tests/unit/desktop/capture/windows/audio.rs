@@ -20,6 +20,15 @@ fn invalid_timestamps_do_not_discard_stereo_samples() {
 }
 
 #[test]
+fn tells_when_sound_was_lost_before_a_packet() {
+    let after =
+        |flags| unsafe { Packet::copy_from_buffer([0.5_f32].as_ptr().cast(), 1, 1, flags, 0) };
+    assert!(!after(0).unwrap().follows_lost_sound);
+    let lost = AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32;
+    assert!(after(lost).unwrap().follows_lost_sound);
+}
+
+#[test]
 fn missing_audio_data_is_an_error_unless_marked_silent() {
     assert!(unsafe { Packet::copy_from_buffer(ptr::null(), 1, 1, 0, 0) }.is_err());
 }

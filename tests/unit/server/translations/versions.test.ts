@@ -15,6 +15,9 @@ const original = [
   ...timedWords(8000, 10000, "Dziękuję."),
 ];
 
+const said = (speaker: number, startMs: number, endMs: number, text: string) =>
+  timedWords(startMs, endMs, text).map((word) => ({ ...word, speaker }));
+
 const translate = (passages: ReturnType<typeof transcriptPassages>, texts: readonly string[]) =>
   withSpans(passages).flatMap((passage, index) =>
     passageWords(passage.span, passage.speaker, texts[index] ?? ""),
@@ -170,4 +173,28 @@ it("counts passages that only moved in time as changed and keeps their wording",
     "Thanks.",
   ]);
   expect(reused[2]?.[0]?.startMs).toBe(8500);
+});
+
+it("keeps the whole time of passages spoken at the same time and tells their words apart", () => {
+  const passages = transcriptPassages([
+    ...said(2, 0, 6000, "Musimy już iść."),
+    ...said(1, 2000, 4000, "Tak, jasne."),
+    ...said(2, 6000, 8000, "Dobrze."),
+  ]);
+  const texts = ["We have to go now.", "Yes, sure.", "Good."];
+  const words = translate(passages, texts);
+  const translated = transcriptPassages(words);
+  expect(translated.map(({ startMs, endMs, text }) => [startMs, endMs, text])).toEqual([
+    [0, 5999, texts[0]],
+    [2000, 4000, texts[1]],
+    [6000, 8000, texts[2]],
+  ]);
+  const cleared = words.filter((word) => word.speaker !== 1);
+  const sources = translatedSources(passages);
+  const kept = (value: typeof words) =>
+    matchTranslation({ sources, words: value }, passages).reused.map((group) =>
+      group?.map(({ text }) => text).join(" "),
+    );
+  expect(kept(words)).toEqual(texts);
+  expect(kept(cleared)).toEqual([texts[0], "", texts[2]]);
 });

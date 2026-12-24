@@ -1,16 +1,19 @@
 use super::{
     Captures, LEVEL_INTERVAL, Phase, blocking, failure,
     microphone::{Choice, Microphone, request_permission},
-    mixer::peak,
-    sink::{Input, Message, QUEUED_MESSAGES, Sink, Sound},
+    mixer::{Layout, Meters, Mixer},
+    platform,
+    sink::{Input, Message, QUEUED_MESSAGES, Sink},
 };
 use serde_json::Value;
 use std::{
+    io,
     sync::{
         Arc, Mutex,
         mpsc::{self, Receiver, TryRecvError},
     },
     thread,
+    time::Duration,
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -49,27 +52,45 @@ pub fn close(app: &AppHandle) {
     }
 }
 
-fn next_peak(messages: &Receiver<Message>) -> Option<f32> {
-    let mut highest = 0f32;
-    loop {
-        match messages.try_recv() {
-            Ok(Message::Heard(_, Sound::Chunk { samples, .. })) => {
-                highest = highest.max(peak(&samples));
+struct RecordedLevel {
+    mixer: Mixer,
+    meters: Arc<Meters>,
+}
+
+impl RecordedLevel {
+    fn since(origin: Duration) -> io::Result<Self> {
+        let meters = Arc::new(Meters::new(Layout::Microphone));
+        let mut mixer = Mixer::new(meters.clone());
+        mixer.receive(Message::Begin(origin), &mut io::sink())?;
+        Ok(Self { mixer, meters })
+    }
+
+    fn next(&mut self, messages: &Receiver<Message>, now: Duration) -> io::Result<Option<f32>> {
+        loop {
+            match messages.try_recv() {
+                Ok(message) => self.mixer.receive(message, &mut io::sink())?,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return Ok(None),
             }
-            Ok(_) => {}
-            Err(TryRecvError::Empty) => return Some(highest),
-            Err(TryRecvError::Disconnected) => return None,
         }
+        self.mixer.advance(now, &mut io::sink())?;
+        Ok(self.meters.take().microphone)
     }
 }
 
-fn report_levels(app: &AppHandle, messages: &Receiver<Message>) {
-    while let Some(level) = next_peak(messages) {
+fn report_levels(
+    app: &AppHandle,
+    messages: &Receiver<Message>,
+    opened_at: Duration,
+) -> io::Result<()> {
+    let mut recorded = RecordedLevel::since(opened_at)?;
+    while let Some(level) = recorded.next(messages, platform::clock())? {
         if let Err(error) = app.emit("microphone-preview-level", level) {
             eprintln!("Could not report the microphone level: {error}");
         }
         thread::sleep(LEVEL_INTERVAL);
     }
+    Ok(())
 }
 
 #[tauri::command]
@@ -88,10 +109,15 @@ pub async fn preview_microphone(app: AppHandle, microphone: Choice) -> Result<()
     }
     let (sender, messages) = mpsc::sync_channel(QUEUED_MESSAGES);
     let sink = Sink::new(sender, Input::Microphone, Arc::default());
+    let opened_at = platform::clock();
     let opened = blocking(move || Microphone::open(microphone, sink)).await?;
     captures.preview.keep(generation, opened);
     let app = app.clone();
-    thread::spawn(move || report_levels(&app, &messages));
+    thread::spawn(move || {
+        if let Err(error) = report_levels(&app, &messages, opened_at) {
+            eprintln!("The microphone level stopped: {error}");
+        }
+    });
     Ok(())
 }
 

@@ -382,6 +382,9 @@ fn run(stream: &AudioStream, sink: &Sink, running: &AtomicBool) -> Result<(), St
         stream.wait().map_err(|error| error.to_string())?;
         while let Some(packet) = stream.read().map_err(|error| error.to_string())? {
             last_packet = clock();
+            if packet.follows_lost_sound {
+                sink.interrupted()?;
+            }
             match packet.timestamp {
                 Some(timestamp) => sink.push_at(timestamp, stream.format, packet.samples)?,
                 None => sink.push_arrived(stream.format, packet.samples)?,

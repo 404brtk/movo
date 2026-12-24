@@ -87,16 +87,12 @@ function fits({ text, startMs, endMs }: TranscriptPassage) {
   return text.length <= maxPassageCharacters && endMs - startMs <= maxPassageMs;
 }
 
-function middleCut(
-  { words, text, firstWord }: TranscriptPassage,
-  earliestStarts: readonly number[],
-) {
+function middleCut({ words, text }: TranscriptPassage) {
   let leftLength = -1;
-  const places = words.slice(0, -1).map((word, index) => {
+  const cuts = words.slice(0, -1).map((word, index) => {
     leftLength += word.text.length + 1;
     return {
       index: index + 1,
-      inOrder: words[index + 1]?.startMs === earliestStarts[firstWord + index + 1],
       imbalance: Math.abs(2 * leftLength - text.length),
       clause:
         clauseEnding.test(word.text) &&
@@ -104,8 +100,6 @@ function middleCut(
         4 * leftLength <= 3 * text.length,
     };
   });
-  const cuts = places.filter((place) => place.inOrder);
-  if (cuts.length === 0) return undefined;
   const clauseCuts = cuts.filter((cut) => cut.clause);
   return (clauseCuts.length > 0 ? clauseCuts : cuts).reduce((best, cut) =>
     cut.imbalance < best.imbalance ? cut : best,
@@ -119,8 +113,12 @@ function appendFittingPassages(
   earliestStarts: readonly number[],
 ) {
   const whole = passage(words, firstWord, earliestStarts);
-  const cut = fits(whole) ? undefined : middleCut(whole, earliestStarts);
-  if (cut === undefined) {
+  if (words.length === 1 || fits(whole)) {
+    passages.push(whole);
+    return;
+  }
+  const cut = middleCut(whole);
+  if (words[cut]?.startMs !== earliestStarts[firstWord + cut]) {
     passages.push(whole);
     return;
   }

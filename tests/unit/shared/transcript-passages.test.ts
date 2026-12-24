@@ -225,11 +225,10 @@ describe("people talking at the same time", () => {
     ]);
   });
 
-  it("does not cut a long passage after the next speaker has started", () => {
+  it("leaves a long passage whole when its middle comes after the next speaker has started", () => {
     const long = Array.from({ length: 30 }, () => "word").join(" ");
     expect(starts([...said(2, 0, long), ...said(1, 1000, "Right.")])).toEqual([
       [0, 2],
-      [900, 2],
       [1000, 1],
     ]);
   });
