@@ -10,7 +10,7 @@ use std::{
     fs,
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Command, Output, Stdio},
     sync::{
         LazyLock,
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
@@ -25,6 +25,7 @@ const FORMAT: Format = Format {
     rate: 48_000,
     channels: 2,
 };
+const RAW_OPTION: &str = "--raw";
 const CHUNK_FRAMES: usize = 960;
 const CLOCK_START: Duration = Duration::from_secs(3_600);
 const LINK_INTERVAL: Duration = Duration::from_millis(500);
@@ -187,13 +188,17 @@ fn missing_links(
         .collect())
 }
 
-fn graph() -> Result<Vec<Object>, String> {
-    let output = Command::new("pw-dump")
-        .arg("--no-colors")
+fn run(tool: &str, arguments: &[&str]) -> Result<Output, String> {
+    Command::new(tool)
+        .args(arguments)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .map_err(|error| format!("Could not run pw-dump. {error}"))?;
+        .map_err(|error| format!("Could not run {tool}. {error}"))
+}
+
+fn graph() -> Result<Vec<Object>, String> {
+    let output = run("pw-dump", &["--no-colors"])?;
     if !output.status.success() {
         return Err("PipeWire is not running.".into());
     }
@@ -220,13 +225,14 @@ fn descends_from_movo(process: u32) -> bool {
 }
 
 fn available(tool: &str) -> bool {
-    Command::new(tool)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    run(tool, &["--version"]).is_ok_and(|output| output.status.success())
+}
+
+fn raw_option() -> Result<Option<&'static str>, String> {
+    let help = run("pw-cat", &["--help"])?.stdout;
+    Ok(String::from_utf8_lossy(&help)
+        .contains(RAW_OPTION)
+        .then_some(RAW_OPTION))
 }
 
 pub fn clock() -> Duration {
@@ -301,13 +307,8 @@ pub fn applications() -> Result<Vec<Application>, String> {
 
 fn link_missing(capture: &str, application: &str) -> Result<(), String> {
     for (output, input) in missing_links(&graph()?, capture, application)? {
-        let linked = Command::new("pw-link")
-            .args([output.to_string(), input.to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        if !linked.is_ok_and(|status| status.success()) {
+        let linked = run("pw-link", &[&output.to_string(), &input.to_string()])?;
+        if !linked.status.success() {
             return Err(format!("Could not link audio port {output} to {input}."));
         }
     }
@@ -395,14 +396,8 @@ pub fn start(target: Target, sink: Sink) -> Result<Box<dyn Stream>, CaptureError
         "node.description": "movo capture",
     });
     let mut command = Command::new("pw-cat");
-    command.args([
-        "--record",
-        "--raw",
-        "--format",
-        "f32",
-        "--channel-map",
-        "FL,FR",
-    ]);
+    command.args(raw_option()?);
+    command.args(["--record", "--format", "f32", "--channel-map", "FL,FR"]);
     command.args(["--rate", &FORMAT.rate.to_string()]);
     command.args(["--channels", &FORMAT.channels.to_string()]);
     match &target {
