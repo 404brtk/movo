@@ -127,7 +127,7 @@ fn a_silent_computer_does_not_wait_for_the_deadline() {
 }
 
 #[test]
-fn mute_silences_the_muted_part_and_the_frame_delayed_by_voice_processing() {
+fn mute_silences_the_muted_part_and_the_frames_delayed_by_voice_processing() {
     let mut session = Session::new(Layout::Microphone);
     session.hear(Input::Microphone, 0, 1_000);
     for (moment, muted) in [(305, true), (605, false)] {
@@ -138,9 +138,9 @@ fn mute_silences_the_muted_part_and_the_frame_delayed_by_voice_processing() {
     }
     session.advance(1_000);
     let microphone = session.channel(0);
-    assert!(peak(between(&microphone, 290, 300)) > 0.4);
-    assert!(silent(between(&microphone, 300, 620)));
-    assert!(peak(between(&microphone, 620, 630)) > 0.4);
+    assert!(!silent(between(&microphone, 290, 300)));
+    assert!(silent(between(&microphone, 300, 630)));
+    assert!(!silent(between(&microphone, 630, 640)));
 }
 
 #[test]

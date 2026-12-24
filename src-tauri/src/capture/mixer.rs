@@ -2,7 +2,7 @@ use super::{
     platform,
     sink::{Input, Message, Sound},
     track::{RATE, Track},
-    voice::{FRAME, LEAD_FRAMES, VoiceProcessing},
+    voice::{DELAY_FRAMES, FRAME, LEAD_FRAMES, VoiceProcessing},
 };
 use serde::Serialize;
 use std::{
@@ -20,6 +20,7 @@ const WAKE_INTERVAL: Duration = Duration::from_millis(100);
 const DEADLINE: i64 = RATE as i64;
 const FRAME_LENGTH: i64 = FRAME as i64;
 const LEAD: i64 = LEAD_FRAMES as i64 * FRAME_LENGTH;
+const DELAY: i64 = DELAY_FRAMES as i64 * FRAME_LENGTH;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Layout {
@@ -79,7 +80,7 @@ impl Meters {
 #[derive(Default)]
 struct Mute {
     active: bool,
-    covered_previous: bool,
+    covered_until: i64,
     changes: VecDeque<(f64, bool)>,
 }
 
@@ -93,7 +94,10 @@ impl Mute {
             covered |= muted;
             self.active = muted;
         }
-        std::mem::replace(&mut self.covered_previous, covered) || covered
+        if covered {
+            self.covered_until = end + DELAY;
+        }
+        end <= self.covered_until
     }
 }
 

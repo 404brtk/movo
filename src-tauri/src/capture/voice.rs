@@ -1,11 +1,14 @@
 use super::track::RATE;
 use sonora::{
     AudioProcessing, Config, StreamConfig,
-    config::{AdaptiveDigital, EchoCanceller, EchoCanceller3Config, GainController2},
+    config::{
+        AdaptiveDigital, EchoCanceller, EchoCanceller3Config, GainController2, NoiseSuppression,
+    },
 };
 
 pub const FRAME: usize = (RATE / 100) as usize;
 pub const LEAD_FRAMES: usize = 4;
+pub const DELAY_FRAMES: usize = 2;
 const ECHO_POWER_BEFORE_IT_IS_MEASURED: f32 = 0.01;
 const ECHO_TO_VOICE_LEFT_UNTOUCHED: f32 = 1.0;
 const ECHO_TO_VOICE_FULLY_SUPPRESSED: f32 = 4.0;
@@ -17,6 +20,7 @@ impl VoiceProcessing {
         let mut processing = AudioProcessing::builder()
             .config(Config {
                 echo_canceller: beside_the_computer.then(EchoCanceller::default),
+                noise_suppression: Some(NoiseSuppression::default()),
                 gain_controller2: Some(GainController2 {
                     adaptive_digital: Some(AdaptiveDigital::default()),
                     ..Default::default()

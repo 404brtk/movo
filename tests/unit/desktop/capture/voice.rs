@@ -6,6 +6,7 @@ const ECHO_DELAY: usize = RATE as usize * 60 / 1000;
 const LEAD: usize = LEAD_FRAMES * FRAME;
 
 fn speech(mut random: u32, syllable: usize) -> Vec<f32> {
+    let pitch = 100.0 + 10.0 * random as f32;
     let mut smoothed = 0.0;
     (0..FRAMES)
         .map(|frame| {
@@ -13,7 +14,12 @@ fn speech(mut random: u32, syllable: usize) -> Vec<f32> {
             let noise = (random >> 16) as f32 / 32_768.0 - 1.0;
             smoothed += (noise - smoothed) * 0.3;
             let loudness = (std::f32::consts::PI * frame as f32 / syllable as f32).sin();
-            smoothed * 0.4 * loudness.max(0.0)
+            let phase =
+                std::f32::consts::TAU * pitch * (frame % RATE as usize) as f32 / RATE as f32;
+            let voiced: f32 = (1..=20)
+                .map(|harmonic| (phase * harmonic as f32).sin() / harmonic as f32)
+                .sum();
+            (smoothed + voiced * 0.3) * 0.3 * loudness.max(0.0)
         })
         .collect()
 }
@@ -128,7 +134,7 @@ fn keeps_a_voice_as_loud_as_the_echo() {
 }
 
 #[test]
-fn delays_the_microphone_by_less_than_one_frame() {
+fn delays_the_microphone_by_no_more_than_the_mixer_expects() {
     let voice = speech(7, 24_000);
     let cleaned = cleaned(&vec![0.0; FRAMES], &voice);
     let start = RATE as usize;
@@ -137,10 +143,34 @@ fn delays_the_microphone_by_less_than_one_frame() {
             .map(|frame| voice[frame] * cleaned[frame + delay])
             .sum()
     };
-    let delay = (0..2 * FRAME)
+    let delay = (0..4 * FRAME)
         .max_by(|a, b| similarity(*a).total_cmp(&similarity(*b)))
         .unwrap();
-    assert!(delay < FRAME, "{delay} samples");
+    assert!(delay < DELAY_FRAMES * FRAME, "{delay} samples");
+}
+
+#[test]
+fn quiets_steady_noise_between_words() {
+    let mut random = 3_u32;
+    let noise: Vec<f32> = (0..FRAMES)
+        .map(|_| {
+            random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((random >> 16) as f32 / 32_768.0 - 1.0) * 0.003
+        })
+        .collect();
+    let voice = speech(7, 24_000);
+    let heard: Vec<f32> = voice
+        .iter()
+        .zip(&noise)
+        .map(|(voice, noise)| voice * 0.3 + noise)
+        .collect();
+    let kept = cleaned(&vec![0.0; FRAMES], &heard);
+    let level = |samples: &[f32], syllable: usize, from: usize| {
+        decibels(&samples[syllable * 24_000 + from..][..6_000])
+    };
+    let contrast = |samples: &[f32]| level(samples, 16, 9_000) - level(samples, 17, 9_000);
+    let gained = contrast(&kept) - contrast(&heard);
+    assert!(gained > 6.0, "{gained} dB");
 }
 
 #[test]
