@@ -201,6 +201,7 @@ fn discarding(phase: Phase) -> Step<Phase> {
 pub struct Captures {
     directory: PathBuf,
     phase: Mutex<Phase>,
+    announcing: Mutex<()>,
 }
 
 impl Captures {
@@ -212,6 +213,7 @@ impl Captures {
         Ok(Self {
             directory,
             phase: Mutex::new(Phase::Idle),
+            announcing: Mutex::default(),
         })
     }
 
@@ -223,13 +225,12 @@ impl Captures {
         std::mem::replace(&mut *self.phase.lock().unwrap(), Phase::Idle).discard();
     }
 
-    fn advance<T>(&self, step: impl FnOnce(Phase) -> Step<T>) -> Result<(T, Status), Value> {
+    fn advance<T>(&self, step: impl FnOnce(Phase) -> Step<T>) -> Result<T, Value> {
         let mut phase = self.phase.lock().unwrap();
         match step(std::mem::replace(&mut *phase, Phase::Idle)) {
             Step::Taken(taken, next) => {
-                let status = next.status();
                 *phase = next;
-                Ok((taken, status))
+                Ok(taken)
             }
             Step::Kept(unchanged) => {
                 *phase = unchanged;
@@ -271,7 +272,10 @@ fn valid_title(title: &str) -> bool {
             .any(|character| character.is_control() || matches!(character, '/' | '\\'))
 }
 
-fn announce(app: &AppHandle, status: Status) {
+fn announce(app: &AppHandle) {
+    let captures = app.state::<Captures>();
+    let _in_order = captures.announcing.lock().unwrap();
+    let status = status(app);
     if let Err(error) = app.emit("capture-status", &status) {
         eprintln!("Could not report the audio capture status: {error}");
     }
@@ -280,9 +284,8 @@ fn announce(app: &AppHandle, status: Status) {
 }
 
 fn change(app: &AppHandle, phase: Phase) {
-    let status = phase.status();
     *app.state::<Captures>().phase.lock().unwrap() = phase;
-    announce(app, status);
+    announce(app);
 }
 
 fn unix_millis() -> u64 {
@@ -348,7 +351,7 @@ pub async fn start_capture(
         }
         *phase = Phase::Starting { pauses_playback };
     }
-    announce(&app, Status::Starting { pauses_playback });
+    announce(&app);
     let details = Details {
         id: Uuid::new_v4().to_string(),
         title,
@@ -477,8 +480,8 @@ fn fail(
 }
 
 pub async fn stop(app: &AppHandle) -> Result<(), Value> {
-    let (recording, status) = app.state::<Captures>().advance(saving_recording)?;
-    announce(app, status);
+    let recording = app.state::<Captures>().advance(saving_recording)?;
+    announce(app);
     let Recording {
         details,
         path,
@@ -531,16 +534,16 @@ pub async fn stop_capture(app: AppHandle) -> Result<(), Value> {
 
 #[tauri::command]
 pub async fn retry_capture(app: AppHandle) -> Result<(), Value> {
-    let ((details, path), status) = app.state::<Captures>().advance(saving_failed)?;
-    announce(&app, status);
+    let (details, path) = app.state::<Captures>().advance(saving_failed)?;
+    announce(&app);
     save(&app, details, path).await
 }
 
 #[tauri::command]
 pub async fn discard_capture(app: AppHandle) -> Result<(), Value> {
-    let (previous, status) = app.state::<Captures>().advance(discarding)?;
+    let previous = app.state::<Captures>().advance(discarding)?;
     blocking(move || previous.discard()).await;
-    announce(&app, status);
+    announce(&app);
     Ok(())
 }
 

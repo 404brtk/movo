@@ -78,6 +78,7 @@ fn captures(phase: Phase) -> Captures {
     Captures {
         directory: PathBuf::new(),
         phase: Mutex::new(phase),
+        announcing: Mutex::default(),
     }
 }
 
@@ -117,16 +118,15 @@ fn retries_only_a_failed_capture_that_kept_its_file() {
     ));
 
     let kept = captures(failed_phase(Some(PathBuf::from("call.m4a"))));
-    let ((_, path), next) = kept.advance(saving_failed).unwrap();
+    let (_, path) = kept.advance(saving_failed).unwrap();
     assert_eq!(path, PathBuf::from("call.m4a"));
     assert_eq!(
-        next,
+        status(&kept),
         Status::Saving {
             title: "Call".into(),
             pauses_playback: true,
         }
     );
-    assert_eq!(status(&kept), next);
 }
 
 #[test]
@@ -135,8 +135,8 @@ fn discards_only_a_recording_or_a_failed_capture() {
     assert!(idle.advance(discarding).is_err());
 
     let failed = captures(failed_phase(None));
-    let (_, next) = failed.advance(discarding).unwrap();
-    assert_eq!(next, Status::Idle);
+    failed.advance(discarding).unwrap();
+    assert_eq!(status(&failed), Status::Idle);
 }
 
 #[test]
