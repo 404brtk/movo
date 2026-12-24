@@ -10,6 +10,8 @@ import { windowFrame } from "../lib/window-frame.ts";
 import { SegmentedChoice } from "./segmented-choice.tsx";
 import { Button } from "./ui/button.tsx";
 
+const visiblePanel = "[data-side-panel]:not([inert])";
+
 export function SidePanel({
   label,
   title,
@@ -51,7 +53,7 @@ export function SidePanel({
       if (onEscape) onEscape();
       else {
         onOpenChange(false, "keyboard");
-        focusAfterUpdate(`#${triggerId}`);
+        focusAfterUpdate(visiblePanel, `#${triggerId}`);
       }
     };
     window.addEventListener("keydown", closeOnEscape);
@@ -64,6 +66,7 @@ export function SidePanel({
       ref={panel}
       aria-label={label}
       inert={!open || covered}
+      tabIndex={-1}
       data-side-panel=""
       data-motion={motion}
       data-closed={open ? undefined : ""}
@@ -72,7 +75,7 @@ export function SidePanel({
         if (!open && event.target === event.currentTarget) setPresent(false);
       }}
       className={cn(
-        "side-panel absolute inset-0 z-40 flex flex-col bg-background min-[700px]:inset-auto min-[700px]:top-2 min-[700px]:right-4 min-[700px]:bottom-4 min-[700px]:w-[392px] min-[700px]:rounded-[16px] min-[700px]:shadow-sheet",
+        "side-panel absolute inset-0 z-40 flex flex-col bg-background outline-none min-[700px]:inset-auto min-[700px]:top-2 min-[700px]:right-4 min-[700px]:bottom-4 min-[700px]:w-[392px] min-[700px]:rounded-[16px] min-[700px]:shadow-sheet",
         windowFrame === null && "max-[700px]:fixed",
       )}
     >
@@ -95,7 +98,7 @@ export function SidePanel({
           aria-label={closeLabel}
           onClick={() => {
             onOpenChange(false);
-            focusAfterUpdate(`#${triggerId}`);
+            focusAfterUpdate(visiblePanel, `#${triggerId}`);
           }}
         >
           <HugeiconsIcon icon={SidebarRight01Icon} aria-hidden="true" />
@@ -107,10 +110,13 @@ export function SidePanel({
   );
 }
 
-function focusAfterUpdate(selector: string) {
-  requestAnimationFrame(() =>
-    document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }),
-  );
+function focusAfterUpdate(...selectors: string[]) {
+  requestAnimationFrame(() => {
+    const target = selectors
+      .map((selector) => document.querySelector<HTMLElement>(selector))
+      .find((element) => element !== null);
+    target?.focus({ preventScroll: true });
+  });
 }
 
 export function SidePanelSwitch({
@@ -131,7 +137,7 @@ export function SidePanelSwitch({
       ]}
       onValueChange={(next) => {
         onSwitch(next);
-        focusAfterUpdate("[data-side-panel]:not([inert]) [aria-pressed=true]");
+        focusAfterUpdate(`${visiblePanel} [aria-pressed=true]`);
       }}
     />
   );

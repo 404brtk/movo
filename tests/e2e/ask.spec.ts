@@ -505,7 +505,29 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
     route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
   );
   await page.route(`**/api/media/${media.id}/transcription/changes?*`, (route) =>
-    route.fulfill({ json: { changes: [], total: 0 } }),
+    route.fulfill({
+      json: {
+        changes: [
+          {
+            revision: 3,
+            kind: "replace",
+            startMs: null,
+            before: "Ana",
+            after: "Anna",
+            modelName: null,
+            replacementCount: 1,
+            source: "app",
+            createdAt: Date.now(),
+          },
+        ],
+        total: 1,
+      },
+    }),
+  );
+  await page.route(`**/api/media/${media.id}/transcription/changes/3`, (route) =>
+    route.fulfill({
+      json: { places: [{ startMs: 0, before: "Ana", after: "Anna", speaker: null }] },
+    }),
   );
   await connectedModel(page);
   await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
@@ -542,7 +564,7 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
 
   await history.getByRole("button", { name: "Close history" }).click();
   await expect(history).toHaveCount(0);
-  await expect(historyButton).toBeFocused();
+  await expect(ask).toBeFocused();
   await expect(composer).toHaveValue("Who presents");
 
   await historyButton.click();
@@ -579,6 +601,13 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
     await page.keyboard.press("Escape");
     await expect(ask).toHaveCount(0);
     await expect(askButton).toBeFocused();
+
+    await askButton.click();
+    await toHistory.click();
+    await page.keyboard.press("Escape");
+    await expect(ask).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(ask).toHaveCount(0);
   }
 });
 
