@@ -62,11 +62,6 @@ export function useSpeakerFilter(transcript: Transcript | null | undefined) {
     [navigate],
   );
   const [single] = chosenChoices;
-  const owner = !single
-    ? undefined
-    : chosenChoices.length === 1
-      ? t("owner", { speaker: single.label })
-      : t("owners", { count: chosenChoices.length });
   return {
     choices,
     chosen,
@@ -78,7 +73,6 @@ export function useSpeakerFilter(transcript: Transcript | null | undefined) {
         : chosenChoices.length === 1
           ? single.label
           : t("speakerCount", { count: chosenChoices.length }),
-    owner,
     names: speakerNames(chosenChoices.map(({ label }) => label)),
     toggle: (speaker: number) =>
       apply(

@@ -100,7 +100,7 @@ test("names a speaker everywhere in the transcript and keeps the name after relo
 
   await speakerHeadings(page).nth(1).click();
   await page.getByRole("menuitem", { name: "Name speaker…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Name Speaker 2" });
+  const dialog = page.getByRole("dialog", { name: "Speaker name: Speaker 2" });
   const name = dialog.getByRole("textbox", { name: "Name" });
   await expect(name).toBeFocused();
   await name.fill("  Ann  ");
@@ -119,7 +119,7 @@ test("names a speaker everywhere in the transcript and keeps the name after relo
 
   await speakerHeadings(page).nth(1).click();
   await page.getByRole("menuitem", { name: "Rename speaker…" }).click();
-  const renaming = page.getByRole("dialog", { name: "Name Ann" }).getByRole("textbox");
+  const renaming = page.getByRole("dialog", { name: "Speaker name: Ann" }).getByRole("textbox");
   await expect(renaming).toHaveValue("Ann");
   await renaming.fill("");
   await renaming.press("Enter");
@@ -288,7 +288,10 @@ test("moves passages between speakers, merges them, names the remaining speaker 
   await speakerHeadings(page).first().click();
   await expect(page.getByRole("menuitem", { name: "Merge into" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Name speaker…" }).click();
-  await page.getByRole("dialog", { name: "Name Speaker 2" }).getByRole("textbox").fill("Ann");
+  await page
+    .getByRole("dialog", { name: "Speaker name: Speaker 2" })
+    .getByRole("textbox")
+    .fill("Ann");
   await page.keyboard.press("Enter");
   await expect(speakerHeadings(page)).toHaveText(["Ann"]);
 
@@ -357,7 +360,7 @@ test("shows only the chosen speakers, scopes search, replace and copy, and plays
   const firstFold = panel.getByRole("button", { name: /Speaker 1/u }).first();
   await firstFold.click();
   await expect(firstFold).toHaveAttribute("aria-expanded", "true");
-  await expect(firstFold).toHaveText(/^Hide Speaker 1/u);
+  await expect(firstFold).toHaveText(/^Hide: Speaker 1/u);
   await expect(passages(page).nth(1)).toContainText("Good morning everyone.");
   await firstFold.click();
   await expect(passages(page)).toHaveCount(3);
@@ -366,7 +369,7 @@ test("shows only the chosen speakers, scopes search, replace and copy, and plays
   await expect(filterButton).toBeVisible();
   await expect(passages(page)).toHaveCount(3);
 
-  await panel.getByRole("button", { name: "Copy Speaker 2's passages" }).click();
+  await panel.getByRole("button", { name: "Copy passages by Speaker 2" }).click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("Speaker 2: Thanks for having me.");
@@ -374,7 +377,7 @@ test("shows only the chosen speakers, scopes search, replace and copy, and plays
   await panel.getByRole("button", { name: "Search", exact: true }).click();
   const search = panel.getByRole("search", { name: "Search this transcript" });
   const field = search.getByRole("searchbox", { name: "Search this transcript" });
-  await expect(field).toHaveAttribute("placeholder", "Search Speaker 2's passages");
+  await expect(field).toHaveAttribute("placeholder", "Search passages by Speaker 2");
   await field.fill("good");
   await expect(search.getByText("No passages", { exact: true })).toBeVisible();
   await field.fill("having");
@@ -383,7 +386,7 @@ test("shows only the chosen speakers, scopes search, replace and copy, and plays
   await search.getByRole("button", { name: "Replace", exact: true }).click();
   const form = panel.getByRole("form", { name: "Find and replace" });
   const find = form.getByLabel("Find", { exact: true });
-  await expect(find).toHaveAttribute("placeholder", "Find in Speaker 2's passages");
+  await expect(find).toHaveAttribute("placeholder", "Find in passages by Speaker 2");
   await find.fill("everyone");
   await expect(form.getByText("No matches", { exact: true })).toBeVisible();
   await find.fill("thanks");
@@ -444,7 +447,7 @@ test("keeps a passage being edited open while its speaker is filtered out", asyn
   await page.getByRole("menuitemcheckbox", { name: "Speaker 1" }).click();
   await page.keyboard.press("Escape");
   await expect(text).toHaveValue("Good morning, everybody.");
-  await expect(panel.getByRole("button", { name: /^Hide Speaker 1/u })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: /^Hide: Speaker 1/u })).toBeDisabled();
 
   await page.getByRole("button", { name: "Save passage" }).click();
   await expect(text).toBeHidden();
@@ -453,7 +456,7 @@ test("keeps a passage being edited open while its speaker is filtered out", asyn
     .first()
     .click();
   await expect(passages(page).nth(1)).toContainText("Good morning, everybody.");
-  await expect(panel.getByRole("button", { name: /^Hide Speaker 1/u })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: /^Hide: Speaker 1/u })).toBeEnabled();
 });
 
 test("tells right away that a speaker's new name is missing from the summary", async ({
@@ -473,7 +476,7 @@ test("tells right away that a speaker's new name is missing from the summary", a
 
   await speakerHeadings(page).nth(1).click();
   await page.getByRole("menuitem", { name: "Name speaker…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Name Speaker 2" });
+  const dialog = page.getByRole("dialog", { name: "Speaker name: Speaker 2" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Ann");
   await dialog.getByRole("button", { name: "Save name" }).click();
   await expect(notice).toHaveText("The transcript changed in 1 place since this summary");
