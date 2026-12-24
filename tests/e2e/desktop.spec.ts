@@ -1153,6 +1153,7 @@ test("starts a microphone-only capture from the shortcut window without changing
   await expect(page.getByRole("option")).toHaveCount(0);
   expect(bridge.callsFor("close_capture_panel")).toHaveLength(0);
 
+  await expect(page.getByRole("button", { name: "Start capturing" })).toBeEnabled();
   await only.press("Enter");
   await expect
     .poll(() => bridge.callsFor("start_capture"))
