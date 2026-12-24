@@ -1,11 +1,14 @@
 use super::track::RATE;
 use sonora::{
     AudioProcessing, Config, StreamConfig,
-    config::{AdaptiveDigital, EchoCanceller, GainController2},
+    config::{AdaptiveDigital, EchoCanceller, EchoCanceller3Config, GainController2},
 };
 
 pub const FRAME: usize = (RATE / 100) as usize;
 pub const LEAD_FRAMES: usize = 4;
+const ECHO_POWER_BEFORE_IT_IS_MEASURED: f32 = 0.01;
+const ECHO_TO_VOICE_LEFT_UNTOUCHED: f32 = 1.0;
+const ECHO_TO_VOICE_FULLY_SUPPRESSED: f32 = 4.0;
 
 pub struct VoiceProcessing(AudioProcessing);
 
@@ -20,6 +23,7 @@ impl VoiceProcessing {
                 }),
                 ..Default::default()
             })
+            .echo_canceller3_config(echo_removal_that_spares_the_voice())
             .render_config(StreamConfig::new(RATE, 2))
             .capture_config(StreamConfig::new(RATE, 1))
             .build();
@@ -45,6 +49,22 @@ impl VoiceProcessing {
             .process_capture_f32(&[&heard], &mut [microphone])
             .expect("The microphone frame has the configured size");
     }
+}
+
+fn echo_removal_that_spares_the_voice() -> EchoCanceller3Config {
+    let mut removal = EchoCanceller3Config::default();
+    removal.ep_strength.default_gain = ECHO_POWER_BEFORE_IT_IS_MEASURED;
+    let suppressor = &mut removal.suppressor;
+    for tuning in [
+        &mut suppressor.normal_tuning,
+        &mut suppressor.nearend_tuning,
+    ] {
+        for thresholds in [&mut tuning.mask_lf, &mut tuning.mask_hf] {
+            thresholds.enr_transparent = ECHO_TO_VOICE_LEFT_UNTOUCHED;
+            thresholds.enr_suppress = ECHO_TO_VOICE_FULLY_SUPPRESSED;
+        }
+    }
+    removal
 }
 
 #[cfg(test)]

@@ -85,6 +85,48 @@ fn keeps_the_voice_at_the_microphone_while_the_computer_plays() {
     assert!(change.abs() < 3.0, "{change} dB");
 }
 
+fn share_of_voice_lost(voice: &[f32], computer: &[f32], echo: &[f32]) -> f32 {
+    let heard: Vec<f32> = voice
+        .iter()
+        .zip(echo)
+        .map(|(voice, echo)| voice + echo)
+        .collect();
+    let alone = cleaned(&vec![0.0; FRAMES], voice);
+    let beside_the_computer = cleaned(computer, &heard);
+    let audible = decibels(&alone) - 10.0;
+    let losses: Vec<f32> = alone
+        .chunks(2 * FRAME)
+        .zip(beside_the_computer.chunks(2 * FRAME))
+        .map(|(alone, beside)| (decibels(alone), decibels(beside)))
+        .filter(|(alone, _)| *alone > audible)
+        .map(|(alone, beside)| alone - beside)
+        .collect();
+    losses.iter().filter(|loss| **loss > 10.0).count() as f32 / losses.len() as f32
+}
+
+#[test]
+fn keeps_a_quiet_voice_from_the_start_when_the_microphone_hears_no_echo() {
+    let computer = speech(1, 9_600);
+    let voice: Vec<f32> = speech(7, 24_000)
+        .iter()
+        .map(|sample| sample * 0.05)
+        .collect();
+    let lost = share_of_voice_lost(&voice, &computer, &[0.0; FRAMES]);
+    assert!(lost < 0.1, "{lost} of the voice is lost");
+}
+
+#[test]
+fn keeps_a_voice_as_loud_as_the_echo() {
+    let computer = speech(1, 9_600);
+    let echo = echo_of(&computer);
+    let voice: Vec<f32> = speech(7, 24_000)
+        .iter()
+        .map(|sample| sample * 0.3)
+        .collect();
+    let lost = share_of_voice_lost(&voice, &computer, &echo);
+    assert!(lost < 0.1, "{lost} of the voice is lost");
+}
+
 #[test]
 fn delays_the_microphone_by_less_than_one_frame() {
     let voice = speech(7, 24_000);
