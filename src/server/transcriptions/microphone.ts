@@ -16,13 +16,21 @@ export function withoutEcho(microphone: Transcript, computer: Transcript): Trans
     if (same) same.push(word);
     else played.set(matchKey(word.text), [word]);
   }
-  const echoes = ({ text, startMs }: TranscriptWord) =>
-    played.get(matchKey(text))?.some((word) => Math.abs(word.startMs - startMs) <= echoMs) ?? false;
+  const countEchoed = (words: readonly TranscriptWord[]) => {
+    const echoed = new Set<TranscriptWord>();
+    for (const { text, startMs } of words) {
+      const source = played
+        .get(matchKey(text))
+        ?.find((word) => !echoed.has(word) && Math.abs(word.startMs - startMs) <= echoMs);
+      if (source) echoed.add(source);
+    }
+    return echoed.size;
+  };
   return {
     ...microphone,
     words: transcriptPassages(microphone.words)
       .filter(({ words }) => {
-        const echoed = words.filter(echoes).length;
+        const echoed = countEchoed(words);
         return echoed < minEchoedWords || echoed <= words.length / 2;
       })
       .flatMap(({ words }) => words),

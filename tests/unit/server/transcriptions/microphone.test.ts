@@ -95,6 +95,12 @@ describe("computer sound that leaked into the microphone", () => {
     expect(withoutEcho(answer, answer)).toEqual(answer);
   });
 
+  it("keeps a repeated answer to a word that was played once", () => {
+    const answer = transcript([1100, 1200, "No,"], [1200, 1300, "no,"], [1300, 1400, "no."]);
+    expect(withoutEcho(answer, transcript([1000, 1200, "No?"]))).toEqual(answer);
+    expect(withoutEcho(answer, answer).words).toEqual([]);
+  });
+
   it("does not take a later repetition or a few shared words for an echo", () => {
     const microphone = transcript(
       [1500, 1700, "The"],
