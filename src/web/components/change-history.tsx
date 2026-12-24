@@ -1,26 +1,20 @@
 import i18n from "../i18n.ts";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
-import { Clock01Icon, Undo02Icon } from "@hugeicons/core-free-icons";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Undo02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { TranscriptChange, TranscriptEdit } from "../../shared/contracts/transcriptions.ts";
 import { formatDuration } from "../lib/format.ts";
 import { formatDayAndTime } from "../lib/library-view.ts";
+import { panelCoversContent, type PanelMotion, type SetPanelOpen } from "../lib/side-panels.ts";
 import { useTranscriptChange } from "../lib/transcript-change.ts";
 import { versionHistoryOptions, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { cn } from "../lib/utils.ts";
 import { ChangePlaces, type SpeakerLabel } from "./change-places.tsx";
+import { SidePanel } from "./side-panel.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "./ui/sheet.tsx";
 
 const quoted = (text: string) => `“${text}”`;
 export interface VersionResult {
@@ -93,6 +87,7 @@ function HistoryVersions({
   onSeek,
   speakerLabel,
   expandedRevision,
+  keepFocus,
 }: {
   version: TranscriptVersion;
   revision: number;
@@ -101,6 +96,7 @@ function HistoryVersions({
   onSeek: ((milliseconds: number) => void) | undefined;
   speakerLabel: SpeakerLabel;
   expandedRevision: number | null;
+  keepFocus: () => void;
 }) {
   const { t } = useTranslation("transcript");
   const history = useInfiniteQuery(versionHistoryOptions(target, revision));
@@ -143,26 +139,33 @@ function HistoryVersions({
         {restored !== null ? `${restoredVersion(restored === resultRevision, result)}.` : ""}
       </output>
       {restore.isError ? (
-        <p role="alert" className="mx-5 mt-3 text-xs wrap-anywhere text-destructive">
+        <p role="alert" className="mx-4 mt-3 text-xs wrap-anywhere text-destructive">
           {restore.error.message}
         </p>
       ) : null}
       {history.isPending ? (
-        <output className="mx-5 mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+        <output className="mx-4 mt-4 flex items-center gap-2 text-xs text-muted-foreground">
           <Spinner />
           {t("loadingHistory")}
         </output>
       ) : null}
       {history.isError ? (
-        <div role="alert" className="mx-5 mt-4 space-y-3 text-xs">
+        <div role="alert" className="mx-4 mt-4 space-y-3 text-xs">
           <p>{history.error.message}</p>
-          <Button variant="outline" size="sm" onClick={() => void history.refetch()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              keepFocus();
+              void history.refetch();
+            }}
+          >
             {t("retry")}
           </Button>
         </div>
       ) : null}
       {versions.length > 0 ? (
-        <ol aria-label={t("versions")} aria-busy={reloading} className="px-3 pt-3">
+        <ol aria-label={t("versions")} aria-busy={reloading} className="px-2 pt-3">
           {versions.map((version, index) => {
             const current = !reloading && index === 0;
             const restoring = restore.isPending && restore.variables === version.revision;
@@ -219,11 +222,12 @@ function HistoryVersions({
                     })}
                     aria-busy={restoring}
                     disabled={restore.isPending || reloading}
-                    onClick={() =>
+                    onClick={() => {
+                      keepFocus();
                       restore.mutate(version.revision, {
                         onSuccess: () => setRestored(version.revision),
-                      })
-                    }
+                      });
+                    }}
                   >
                     {restoring ? (
                       <Spinner />
@@ -246,10 +250,13 @@ function HistoryVersions({
         <Button
           variant="outline"
           size="sm"
-          className="mx-5 mt-2 self-start"
+          className="mx-4 mt-2 self-start"
           aria-busy={history.isFetchingNextPage}
           disabled={history.isFetchingNextPage}
-          onClick={() => void history.fetchNextPage()}
+          onClick={() => {
+            keepFocus();
+            void history.fetchNextPage();
+          }}
         >
           {history.isFetchingNextPage ? <Spinner /> : null}
           {history.isFetchingNextPage ? t("loading") : t("olderChanges")}
@@ -259,11 +266,45 @@ function HistoryVersions({
   );
 }
 
+export interface RevealedChange {
+  revision: number;
+  request: number;
+}
+
+function HistoryContent({
+  open,
+  ...props
+}: { open: boolean } & Omit<Parameters<typeof HistoryVersions>[0], "keepFocus">) {
+  const { t } = useTranslation("transcript");
+  const content = useRef<HTMLDivElement>(null);
+  const focusContent = useCallback(() => content.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (open) focusContent();
+  }, [open, focusContent]);
+  return (
+    <div
+      ref={content}
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-b-[inherit] pb-4 text-[13px] outline-none"
+    >
+      <p className="px-4 pt-3 text-[12.5px]/[19px] text-pretty text-muted-foreground">
+        {t("historyHint")}
+      </p>
+      <HistoryVersions
+        key={props.version.language ?? "original"}
+        keepFocus={focusContent}
+        {...props}
+      />
+    </div>
+  );
+}
+
 export function ChangeHistory({
   open,
+  motion,
   onOpenChange,
-  withTrigger,
   onSeek,
+  revealed,
   ...props
 }: {
   version: TranscriptVersion;
@@ -272,38 +313,34 @@ export function ChangeHistory({
   result: VersionResult;
   onSeek: ((milliseconds: number) => void) | undefined;
   speakerLabel: SpeakerLabel;
-  expandedRevision: number | null;
+  revealed: RevealedChange | null;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-  withTrigger: boolean;
+  motion: PanelMotion;
+  onOpenChange: SetPanelOpen;
 }) {
   const { t } = useTranslation("transcript");
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      {withTrigger ? (
-        <SheetTrigger
-          render={<Button variant="toggle" size="sm" className="max-sm:w-7 max-sm:px-0" />}
-        >
-          <HugeiconsIcon icon={Clock01Icon} data-icon="inline-start" aria-hidden="true" />
-          <span className="max-sm:sr-only">{t("history")}</span>
-        </SheetTrigger>
-      ) : null}
-      <SheetContent>
-        <SheetHeader closeLabel={t("closeHistory")}>
-          <SheetTitle>{t("history")}</SheetTitle>
-        </SheetHeader>
-        <SheetDescription>{t("historyHint")}</SheetDescription>
-        <HistoryVersions
-          {...props}
-          onSeek={
-            onSeek &&
-            ((milliseconds) => {
-              onSeek(milliseconds);
-              onOpenChange(false);
-            })
-          }
-        />
-      </SheetContent>
-    </Sheet>
+    <SidePanel
+      label={t("history")}
+      title={t("history")}
+      closeLabel={t("closeHistory")}
+      open={open}
+      motion={motion}
+      onOpenChange={onOpenChange}
+    >
+      <HistoryContent
+        key={revealed?.request}
+        {...props}
+        open={open}
+        expandedRevision={revealed?.revision ?? null}
+        onSeek={
+          onSeek &&
+          ((milliseconds) => {
+            onSeek(milliseconds);
+            if (panelCoversContent()) onOpenChange(false);
+          })
+        }
+      />
+    </SidePanel>
   );
 }

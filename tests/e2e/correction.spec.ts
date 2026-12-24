@@ -163,7 +163,7 @@ test("corrects the transcript from More actions and lists every correction in Hi
   ]);
   await expect(page.getByText(/ · corrected with AI$/u)).toBeVisible();
   await page.getByRole("button", { name: "Show changes" }).click();
-  const history = page.getByRole("dialog", { name: "History" });
+  const history = page.getByRole("complementary", { name: "History" });
   await expect(
     history.getByRole("list", { name: "Transcript versions" }).getByRole("listitem").first(),
   ).toContainText(/^Corrected with AI2 corrections · .* · by Test model/u);

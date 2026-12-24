@@ -10,7 +10,7 @@ import { maxSearchLength } from "../../shared/contracts/library.ts";
 import { detectedLanguage } from "../../shared/translation-languages.ts";
 import type { MediaItem } from "../../shared/contracts/media.ts";
 import { SpeakerId, type TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
-import { AskButton, AskPanel, useAskPanelOpen } from "../components/ask-panel.tsx";
+import { AskButton, AskPanel } from "../components/ask-panel.tsx";
 import { BackToLibrary } from "../components/back-to-library.tsx";
 import { MediaPlayer } from "../components/media-player.tsx";
 import { NotFound } from "../components/not-found.tsx";
@@ -23,7 +23,7 @@ import { SourceLink } from "../components/source-site.tsx";
 import { TagChip } from "../components/tag-chip.tsx";
 import { RecordingTagsPanel, TagPopover } from "../components/tag-popovers.tsx";
 import { useSpeakerFilter } from "../components/speaker-filter.tsx";
-import { TranscriptionPanel } from "../components/transcription-panel.tsx";
+import { type HistoryPanel, TranscriptionPanel } from "../components/transcription-panel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { ApiError, mediaItemOptions, overviewOptions, transcriptionOptions } from "../lib/api.ts";
@@ -32,6 +32,7 @@ import { ChapterList, type ChapterContext } from "../components/chapter-list.tsx
 import { RecordingSummary } from "../components/recording-summary.tsx";
 import { formatBytes, formatDuration } from "../lib/format.ts";
 import { useMediaQuery } from "../lib/media-query.ts";
+import { useSidePanels } from "../lib/side-panels.ts";
 import { cn } from "../lib/utils.ts";
 import { searchParams } from "../lib/search-params.ts";
 import { chosenSegments } from "../lib/speaker-filter.ts";
@@ -59,7 +60,7 @@ export const Route = createFileRoute("/media/$mediaId")({
 });
 
 const splitView = "(width >= 64rem)";
-const splitViewBesideAsk = "(width >= 78rem)";
+const splitViewBesidePanel = "(width >= 78rem)";
 
 function RecordingDetails({ item }: { item: MediaItem }) {
   const { t } = useTranslation("recording");
@@ -271,6 +272,7 @@ function RecordingWorkspace({
   split,
   transcribe,
   askButton,
+  history,
   startMs,
   moment,
 }: {
@@ -278,6 +280,7 @@ function RecordingWorkspace({
   split: boolean;
   transcribe: TranscriptionActionMutation;
   askButton: ReactNode;
+  history: HistoryPanel;
   startMs: number | undefined;
   moment: number | undefined;
 }) {
@@ -388,6 +391,7 @@ function RecordingWorkspace({
           mediaId={item.id}
           action={transcribe}
           toolbarAction={askButton}
+          history={history}
           revealMs={startMs}
           chapters={ranges}
           summary={
@@ -441,9 +445,11 @@ function MediaDetail() {
   const moment = useLocation({ select: (location) => location.state.moment });
   const media = useQuery(mediaItemOptions(mediaId));
   const transcribe = useTranscriptionAction(mediaId);
-  const [askOpen, setAskOpen] = useAskPanelOpen();
-  const split = useMediaQuery(askOpen ? splitViewBesideAsk : splitView);
-  const askButton = <AskButton open={askOpen} onToggle={() => setAskOpen(!askOpen)} />;
+  const panels = useSidePanels();
+  const panelOpen = panels.askOpen || panels.historyOpen;
+  const askShown = panels.askOpen && !panels.historyOpen;
+  const split = useMediaQuery(panelOpen ? splitViewBesidePanel : splitView);
+  const askButton = <AskButton open={askShown} onToggle={() => panels.setAskOpen(!askShown)} />;
   const item = media.data;
   if (media.isError && media.error instanceof ApiError && media.error.status === 404)
     return <NotFound description={t("unavailable")} />;
@@ -456,8 +462,8 @@ function MediaDetail() {
     >
       <div
         className={cn(
-          "pr-(--ask-inset) transition-[padding] duration-260 ease-move [--ask-inset:0px] [--back-row:3rem] [--compact-player:4.5rem] motion-reduce:transition-none",
-          askOpen && item && "min-[60rem]:[--ask-inset:clamp(0px,2040px_-_100%,424px)]",
+          "pr-(--panel-inset) transition-[padding] duration-260 ease-move [--back-row:3rem] [--compact-player:4.5rem] [--panel-inset:0px] motion-reduce:transition-none",
+          panelOpen && item && "min-[60rem]:[--panel-inset:clamp(0px,2040px_-_100%,424px)]",
         )}
       >
         {item ? (
@@ -466,6 +472,11 @@ function MediaDetail() {
             split={split}
             transcribe={transcribe}
             askButton={askButton}
+            history={{
+              open: panels.historyOpen,
+              motion: panels.historyMotion,
+              onOpenChange: panels.setHistoryOpen,
+            }}
             startMs={startMs}
             moment={moment}
           />
@@ -490,7 +501,14 @@ function MediaDetail() {
           </main>
         )}
         {item ? (
-          <AskPanel item={item} open={askOpen} onOpenChange={setAskOpen} transcribe={transcribe} />
+          <AskPanel
+            item={item}
+            open={panels.askOpen}
+            covered={panels.askOpen && panels.historyOpen}
+            motion={panels.askMotion}
+            onOpenChange={panels.setAskOpen}
+            transcribe={transcribe}
+          />
         ) : null}
       </div>
     </RecordingLanguageProvider>

@@ -1,7 +1,7 @@
 import { jobError } from "../lib/errors.ts";
 import { useTranslation } from "react-i18next";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { Search01Icon, SearchReplaceIcon } from "@hugeicons/core-free-icons";
+import { Clock01Icon, Search01Icon, SearchReplaceIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { maxSearchLength } from "../../shared/contracts/library.ts";
@@ -14,6 +14,7 @@ import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-ver
 import { focusPinned } from "../lib/match-stepper.ts";
 import { useReplaceAll } from "../lib/replace-all.ts";
 import { pinTranscriptBelow } from "../lib/transcript-follow.ts";
+import type { PanelMotion, SetPanelOpen } from "../lib/side-panels.ts";
 import { replaceShortcut, searchShortcut } from "../lib/transcript-shortcuts.ts";
 import {
   hasEdits,
@@ -21,7 +22,7 @@ import {
   type TranscriptionActionMutation,
   useResultDescription,
 } from "../lib/transcription-actions.ts";
-import { ChangeHistory, type VersionResult } from "./change-history.tsx";
+import { ChangeHistory, type RevealedChange, type VersionResult } from "./change-history.tsx";
 import { CorrectionStatusLine } from "./correction-status.tsx";
 import { ReplaceEditsDialog } from "./confirm-dialog.tsx";
 import { useFindAndReplace } from "./find-and-replace.tsx";
@@ -87,16 +88,32 @@ interface ShownVersion {
   original: TranslationSource | undefined;
 }
 
+export interface HistoryPanel {
+  open: boolean;
+  motion: PanelMotion;
+  onOpenChange: SetPanelOpen;
+}
+
+const isEdited = ({ revision, resultRevision }: ShownVersion) => revision > resultRevision;
+const hasHistory = (shown: ShownVersion) =>
+  shown.editable && (shown.transcript.words.length > 0 || isEdited(shown));
+
 function TranscriptView({
-  shown: { version, transcript, revision, resultRevision, editable, result, original },
+  shown: view,
   playback,
   revealMs,
   toolbarAction,
   status,
   summary,
   chapters,
+  historyOpen,
+  onHistoryToggle,
+  onShowChange,
 }: {
   shown: ShownVersion;
+  historyOpen: boolean;
+  onHistoryToggle: () => void;
+  onShowChange: (revision: number) => void;
   summary: ReactNode;
   chapters: readonly ChapterRange[] | undefined;
   playback: TranscriptPlayback | undefined;
@@ -105,6 +122,7 @@ function TranscriptView({
   status: ReactNode;
 }) {
   const { t } = useTranslation("transcript");
+  const { version, transcript, revision, editable, original } = view;
   const { mediaId, language } = version;
   const filter = useSpeakerFilter(transcript);
   const search = useTranscriptSearch(transcript, filter.chosen);
@@ -121,9 +139,6 @@ function TranscriptView({
   const find = useFindAndReplace(transcript, filter.chosen);
   const replace = useReplaceAll(version);
   const field = useRef<HTMLInputElement>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [expandedRevision, setExpandedRevision] = useState<number | null>(null);
-  const edited = revision > resultRevision;
   const editing = useMemo<TranscriptEditing | undefined>(
     () => (editable ? { version, revision, original } : undefined),
     [editable, version, revision, original],
@@ -169,24 +184,6 @@ function TranscriptView({
   useEffect(() => {
     if (shown) focusPinned(field.current);
   }, [shown]);
-  const history = (withTrigger: boolean) =>
-    editable && (hasWords || edited) ? (
-      <ChangeHistory
-        version={version}
-        revision={revision}
-        resultRevision={resultRevision}
-        result={result}
-        onSeek={playback?.onSeek}
-        speakerLabel={transcriptSpeakers(transcript).label}
-        expandedRevision={expandedRevision}
-        open={historyOpen}
-        onOpenChange={(next) => {
-          setHistoryOpen(next);
-          if (!next) setExpandedRevision(null);
-        }}
-        withTrigger={withTrigger}
-      />
-    ) : null;
   return (
     <>
       <ToolsZone>
@@ -264,23 +261,30 @@ function TranscriptView({
                     </Tooltip>
                   </TooltipProvider>
                 ) : null}
-                {history(true)}
+                {hasHistory(view) ? (
+                  <Button
+                    variant="toggle"
+                    size="sm"
+                    aria-expanded={historyOpen}
+                    className="max-sm:w-7 max-sm:px-0"
+                    onClick={onHistoryToggle}
+                  >
+                    <HugeiconsIcon icon={Clock01Icon} data-icon="inline-start" aria-hidden="true" />
+                    <span className="max-sm:sr-only">{t("history")}</span>
+                  </Button>
+                ) : null}
                 {filter.choices.length > 0 ? <SpeakerFilterMenu filter={filter} /> : null}
               </>
             }
           />
         )}
       </ToolsZone>
-      {shown ? history(false) : null}
       <div className={statusClassName}>
         {language === null && editable ? (
           <CorrectionStatusLine
             mediaId={mediaId}
             revision={revision}
-            onShowChanges={(changed) => {
-              setExpandedRevision(changed);
-              setHistoryOpen(true);
-            }}
+            onShowChanges={onShowChange}
           />
         ) : null}
         {status}
@@ -302,7 +306,7 @@ function TranscriptView({
         />
       ) : (
         <p className="text-[15px]/6 text-muted-foreground">
-          {edited ? t("allRemoved") : t("noSpeech")}
+          {isEdited(view) ? t("allRemoved") : t("noSpeech")}
         </p>
       )}
     </>
@@ -317,7 +321,9 @@ export function TranscriptionPanel({
   toolbarAction,
   summary,
   chapters,
+  history,
 }: {
+  history: HistoryPanel;
   summary?: ReactNode;
   chapters?: readonly ChapterRange[] | undefined;
   mediaId: string;
@@ -335,6 +341,14 @@ export function TranscriptionPanel({
   const active = isActiveTranscription(job);
   const shown = useShownVersion(job);
   const recordingLanguage = useRecordingLanguage();
+  const [revealed, setRevealed] = useState<RevealedChange | null>(null);
+  const historyAvailable = shown
+    ? hasHistory(shown)
+    : recordingLanguage.language !== null && !recordingLanguage.viewError;
+  const { open: historyOpen, onOpenChange: onHistoryOpenChange } = history;
+  useEffect(() => {
+    if (historyOpen && !historyAvailable) onHistoryOpenChange(false);
+  }, [historyOpen, historyAvailable, onHistoryOpenChange]);
   const status = (
     <>
       <TranslationStatusLine />
@@ -423,6 +437,15 @@ export function TranscriptionPanel({
         <TranscriptView
           key={shown.version.language ?? "original"}
           shown={shown}
+          historyOpen={historyOpen}
+          onHistoryToggle={() => {
+            if (!historyOpen) setRevealed(null);
+            onHistoryOpenChange(!historyOpen);
+          }}
+          onShowChange={(revision) => {
+            setRevealed((current) => ({ revision, request: (current?.request ?? 0) + 1 }));
+            onHistoryOpenChange(true);
+          }}
           playback={playback}
           revealMs={revealMs}
           toolbarAction={toolbarAction}
@@ -445,6 +468,20 @@ export function TranscriptionPanel({
           <div className={statusClassName}>{status}</div>
         </>
       )}
+      {shown ? (
+        <ChangeHistory
+          version={shown.version}
+          revision={shown.revision}
+          resultRevision={shown.resultRevision}
+          result={shown.result}
+          speakerLabel={transcriptSpeakers(shown.transcript).label}
+          onSeek={playback?.onSeek}
+          revealed={revealed}
+          open={historyOpen && historyAvailable}
+          motion={history.motion}
+          onOpenChange={onHistoryOpenChange}
+        />
+      ) : null}
       <ReplaceEditsDialog
         open={confirmingRetry}
         onOpenChange={setConfirmingRetry}

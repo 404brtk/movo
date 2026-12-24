@@ -5,11 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AiChat02Icon,
   ArrowUp02Icon,
-  Cancel01Icon,
   Clock01Icon,
   Copy01Icon,
   PencilEdit02Icon,
-  SidebarRight01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -29,11 +27,12 @@ import {
   isActiveTranscription,
   type TranscriptionActionMutation,
 } from "../lib/transcription-actions.ts";
-import { cn } from "../lib/utils.ts";
+import { panelCoversContent, type PanelMotion, type SetPanelOpen } from "../lib/side-panels.ts";
 import { AccentIcon } from "./accent-icon.tsx";
 import { AskComposer, AskConversation, type ComposerBlock } from "./ask-chat.tsx";
 import { AskConnect } from "./ask-connect.tsx";
 import { MomentContext } from "./ask-markdown.tsx";
+import { SidePanel } from "./side-panel.tsx";
 import { Button } from "./ui/button.tsx";
 import {
   DropdownMenu,
@@ -45,30 +44,7 @@ import {
 } from "./ui/dropdown-menu.tsx";
 import { Kbd } from "./ui/kbd.tsx";
 
-const openKey = "movo.ask.open";
 const panelSuggestions = ["listDecisions", "leftOpen", "questions"] as const;
-type Via = "keyboard" | "pointer";
-
-function readStoredOpen() {
-  try {
-    return localStorage.getItem(openKey) === "true";
-  } catch {
-    return false;
-  }
-}
-
-export function useAskPanelOpen() {
-  const [open, setOpenState] = useState(readStoredOpen);
-  const setOpen = useCallback((next: boolean) => {
-    setOpenState(next);
-    try {
-      localStorage.setItem(openKey, String(next));
-    } catch {
-      return;
-    }
-  }, []);
-  return [open, setOpen] as const;
-}
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -279,20 +255,21 @@ function transcriptBlock(
 export function AskPanel({
   item,
   open,
+  covered,
+  motion,
   onOpenChange,
   transcribe,
 }: {
   item: MediaItem;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  covered: boolean;
+  motion: PanelMotion;
+  onOpenChange: SetPanelOpen;
   transcribe: TranscriptionActionMutation;
 }) {
   const { t } = useTranslation("ask");
 
-  const panel = useRef<HTMLElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const [via, setVia] = useState<Via>("pointer");
-  const [leaving, setLeaving] = useState(false);
   const [selected, setSelected] = useState<string | null | undefined>(undefined);
   const [passage, setPassage] = useState<Passage | null>(null);
   const chats = useQuery(chatListOptions(item.id));
@@ -304,12 +281,10 @@ export function AskPanel({
   const state = useAskChat({ mediaId: item.id, chatId, onChatChange: setSelected, language });
   const selection = useTranscriptSelection();
 
-  const change = useCallback(
-    (next: boolean, how: Via) => {
-      setVia(how);
-      setLeaving(!next && how === "pointer");
-      onOpenChange(next);
-      if (next) requestAnimationFrame(() => composer.current?.focus());
+  const openAndFocus = useCallback(
+    (how: "pointer" | "keyboard") => {
+      onOpenChange(true, how);
+      requestAnimationFrame(() => composer.current?.focus());
     },
     [onOpenChange],
   );
@@ -319,59 +294,43 @@ export function AskPanel({
       if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.defaultPrevented || isTyping(event.target)) return;
       event.preventDefault();
-      change(true, "keyboard");
+      openAndFocus("keyboard");
     };
     window.addEventListener("keydown", openOnSlash);
     return () => window.removeEventListener("keydown", openOnSlash);
-  }, [change]);
+  }, [openAndFocus]);
 
   const { answering, stop } = state;
-  useEffect(() => {
-    if (!open) return undefined;
-    const onEscape = (event: KeyboardEvent) => {
-      const inside = event.target instanceof Node && panel.current?.contains(event.target);
-      if (event.key !== "Escape" || event.defaultPrevented || !inside) return;
-      if (answering) stop.mutate();
-      else change(false, "keyboard");
-    };
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
-  }, [open, answering, stop, change]);
+  const { mutate: stopAnswer } = stop;
+  const stopOnEscape = useCallback(() => stopAnswer(), [stopAnswer]);
 
   const askAbout = (quoted: Passage) => {
     setPassage(quoted);
     window.getSelection()?.removeAllRanges();
-    change(true, "pointer");
+    openAndFocus("pointer");
   };
-  const toolbar = selection ? <SelectionToolbar selection={selection} onAsk={askAbout} /> : null;
-  if (!open && !leaving) return toolbar;
-
   const needsConnection =
     connections.data?.length === 0 && defaultModel.isSuccess && defaultModel.data === null;
   const block = transcriptBlock(transcription.isSuccess, transcription.data, item, transcribe);
   const hasMessages = (state.detail?.messages.length ?? 0) > 0;
   const cannotAsk = block !== null || state.model === null || state.send.isPending;
-  const closeOnSmallScreens = () => {
-    if (window.matchMedia("(max-width: 699px)").matches) change(false, "pointer");
+  const closeWhenCoveringContent = () => {
+    if (panelCoversContent()) onOpenChange(false);
   };
   return (
     <>
-      {toolbar}
-      <aside
-        ref={panel}
-        aria-label={t("askRecording")}
-        aria-hidden={!open || undefined}
-        onAnimationEnd={(event) => {
-          if (leaving && event.target === event.currentTarget) setLeaving(false);
-        }}
-        className={cn(
-          "fixed inset-0 z-40 flex flex-col bg-background min-[700px]:inset-auto min-[700px]:top-16 min-[700px]:right-4 min-[700px]:bottom-4 min-[700px]:w-[392px] min-[700px]:rounded-[16px] min-[700px]:shadow-sheet",
-          open ? via === "pointer" && "ask-panel-in" : "ask-panel-out pointer-events-none",
-        )}
-      >
-        <div className="relative z-10 flex h-12 shrink-0 items-center gap-0.5 rounded-t-[inherit] bg-background pr-2 pl-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-linear-to-b after:from-background after:to-transparent">
-          <h2 className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{t("title")}</h2>
-          {needsConnection ? null : (
+      {selection ? <SelectionToolbar selection={selection} onAsk={askAbout} /> : null}
+      <SidePanel
+        label={t("askRecording")}
+        title={t("title")}
+        closeLabel={t("closeAsk")}
+        open={open}
+        covered={covered}
+        motion={motion}
+        onOpenChange={onOpenChange}
+        onEscape={answering ? stopOnEscape : undefined}
+        actions={
+          needsConnection ? null : (
             <>
               <Button
                 variant="ghost"
@@ -387,20 +346,10 @@ export function AskPanel({
               </Button>
               <ChatHistory mediaId={item.id} currentId={chatId} onSelect={setSelected} />
             </>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("closeAsk")}
-            onClick={() => change(false, "pointer")}
-          >
-            <HugeiconsIcon
-              icon={needsConnection ? Cancel01Icon : SidebarRight01Icon}
-              aria-hidden="true"
-            />
-          </Button>
-        </div>
-        <MomentContext value={closeOnSmallScreens}>
+          )
+        }
+      >
+        <MomentContext value={closeWhenCoveringContent}>
           {needsConnection ? (
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               <AskConnect />
@@ -435,7 +384,7 @@ export function AskPanel({
             </>
           )}
         </MomentContext>
-      </aside>
+      </SidePanel>
     </>
   );
 }

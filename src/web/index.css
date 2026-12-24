@@ -174,13 +174,6 @@
   }
 }
 
-@keyframes ask-leave {
-  to {
-    opacity: 0;
-    transform: translate(var(--ask-from-x, 0), var(--ask-from-y, 0));
-  }
-}
-
 @keyframes ask-fade {
   from {
     opacity: 0;
@@ -203,13 +196,36 @@
 }
 
 @layer components {
-  .ask-panel-in {
-    --ask-from-x: 12px;
-    animation: ask-enter 220ms var(--ease-snappy);
-  }
-  .ask-panel-out {
-    --ask-from-x: 12px;
-    animation: ask-leave 160ms var(--ease-snappy) forwards;
+  .side-panel {
+    --panel-from-x: 12px;
+    transition:
+      opacity 220ms var(--ease-snappy),
+      transform 220ms var(--ease-snappy),
+      box-shadow 120ms ease-out;
+    @starting-style {
+      opacity: 0;
+      transform: translateX(var(--panel-from-x));
+    }
+    &[data-closed] {
+      opacity: 0;
+      transform: translateX(var(--panel-from-x));
+      transition-duration: 160ms;
+      pointer-events: none;
+    }
+    &[data-motion="fade"] {
+      --panel-from-x: 0;
+      transition: opacity 120ms ease-out;
+    }
+    &[data-motion="none"] {
+      transition: box-shadow 120ms ease-out;
+    }
+    &[data-covered] {
+      visibility: hidden;
+      box-shadow: none;
+      transition:
+        box-shadow 120ms ease-out,
+        visibility 0s 120ms;
+    }
   }
   .ask-rise {
     --ask-from-y: 8px;
@@ -253,8 +269,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ask-panel-in,
-  .ask-panel-out,
+  .side-panel {
+    --panel-from-x: 0;
+  }
   .ask-rise,
   .ask-card-in,
   .ask-pill-in,

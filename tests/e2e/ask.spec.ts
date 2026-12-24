@@ -492,6 +492,76 @@ test("keeps the recording in view and moves it only as far as the open panel nee
   await expect.poll(() => noHorizontalScroll(page)).toBe(true);
 });
 
+test("shows Ask and History in the same place, one at a time, and keeps an unsent question", async ({
+  page,
+  request,
+}) => {
+  const uploaded = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
+    headers: { "x-file-name": `${randomUUID()}.webm` },
+  });
+  const media: { id: string } = await uploaded.json();
+  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
+  );
+  await page.route(`**/api/media/${media.id}/transcription/changes?*`, (route) =>
+    route.fulfill({ json: { changes: [], total: 0 } }),
+  );
+  await connectedModel(page);
+  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
+  const ask = page.getByRole("complementary", { name: "Ask about this recording" });
+  const history = page.getByRole("complementary", { name: "History" });
+  const askButton = page.getByRole("button", { name: "Ask", exact: true });
+  const historyButton = page.getByRole("button", { name: "History", exact: true });
+  const composer = ask.getByRole("textbox", { name: "Ask about this recording…" });
+  const transcript = page.getByRole("list", { name: "Timestamped passages" });
+  const settledBox = async (locator: typeof ask) => {
+    await expect(locator).toHaveCSS("opacity", "1");
+    await locator.evaluate((element) =>
+      Promise.all(document.getAnimations().map((animation) => animation.finished)).then(
+        () => element.isConnected,
+      ),
+    );
+    return locator.boundingBox();
+  };
+
+  await page.goto(`/media/${media.id}`);
+  await askButton.click();
+  await composer.fill("Who presents");
+  const askBox = await settledBox(ask);
+  const transcriptBox = await transcript.boundingBox();
+
+  await historyButton.click();
+  await expect(history).toBeVisible();
+  await expect(ask).toBeHidden();
+  await expect(askButton).toHaveAttribute("aria-expanded", "false");
+  await expect(historyButton).toHaveAttribute("aria-expanded", "true");
+  expect(await settledBox(history)).toEqual(askBox);
+  expect(await transcript.boundingBox()).toEqual(transcriptBox);
+
+  await history.getByRole("button", { name: "Close history" }).click();
+  await expect(history).toHaveCount(0);
+  await expect(historyButton).toBeFocused();
+  await expect(composer).toHaveValue("Who presents");
+
+  await historyButton.click();
+  await expect(history).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(history).toHaveCount(0);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("Who presents");
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+
+  await historyButton.click();
+  await expect(history).toBeVisible();
+  await askButton.click();
+  await expect(history).toHaveCount(0);
+  await ask.getByRole("button", { name: "Close Ask" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(history).toHaveCount(0);
+});
+
 test("keeps every audio control within reach beside the transcript and beside Ask", async ({
   page,
   request,
