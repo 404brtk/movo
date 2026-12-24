@@ -7,11 +7,10 @@ import { useQuery } from "@tanstack/react-query";
 import { maxSearchLength } from "../../shared/contracts/library.ts";
 import type { ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
-import type { TranslationView } from "../../shared/contracts/translations.ts";
-import type { TranscriptPassage } from "../../shared/transcript-passages.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { interfaceLanguage } from "../i18n.ts";
 import { transcriptionOptions } from "../lib/api.ts";
+import { originalText } from "../lib/original-text.ts";
 import { transcriptVersion, type TranscriptVersion } from "../lib/transcript-version.ts";
 import { focusPinned } from "../lib/match-stepper.ts";
 import { useReplaceAll } from "../lib/replace-all.ts";
@@ -455,19 +454,6 @@ export function TranscriptionPanel({
       <TranslateDialog />
     </section>
   );
-}
-
-function originalText(
-  originals: TranslationView["originals"],
-  { startMs, endMs, speaker }: TranscriptPassage,
-) {
-  return originals
-    .filter(
-      (original) =>
-        original.speaker === speaker && original.startMs <= endMs && original.endMs >= startMs,
-    )
-    .flatMap((original) => (original.text === null ? [] : [original.text]))
-    .join(" ");
 }
 
 function useShownVersion(job: TranscriptionJob | null | undefined): ShownVersion | null {
