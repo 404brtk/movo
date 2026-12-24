@@ -191,11 +191,11 @@
   "capture": {
     "button": "Przechwyć dźwięk",
     "title": "Przechwyć dźwięk",
-    "description": "Nagraj to, co odtwarza aplikacja, i zapisz w bibliotece.",
+    "description": "Nagraj dźwięk z komputera, swój głos albo jedno i drugie.",
     "source": "Źródło",
     "system": "Cały system",
     "systemDescription": "Wszystko, co słychać, oprócz movo",
-    "systemDescriptionPaused": "Wszystko, co słychać. Odtwarzacz movo zostaje wstrzymany.",
+    "systemDescriptionPaused": "Cały dźwięk. Odtwarzacz movo zostaje wstrzymany.",
     "loadingSources": "Szukanie aplikacji odtwarzających dźwięk…",
     "noApps": "Aplikacje pojawiają się tutaj, gdy odtwarzają dźwięk.",
     "playingNow": "Grają teraz",
@@ -210,6 +210,18 @@
       "windows": "Przechwytywanie dźwięku wymaga nowszej wersji Windows 10 lub Windows 11.",
       "macos": "Przechwytywanie dźwięku wymaga systemu macOS 14.2 lub nowszego.",
       "pipewire": "Przechwytywanie dźwięku wymaga działającego PipeWire oraz jego narzędzi pw-cat, pw-link i pw-dump."
-    }
+    },
+    "microphone": "Mikrofon",
+    "microphoneConnect": "Podłącz go lub wybierz inny mikrofon.",
+    "microphoneDefault": "Domyślny w systemie",
+    "microphoneHeadphones": "W słuchawkach nagranie jest czystsze.",
+    "microphoneLevel": "Poziom mikrofonu",
+    "microphoneMissing": "Niepodłączony",
+    "microphoneNone": "Nie znaleziono mikrofonu. Podłącz go, aby nagrywać.",
+    "microphoneOff": "Dodaje Twój głos do nagrania.",
+    "microphoneOnly": "Tylko mikrofon",
+    "microphoneOnlyDescription": "Twój głos, bez dźwięku z komputera",
+    "microphoneOnlyPaused": "Odtwarzacz movo zostaje wstrzymany.",
+    "microphonesFailed": "Nie udało się wyświetlić mikrofonów."
   }
 }

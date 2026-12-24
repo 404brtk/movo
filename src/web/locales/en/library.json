@@ -179,7 +179,7 @@
   "capture": {
     "button": "Capture audio",
     "title": "Capture audio",
-    "description": "Record what an app plays, then save it to your library.",
+    "description": "Record computer sound, your voice or both.",
     "source": "Source",
     "system": "Whole system",
     "systemDescription": "Everything you hear, except movo",
@@ -198,6 +198,18 @@
       "windows": "Capturing audio needs a newer version of Windows 10 or Windows 11.",
       "macos": "Capturing audio needs macOS 14.2 or newer.",
       "pipewire": "Capturing audio needs a running PipeWire and its pw-cat, pw-link and pw-dump tools."
-    }
+    },
+    "microphone": "Microphone",
+    "microphoneConnect": "Connect it or choose another microphone.",
+    "microphoneDefault": "System default",
+    "microphoneHeadphones": "Headphones give the cleanest recording.",
+    "microphoneLevel": "Microphone level",
+    "microphoneMissing": "Not connected",
+    "microphoneNone": "No microphone found. Connect one to record it.",
+    "microphoneOff": "Adds your voice to the recording.",
+    "microphoneOnly": "Microphone only",
+    "microphoneOnlyDescription": "Your voice, without computer sound",
+    "microphoneOnlyPaused": "The movo player stays paused.",
+    "microphonesFailed": "Could not list the microphones."
   }
 }
