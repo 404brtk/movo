@@ -3,7 +3,7 @@ import type {
   TranscriptWord,
   WordReplacement,
 } from "./contracts/transcriptions.ts";
-import { changedRuns } from "./sequence-diff.ts";
+import { alignedRuns, changedRuns } from "./sequence-diff.ts";
 
 const edgePunctuation = /^(\p{P}*)(.*?)(\p{P}*)$/su;
 
@@ -28,11 +28,8 @@ const sameWord = (first: TranscriptWord, second: TranscriptWord) =>
   first.text === second.text &&
   first.speaker === second.speaker;
 
-const wordOrder = (first: TranscriptWord, second: TranscriptWord) =>
-  first.startMs - second.startMs ||
-  first.endMs - second.endMs ||
-  (first.text < second.text ? -1 : first.text > second.text ? 1 : 0) ||
-  (first.speaker ?? 0) - (second.speaker ?? 0);
+const wordKey = ({ startMs, endMs, speaker, text }: TranscriptWord) =>
+  `${startMs} ${endMs} ${speaker} ${text}`;
 
 const spokenBy = (speaker: number | undefined) => (speaker === undefined ? {} : { speaker });
 
@@ -270,33 +267,10 @@ export function diffWords(
   before: readonly TranscriptWord[],
   after: readonly TranscriptWord[],
 ): TranscriptPatch {
-  const patch: WordReplacement[] = [];
-  let removedUntil = 0;
-  let insertedUntil = 0;
-  const matches = () => {
-    const removed = before[removedUntil];
-    const inserted = after[insertedUntil];
-    return removed !== undefined && inserted !== undefined && sameWord(removed, inserted);
-  };
-  while (removedUntil < before.length || insertedUntil < after.length) {
-    if (matches()) {
-      removedUntil++;
-      insertedUntil++;
-      continue;
-    }
-    const firstWord = removedUntil;
-    const firstInserted = insertedUntil;
-    while ((removedUntil < before.length || insertedUntil < after.length) && !matches()) {
-      const removed = before[removedUntil];
-      const inserted = after[insertedUntil];
-      if (removed && (!inserted || wordOrder(removed, inserted) < 0)) removedUntil++;
-      else insertedUntil++;
-    }
-    patch.push({
-      firstWord,
-      removed: before.slice(firstWord, removedUntil),
-      inserted: after.slice(firstInserted, insertedUntil),
-    });
-  }
-  return patch;
+  const keys = [before.map(wordKey), after.map(wordKey)] as const;
+  return (alignedRuns(...keys) ?? changedRuns(...keys)).map((run) => ({
+    firstWord: run.beforeStart,
+    removed: before.slice(run.beforeStart, run.beforeEnd),
+    inserted: after.slice(run.afterStart, run.afterEnd),
+  }));
 }

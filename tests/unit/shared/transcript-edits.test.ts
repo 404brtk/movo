@@ -19,6 +19,8 @@ import {
 } from "../../../src/shared/transcript-edits.ts";
 import { timedWords } from "../../helpers/timed-words.ts";
 
+const spoken = (speaker: number, words: TranscriptWord[]) =>
+  words.map((word) => ({ ...word, speaker }));
 const texts = (words: readonly TranscriptWord[]) => words.map((word) => word.text).join(" ");
 
 const checkedRoundTrip = (words: readonly TranscriptWord[], patch: TranscriptPatch) => {
@@ -240,10 +242,20 @@ describe("net differences", () => {
       { firstWord: 6, removed: [edited[6]], inserted: [words[6]] },
     ]);
   });
+
+  it("leaves out what someone else said at the same time", () => {
+    const overlapping = [
+      ...spoken(2, timedWords(0, 1200, "We should go.")),
+      ...spoken(1, timedWords(300, 1000, "Yes, sure.")),
+      ...spoken(2, timedWords(1900, 2300, "Now.")),
+    ];
+    const edited = applyPatch(overlapping, editWords(overlapping, 0, 3, "We should go now."));
+    expect(diffWords(edited, overlapping)).toEqual([
+      { firstWord: 2, removed: edited.slice(2, 4), inserted: [overlapping[2]] },
+    ]);
+  });
 });
 
-const spoken = (speaker: number, words: TranscriptWord[]) =>
-  words.map((word) => ({ ...word, speaker }));
 const speakersOf = (value: readonly TranscriptWord[]) => value.map((word) => word.speaker);
 
 describe("speakers", () => {
