@@ -260,7 +260,7 @@ it("reads a transcript that does not fit the model in parts and records the prog
       expect(prompts.at(-1)).toContain("which is English");
       expect(partsSeen.every((parts) => parts !== null && parts > 1)).toBe(true);
     },
-    { contextTokens: 400, transcriptWords: longWords, durationSeconds: 4300 },
+    { contextTokens: 450, transcriptWords: longWords, durationSeconds: 4300 },
   )();
 });
 

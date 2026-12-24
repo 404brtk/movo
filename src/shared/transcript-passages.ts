@@ -43,7 +43,21 @@ export interface TranscriptPassage {
   words: readonly TranscriptWord[];
 }
 
-function passage(words: readonly TranscriptWord[], firstWord: number): TranscriptPassage {
+function earliestStartsFrom(words: readonly TranscriptWord[]) {
+  let earliestMs = Number.POSITIVE_INFINITY;
+  return words
+    .map((_, index) => {
+      earliestMs = Math.min(earliestMs, words[words.length - 1 - index]?.startMs ?? earliestMs);
+      return earliestMs;
+    })
+    .toReversed();
+}
+
+function passage(
+  words: readonly TranscriptWord[],
+  firstWord: number,
+  earliestStarts: readonly number[],
+): TranscriptPassage {
   const [first] = words;
   if (!first) throw new Error("A passage needs at least one word.");
   let endMs = first.endMs;
@@ -54,7 +68,7 @@ function passage(words: readonly TranscriptWord[], firstWord: number): Transcrip
     })
     .join(" ");
   return {
-    startMs: first.startMs,
+    startMs: earliestStarts[firstWord] ?? first.startMs,
     endMs,
     text,
     firstWord,
@@ -96,32 +110,36 @@ function appendFittingPassages(
   passages: TranscriptPassage[],
   words: readonly TranscriptWord[],
   firstWord: number,
+  earliestStarts: readonly number[],
 ) {
-  const whole = passage(words, firstWord);
+  const whole = passage(words, firstWord, earliestStarts);
   if (words.length === 1 || fits(whole)) {
     passages.push(whole);
     return;
   }
   const cut = middleCut(whole);
-  appendFittingPassages(passages, words.slice(0, cut), firstWord);
-  appendFittingPassages(passages, words.slice(cut), firstWord + cut);
+  if (words[cut]?.startMs !== earliestStarts[firstWord + cut]) {
+    passages.push(whole);
+    return;
+  }
+  appendFittingPassages(passages, words.slice(0, cut), firstWord, earliestStarts);
+  appendFittingPassages(passages, words.slice(cut), firstWord + cut, earliestStarts);
 }
 
 export function transcriptPassages(words: readonly TranscriptWord[]) {
   const passages: TranscriptPassage[] = [];
+  const earliestStarts = earliestStartsFrom(words);
   let firstWord = 0;
   let latestEndMs = 0;
   words.forEach((word, index) => {
-    latestEndMs = Math.max(latestEndMs, word.endMs);
+    latestEndMs = Math.max(index === firstWord ? 0 : latestEndMs, word.endMs);
     const next = words[index + 1];
-    if (
-      next &&
-      next.speaker === word.speaker &&
-      !endsSentence(word.text) &&
-      next.startMs - latestEndMs < passageBreakSilenceMs
-    )
-      return;
-    appendFittingPassages(passages, words.slice(firstWord, index + 1), firstWord);
+    if (next && next.speaker === word.speaker && next.startMs >= word.startMs) {
+      const pauses = endsSentence(word.text) || next.startMs - latestEndMs >= passageBreakSilenceMs;
+      const keepsItsTime = next.startMs === earliestStarts[index + 1];
+      if (!pauses || !keepsItsTime) return;
+    }
+    appendFittingPassages(passages, words.slice(firstWord, index + 1), firstWord, earliestStarts);
     firstWord = index + 1;
   });
   return passages;
@@ -140,4 +158,15 @@ export function currentTimedIndex(
     else notStarted = middle;
   }
   return started - 1;
+}
+
+export function spokenPassages(
+  passages: readonly Pick<TranscriptPassage, "startMs" | "endMs">[],
+  positionMs: number,
+) {
+  const started = passages.slice(0, currentTimedIndex(passages, positionMs) + 1);
+  const spoken = started.flatMap(({ endMs }, index) => (endMs > positionMs ? [index] : []));
+  if (spoken.length > 0 || started.length === 0) return spoken;
+  const latestEndMs = started.reduce((latest, { endMs }) => Math.max(latest, endMs), 0);
+  return [started.findLastIndex(({ endMs }) => endMs === latestEndMs)];
 }

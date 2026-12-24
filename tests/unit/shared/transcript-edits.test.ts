@@ -19,6 +19,8 @@ import {
 } from "../../../src/shared/transcript-edits.ts";
 import { timedWords } from "../../helpers/timed-words.ts";
 
+const spoken = (speaker: number, words: TranscriptWord[]) =>
+  words.map((word) => ({ ...word, speaker }));
 const texts = (words: readonly TranscriptWord[]) => words.map((word) => word.text).join(" ");
 
 const checkedRoundTrip = (words: readonly TranscriptWord[], patch: TranscriptPatch) => {
@@ -240,10 +242,20 @@ describe("net differences", () => {
       { firstWord: 6, removed: [edited[6]], inserted: [words[6]] },
     ]);
   });
+
+  it("leaves out what someone else said at the same time", () => {
+    const overlapping = [
+      ...spoken(2, timedWords(0, 1200, "We should go.")),
+      ...spoken(1, timedWords(300, 1000, "Yes, sure.")),
+      ...spoken(2, timedWords(1900, 2300, "Now.")),
+    ];
+    const edited = applyPatch(overlapping, editWords(overlapping, 0, 3, "We should go now."));
+    expect(diffWords(edited, overlapping)).toEqual([
+      { firstWord: 2, removed: edited.slice(2, 4), inserted: [overlapping[2]] },
+    ]);
+  });
 });
 
-const spoken = (speaker: number, words: TranscriptWord[]) =>
-  words.map((word) => ({ ...word, speaker }));
 const speakersOf = (value: readonly TranscriptWord[]) => value.map((word) => word.speaker);
 
 describe("speakers", () => {
@@ -307,6 +319,29 @@ describe("speakers", () => {
     expect(
       speakersOf(checkedRoundTrip(words, editWords(words, 2, 3, "Well Hi there, welcome."))),
     ).toEqual([1, 1, 2, 2, 2, 2, 1]);
+  });
+
+  it("keeps the times of a passage that another speaker talks over", () => {
+    const overlapping = [
+      ...spoken(1, timedWords(0, 3000, "We should go.")),
+      ...spoken(2, timedWords(500, 900, "Yes.")),
+    ];
+    const times = (text: string) =>
+      checkedRoundTrip(overlapping, editWords(overlapping, 0, 3, text)).map((word) => [
+        word.startMs,
+        word.endMs,
+      ]);
+    expect(times("We should leave today.")).toEqual([
+      [0, 1000],
+      [1000, 2000],
+      [2000, 2455],
+      [2455, 3000],
+      [500, 900],
+    ]);
+    expect(times("We should go. Now.").slice(3)).toEqual([
+      [3000, 3000],
+      [500, 900],
+    ]);
   });
 
   it("gives words added without a passage the speaker of the preceding word", () => {

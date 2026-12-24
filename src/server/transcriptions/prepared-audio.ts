@@ -3,6 +3,7 @@ import { open } from "node:fs/promises";
 const sampleBytes = Float32Array.BYTES_PER_ELEMENT;
 const maxEngineSamples = 2 ** 31 - 1;
 const readChunkBytes = 16 * 1024 * 1024;
+export const preparedSampleRate = 16000;
 
 export function assertPreparedAudioSize(bytes: number) {
   if (bytes === 0 || bytes % sampleBytes !== 0)

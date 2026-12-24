@@ -96,6 +96,19 @@ it.each([
   expect(processAudio).toHaveBeenCalledTimes(passes);
 });
 
+it("leaves room for the microphone among the speakers", async () => {
+  const turns = Array.from({ length: maxSpeakers }, (_, speaker) => ({
+    start: speaker,
+    end: speaker + 1,
+    speaker,
+  }));
+  processAudio.mockResolvedValueOnce(turns).mockResolvedValueOnce([]);
+  await diarizeSpeakers(pyannote, audio, ignored, maxSpeakers - 1);
+  expect(setConfig.mock.calls[0]?.[1]).toMatchObject({
+    clustering: { numClusters: maxSpeakers - 1 },
+  });
+});
+
 it("runs Pyannote on the processor it reports, and reports the share of audio chunks processed", async () => {
   processAudio.mockImplementationOnce(async (_handle, _samples, progress) => {
     progress(1, 4);

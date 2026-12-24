@@ -6,6 +6,12 @@ import type { MediaItem } from "../../shared/contracts/media.ts";
 import { MediaError } from "./error.ts";
 
 const execute = promisify(execFile);
+export const localMediaOptions = [
+  "-protocol_whitelist",
+  "file,pipe",
+  "-format_whitelist",
+  "mov,mp3,wav,ogg,flac,matroska,webm,aac",
+];
 const ProbeResult = Schema.Struct({
   streams: Schema.Array(
     Schema.Struct({
@@ -24,10 +30,7 @@ export function probeMedia(path: string, originalName: string, executable: strin
         [
           "-v",
           "error",
-          "-protocol_whitelist",
-          "file,pipe",
-          "-format_whitelist",
-          "mov,mp3,wav,ogg,flac,matroska,webm,aac",
+          ...localMediaOptions,
           "-show_entries",
           "format=duration,format_name:stream=codec_type:stream_disposition=attached_pic",
           "-of",

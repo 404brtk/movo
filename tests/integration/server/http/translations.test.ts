@@ -23,6 +23,7 @@ import {
   type Transcriptions,
 } from "../../../../src/server/transcriptions/jobs.ts";
 import { createTranslations } from "../../../../src/server/translations/jobs.ts";
+import { transcriptionJobs } from "../../../../src/server/transcriptions/transcriptions.schema.ts";
 import { translationPassages } from "../../../../src/server/translations/translations.schema.ts";
 import { LibraryList } from "../../../../src/shared/contracts/library.ts";
 import { ChapterRemoval, RecordingOverview } from "../../../../src/shared/contracts/overview.ts";
@@ -248,6 +249,39 @@ function client({ app, mediaId, connectionId, transcriptions }: Harness) {
     exportVtt: () => app.request(`${api}/transcription/export/vtt?language=en`),
   };
 }
+
+it("shows who made the recording in a translation and its export", async ({ signal }) => {
+  await withTranslations(signal, async (harness) => {
+    const translation = client(harness);
+    const { transcript } = await translation.original();
+    if (!transcript) throw new Error("No transcript");
+    harness.database
+      .update(transcriptionJobs)
+      .set({
+        transcript: {
+          ...transcript,
+          words: transcript.words.map((word, index) => ({ ...word, speaker: index < 2 ? 2 : 1 })),
+          self: 1,
+          others: 2,
+        },
+      })
+      .where(eq(transcriptionJobs.mediaId, harness.mediaId))
+      .run();
+    expect((await translation.start()).status).toBe(202);
+    await expect.poll(async () => (await translation.status())?.status).toBe("completed");
+    const { revision, transcript: translated } = await translation.view();
+    expect(translated).toMatchObject({ language: "en", self: 1, others: 2 });
+    const edited = await harness.app.request(
+      `${translation.translations}/en/edit`,
+      json("POST", { revision, firstWord: 0, wordCount: 1, text: "Opening" }),
+    );
+    expect(edited.status).toBe(200);
+    const exported = await harness.app.request(
+      `${translation.api}/transcription/export/txt?language=en&labels=pl`,
+    );
+    expect(await exported.text()).toBe("Rozmówcy: Opening sentence.\n\nTy: Second sentence.");
+  });
+});
 
 it("translates a recording, keeps own edits through an update and translates only what changed", async ({
   signal,

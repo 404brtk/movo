@@ -20,6 +20,7 @@ export async function desktop(
       if (command === "pending_update") return null;
       if (command === "capture_support") return { unavailable: null, systemPausesPlayback: false };
       if (command === "capture_status") return { state: "idle" };
+      if (command === "capture_microphones") return [];
       if (command === "capture_shortcut")
         return {
           keys: null,
@@ -32,7 +33,9 @@ export async function desktop(
         command === "enable_notifications" ||
         command === "answer_close_requests" ||
         command === "pause_capture_shortcut" ||
-        command === "fit_capture_picker"
+        command === "fit_capture_picker" ||
+        command === "preview_microphone" ||
+        command === "stop_microphone_preview"
       )
         return undefined;
       throw new Error(`Unexpected desktop command: ${command}`);

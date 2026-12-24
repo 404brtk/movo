@@ -9,12 +9,14 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { formatMoment, type ChapterRange } from "../../shared/chapters.ts";
 import type { Transcript } from "../../shared/contracts/transcriptions.ts";
+import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import {
   currentTimedIndex,
+  spokenPassages,
   transcriptPassages,
   type TranscriptPassage,
 } from "../../shared/transcript-passages.ts";
-import { transcriptSpeakers } from "../lib/speaker-labels.ts";
+import { interfaceLanguage } from "../i18n.ts";
 import { formatDuration } from "../lib/format.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
 import {
@@ -316,9 +318,6 @@ function ChapterHeading({ range }: { range: ChapterRange }) {
   );
 }
 
-const contains = (passage: TranscriptPassage, word: number) =>
-  word >= passage.firstWord && word < passage.firstWord + passage.words.length;
-
 export function TranscriptReader({
   wordTiming = true,
   transcript,
@@ -349,7 +348,8 @@ export function TranscriptReader({
   const [openingMs, setOpeningMs] = useState(revealMs);
   if (openingMs !== undefined && openingMs !== revealMs) setOpeningMs(undefined);
   const passages = useMemo(() => transcriptPassages(transcript.words), [transcript.words]);
-  const speakers = useMemo(() => transcriptSpeakers(transcript), [transcript]);
+  const language = interfaceLanguage();
+  const speakers = useMemo(() => transcriptSpeakers(transcript, language), [transcript, language]);
   const speakerEditing = useMemo(
     () =>
       editing && editing.version.language === null && speakers.ids.length > 0
@@ -358,11 +358,11 @@ export function TranscriptReader({
     [editing, speakers],
   );
   const marks = useMemo(() => marksByPassage(passages, matches), [passages, matches]);
-  const currentWord = playback ? currentTimedIndex(transcript.words, playback.positionMs) : -1;
-  const revealedWord = revealMs === undefined ? -1 : currentTimedIndex(transcript.words, revealMs);
+  const positionMs = playback?.positionMs ?? 0;
+  const currentIndexes = playback ? spokenPassages(passages, positionMs) : [];
+  const currentPassage = passages[currentIndexes[0] ?? -1];
+  const revealedIndex = revealMs === undefined ? -1 : currentTimedIndex(passages, revealMs);
   const list = useRef<HTMLOListElement>(null);
-  const currentIndex = passages.findIndex((passage) => contains(passage, currentWord));
-  const currentPassage = passages[currentIndex];
   const rows = useMemo(() => transcriptRows(passages, chosenSpeakers), [passages, chosenSpeakers]);
   const headings = useMemo(() => {
     const byPassage = new Map<number, ChapterRange[]>();
@@ -387,7 +387,6 @@ export function TranscriptReader({
   const [seenReveal, setSeenReveal] = useState<{ ms: number | undefined; jumps: number }>();
   if (seenReveal === undefined || seenReveal.ms !== revealMs || seenReveal.jumps !== revealJumps) {
     setSeenReveal({ ms: revealMs, jumps: revealJumps });
-    const revealedIndex = passages.findIndex((passage) => contains(passage, revealedWord));
     const revealedFold = rows.find(
       (row) => row.kind === "fold" && row.start <= revealedIndex && revealedIndex < row.end,
     );
@@ -396,8 +395,7 @@ export function TranscriptReader({
     if (foldWord !== undefined && !expanded.has(foldWord))
       setExpanded(new Set(expanded).add(foldWord));
   }
-  const openingWord = currentTimedIndex(transcript.words, revealMs ?? 0);
-  const openingPassage = passages.find((passage) => contains(passage, openingWord));
+  const openingPassage = passages[currentTimedIndex(passages, revealMs ?? 0)];
   const editorOpen = Boolean(edited?.open);
   const replacing = findTool === "replace";
   const reveal = found?.reveal;
@@ -437,9 +435,11 @@ export function TranscriptReader({
       <Passage
         key={passage.firstWord}
         passage={passage}
-        currentWord={contains(passage, currentWord) ? currentWord - passage.firstWord : -1}
+        currentWord={
+          currentIndexes.includes(index) ? currentTimedIndex(passage.words, positionMs) : -1
+        }
         dimmed={(Boolean(playback) && !matches && !found) || Boolean(edited?.open)}
-        revealed={contains(passage, revealedWord)}
+        revealed={index === revealedIndex}
         scrollsIntoView={!playback || revealMs === openingMs}
         marks={marks.get(passage.firstWord)}
         onSeek={playback?.onSeek}
@@ -493,7 +493,9 @@ export function TranscriptReader({
               passages={folded}
               expanded={open}
               locked={holdsEditor(row)}
-              playing={!open && currentIndex >= row.start && currentIndex < row.end}
+              playing={
+                !open && currentIndexes.some((index) => index >= row.start && index < row.end)
+              }
               skipping={skipping}
               spacing={
                 previous === undefined

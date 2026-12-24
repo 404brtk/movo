@@ -10,12 +10,16 @@ commands.allow = ["save_transcript", "save_recording", "reveal_recording"]
 
 [[permission]]
 identifier = "allow-audio-capture"
-description = "Capture audio played by another application or the whole system and import it."
+description = "Capture a microphone and the audio played by another application or the whole system and import it."
 commands.allow = [
   "capture_support",
   "capture_sources",
+  "capture_microphones",
   "capture_status",
+  "preview_microphone",
+  "stop_microphone_preview",
   "start_capture",
+  "mute_capture_microphone",
   "stop_capture",
   "retry_capture",
   "discard_capture",

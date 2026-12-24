@@ -2,16 +2,16 @@
 mod audio;
 
 use super::{
-    Application, Connect, Target,
-    encoder::{Format, Sink, samples_from_le_bytes},
-    icons,
+    Application, CaptureError, Stream, Target, icons,
+    microphone::Device,
+    sink::{Sink, samples_from_le_bytes},
 };
-use audio::{Loopback, Source};
+use audio::{AudioStream, Source};
 use std::{
     collections::HashMap,
     path::Path,
     sync::{
-        Arc,
+        Arc, LazyLock,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -47,10 +47,8 @@ use windows::{
 };
 
 pub const SYSTEM_CAPTURE_HEARS_MOVO: bool = false;
-const FORMAT: Format = Format {
-    rate: 48_000,
-    channels: 2,
-};
+const SILENT_AFTER: Duration = Duration::from_millis(100);
+const DELIVERY_DELAY: Duration = Duration::from_millis(50);
 
 struct Com;
 
@@ -366,99 +364,109 @@ pub fn applications() -> Result<Vec<Application>, String> {
         .collect())
 }
 
-struct Clock {
-    frequency: i64,
-    reference: u64,
-    offset: Duration,
-}
-
-impl Clock {
-    fn new(sink: &Sink) -> Self {
+pub fn clock() -> Duration {
+    static FREQUENCY: LazyLock<i64> = LazyLock::new(|| {
         let mut frequency = 0;
-        let mut counter = 0;
-        unsafe {
-            let _ = QueryPerformanceFrequency(&mut frequency);
-            let _ = QueryPerformanceCounter(&mut counter);
-        }
-        let offset = sink.started().elapsed();
-        Self {
-            frequency,
-            reference: (i128::from(counter) * 10_000_000 / i128::from(frequency.max(1))) as u64,
-            offset,
-        }
-    }
-
-    fn at(&self, timestamp: u64) -> Duration {
-        let hundreds = |value: u64| Duration::from_nanos(value.saturating_mul(100));
-        if self.frequency == 0 {
-            return self.offset;
-        }
-        match timestamp.checked_sub(self.reference) {
-            Some(after) => self.offset + hundreds(after),
-            None => self
-                .offset
-                .saturating_sub(hundreds(self.reference - timestamp)),
-        }
-    }
+        unsafe { QueryPerformanceFrequency(&mut frequency) }
+            .expect("Windows has a performance counter");
+        frequency
+    });
+    let mut counter = 0;
+    unsafe { QueryPerformanceCounter(&mut counter) }.expect("Windows has a performance counter");
+    Duration::from_nanos((i128::from(counter) * 1_000_000_000 / i128::from(*FREQUENCY)) as u64)
 }
 
-fn run(stream: &Loopback, sink: &Sink, running: &AtomicBool) -> Result<(), String> {
-    let clock = Clock::new(sink);
-    while running.load(Ordering::Relaxed) {
+fn run(stream: &AudioStream, sink: &Sink, running: &AtomicBool) -> Result<(), String> {
+    let mut last_packet = clock();
+    while running.load(Ordering::Relaxed) && !stream.replaced() {
         stream.wait().map_err(|error| error.to_string())?;
         while let Some(packet) = stream.read().map_err(|error| error.to_string())? {
-            match packet.timestamp {
-                Some(timestamp) => sink.push_at(clock.at(timestamp), packet.samples)?,
-                None => sink.push_arrived(packet.samples)?,
+            last_packet = clock();
+            if packet.follows_lost_sound {
+                sink.interrupted()?;
             }
+            match packet.timestamp {
+                Some(timestamp) => sink.push_at(timestamp, stream.format, packet.samples)?,
+                None => sink.push_arrived(stream.format, packet.samples)?,
+            }
+        }
+        let now = clock();
+        if stream.pauses_in_silence && now.saturating_sub(last_packet) >= SILENT_AFTER {
+            sink.silent_until(now.saturating_sub(DELIVERY_DELAY))?;
         }
     }
     Ok(())
 }
 
-pub struct Stream {
+struct AudioThread {
     running: Arc<AtomicBool>,
     thread: JoinHandle<Result<(), String>>,
 }
 
-impl Stream {
-    pub fn stop(self) -> Result<(), String> {
+impl Stream for AudioThread {
+    fn stop(self: Box<Self>) -> Result<(), String> {
         self.running.store(false, Ordering::Relaxed);
         self.thread
             .join()
             .map_err(|_| "The audio capture thread panicked.".to_string())?
     }
 
-    pub fn ended(&self) -> bool {
+    fn ended(&self) -> bool {
         self.thread.is_finished()
     }
 }
 
-pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
-    let source = match target {
-        Target::System => Source::System,
-        Target::Application(id) => Source::Application(application_process(&id)?),
-    };
+fn open(source: Source, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
     let running = Arc::new(AtomicBool::new(true));
     let flag = running.clone();
     let (ready, started) = mpsc::channel();
     let thread = thread::spawn(move || {
         let _com = Com::initialize()?;
-        let stream = Loopback::open(source).map_err(|error| error.to_string())?;
-        let sink = connect(FORMAT)?;
-        stream.start().map_err(|error| error.to_string())?;
-        if ready.send(()).is_err() {
-            return stream.stop().map_err(|error| error.to_string());
-        }
+        let opened = AudioStream::open(&source).and_then(|stream| {
+            stream.start()?;
+            Ok(stream)
+        });
+        let stream = match opened {
+            Ok(stream) => stream,
+            Err(error) => {
+                let _ = ready.send(Err(source.failure(&error)));
+                return Ok(());
+            }
+        };
+        let _ = ready.send(Ok(()));
         let result = run(&stream, &sink, &flag);
         result.and(stream.stop().map_err(|error| error.to_string()))
     });
-    let stream = Stream { running, thread };
-    if started.recv().is_err() {
-        stream.stop()?;
-        return Err("The audio capture thread stopped before starting.".into());
+    let stream = Box::new(AudioThread { running, thread });
+    match started.recv() {
+        Ok(opened) => opened.map(|()| stream as Box<dyn Stream>),
+        Err(_) => {
+            stream.stop()?;
+            Err("The audio capture thread stopped before starting."
+                .to_string()
+                .into())
+        }
     }
-    Ok(stream)
+}
+
+pub fn start(target: Target, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
+    let source = match target {
+        Target::System => Source::System,
+        Target::Application(id) => Source::Application(application_process(&id)?),
+    };
+    open(source, sink)
+}
+
+pub fn request_microphone() -> Result<(), CaptureError> {
+    Ok(())
+}
+
+pub fn microphones() -> Result<Vec<Device>, String> {
+    with_com(audio::microphones)?.map_err(|error| format!("Could not list microphones. {error}"))
+}
+
+pub fn start_microphone(id: Option<&str>, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
+    open(Source::Microphone(id.map(str::to_owned)), sink)
 }
 
 #[cfg(test)]

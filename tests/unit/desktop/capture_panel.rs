@@ -1,4 +1,5 @@
 use super::*;
+use crate::capture::{Kind, MicrophoneStatus};
 use serde_json::json;
 
 #[test]
@@ -15,13 +16,31 @@ fn delivers_a_startup_request_once_even_if_navigation_starts_after_it() {
     assert!(panel.request());
 }
 
-fn recording() -> Status {
+fn recording_with(microphone: bool) -> Status {
     Status::Recording {
+        kind: Kind::System,
         title: "Call".into(),
         source: None,
         started_at: 1,
         pauses_playback: false,
+        microphone: microphone.then_some(MicrophoneStatus {
+            muted: false,
+            connected: true,
+        }),
     }
+}
+
+fn recording() -> Status {
+    recording_with(false)
+}
+
+#[test]
+fn widens_the_pill_for_the_mute_button_of_a_microphone() {
+    assert_eq!(pill_width(&recording()), PILL_WIDTH);
+    assert_eq!(
+        pill_width(&recording_with(true)),
+        PILL_WIDTH_WITH_MICROPHONE
+    );
 }
 
 #[test]

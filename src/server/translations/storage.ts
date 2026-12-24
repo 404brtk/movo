@@ -47,7 +47,6 @@ export function translationView(
   const row = translationRow(database, mediaId, language);
   if (!row?.transcript) throw missing();
   const source = sourceTranscript(database, mediaId)?.transcript;
-  const speakers = source?.speakers;
   const chapters = database
     .select({ id: translationChapters.chapterId, title: translationChapters.title })
     .from(translationChapters)
@@ -60,11 +59,7 @@ export function translationView(
     language,
     revision: row.revision,
     resultRevision: row.resultRevision,
-    transcript: {
-      language,
-      words: row.transcript.words,
-      ...(speakers?.length ? { speakers } : {}),
-    },
+    transcript: { ...source, language, words: row.transcript.words },
     summary: row.summary === null ? null : { text: row.summary, keyPoints: row.keyPoints ?? [] },
     summarySourceAt: row.summary === null ? null : row.summarySourceAt,
     chapters,

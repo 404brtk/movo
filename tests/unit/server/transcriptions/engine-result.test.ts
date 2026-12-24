@@ -79,6 +79,14 @@ describe("engine result", () => {
       result: engineResult({ text: "Hello", timestampKind: "word" }),
       message: "The engine returned text without timestamped words.",
     },
+    {
+      name: "words out of time order",
+      result: engineResult({
+        timestampKind: "word",
+        words: [word("Later", 1000, 1500), word("earlier", 100, 500)],
+      }),
+      message: "The engine returned words out of time order.",
+    },
   ])("rejects $name", ({ result, message }) => {
     expect(() => readEngineTranscript(result)).toThrow(message);
   });

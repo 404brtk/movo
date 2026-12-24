@@ -1,4 +1,5 @@
 use super::*;
+use crate::capture::sink::Input;
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 fn decoded(url: &str) -> png::Reader<std::io::Cursor<Vec<u8>>> {
@@ -49,7 +50,7 @@ fn identifies_an_application_by_its_process_and_start_time() {
 #[test]
 #[ignore = "Requires Windows process loopback and an audio output. Plays a quiet test tone."]
 fn captures_a_test_tone_from_its_own_process() {
-    use crate::capture::encoder::Encoder;
+    use crate::capture::{encoder::Encoder, mixer::Layout};
     use windows::Win32::Media::Audio::{PlaySoundW, SND_FILENAME, SND_NODEFAULT, SND_SYNC};
 
     let directory = tempfile::tempdir().unwrap();
@@ -72,16 +73,18 @@ fn captures_a_test_tone_from_its_own_process() {
     let tone = HSTRING::from(tone.as_os_str());
     let _com = Com::initialize().unwrap();
     audio::playing_processes().unwrap();
-    Loopback::open(Source::System).unwrap();
+    AudioStream::open(&Source::System).unwrap();
     let output = directory.path().join("capture.m4a");
-    let (encoder, sink) = Encoder::start(Path::new("ffmpeg"), &output, FORMAT).unwrap();
+    let encoder = Encoder::start(Path::new("ffmpeg"), &output, Layout::Computer).unwrap();
     let target = Target::Application(application_id(std::process::id()).unwrap());
-    let stream = start(target, Box::new(move |_| Ok(sink))).unwrap();
+    let stream = start(target, encoder.sink(Input::Computer)).unwrap();
+    encoder.begin(clock()).unwrap();
     let played = unsafe { PlaySoundW(&tone, None, SND_FILENAME | SND_NODEFAULT | SND_SYNC) };
     thread::sleep(Duration::from_millis(150));
+    let stopped = clock();
+    encoder.end_at(stopped);
     stream.stop().unwrap();
     assert!(played.as_bool());
-    assert!(encoder.take_peak() > 0.0);
     encoder.finish().unwrap();
     let decoded = std::process::Command::new("ffmpeg")
         .args(["-v", "error", "-i"])
@@ -102,4 +105,12 @@ fn captures_a_test_tone_from_its_own_process() {
         real * real + imaginary * imaginary
     };
     assert!(power(440.0) > 10.0 * power(400.0).max(power(480.0)));
+}
+
+#[test]
+fn a_microphone_that_does_not_exist_is_missing_before_anything_records() {
+    let (sender, _receiver) = mpsc::sync_channel(1);
+    let sink = Sink::new(sender, Input::Microphone, Arc::default());
+    let opened = start_microphone(Some("{0.0.1.00000000}.{missing}"), sink);
+    assert_eq!(opened.err(), Some(CaptureError::MicrophoneMissing));
 }

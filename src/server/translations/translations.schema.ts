@@ -11,6 +11,7 @@ export interface TranslatedSource {
   key: string;
   startMs: number;
   endMs: number;
+  speaker?: number;
 }
 
 export const translations = sqliteTable(

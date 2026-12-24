@@ -1,18 +1,25 @@
 import { useTranslation } from "react-i18next";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { ComputerIcon, DashboardSquare01Icon, Mic01Icon } from "@hugeicons/core-free-icons";
+import {
+  AudioWave01Icon,
+  ComputerIcon,
+  DashboardSquare01Icon,
+  Mic01Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import { mediaToolsOptions, tagsOptions } from "../lib/api.ts";
 import {
   type CaptureApplication,
   type CaptureChoices,
+  type CaptureSource,
   captureSourcesOptions,
   rememberChoices,
   rememberedChoices,
   useStartCapture,
 } from "../lib/desktop-capture.ts";
 import { cn } from "../lib/utils.ts";
+import { MicrophoneField, useMicrophoneChoice } from "./capture-microphone.tsx";
 import { MediaToolsSetup } from "./media-tools-setup.tsx";
 import { Spinner } from "./spinner.tsx";
 import { TagsField } from "./tags-field.tsx";
@@ -21,7 +28,13 @@ import { DialogFooter, DialogHeader } from "./ui/dialog.tsx";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group.tsx";
 import { Switch } from "./ui/switch.tsx";
 
-const system = "system";
+type ApplicationSource = { kind: "application" } & CaptureApplication;
+type Source = Exclude<CaptureSource, { kind: "application" }> | ApplicationSource;
+
+const system: Source = { kind: "system" };
+const microphoneOnly: Source = { kind: "microphone" };
+const sourceKey = (source: CaptureSource) =>
+  source.kind === "application" ? `application:${source.id}` : source.kind;
 const maxSourceChars = 120;
 
 const fileSafe = (name: string) =>
@@ -41,11 +54,18 @@ const sourceName = (name: string) => {
   return kept.trim();
 };
 
-function SourceIcon({ application }: { application: CaptureApplication | null }) {
-  if (application?.icon) return <img src={application.icon} alt={""} className="size-5 shrink-0" />;
+const sourceIcons = {
+  system: ComputerIcon,
+  microphone: Mic01Icon,
+  application: DashboardSquare01Icon,
+};
+
+function SourceIcon({ source }: { source: Source }) {
+  if (source.kind === "application" && source.icon)
+    return <img src={source.icon} alt={""} className="size-5 shrink-0" />;
   return (
     <HugeiconsIcon
-      icon={application ? DashboardSquare01Icon : ComputerIcon}
+      icon={sourceIcons[source.kind]}
       aria-hidden="true"
       className="size-5 shrink-0 text-muted-foreground"
     />
@@ -53,15 +73,13 @@ function SourceIcon({ application }: { application: CaptureApplication | null })
 }
 
 function SourceRow({
-  value,
+  source,
   label,
   description,
-  icon,
 }: {
-  value: string;
+  source: Source;
   label: string;
   description?: string;
-  icon: ReactNode;
 }) {
   const id = useId();
   return (
@@ -69,8 +87,8 @@ function SourceRow({
       htmlFor={id}
       className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-subtle has-data-checked:bg-tint"
     >
-      <RadioGroupItem id={id} value={value} />
-      {icon}
+      <RadioGroupItem id={id} value={sourceKey(source)} />
+      <SourceIcon source={source} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium">{label}</span>
         {description ? (
@@ -84,26 +102,29 @@ function SourceRow({
 export function useBeginCapture() {
   const { t, i18n } = useTranslation("library");
   const start = useStartCapture();
-  const begin = (
-    application: CaptureApplication | null,
-    { transcribe, tagIds }: Omit<CaptureChoices, "sourceId">,
-    onStarted?: () => void,
-  ) => {
-    const source = (application && sourceName(application.name)) || t("capture.system");
+  const begin = (choices: CaptureChoices, onStarted?: () => void) => {
+    const { source, microphone, transcribe, tagIds } = choices;
+    const name =
+      (source.kind === "application" && sourceName(source.name)) ||
+      t(source.kind === "microphone" ? "capture.microphone" : "capture.system");
     const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date());
     start.mutate(
       {
-        application,
-        title: fileSafe(t("capture.fileTitle", { source, date })),
+        source,
+        microphone:
+          source.kind === "microphone" || microphone.on
+            ? { id: microphone.device?.id ?? null }
+            : null,
+        title: fileSafe(t("capture.fileTitle", { source: name, date })),
         transcribe,
         tagIds,
       },
       {
         onSuccess: () => {
-          rememberChoices({ sourceId: application?.id ?? null, transcribe, tagIds });
+          rememberChoices(choices);
           onStarted?.();
         },
       },
@@ -135,7 +156,9 @@ export function CaptureSetup({
 }) {
   const { t } = useTranslation("library");
   const [remembered] = useState(rememberedChoices);
-  const [picked, setPicked] = useState<CaptureApplication | null>();
+  const [picked, setPicked] = useState<Source | undefined>(
+    remembered.source.kind === "application" ? undefined : remembered.source,
+  );
   const [transcribe, setTranscribe] = useState(remembered.transcribe);
   const [tagIds, setTagIds] = useState<readonly string[]>(remembered.tagIds);
   const tools = useQuery(mediaToolsOptions);
@@ -153,19 +176,42 @@ export function CaptureSetup({
     );
     return () => cancelAnimationFrame(frame);
   }, [focusSource, sources.isFetchedAfterMount]);
+  const playing = (sources.data ?? []).map((application): ApplicationSource => ({
+    kind: "application",
+    ...application,
+  }));
+  const findPlaying = (source: CaptureSource | undefined) =>
+    source && playing.find((each) => sourceKey(each) === sourceKey(source));
   if (picked === undefined && sources.isSuccess && sources.isFetchedAfterMount)
-    setPicked(sources.data.find(({ id }) => id === remembered.sourceId) ?? null);
-  const chosen = sources.data?.find(({ id }) => id === picked?.id) ?? picked ?? null;
-  const applications = [
-    ...(sources.data ?? []),
-    ...(chosen && !sources.data?.some(({ id }) => id === chosen.id) ? [chosen] : []),
-  ];
-  const waitingForSource =
-    picked === undefined && remembered.sourceId && !sources.isFetchedAfterMount;
+    setPicked(findPlaying(remembered.source) ?? system);
+  const chosen = findPlaying(picked) ?? picked ?? system;
+  const applications =
+    chosen.kind === "application" && !findPlaying(chosen) ? [...playing, chosen] : playing;
+  const microphone = useMicrophoneChoice({
+    remembered: remembered.microphone,
+    only: chosen.kind === "microphone",
+    starting: start.isPending,
+  });
+  const waitingForSource = picked === undefined && !sources.isFetchedAfterMount;
   const ready =
-    !waitingForSource && tags.isSuccess && !start.isPending && !tools.isPending && !toolsMissing;
+    !waitingForSource &&
+    microphone.ready &&
+    tags.isSuccess &&
+    !start.isPending &&
+    !tools.isPending &&
+    !toolsMissing;
   const startCapture = () => {
-    if (ready) begin(chosen, { transcribe, tagIds: existingTagIds }, onStarted);
+    if (!ready) return;
+    const source: CaptureSource =
+      chosen.kind === "application"
+        ? { kind: chosen.kind, id: chosen.id, name: chosen.name }
+        : chosen;
+    begin({ source, microphone: microphone.choice, transcribe, tagIds: existingTagIds }, onStarted);
+  };
+  const pickSource = (key: string) => {
+    const next = [system, microphoneOnly, ...applications].find((each) => sourceKey(each) === key);
+    setPicked(next);
+    if (next?.kind === "microphone") microphone.preview();
   };
 
   return (
@@ -178,36 +224,35 @@ export function CaptureSetup({
         <RadioGroup
           ref={sourceList}
           aria-label={t("capture.source")}
-          value={chosen?.id ?? system}
+          value={sourceKey(chosen)}
           disabled={start.isPending}
-          onValueChange={(value) => setPicked(applications.find(({ id }) => id === value) ?? null)}
+          onValueChange={pickSource}
           onKeyDownCapture={(event) => {
             if (!inWindow || event.key !== "Enter") return;
             event.preventDefault();
             startCapture();
           }}
-          className="-mx-3 max-h-72 w-auto gap-0.5 overflow-y-auto"
+          className="-mx-3 max-h-72 w-auto grid-cols-1 gap-0.5 overflow-y-auto"
         >
           <SourceRow
-            value={system}
+            source={system}
             label={t("capture.system")}
             description={
-              systemPausesPlayback
+              systemPausesPlayback || microphone.choice.on
                 ? t("capture.systemDescriptionPaused")
                 : t("capture.systemDescription")
             }
-            icon={<SourceIcon application={null} />}
+          />
+          <SourceRow
+            source={microphoneOnly}
+            label={t("capture.microphoneOnly")}
+            description={t("capture.microphoneOnlyDescription")}
           />
           <p className="px-3 pt-2.5 pb-1 text-xs text-muted-foreground">
             {t("capture.playingNow")}
           </p>
           {applications.map((application) => (
-            <SourceRow
-              key={application.id}
-              value={application.id}
-              label={application.name}
-              icon={<SourceIcon application={application} />}
-            />
+            <SourceRow key={application.id} source={application} label={application.name} />
           ))}
           {applications.length === 0 || sources.isError ? (
             <p
@@ -231,6 +276,11 @@ export function CaptureSetup({
               : "grid-cols-1 gap-y-1.5 sm:grid-cols-[auto_1fr] sm:gap-y-3",
           )}
         >
+          <MicrophoneField
+            microphone={microphone}
+            only={chosen.kind === "microphone"}
+            disabled={start.isPending}
+          />
           <span className="text-[12.5px] font-medium text-muted-foreground">{t("transcript")}</span>
           <div className="flex items-center gap-2.5 text-[13px]">
             <Switch
@@ -276,7 +326,7 @@ export function CaptureSetup({
           {start.isPending ? (
             <Spinner />
           ) : (
-            <HugeiconsIcon icon={Mic01Icon} data-icon="inline-start" aria-hidden="true" />
+            <HugeiconsIcon icon={AudioWave01Icon} data-icon="inline-start" aria-hidden="true" />
           )}
           {t("capture.start")}
         </Button>

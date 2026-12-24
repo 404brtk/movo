@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
-import { Mic01Icon } from "@hugeicons/core-free-icons";
+import { AudioWave01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -46,7 +46,7 @@ export function CaptureAudio() {
   const status = useCaptureStatus();
   const label = (
     <>
-      <HugeiconsIcon icon={Mic01Icon} data-icon="inline-start" aria-hidden="true" />
+      <HugeiconsIcon icon={AudioWave01Icon} data-icon="inline-start" aria-hidden="true" />
       {t("capture.button")}
     </>
   );

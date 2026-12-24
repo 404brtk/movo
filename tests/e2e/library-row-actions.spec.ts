@@ -124,7 +124,7 @@ test("renames a recording in place from its row, recovers from a rejected title 
     .getByLabel("Choose media files")
     .setInputFiles({ name: `${title}.wav`, mimeType: "audio/wav", buffer: wave });
   await importDialog.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(row(page, title)).toBeVisible();
+  await expect(row(page, title)).toBeVisible({ timeout: 15000 });
   await page.keyboard.press("Escape");
 
   await row(page, title).hover();

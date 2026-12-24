@@ -4,8 +4,10 @@ import { Alert02Icon, InformationCircleIcon, Undo02Icon } from "@hugeicons/core-
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { ChatPart } from "../../shared/contracts/ask.ts";
-import type { SpeakerRename } from "../../shared/contracts/transcriptions.ts";
-import { speakerLabel, transcriptSpeakers } from "../lib/speaker-labels.ts";
+import type { SpeakerRename, TranscriptionJob } from "../../shared/contracts/transcriptions.ts";
+import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
+import { interfaceLanguage } from "../i18n.ts";
+import { speakerLabel } from "../lib/speaker-labels.ts";
 import { renameSpeaker, transcriptionOptions } from "../lib/api.ts";
 import {
   changedRevision,
@@ -24,6 +26,9 @@ import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
 
 type ToolPart = Extract<ChatPart, { type: "tool" }>;
+
+const speakersOf = (job: TranscriptionJob | null | undefined) =>
+  job?.transcript ? transcriptSpeakers(job.transcript, interfaceLanguage()) : null;
 
 export function StatusLine({ icon, children }: { icon: IconSvgElement; children: ReactNode }) {
   return (
@@ -107,8 +112,6 @@ function useChangeControls(mediaId: string, changed: number | null) {
   useTranslation();
   const transcription = useQuery(transcriptionOptions(mediaId));
   const undo = useUndoChange(mediaId);
-  const transcript = transcription.data?.transcript;
-  const speakers = transcript ? transcriptSpeakers(transcript) : null;
   const canUndo = changed !== null && transcription.data?.revision === changed;
   const undoButton =
     canUndo && !undo.isSuccess ? (
@@ -117,7 +120,7 @@ function useChangeControls(mediaId: string, changed: number | null) {
   return {
     undo,
     undoButton,
-    speakerLabel: speakers?.label ?? speakerLabel,
+    speakerLabel: speakersOf(transcription.data)?.label ?? speakerLabel,
   };
 }
 
@@ -168,7 +171,7 @@ function SpeakerNameChange({ part, mediaId }: { part: ToolPart; mediaId: string 
   const undo = useTranscriptChange(originalVersion(mediaId), (request: SpeakerRename) =>
     renameSpeaker(mediaId, request),
   );
-  const effect = editEffect(part);
+  const effect = editEffect(part, speakersOf(transcription.data)?.unnamedLabel ?? speakerLabel);
   if (undo.isSuccess) return <EffectLine effect={{ tone: "note", text: t("undoneName") }} />;
   if (effect.tone === "note" || effect.tone === "problem") return <EffectLine effect={effect} />;
   const restore = speakerNameUndo(part, transcription.data);
