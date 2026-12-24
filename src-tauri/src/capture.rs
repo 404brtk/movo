@@ -235,7 +235,8 @@ impl Recording {
         std::mem::replace(&mut status.connected, connected) != connected
     }
 
-    fn finish(self) -> (Result<(), String>, Result<(), String>) {
+    fn finish(self, stopped: Duration) -> (Result<(), String>, Result<(), String>) {
+        self.encoder.end_at(stopped);
         let recorded = self.streams.close().and(self.encoder.kept_up());
         (recorded, self.encoder.finish())
     }
@@ -495,10 +496,11 @@ fn unix_millis() -> u64 {
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .expect("Audio capture work panicked")
+fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> impl Future<Output = T> + Send {
+    let running = tauri::async_runtime::spawn_blocking(work);
+    async { running.await.expect("Audio capture work panicked") }
 }
 
 #[tauri::command]
@@ -702,11 +704,11 @@ fn fail(
 pub async fn stop(app: &AppHandle) -> Result<(), Value> {
     let stopped = platform::clock();
     let recording = app.state::<Captures>().advance(saving_recording)?;
-    recording.encoder.end_at(stopped);
-    announce(app);
     let details = recording.details.clone();
     let path = recording.path.clone();
-    match blocking(move || recording.finish()).await {
+    let finished = blocking(move || recording.finish(stopped));
+    announce(app);
+    match finished.await {
         (_, Err(error)) => {
             remove(&path);
             fail(app, details, None, failed(error))

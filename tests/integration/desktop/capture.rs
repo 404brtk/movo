@@ -151,8 +151,7 @@ fn a_capture_that_lost_sound_reports_it_and_keeps_its_file() {
         assert!(recording.ended());
     });
     let recording = fixture.captures.advance(saving_recording).unwrap();
-    recording.encoder.end_at(platform::clock());
-    let (recorded, encoded) = recording.finish();
+    let (recorded, encoded) = recording.finish(platform::clock());
     assert!(recorded.is_err());
     assert_eq!(encoded, Ok(()));
     assert!(fixture.path.exists());
