@@ -1,69 +1,49 @@
-use super::timeline::Timeline;
+use super::{
+    mixer::{self, Layout, Levels, Meters, Mixer},
+    sink::{Input, Message, QUEUED_MESSAGES, Sink},
+    track::RATE,
+};
 use std::{
-    io::{self, BufWriter, Read, Write},
+    io::{self, Read},
     path::Path,
-    process::{Child, ChildStdin, Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::{
         Arc,
-        atomic::{AtomicU32, Ordering},
-        mpsc::{self, Receiver, SyncSender},
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, SyncSender},
     },
     thread::{self, JoinHandle},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
-const QUEUED_CHUNKS: usize = 512;
-const SILENCE_BLOCK_FRAMES: u64 = 4_800;
+const MICROPHONE_TRACK: &str = "movo microphone";
+const MIX_AND_MICROPHONE: &str = "[0:a]asplit[sum][voice];\
+    [sum]pan=stereo|c0=c0+c2|c1=c1+c2,alimiter=limit=0.95:level=disabled:latency=1[mix];\
+    [voice]pan=mono|c0=c2[microphone]";
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Format {
-    pub rate: u32,
-    pub channels: u16,
-}
-
-enum Message {
-    Chunk { start: Duration, samples: Vec<f32> },
-    Finish(Duration),
-}
-
-#[derive(Clone)]
-pub struct Sink {
-    sender: SyncSender<Message>,
-    started: Instant,
-    format: Format,
-    peak: Arc<AtomicU32>,
-}
-
-impl Sink {
-    #[cfg(windows)]
-    pub fn started(&self) -> Instant {
-        self.started
+impl Layout {
+    fn channels(self) -> usize {
+        match self {
+            Self::Microphone => 1,
+            Self::Computer => 2,
+            Self::ComputerAndMicrophone => 3,
+        }
     }
 
-    pub fn push_at(&self, start: Duration, samples: Vec<f32>) -> Result<(), String> {
-        let peak = samples
-            .iter()
-            .fold(0f32, |peak, sample| peak.max(sample.abs()));
-        self.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
-        self.sender
-            .send(Message::Chunk { start, samples })
-            .map_err(|_| "The audio encoder stopped.".into())
+    fn encode(self, command: &mut Command) {
+        match self {
+            Self::Computer => command.args(["-b:a", "160k"]),
+            Self::Microphone => command.args(["-b:a", "96k"]),
+            Self::ComputerAndMicrophone => command
+                .args(["-filter_complex", MIX_AND_MICROPHONE])
+                .args(["-map", "[mix]", "-b:a:0", "160k"])
+                .args(["-disposition:a:0", "default"])
+                .args(["-map", "[microphone]", "-b:a:1", "96k"])
+                .args(["-disposition:a:1", "0"])
+                .arg("-metadata:s:a:1")
+                .arg(format!("handler_name={MICROPHONE_TRACK}")),
+        };
     }
-
-    pub fn push_arrived(&self, samples: Vec<f32>) -> Result<(), String> {
-        let frames = samples.len() / usize::from(self.format.channels);
-        let length = Duration::from_secs_f64(frames as f64 / f64::from(self.format.rate));
-        self.push_at(self.started.elapsed().saturating_sub(length), samples)
-    }
-}
-
-pub fn samples_from_le_bytes(bytes: &[u8]) -> Vec<f32> {
-    bytes
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|sample| f32::from_le_bytes(*sample))
-        .collect()
 }
 
 pub struct Encoder {
@@ -71,34 +51,20 @@ pub struct Encoder {
     writer: JoinHandle<io::Result<()>>,
     child: Child,
     errors: JoinHandle<String>,
-    started: Instant,
-    peak: Arc<AtomicU32>,
+    meters: Arc<Meters>,
+    overflowed: Arc<AtomicBool>,
 }
 
 impl Encoder {
-    pub fn start(ffmpeg: &Path, output: &Path, format: Format) -> Result<(Self, Sink), String> {
+    pub fn start(ffmpeg: &Path, output: &Path, layout: Layout) -> Result<Self, String> {
         let mut command = Command::new(ffmpeg);
         command
-            .args([
-                "-hide_banner",
-                "-nostdin",
-                "-loglevel",
-                "error",
-                "-f",
-                "f32le",
-            ])
-            .args(["-ar", &format.rate.to_string()])
-            .args(["-ac", &format.channels.to_string(), "-i", "pipe:0"])
-            .args(["-ac", &format.channels.min(2).to_string()])
-            .args([
-                "-c:a",
-                "aac",
-                "-b:a",
-                "160k",
-                "-movflags",
-                "+faststart",
-                "-y",
-            ])
+            .args(["-hide_banner", "-nostdin", "-loglevel", "error"])
+            .args(["-f", "f32le", "-ar", &RATE.to_string()])
+            .args(["-ac", &layout.channels().to_string(), "-i", "pipe:0"]);
+        layout.encode(&mut command);
+        command
+            .args(["-c:a", "aac", "-movflags", "+faststart", "-y"])
             .arg(output)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -118,39 +84,47 @@ impl Encoder {
             let _ = stderr.read_to_string(&mut text);
             text
         });
-        let (sender, receiver) = mpsc::sync_channel(QUEUED_CHUNKS);
-        let writer = thread::spawn(move || write(input, receiver, format));
-        let peak = Arc::new(AtomicU32::new(0));
-        let started = Instant::now();
-        let sink = Sink {
-            sender: sender.clone(),
-            started,
-            format,
-            peak: peak.clone(),
-        };
-        Ok((
-            Self {
-                sender,
-                writer,
-                child,
-                errors,
-                started,
-                peak,
-            },
-            sink,
-        ))
+        let (sender, receiver) = mpsc::sync_channel(QUEUED_MESSAGES);
+        let meters = Arc::new(Meters::new(layout));
+        let mixer = Mixer::new(meters.clone());
+        let writer = thread::spawn(move || mixer::write(input, &receiver, mixer));
+        Ok(Self {
+            sender,
+            writer,
+            child,
+            errors,
+            meters,
+            overflowed: Arc::default(),
+        })
     }
 
-    pub fn take_peak(&self) -> f32 {
-        f32::from_bits(self.peak.swap(0, Ordering::Relaxed))
+    pub fn sink(&self, input: Input) -> Sink {
+        Sink::new(self.sender.clone(), input, self.overflowed.clone())
+    }
+
+    pub fn begin(&self, origin: Duration) -> Result<(), String> {
+        self.send(Message::Begin(origin))
+    }
+
+    pub fn mute(&self, at: Duration, muted: bool) -> Result<(), String> {
+        self.send(Message::Mute { at, muted })
+    }
+
+    fn send(&self, message: Message) -> Result<(), String> {
+        self.sender
+            .try_send(message)
+            .map_err(|_| "The audio encoder does not accept commands.".into())
+    }
+
+    pub fn take_levels(&self) -> Levels {
+        self.meters.take()
     }
 
     pub fn failed(&self) -> bool {
-        self.writer.is_finished()
+        self.overflowed.load(Ordering::Relaxed) || self.writer.is_finished()
     }
 
-    pub fn finish(mut self) -> Result<(), String> {
-        let stopped = self.started.elapsed();
+    pub fn finish(mut self, stopped: Duration) -> Result<(), String> {
         let _ = self.sender.send(Message::Finish(stopped));
         drop(self.sender);
         let written = self.writer.join().map_err(|_| "The audio writer failed.")?;
@@ -177,37 +151,6 @@ impl Encoder {
         let _ = self.writer.join();
         let _ = self.child.wait();
     }
-}
-
-fn write(input: ChildStdin, messages: Receiver<Message>, format: Format) -> io::Result<()> {
-    let mut output = BufWriter::new(input);
-    let mut timeline = Timeline::new(format.rate);
-    let channels = usize::from(format.channels);
-    let frame_bytes = channels * size_of::<f32>();
-    let silence = vec![0u8; SILENCE_BLOCK_FRAMES as usize * frame_bytes];
-    let write_silence = |output: &mut BufWriter<ChildStdin>, mut frames: u64| {
-        while frames > 0 {
-            let count = frames.min(SILENCE_BLOCK_FRAMES);
-            output.write_all(&silence[..count as usize * frame_bytes])?;
-            frames -= count;
-        }
-        io::Result::Ok(())
-    };
-    for message in messages {
-        match message {
-            Message::Chunk { start, samples } => {
-                write_silence(&mut output, timeline.place(start, samples.len() / channels))?;
-                for sample in samples {
-                    output.write_all(&sample.to_le_bytes())?;
-                }
-            }
-            Message::Finish(stopped) => {
-                write_silence(&mut output, timeline.finish(stopped))?;
-                break;
-            }
-        }
-    }
-    output.flush()
 }
 
 #[cfg(test)]

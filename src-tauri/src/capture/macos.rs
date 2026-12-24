@@ -1,18 +1,19 @@
 use super::{
-    Application, Connect, Target,
-    encoder::{Format, Sink},
-    icons,
+    Application, CaptureError, Stream, Target, icons,
+    microphone::Device as Microphone,
+    sink::{Format, Sink},
 };
 use block2::RcBlock;
 use objc2::{AnyThread, rc::Retained, runtime::AnyObject};
 use objc2_core_audio::{
-    AudioDeviceCreateIOProcIDWithBlock, AudioDeviceDestroyIOProcID, AudioDeviceIOProcID,
-    AudioDeviceStart, AudioDeviceStop, AudioHardwareCreateAggregateDevice,
-    AudioHardwareCreateProcessTap, AudioHardwareDestroyAggregateDevice,
-    AudioHardwareDestroyProcessTap, AudioObjectAddPropertyListenerBlock,
-    AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize, AudioObjectID,
-    AudioObjectPropertyAddress, AudioObjectRemovePropertyListenerBlock, CATapDescription,
-    CATapMuteBehavior, kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceIsStackedKey,
+    AudioConvertHostTimeToNanos, AudioDeviceCreateIOProcIDWithBlock, AudioDeviceDestroyIOProcID,
+    AudioDeviceIOProcID, AudioDeviceStart, AudioDeviceStop, AudioGetCurrentHostTime,
+    AudioHardwareCreateAggregateDevice, AudioHardwareCreateProcessTap,
+    AudioHardwareDestroyAggregateDevice, AudioHardwareDestroyProcessTap,
+    AudioObjectAddPropertyListenerBlock, AudioObjectGetPropertyData,
+    AudioObjectGetPropertyDataSize, AudioObjectID, AudioObjectPropertyAddress,
+    AudioObjectRemovePropertyListenerBlock, CATapDescription, CATapMuteBehavior,
+    kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceIsStackedKey,
     kAudioAggregateDeviceMainSubDeviceKey, kAudioAggregateDeviceNameKey,
     kAudioAggregateDeviceSubDeviceListKey, kAudioAggregateDeviceTapAutoStartKey,
     kAudioAggregateDeviceTapListKey, kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceUID,
@@ -224,6 +225,10 @@ fn processes() -> Result<Vec<Process>, String> {
         .into_iter()
         .filter_map(|object| process(object).transpose())
         .collect()
+}
+
+pub fn clock() -> Duration {
+    Duration::from_nanos(unsafe { AudioConvertHostTimeToNanos(AudioGetCurrentHostTime()) })
 }
 
 pub fn unsupported() -> Option<&'static str> {
@@ -492,15 +497,19 @@ fn open_device(tap: &Tap, sink: Sink, failed: Arc<AtomicBool>) -> Result<Device,
         unsafe { AudioHardwareCreateAggregateDevice(settings, NonNull::from(&mut device.id)) },
         "create the capture device",
     )?;
-    let (interleaved, channels) = (tap.interleaved, usize::from(tap.format.channels));
+    let (interleaved, format) = (tap.interleaved, tap.format);
     let block = device.block.insert(RcBlock::new(
         move |_: NonNull<AudioTimeStamp>,
               input: NonNull<AudioBufferList>,
               _: NonNull<AudioTimeStamp>,
               _: NonNull<AudioBufferList>,
               _: NonNull<AudioTimeStamp>| {
-            let samples = interleave(unsafe { input.as_ref() }, interleaved, channels);
-            if !samples.is_empty() && sink.push_arrived(samples).is_err() {
+            let samples = interleave(
+                unsafe { input.as_ref() },
+                interleaved,
+                usize::from(format.channels),
+            );
+            if !samples.is_empty() && sink.push_arrived(format, samples).is_err() {
                 failed.store(true, Ordering::Relaxed);
             }
         },
@@ -584,7 +593,6 @@ impl Session {
 
 struct Capture {
     target: Target,
-    format: Format,
     sink: Sink,
     failed: Arc<AtomicBool>,
     session: Option<Session>,
@@ -594,18 +602,15 @@ struct Capture {
 impl Capture {
     fn open(
         target: Target,
-        connect: Connect,
+        sink: Sink,
         failed: Arc<AtomicBool>,
         events: Sender<Event>,
     ) -> Result<Self, String> {
         let tap = create_tap(&target)?;
-        let format = tap.format;
-        let sink = connect(format)?;
         let listener = OutputListener::register(events)?;
         let session = Session::open(tap, &sink, &failed)?;
         Ok(Self {
             target,
-            format,
             sink,
             failed,
             session: Some(session),
@@ -616,12 +621,7 @@ impl Capture {
     fn reopen(&mut self) -> Result<(), String> {
         self.session = None;
         let tap = create_tap(&self.target)?;
-        if tap.format != self.format {
-            return Err(format!(
-                "The rebuilt tap delivers {} Hz with {} channels instead of {} Hz with {}.",
-                tap.format.rate, tap.format.channels, self.format.rate, self.format.channels
-            ));
-        }
+        self.sink.interrupted()?;
         self.session = Some(Session::open(tap, &self.sink, &self.failed)?);
         Ok(())
     }
@@ -650,14 +650,14 @@ impl Capture {
     }
 }
 
-pub struct Stream {
+struct TapStream {
     events: Sender<Event>,
     failed: Arc<AtomicBool>,
     thread: JoinHandle<Result<(), String>>,
 }
 
-impl Stream {
-    pub fn stop(self) -> Result<(), String> {
+impl Stream for TapStream {
+    fn stop(self: Box<Self>) -> Result<(), String> {
         let _ = self.events.send(Event::Stop);
         self.thread
             .join()
@@ -668,35 +668,45 @@ impl Stream {
         Ok(())
     }
 
-    pub fn ended(&self) -> bool {
+    fn ended(&self) -> bool {
         self.failed.load(Ordering::Relaxed) || self.thread.is_finished()
     }
 }
 
-pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
+pub fn start(target: Target, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
     let failed = Arc::new(AtomicBool::new(false));
     let flag = failed.clone();
     let (ready, started) = mpsc::channel();
     let (events, received) = mpsc::channel();
     let listened = events.clone();
-    let thread = thread::spawn(
-        move || match Capture::open(target, connect, flag, listened) {
-            Ok(mut capture) => {
-                let _ = ready.send(Ok(()));
-                capture.follow(&received)
-            }
-            Err(error) => {
-                let _ = ready.send(Err(error));
-                Ok(())
-            }
-        },
-    );
+    let thread = thread::spawn(move || match Capture::open(target, sink, flag, listened) {
+        Ok(mut capture) => {
+            let _ = ready.send(Ok(()));
+            capture.follow(&received)
+        }
+        Err(error) => {
+            let _ = ready.send(Err(error));
+            Ok(())
+        }
+    });
     started
         .recv()
         .map_err(|_| "The audio capture thread stopped.".to_string())??;
-    Ok(Stream {
+    Ok(Box::new(TapStream {
         events,
         failed,
         thread,
-    })
+    }))
+}
+
+pub fn request_microphone() -> Result<(), CaptureError> {
+    Ok(())
+}
+
+pub fn microphones() -> Result<Vec<Microphone>, String> {
+    Ok(Vec::new())
+}
+
+pub fn start_microphone(_: Option<&str>, _: Sink) -> Result<Box<dyn Stream>, CaptureError> {
+    Err(CaptureError::MicrophoneMissing)
 }

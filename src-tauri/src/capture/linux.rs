@@ -1,7 +1,7 @@
 use super::{
-    Application, Connect, Target,
-    encoder::{Format, samples_from_le_bytes},
-    icons,
+    Application, CaptureError, Stream, Target, icons,
+    microphone::Device,
+    sink::{Format, Sink, samples_from_le_bytes},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -11,9 +11,12 @@ use std::{
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    sync::{
+        LazyLock,
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 
@@ -23,6 +26,7 @@ const FORMAT: Format = Format {
     channels: 2,
 };
 const CHUNK_FRAMES: usize = 960;
+const CLOCK_START: Duration = Duration::from_secs(3_600);
 const LINK_INTERVAL: Duration = Duration::from_millis(500);
 const LINK_ATTEMPTS: u32 = 6;
 const ICON_SIZES: [&str; 6] = ["48x48", "64x64", "32x32", "128x128", "256x256", "scalable"];
@@ -225,6 +229,11 @@ fn available(tool: &str) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+pub fn clock() -> Duration {
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    CLOCK_START + START.elapsed()
+}
+
 pub fn unsupported() -> Option<&'static str> {
     let ready = ["pw-cat", "pw-link"].iter().all(|tool| available(tool)) && graph().is_ok();
     (!ready).then_some("pipewire")
@@ -333,14 +342,14 @@ struct Linker {
     thread: JoinHandle<Result<(), String>>,
 }
 
-pub struct Stream {
+struct Recorder {
     recorder: Child,
     reader: JoinHandle<Result<(), String>>,
     linker: Option<Linker>,
 }
 
-impl Stream {
-    pub fn stop(mut self) -> Result<(), String> {
+impl Stream for Recorder {
+    fn stop(mut self: Box<Self>) -> Result<(), String> {
         let exited = self
             .recorder
             .try_wait()
@@ -370,7 +379,7 @@ impl Stream {
         }
     }
 
-    pub fn ended(&self) -> bool {
+    fn ended(&self) -> bool {
         self.reader.is_finished()
             || self
                 .linker
@@ -379,7 +388,7 @@ impl Stream {
     }
 }
 
-pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
+pub fn start(target: Target, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
     let capture = format!("movo-capture-{}", Uuid::new_v4());
     let mut properties = serde_json::json!({
         "node.name": capture,
@@ -407,11 +416,13 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let sink = connect(FORMAT)?;
     let mut recorder = command
         .spawn()
         .map_err(|error| format!("Could not start pw-cat. {error}"))?;
-    let mut output = recorder.stdout.take().ok_or("pw-cat has no output.")?;
+    let mut output = recorder
+        .stdout
+        .take()
+        .ok_or_else(|| "pw-cat has no output.".to_string())?;
     let frame_bytes = usize::from(FORMAT.channels) * size_of::<f32>();
     let reader = thread::spawn(move || {
         let mut buffer = vec![0u8; CHUNK_FRAMES * frame_bytes];
@@ -427,7 +438,7 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
             if complete == 0 {
                 continue;
             }
-            sink.push_arrived(samples_from_le_bytes(&buffer[..complete]))?;
+            sink.push_arrived(FORMAT, samples_from_le_bytes(&buffer[..complete]))?;
             buffer.copy_within(complete..filled, 0);
             filled -= complete;
         }
@@ -448,11 +459,23 @@ pub fn start(target: Target, connect: Connect) -> Result<Stream, String> {
             })
         }
     };
-    Ok(Stream {
+    Ok(Box::new(Recorder {
         recorder,
         reader,
         linker,
-    })
+    }))
+}
+
+pub fn request_microphone() -> Result<(), CaptureError> {
+    Ok(())
+}
+
+pub fn microphones() -> Result<Vec<Device>, String> {
+    Ok(Vec::new())
+}
+
+pub fn start_microphone(_: Option<&str>, _: Sink) -> Result<Box<dyn Stream>, CaptureError> {
+    Err(CaptureError::MicrophoneMissing)
 }
 
 #[cfg(test)]

@@ -7,6 +7,8 @@
   "captureBusy": "Trwa już inne przechwytywanie dźwięku.",
   "captureTitle": "Tego tytułu przechwycenia nie można użyć jako nazwy pliku.",
   "captureMissing": "Nie ma przechwytywania dźwięku do zakończenia.",
+  "microphoneDenied": "System nie pozwala movo używać mikrofonu. Zezwól na to w ustawieniach prywatności systemu w sekcji Mikrofon i spróbuj ponownie.",
+  "microphoneMissing": "Mikrofon nie jest podłączony. Podłącz go albo wybierz inny.",
   "captureShortcutInvalid": "Użyj skrótu z klawiszem Ctrl, Alt albo Windows, Command lub Super i jednym innym klawiszem.",
   "captureShortcutTaken": "Ten skrót jest już używany przez inną aplikację. Wybierz inny.",
   "captureShortcutRelease": "Nie udało się zwolnić poprzedniego skrótu. Spróbuj ponownie.",

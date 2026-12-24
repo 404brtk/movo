@@ -1,4 +1,7 @@
-use crate::{capture::Status, preferences::Settings};
+use crate::{
+    capture::{Captures, Status, preview},
+    preferences::Settings,
+};
 use std::sync::Mutex;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, Url, WebviewUrl,
@@ -9,7 +12,9 @@ const LABEL: &str = "capture";
 const PICKER_WIDTH: f64 = 440.0;
 const PICKER_HEIGHTS: std::ops::RangeInclusive<f64> = 160.0..=720.0;
 const FIRST_PICKER_HEIGHT: f64 = 420.0;
-const PILL_SIZE: LogicalSize<f64> = LogicalSize::new(320.0, 52.0);
+const PILL_HEIGHT: f64 = 52.0;
+const PILL_WIDTH: f64 = 320.0;
+const PILL_WIDTH_WITH_MICROPHONE: f64 = 360.0;
 const PILL_MARGIN: f64 = 12.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -103,6 +108,7 @@ pub fn create(app: &AppHandle, mut url: Url) -> Result<(), Box<dyn std::error::E
     .on_page_load(|window, payload| {
         if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
             window.state::<CapturePanel>().loading();
+            preview::close(window.app_handle());
         }
     })
     .on_navigation(move |url| url.origin() == origin)
@@ -115,7 +121,8 @@ pub fn create(app: &AppHandle, mut url: Url) -> Result<(), Box<dyn std::error::E
         }
         WindowEvent::Focused(false)
             if *handle.state::<CapturePanel>().mode.lock().unwrap() == Mode::Picker
-                && crate::capture::status(&handle) == Status::Idle =>
+                && crate::capture::status(&handle) == Status::Idle
+                && !handle.state::<Captures>().requests_permission() =>
         {
             close(&handle);
         }
@@ -173,17 +180,27 @@ fn show_picker(window: &WebviewWindow, height: f64) -> tauri::Result<()> {
     window.set_focus()
 }
 
-fn show_pill(window: &WebviewWindow, place: bool) -> tauri::Result<()> {
+pub fn pill_width(status: &Status) -> f64 {
+    match status {
+        Status::Recording {
+            microphone: Some(_),
+            ..
+        } => PILL_WIDTH_WITH_MICROPHONE,
+        _ => PILL_WIDTH,
+    }
+}
+
+fn show_pill(window: &WebviewWindow, width: f64, place: bool) -> tauri::Result<()> {
     window.set_focusable(false)?;
     window.set_content_protected(true)?;
-    window.set_size(PILL_SIZE)?;
+    window.set_size(LogicalSize::new(width, PILL_HEIGHT))?;
     if place {
-        place_window(window, PILL_SIZE.width, |_| PILL_MARGIN)?;
+        place_window(window, width, |_| PILL_MARGIN)?;
     }
     window.show()
 }
 
-fn apply(app: &AppHandle, next: Mode, capture: Option<u64>) {
+fn apply(app: &AppHandle, next: Mode) {
     let state = app.state::<CapturePanel>();
     let Some(window) = panel(app) else {
         return;
@@ -192,7 +209,11 @@ fn apply(app: &AppHandle, next: Mode, capture: Option<u64>) {
     if previous == next {
         return;
     }
+    if previous == Mode::Picker {
+        preview::close(app);
+    }
     let mut hidden = false;
+    let mut capture = None;
     let result = match next {
         Mode::Hidden => window.hide(),
         Mode::Picker => {
@@ -200,20 +221,25 @@ fn apply(app: &AppHandle, next: Mode, capture: Option<u64>) {
             show_picker(&window, height)
         }
         Mode::Pill => {
+            let status = crate::capture::status(app);
+            capture = match status {
+                Status::Recording { started_at, .. } => Some(started_at),
+                _ => None,
+            };
             let place = capture.is_some() && *state.placed_for.lock().unwrap() != capture;
             if previous == Mode::Picker {
                 let hide = window.hide();
                 hidden = hide.is_ok();
                 report(hide);
             }
-            show_pill(&window, place)
+            show_pill(&window, pill_width(&status), place)
         }
     };
     let applied = result.is_ok();
     report(result);
     let hidden = hidden || (!applied && next != Mode::Hidden && window.hide().is_ok());
     *state.mode.lock().unwrap() = settled_mode(previous, next, applied, hidden);
-    if applied && next == Mode::Pill && capture.is_some() {
+    if applied && capture.is_some() {
         *state.placed_for.lock().unwrap() = capture;
     }
 }
@@ -233,10 +259,6 @@ pub fn follow(app: &AppHandle) {
     report(app.run_on_main_thread(move || {
         let status = crate::capture::status(&handle);
         let current = *handle.state::<CapturePanel>().mode.lock().unwrap();
-        let capture = match &status {
-            Status::Recording { started_at, .. } => Some(*started_at),
-            _ => None,
-        };
         apply(
             &handle,
             next_mode(
@@ -245,7 +267,6 @@ pub fn follow(app: &AppHandle) {
                 !crate::frame::wayland(),
                 main_in_front(&handle),
             ),
-            capture,
         );
     }));
 }
@@ -263,7 +284,7 @@ pub fn choose(app: &AppHandle) {
     }
     let system = app.state::<Settings>().capture_shortcut().captures_system;
     if !system {
-        apply(app, Mode::Picker, None);
+        apply(app, Mode::Picker);
     }
     if let Err(error) = app.emit_to(LABEL, "capture-shortcut", system) {
         eprintln!("Could not open the capture panel: {error}");
@@ -271,7 +292,7 @@ pub fn choose(app: &AppHandle) {
 }
 
 fn close(app: &AppHandle) {
-    apply(app, Mode::Hidden, None);
+    apply(app, Mode::Hidden);
 }
 
 #[tauri::command]
@@ -283,7 +304,7 @@ pub fn capture_panel_ready(app: AppHandle, panel: State<'_, CapturePanel>) {
 
 #[tauri::command]
 pub fn open_capture_picker(app: AppHandle) {
-    apply(&app, Mode::Picker, None);
+    apply(&app, Mode::Picker);
 }
 
 #[tauri::command]
