@@ -48,7 +48,7 @@
   },
   "shortcutActionDescription": {
     "choose": "Małe okno pokaże aplikacje, które odtwarzają dźwięk. Enter rozpoczyna, Esc je zamyka.",
-    "system": "Rozpoczyna od razu z transkrypcją i tagami wybranymi ostatnio."
+    "system": "Rozpoczyna od razu z mikrofonem, transkrypcją i tagami wybranymi ostatnio."
   },
   "updates": {
     "title": "Aktualizacje",

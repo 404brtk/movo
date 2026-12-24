@@ -1,7 +1,7 @@
 import { contentViewport, scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, type Locator, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { desktop, rejection } from "../helpers/desktop.ts";
 
 test("changes native preferences, restores the previous choice on failure and translates it", async ({
@@ -726,17 +726,20 @@ test("captures an application without pausing playback and saves the capture to 
   await expect(dialog).toBeHidden();
   const [started] = bridge.callsFor("start_capture");
   expect(started).toEqual({
-    application: { id: "4242", name: "Spotify" },
+    source: { kind: "application", id: "4242", name: "Spotify" },
+    microphone: null,
     title: expect.stringMatching(/^Spotify, \S/u),
     transcribe: true,
     tagIds: [],
   });
   await announce({
     state: "recording",
+    kind: "application",
     title: "Spotify, now",
     source: "Spotify",
     startedAt: Date.now(),
     pausesPlayback: false,
+    microphone: null,
   });
   const indicator = page.getByRole("button", { name: /Capturing · \d+:\d\d/u });
   await expect(indicator).toBeVisible();
@@ -757,8 +760,8 @@ test("captures an application without pausing playback and saves the capture to 
   await page.unroute("**/api/activity");
 
   await indicator.click();
-  await bridge.emit("capture-level", 0.5);
-  await expect(page.getByRole("meter", { name: "Sound level" })).toHaveAttribute(
+  await bridge.emit("capture-level", { computer: 0.5, microphone: null });
+  await expect(page.getByRole("meter", { name: "Computer level" })).toHaveAttribute(
     "aria-valuenow",
     "50",
   );
@@ -838,22 +841,24 @@ test("warns in the header whenever a capture goes silent", async ({ page }) => {
   const bridge = await desktop(page, {
     capture_status: () => ({
       state: "recording",
+      kind: "application",
       title: "Spotify, now",
       source: "Spotify",
       startedAt: Date.now(),
       pausesPlayback: false,
+      microphone: null,
     }),
   });
   await page.goto("/");
   const sounding = page.getByRole("button", { name: /^Capturing · \d+:\d\d$/u });
   const silent = page.getByRole("button", { name: /^Capturing · \d+:\d\d · No sound$/u });
   await expect(sounding).toBeVisible();
-  await bridge.emit("capture-level", 0);
+  await bridge.emit("capture-level", { computer: 0, microphone: null });
   await page.clock.fastForward(6000);
   await expect(silent).toBeVisible();
-  await bridge.emit("capture-level", 0.5);
+  await bridge.emit("capture-level", { computer: 0.5, microphone: null });
   await expect(sounding).toBeVisible();
-  await bridge.emit("capture-level", 0);
+  await bridge.emit("capture-level", { computer: 0, microphone: null });
   await page.clock.fastForward(4000);
   await expect(sounding).toBeVisible();
   await page.clock.fastForward(2000);
@@ -883,10 +888,12 @@ test("pauses playback only for a capture that would record movo, also while it s
   await expect(play).toBeEnabled();
   await bridge.emit("capture-status", {
     state: "recording",
+    kind: "application",
     title: "Spotify, now",
     source: "Spotify",
     startedAt: Date.now(),
     pausesPlayback: false,
+    microphone: null,
   });
   await expect(page.getByRole("button", { name: /^Capturing/u })).toBeVisible();
   await expect(play).toBeEnabled();
@@ -957,7 +964,12 @@ test("focuses the remembered app by id when capture support arrives after the sh
   await page.addInitScript(() =>
     localStorage.setItem(
       "movo.capture.choices",
-      JSON.stringify({ sourceId: "second", transcribe: false, tagIds: [] }),
+      JSON.stringify({
+        source: { kind: "application", id: "second", name: "Player" },
+        microphone: { on: false, device: null },
+        transcribe: false,
+        tagIds: [],
+      }),
     ),
   );
   await page.goto("/capture");
@@ -971,8 +983,8 @@ test("focuses the remembered app by id when capture support arrives after the sh
   await expect(page.getByRole("button", { name: "Start capturing" })).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect
-    .poll(() => bridge.callsFor("start_capture")[0]?.application)
-    .toEqual({ id: "second", name: "Player" });
+    .poll(() => bridge.callsFor("start_capture")[0]?.source)
+    .toEqual({ kind: "application", id: "second", name: "Player" });
 });
 
 test("shows why whole-system capture could not start when tags fail to load", async ({ page }) => {
@@ -1016,7 +1028,12 @@ test("does not preselect a remembered app that stopped playing since the picker 
   await page.addInitScript(() =>
     localStorage.setItem(
       "movo.capture.choices",
-      JSON.stringify({ sourceId: "4242", transcribe: false, tagIds: [] }),
+      JSON.stringify({
+        source: { kind: "application", id: "4242", name: "Spotify" },
+        microphone: { on: false, device: null },
+        transcribe: false,
+        tagIds: [],
+      }),
     ),
   );
   await page.goto("/capture");
@@ -1028,6 +1045,331 @@ test("does not preselect a remembered app that stopped playing since the picker 
   await bridge.emit("capture-shortcut", false);
   await expect(page.getByRole("radio", { name: "Whole system" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Spotify" })).toHaveCount(0);
+});
+
+const headset = { id: "headset", name: "Headset Microphone (Jabra Evolve2 65 Stereo)" };
+const builtIn = { id: "built-in", name: "Microphone Array (Realtek Audio)" };
+
+const rememberMicrophone = (page: Page, device: typeof headset | null) =>
+  page.addInitScript(
+    (microphone) =>
+      localStorage.setItem(
+        "movo.capture.choices",
+        JSON.stringify({ source: { kind: "system" }, microphone, transcribe: false, tagIds: [] }),
+      ),
+    { on: true, device },
+  );
+
+test("checks the chosen microphone before the start and records it with the computer", async ({
+  page,
+}) => {
+  const bridge = await desktop(page, {
+    capture_sources: () => [],
+    capture_microphones: () => [builtIn, headset],
+    start_capture: () => undefined,
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Capture audio" }).click();
+  const dialog = page.getByRole("dialog", { name: "Capture audio" });
+  const microphone = dialog.getByRole("switch", { name: "Microphone" });
+  const devices = dialog.getByRole("combobox", { name: "Microphone" });
+  const meter = dialog.getByRole("meter", { name: "Microphone level" });
+  await expect(microphone).not.toBeChecked();
+  await expect(devices).toBeDisabled();
+  await expect(dialog.getByText("Apps appear here while they play sound.")).toBeVisible();
+  const height = await dialog.evaluate((element) => element.clientHeight);
+
+  await microphone.press("Space");
+  await expect(microphone).toBeFocused();
+  await expect(dialog.getByText("Headphones give the cleanest recording.")).toBeVisible();
+  await expect(
+    dialog.getByRole("radio", { name: /Everything you hear\. The movo player stays paused\./u }),
+  ).toBeChecked();
+  await expect
+    .poll(() => bridge.callsFor("preview_microphone"))
+    .toEqual([{ microphone: { id: null } }]);
+  await bridge.emit("microphone-preview-level", 0.4);
+  await expect(meter).toHaveAttribute("aria-valuenow", "40");
+  expect(await dialog.evaluate((element) => element.clientHeight)).toBe(height);
+
+  await devices.click();
+  await page.getByRole("option", { name: headset.name }).click();
+  await expect(devices).toHaveText(headset.name);
+  await expect
+    .poll(() => bridge.callsFor("preview_microphone").at(-1))
+    .toEqual({ microphone: { id: headset.id } });
+  expect(bridge.callsFor("stop_microphone_preview")).toHaveLength(0);
+
+  await microphone.click();
+  await expect(meter).toHaveCount(0);
+  await expect.poll(() => bridge.callsFor("stop_microphone_preview")).toHaveLength(1);
+  await microphone.click();
+  await expect.poll(() => bridge.callsFor("preview_microphone")).toHaveLength(3);
+
+  await dialog.getByRole("button", { name: "Start capturing" }).click();
+  await expect(dialog).toBeHidden();
+  expect(bridge.callsFor("start_capture")).toEqual([
+    {
+      source: { kind: "system" },
+      microphone: { id: headset.id },
+      title: expect.stringMatching(/^Whole system, \S/u),
+      transcribe: false,
+      tagIds: [],
+    },
+  ]);
+  await expect.poll(() => bridge.callsFor("stop_microphone_preview")).toHaveLength(2);
+
+  await page.getByRole("button", { name: "Capture audio" }).click();
+  await expect(microphone).toBeChecked();
+  await expect(devices).toHaveText(headset.name);
+  await dialog.getByRole("radio", { name: /Microphone only/u }).check();
+  await expect.poll(() => bridge.callsFor("preview_microphone")).toHaveLength(4);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => bridge.callsFor("stop_microphone_preview")).toHaveLength(3);
+});
+
+test("starts a microphone-only capture from the shortcut window without changing the remembered switch", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const bridge = await desktop(page, {
+    capture_sources: () => [{ id: "4242", name: "Spotify", icon: null }],
+    capture_microphones: () => [builtIn],
+    capture_panel_ready: () => undefined,
+    close_capture_panel: () => undefined,
+    start_capture: () => undefined,
+  });
+  await page.goto("/capture");
+  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await bridge.emit("capture-shortcut", false);
+  await expect(page.getByRole("radio", { name: "Whole system" })).toBeFocused();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("radio", { name: "Microphone only" })).toBeChecked();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("radio", { name: "Spotify" })).toBeChecked();
+  await page.clock.runFor(1000);
+  await page.clock.resume();
+  expect(bridge.callsFor("preview_microphone")).toHaveLength(0);
+
+  await page.keyboard.press("ArrowUp");
+  const only = page.getByRole("radio", { name: "Microphone only" });
+  await expect(only).toBeFocused();
+  await expect(page.getByRole("switch", { name: "Microphone" })).toHaveCount(0);
+  await expect
+    .poll(() => bridge.callsFor("preview_microphone"))
+    .toEqual([{ microphone: { id: null } }]);
+  const devices = page.getByRole("combobox", { name: "Microphone" });
+  await devices.press("Enter");
+  await expect(page.getByRole("option", { name: builtIn.name })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  expect(bridge.callsFor("close_capture_panel")).toHaveLength(0);
+
+  await only.press("Enter");
+  await expect
+    .poll(() => bridge.callsFor("start_capture"))
+    .toEqual([
+      {
+        source: { kind: "microphone" },
+        microphone: { id: null },
+        title: expect.stringMatching(/^Microphone, \S/u),
+        transcribe: false,
+        tagIds: [],
+      },
+    ]);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("movo.capture.choices")))
+    .toContain('"source":{"kind":"microphone"},"microphone":{"on":false');
+});
+
+test("keeps a remembered microphone closed until it is chosen again and waits for a missing one", async ({
+  page,
+}) => {
+  let microphones: unknown = [builtIn];
+  const bridge = await desktop(page, {
+    capture_sources: () => [],
+    capture_microphones: () => microphones,
+    capture_panel_ready: () => undefined,
+    start_capture: () => undefined,
+  });
+  await rememberMicrophone(page, headset);
+  await page.goto("/capture");
+  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await bridge.emit("capture-shortcut", false);
+  const devices = page.getByRole("combobox", { name: "Microphone" });
+  const start = page.getByRole("button", { name: "Start capturing" });
+  await expect(devices).toContainText(headset.name);
+  await expect(devices).toContainText("Not connected");
+  await expect(page.getByRole("alert")).toHaveText("Connect it or choose another microphone.");
+  await expect(start).toBeDisabled();
+
+  microphones = [builtIn, headset];
+  await expect(start).toBeEnabled();
+  await expect(devices).toHaveText(headset.name);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("meter")).toHaveCount(0);
+  expect(bridge.callsFor("preview_microphone")).toHaveLength(0);
+
+  microphones = [];
+  await expect(start).toBeDisabled();
+  await devices.click();
+  await page.getByRole("option", { name: "System default" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "No microphone found. Connect one to record it.",
+  );
+  microphones = rejection({ error: "Could not capture the audio. Try again." });
+  await expect(start).toBeDisabled();
+  microphones = [headset];
+  await expect(start).toBeEnabled();
+  expect(bridge.callsFor("preview_microphone")).toHaveLength(0);
+
+  await bridge.emit("capture-shortcut", true);
+  await expect
+    .poll(() => bridge.callsFor("start_capture")[0])
+    .toMatchObject({ source: { kind: "system" }, microphone: { id: headset.id } });
+});
+
+test("explains a microphone that cannot be opened or listed", async ({ page }) => {
+  const denied = "movo cannot use the microphone. Allow it in the system settings.";
+  let previewed: unknown = rejection({ error: denied });
+  const bridge = await desktop(page, {
+    capture_sources: () => [],
+    capture_microphones: () => rejection({ error: "Could not capture the audio. Try again." }),
+    preview_microphone: () => previewed,
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Capture audio" }).click();
+  const microphone = page.getByRole("switch", { name: "Microphone" });
+  await expect(microphone).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await microphone.click();
+  await expect(page.getByRole("alert")).toHaveText(denied);
+  await expect(page.getByRole("meter")).toHaveCount(0);
+  previewed = undefined;
+  await microphone.click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await microphone.click();
+  await expect(page.getByRole("alert")).toHaveText("Could not list the microphones.");
+  await expect(page.getByRole("meter", { name: "Microphone level" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start capturing" })).toBeEnabled();
+  await expect.poll(() => bridge.callsFor("preview_microphone")).toHaveLength(2);
+});
+
+test("mutes the microphone and shows a silent or disconnected one in the header", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const recording = {
+    state: "recording",
+    kind: "application",
+    title: "Teams, now",
+    source: "Teams",
+    startedAt: Date.now(),
+    pausesPlayback: true,
+    microphone: { muted: false, connected: true },
+  };
+  let muting: unknown;
+  const bridge = await desktop(page, {
+    capture_status: () => recording,
+    mute_capture_microphone: () => muting,
+  });
+  await page.goto("/");
+  const indicator = page.getByRole("button", { name: /^Capturing/u });
+  await indicator.click();
+  await bridge.emit("capture-level", { computer: 0.5, microphone: 0.2 });
+  await expect(page.getByRole("meter", { name: "Computer level" })).toHaveAttribute(
+    "aria-valuenow",
+    "50",
+  );
+  await expect(page.getByRole("meter", { name: "Microphone level" })).toHaveAttribute(
+    "aria-valuenow",
+    "20",
+  );
+
+  await bridge.emit("capture-level", { computer: 0.5, microphone: 0 });
+  await page.clock.fastForward(6000);
+  const silentMicrophone = page.getByText(/^No sound from the microphone\./u);
+  await expect(silentMicrophone).toBeVisible();
+  await expect(indicator).toHaveAccessibleName(/^Capturing · \d+:\d\d$/u);
+
+  const mute = page.getByRole("button", { name: "Mute microphone" });
+  await expect(mute).toHaveAttribute("aria-pressed", "false");
+  muting = rejection({ code: "captureMissing", error: "There is no audio capture to finish." });
+  await mute.click();
+  await expect(page.getByRole("alert")).toHaveText("There is no audio capture to finish.");
+  muting = undefined;
+  await mute.click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(bridge.callsFor("mute_capture_microphone")).toEqual([{ muted: true }, { muted: true }]);
+  await bridge.emit("capture-status", {
+    ...recording,
+    microphone: { muted: true, connected: true },
+  });
+  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  await expect(mute).toBeFocused();
+  await expect(silentMicrophone).toHaveCount(0);
+  await expect(indicator).toHaveAccessibleName(/^Capturing · \d+:\d\d Microphone muted$/u);
+  await bridge.emit("capture-level", { computer: 0, microphone: 0 });
+  await page.clock.fastForward(6000);
+  await expect(indicator).toHaveAccessibleName(/ · No sound Microphone muted$/u);
+  await expect(silentMicrophone).toHaveCount(0);
+  await mute.click();
+  await expect
+    .poll(() => bridge.callsFor("mute_capture_microphone").at(-1))
+    .toEqual({ muted: false });
+  await bridge.emit("capture-status", recording);
+  await bridge.emit("capture-level", { computer: 0, microphone: 0 });
+  await expect(indicator).toHaveAccessibleName(/^Capturing · \d+:\d\d$/u);
+
+  await bridge.emit("capture-status", {
+    ...recording,
+    microphone: { muted: false, connected: false },
+  });
+  await expect(indicator).toHaveAccessibleName(/ · Microphone disconnected$/u);
+  await expect(page.getByRole("status")).toHaveText("Microphone disconnected");
+  await expect(
+    page.getByText(
+      "The microphone is disconnected. movo records silence in its place until it reconnects.",
+    ),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 640, height: 700 });
+  await expect(indicator).toHaveAccessibleName(/ · Microphone disconnected$/u);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(640);
+});
+
+test("mutes a microphone-only capture from the recording bar", async ({ page }) => {
+  const recording = {
+    state: "recording",
+    kind: "microphone",
+    title: "Microphone, now",
+    source: null,
+    startedAt: Date.now(),
+    pausesPlayback: true,
+    microphone: { muted: false, connected: true },
+  };
+  const bridge = await desktop(page, {
+    capture_status: () => recording,
+    capture_panel_ready: () => undefined,
+    mute_capture_microphone: () => undefined,
+  });
+  await page.goto("/capture");
+  await expect(page.getByText("Microphone", { exact: true })).toBeVisible();
+  const mute = page.getByRole("button", { name: "Mute microphone" });
+  await mute.click();
+  await expect.poll(() => bridge.callsFor("mute_capture_microphone")).toEqual([{ muted: true }]);
+  await bridge.emit("capture-status", {
+    ...recording,
+    microphone: { muted: true, connected: true },
+  });
+  await expect(mute).toHaveAttribute("aria-pressed", "true");
+  await bridge.emit("capture-status", {
+    ...recording,
+    microphone: { muted: true, connected: false },
+  });
+  await expect(page.getByText("Microphone disconnected")).toBeVisible();
 });
 
 test("starts one whole-system capture when the shortcut repeats while tags load", async ({
@@ -1082,7 +1424,12 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
   await page.addInitScript(() =>
     localStorage.setItem(
       "movo.capture.choices",
-      JSON.stringify({ sourceId: "4242", transcribe: true, tagIds: ["deleted-tag"] }),
+      JSON.stringify({
+        source: { kind: "application", id: "4242", name: "Spotify" },
+        microphone: { on: false, device: null },
+        transcribe: true,
+        tagIds: ["deleted-tag"],
+      }),
     ),
   );
   await page.goto("/capture");
@@ -1103,7 +1450,8 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
   await page.keyboard.press("Enter");
   await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(1);
   expect(bridge.callsFor("start_capture")[0]).toEqual({
-    application: { id: "4343", name: "Teams" },
+    source: { kind: "application", id: "4343", name: "Teams" },
+    microphone: null,
     title: expect.stringMatching(/^Teams, \S/u),
     transcribe: true,
     tagIds: [],
@@ -1111,13 +1459,15 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
 
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("movo.capture.choices")))
-    .toContain('"sourceId":"4343"');
+    .toContain('"source":{"kind":"application","id":"4343","name":"Teams"}');
   await announce({
     state: "recording",
+    kind: "application",
     title: "Teams, now",
     source: "Teams",
     startedAt: Date.now(),
     pausesPlayback: false,
+    microphone: null,
   });
   await expect(page.getByText(/^\d+:\d\d$/u)).toBeVisible();
   await expect(page.getByText("Teams", { exact: true })).toBeVisible();
@@ -1134,7 +1484,8 @@ test("opens the capture panel from the shortcut, starts by keyboard and stops fr
   await bridge.emit("capture-shortcut", true);
   await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(2);
   expect(bridge.callsFor("start_capture")[1]).toEqual({
-    application: null,
+    source: { kind: "system" },
+    microphone: null,
     title: expect.stringMatching(/^Whole system, \S/u),
     transcribe: true,
     tagIds: [],
@@ -1215,7 +1566,9 @@ test("records, replaces and removes the capture shortcut and explains a taken or
   await page.getByRole("option", { name: "Capture the whole system" }).click();
   await expect(action).toHaveText("Capture the whole system");
   await expect(
-    page.getByText("Starts right away with the transcription and tags you chose last time."),
+    page.getByText(
+      "Starts right away with the microphone, transcription and tags you chose last time.",
+    ),
   ).toBeVisible();
   expect(bridge.callsFor("set_capture_shortcut").at(-1)).toEqual({
     shortcut: { keys: "Control+Alt+Shift+KeyR", capturesSystem: true },

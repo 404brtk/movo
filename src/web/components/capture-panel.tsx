@@ -8,18 +8,19 @@ import { Schema } from "effect";
 import { InterfaceLanguage } from "../../shared/contracts/languages.ts";
 import { tagsOptions } from "../lib/api.ts";
 import {
-  type CaptureStatus,
   captureSupportOptions,
   closeCapturePanel,
   fitCapturePicker,
   openCapturePicker,
+  type RecordingStatus,
   readyCapturePanel,
   rememberedChoices,
   useCaptureStatus,
+  useMuteMicrophone,
   useStopCapture,
 } from "../lib/desktop-capture.ts";
 import { cn } from "../lib/utils.ts";
-import { useRecording } from "./capture-activity.tsx";
+import { MuteMicrophone, RecordingDot, useRecording } from "./capture-recording.tsx";
 import { CaptureSetup, useBeginCapture } from "./capture-setup.tsx";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
@@ -33,7 +34,7 @@ function LevelHistory({ history, silent }: { history: readonly number[]; silent:
     <span
       aria-hidden="true"
       data-tauri-drag-region=""
-      className="flex h-6 w-[118px] shrink-0 items-center gap-0.5 mask-l-from-60% mask-l-to-100%"
+      className="ml-auto flex h-6 max-w-[118px] min-w-10 flex-1 items-center justify-end gap-0.5 overflow-hidden mask-l-from-60% mask-l-to-100%"
     >
       {history.map((level, index) => (
         <span
@@ -50,20 +51,15 @@ function LevelHistory({ history, silent }: { history: readonly number[]; silent:
   );
 }
 
-function RecordingPill({ status }: { status: Extract<CaptureStatus, { state: "recording" }> }) {
+function RecordingPill({ status }: { status: RecordingStatus }) {
   const { t } = useTranslation("common");
-  const { history, elapsed, source, silent } = useRecording(status);
+  const { history, elapsed, source, silent, disconnected } = useRecording(status);
+  const mute = useMuteMicrophone();
   const stop = useStopCapture();
   return (
     <div data-tauri-drag-region="" className={pillFrame}>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "size-2 shrink-0 rounded-full",
-          silent ? "bg-warning" : "bg-destructive motion-safe:animate-pulse",
-        )}
-      />
-      <div data-tauri-drag-region="" className="min-w-0 flex-1 leading-tight">
+      <RecordingDot warns={silent || disconnected} />
+      <div data-tauri-drag-region="" className="min-w-0 leading-tight">
         <p
           data-tauri-drag-region=""
           className="text-[13.5px] font-semibold tracking-[-0.01em] tabular-nums"
@@ -71,13 +67,20 @@ function RecordingPill({ status }: { status: Extract<CaptureStatus, { state: "re
           {elapsed}
         </p>
         <p data-tauri-drag-region="" className="flex text-xs text-muted-foreground">
-          <span className="truncate">{source}</span>
-          {silent ? (
+          {disconnected ? (
+            <span className="truncate text-warning">{t("capture.microphoneDisconnected")}</span>
+          ) : (
+            <span className="truncate">{source}</span>
+          )}
+          {silent && !disconnected ? (
             <span className="shrink-0 pl-1 text-warning">· {t("capture.silent")}</span>
           ) : null}
         </p>
       </div>
       <LevelHistory history={history} silent={silent} />
+      {status.microphone ? (
+        <MuteMicrophone muted={status.microphone.muted} mute={mute} size="icon" />
+      ) : null}
       <Button
         size="icon"
         title={t("capture.stop")}
@@ -191,9 +194,11 @@ export function CapturePanel() {
   const [tagsFailed, setTagsFailed] = useState(false);
   const [openCount, setOpenCount] = useState(0);
   const captureSystem = useEffectEvent(async () => {
-    const { transcribe, tagIds } = rememberedChoices();
+    const { microphone, transcribe, tagIds } = rememberedChoices();
     const tags = await client.fetchQuery(tagsOptions);
-    capture.begin(null, {
+    capture.begin({
+      source: { kind: "system" },
+      microphone,
       transcribe,
       tagIds: tagIds.filter((id) => tags.some((tag) => tag.id === id)),
     });
