@@ -9,13 +9,13 @@ export const tags: Record<string, Record<Locale, string> & { hue: number }> = {
 };
 export const metadata: Record<
   RecordingId,
-  { day: Record<Locale, string>; tags: string[]; from?: string; hue?: number }
+  { day: Record<Locale, string>; tags: string[]; from?: string; hue: number }
 > = {
-  edda: { day: { en: "Yesterday", pl: "Wczoraj" }, tags: ["Interviews", "Book"] },
+  edda: { day: { en: "Yesterday", pl: "Wczoraj" }, tags: ["Interviews", "Book"], hue: 320 },
   fog: { day: { en: "8 Dec", pl: "8 gru" }, tags: ["Book"], from: "YouTube", hue: 175 },
-  harbour: { day: { en: "10 Dec", pl: "10 gru" }, tags: ["Interviews"] },
+  harbour: { day: { en: "10 Dec", pl: "10 gru" }, tags: ["Interviews"], hue: 205 },
   pier: { day: { en: "Today", pl: "Dzisiaj" }, tags: ["Fieldwork"], from: "YouTube", hue: 285 },
-  ferry: { day: { en: "5 Dec", pl: "5 gru" }, tags: [] },
+  ferry: { day: { en: "5 Dec", pl: "5 gru" }, tags: [], hue: 250 },
   nadia: { day: { en: "Yesterday", pl: "Wczoraj" }, tags: ["Fieldwork", "Book"], hue: 250 },
-  monday: { day: { en: "Today", pl: "Dzisiaj" }, tags: ["Team"] },
+  monday: { day: { en: "Today", pl: "Dzisiaj" }, tags: ["Team"], hue: 352 },
 };

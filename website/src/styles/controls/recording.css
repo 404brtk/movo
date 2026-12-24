@@ -89,10 +89,9 @@
 .wave i {
   flex: 1;
   border-radius: 1px;
-  background: linear-gradient(var(--primary-from), var(--primary-to));
+  background: linear-gradient(oklch(0.73 0.15 var(--hue)), oklch(0.6 0.18 calc(var(--hue) + 6)));
 }
 .vid {
-  --hue: 250;
   position: relative;
   flex: none;
   width: 44px;

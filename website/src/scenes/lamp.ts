@@ -1,5 +1,4 @@
 import { type RecordingId, recordings } from "../demo/data";
-import { metadata } from "../demo/metadata";
 import { lasts } from "../demo/reading";
 import type { Language } from "../demo/recording";
 import { HAIR, MID, WASH, box, hatch, ink, oval, quad, seed, shape } from "./art/pen";
@@ -353,7 +352,8 @@ function syncReader({ detail }: CustomEvent<ReaderChange>) {
     drawPole();
   }
   const frame = $("still");
-  if (metadata[id].hue && (changed || !frame.firstChild)) frame.innerHTML = drawStill(id);
+  if (recordings[id].kind === "Video" && (changed || !frame.firstChild))
+    frame.innerHTML = drawStill(id);
   if (still.matches && !lamp.held) restLamp();
   wake();
 }

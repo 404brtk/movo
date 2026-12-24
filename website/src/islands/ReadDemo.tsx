@@ -79,7 +79,7 @@ export function ReadDemo({
         <Player
           t={t}
           recording={recording}
-          still={Boolean(details.hue)}
+          still={recording.kind === "Video"}
           time={time}
           lineTime={line.time}
           playing={playing}
