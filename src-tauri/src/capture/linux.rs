@@ -4,13 +4,14 @@ use super::{
     sink::{Format, Sink, samples_from_le_bytes},
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{ErrorKind, Read},
+    ops::ControlFlow,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Command, Output, Stdio},
     sync::{
         LazyLock,
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
@@ -21,14 +22,15 @@ use std::{
 use uuid::Uuid;
 
 pub const SYSTEM_CAPTURE_HEARS_MOVO: bool = true;
-const FORMAT: Format = Format {
-    rate: 48_000,
-    channels: 2,
-};
-const CHUNK_FRAMES: usize = 960;
+const RATE: u32 = 48_000;
+const LATENCY: &str = "20ms";
+const RAW_OPTION: &str = "--raw";
+const LINKED_BY_MOVO: &str = "0";
+const PIPE_CAPACITY: usize = 65_536;
 const CLOCK_START: Duration = Duration::from_secs(3_600);
-const LINK_INTERVAL: Duration = Duration::from_millis(500);
-const LINK_ATTEMPTS: u32 = 6;
+const GRAPH_INTERVAL: Duration = Duration::from_millis(500);
+const GRAPH_ATTEMPTS: u32 = 6;
+const MICROPHONE_CLASSES: [&str; 2] = ["Audio/Source", "Audio/Source/Virtual"];
 const ICON_SIZES: [&str; 6] = ["48x48", "64x64", "32x32", "128x128", "256x256", "scalable"];
 const ICON_TYPES: [(&str, &str); 2] = [("png", "image/png"), ("svg", "image/svg+xml")];
 
@@ -39,6 +41,14 @@ struct Object {
     kind: String,
     #[serde(default)]
     info: Option<Info>,
+    #[serde(default)]
+    metadata: Vec<Metadata>,
+}
+
+#[derive(Deserialize)]
+struct Metadata {
+    key: String,
+    value: Value,
 }
 
 #[derive(Default, Deserialize)]
@@ -86,7 +96,7 @@ fn playbacks(objects: &[Object]) -> impl Iterator<Item = Playback> + '_ {
         .filter_map(|object| {
             let binary = object.property("application.process.binary");
             let name = object.property("application.name");
-            let id = serde_json::json!([binary, name]).to_string();
+            let id = json!([binary, name]).to_string();
             Some(Playback {
                 node: object.id,
                 process: object
@@ -121,6 +131,45 @@ fn listed(
         }
     }
     found.into_values().collect()
+}
+
+fn listed_microphones(objects: &[Object]) -> Vec<Device> {
+    objects
+        .iter()
+        .filter(|object| {
+            object.is("Node")
+                && object
+                    .property("media.class")
+                    .is_some_and(|class| MICROPHONE_CLASSES.contains(&class.as_str()))
+        })
+        .filter_map(|object| {
+            let id = object.property("node.name")?;
+            Some(Device {
+                name: object
+                    .property("node.description")
+                    .or_else(|| object.property("node.nick"))
+                    .unwrap_or_else(|| id.clone()),
+                id,
+            })
+        })
+        .collect()
+}
+
+fn default_source(objects: &[Object]) -> Option<&str> {
+    objects
+        .iter()
+        .flat_map(|object| &object.metadata)
+        .find(|entry| entry.key == "default.audio.source")?
+        .value["name"]
+        .as_str()
+}
+
+fn connected_microphone<'a>(objects: &'a [Object], chosen: Option<&'a str>) -> Option<&'a str> {
+    let wanted = chosen.or_else(|| default_source(objects))?;
+    listed_microphones(objects)
+        .iter()
+        .any(|microphone| microphone.id == wanted)
+        .then_some(wanted)
 }
 
 fn ports(objects: &[Object], node: u32, direction: &str) -> Vec<(u32, String)> {
@@ -187,13 +236,17 @@ fn missing_links(
         .collect())
 }
 
-fn graph() -> Result<Vec<Object>, String> {
-    let output = Command::new("pw-dump")
-        .arg("--no-colors")
+fn run(tool: &str, arguments: &[&str]) -> Result<Output, String> {
+    Command::new(tool)
+        .args(arguments)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .map_err(|error| format!("Could not run pw-dump. {error}"))?;
+        .map_err(|error| format!("Could not run {tool}. {error}"))
+}
+
+fn graph() -> Result<Vec<Object>, String> {
+    let output = run("pw-dump", &["--no-colors"])?;
     if !output.status.success() {
         return Err("PipeWire is not running.".into());
     }
@@ -220,13 +273,14 @@ fn descends_from_movo(process: u32) -> bool {
 }
 
 fn available(tool: &str) -> bool {
-    Command::new(tool)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    run(tool, &["--version"]).is_ok_and(|output| output.status.success())
+}
+
+fn raw_option() -> Result<Option<&'static str>, String> {
+    let help = run("pw-cat", &["--help"])?.stdout;
+    Ok(String::from_utf8_lossy(&help)
+        .contains(RAW_OPTION)
+        .then_some(RAW_OPTION))
 }
 
 pub fn clock() -> Duration {
@@ -301,31 +355,27 @@ pub fn applications() -> Result<Vec<Application>, String> {
 
 fn link_missing(capture: &str, application: &str) -> Result<(), String> {
     for (output, input) in missing_links(&graph()?, capture, application)? {
-        let linked = Command::new("pw-link")
-            .args([output.to_string(), input.to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        if !linked.is_ok_and(|status| status.success()) {
+        let linked = run("pw-link", &[&output.to_string(), &input.to_string()])?;
+        if !linked.status.success() {
             return Err(format!("Could not link audio port {output} to {input}."));
         }
     }
     Ok(())
 }
 
-fn keep_linking(
-    mut link: impl FnMut() -> Result<(), String>,
+fn keep_checking(
+    mut check: impl FnMut() -> Result<ControlFlow<()>, String>,
     stopped: &Receiver<()>,
     interval: Duration,
 ) -> Result<(), String> {
     let mut failures = 0;
     loop {
-        match link() {
-            Ok(()) => failures = 0,
+        match check() {
+            Ok(ControlFlow::Break(())) => return Ok(()),
+            Ok(ControlFlow::Continue(())) => failures = 0,
             Err(error) => {
                 failures += 1;
-                if failures == LINK_ATTEMPTS {
+                if failures == GRAPH_ATTEMPTS {
                     return Err(error);
                 }
                 eprintln!("{error}");
@@ -337,42 +387,154 @@ fn keep_linking(
     }
 }
 
-struct Linker {
+struct Watcher {
     stop: Sender<()>,
     thread: JoinHandle<Result<(), String>>,
 }
 
+impl Watcher {
+    fn start(check: impl FnMut() -> Result<ControlFlow<()>, String> + Send + 'static) -> Self {
+        let (stop, stopped) = mpsc::channel();
+        Self {
+            stop,
+            thread: thread::spawn(move || keep_checking(check, &stopped, GRAPH_INTERVAL)),
+        }
+    }
+
+    fn stop(self) -> Result<(), String> {
+        drop(self.stop);
+        self.thread
+            .join()
+            .map_err(|_| "The audio capture watcher panicked.".to_string())?
+    }
+}
+
+struct Source<'a> {
+    channels: u16,
+    target: Option<&'a str>,
+    properties: Value,
+}
+
+impl<'a> Source<'a> {
+    fn computer(target: &Target, name: &str) -> Self {
+        let whole_system = matches!(target, Target::System);
+        Self {
+            channels: 2,
+            target: (!whole_system).then_some(LINKED_BY_MOVO),
+            properties: json!({
+                "node.name": name,
+                "node.description": "movo capture",
+                "stream.capture.sink": whole_system,
+            }),
+        }
+    }
+
+    fn microphone(id: &'a str) -> Self {
+        Self {
+            channels: 1,
+            target: Some(id),
+            properties: json!({
+                "node.name": "movo-microphone",
+                "node.description": "movo microphone",
+                "node.dont-fallback": true,
+                "node.dont-move": true,
+                "node.dont-reconnect": true,
+            }),
+        }
+    }
+
+    fn arguments(&self) -> Vec<String> {
+        let mut arguments: Vec<String> = ["--record", "--format", "f32", "--latency", LATENCY]
+            .map(str::to_owned)
+            .into();
+        arguments.extend(["--rate".into(), RATE.to_string()]);
+        arguments.extend(["--channels".into(), self.channels.to_string()]);
+        arguments.extend(["--properties".into(), self.properties.to_string()]);
+        if let Some(target) = self.target {
+            arguments.extend(["--target".into(), target.into()]);
+        }
+        arguments.push("-".into());
+        arguments
+    }
+}
+
+fn deliver(mut output: impl Read, format: Format, sink: &Sink) -> Result<(), String> {
+    let frame_bytes = usize::from(format.channels) * size_of::<f32>();
+    let mut buffer = vec![0u8; PIPE_CAPACITY];
+    let mut filled = 0;
+    loop {
+        filled += match output.read(&mut buffer[filled..]) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) => return Err(format!("Could not read the PipeWire stream. {error}")),
+        };
+        let complete = filled - filled % frame_bytes;
+        if complete == 0 {
+            continue;
+        }
+        sink.push_arrived(format, samples_from_le_bytes(&buffer[..complete]))?;
+        buffer.copy_within(complete..filled, 0);
+        filled -= complete;
+    }
+}
+
 struct Recorder {
-    recorder: Child,
+    process: Child,
     reader: JoinHandle<Result<(), String>>,
-    linker: Option<Linker>,
+    watcher: Option<Watcher>,
+}
+
+impl Recorder {
+    fn start(source: &Source, sink: Sink) -> Result<Self, String> {
+        let mut process = Command::new("pw-cat")
+            .args(raw_option()?)
+            .args(source.arguments())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| format!("Could not start pw-cat. {error}"))?;
+        let output = process.stdout.take().expect("pw-cat writes to a pipe");
+        let format = Format {
+            rate: RATE,
+            channels: source.channels,
+        };
+        Ok(Self {
+            process,
+            reader: thread::spawn(move || deliver(output, format, &sink)),
+            watcher: None,
+        })
+    }
+
+    fn watched(
+        self,
+        check: impl FnMut() -> Result<ControlFlow<()>, String> + Send + 'static,
+    ) -> Self {
+        Self {
+            watcher: Some(Watcher::start(check)),
+            ..self
+        }
+    }
 }
 
 impl Stream for Recorder {
     fn stop(mut self: Box<Self>) -> Result<(), String> {
         let exited = self
-            .recorder
+            .process
             .try_wait()
             .map_err(|error| format!("Could not check pw-cat. {error}"))?;
         if exited.is_none()
-            && let Err(error) = self.recorder.kill()
+            && let Err(error) = self.process.kill()
         {
             eprintln!("Could not stop pw-cat: {error}");
         }
-        let _ = self.recorder.wait();
-        let linked = match self.linker.take() {
-            Some(Linker { stop, thread }) => {
-                drop(stop);
-                thread
-                    .join()
-                    .map_err(|_| "The audio capture linker panicked.".to_string())?
-            }
-            None => Ok(()),
-        };
+        let _ = self.process.wait();
+        let watched = self.watcher.map_or(Ok(()), Watcher::stop);
         self.reader
             .join()
             .map_err(|_| "The audio capture reader panicked.".to_string())??;
-        linked?;
+        watched?;
         match exited {
             Some(status) if !status.success() => Err(format!("pw-cat stopped with {status}.")),
             _ => Ok(()),
@@ -382,87 +544,21 @@ impl Stream for Recorder {
     fn ended(&self) -> bool {
         self.reader.is_finished()
             || self
-                .linker
+                .watcher
                 .as_ref()
-                .is_some_and(|linker| linker.thread.is_finished())
+                .is_some_and(|watcher| watcher.thread.is_finished())
     }
 }
 
 pub fn start(target: Target, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
     let capture = format!("movo-capture-{}", Uuid::new_v4());
-    let mut properties = serde_json::json!({
-        "node.name": capture,
-        "node.description": "movo capture",
-    });
-    let mut command = Command::new("pw-cat");
-    command.args([
-        "--record",
-        "--raw",
-        "--format",
-        "f32",
-        "--channel-map",
-        "FL,FR",
-    ]);
-    command.args(["--rate", &FORMAT.rate.to_string()]);
-    command.args(["--channels", &FORMAT.channels.to_string()]);
-    match &target {
-        Target::System => properties["stream.capture.sink"] = Value::Bool(true),
-        Target::Application(_) => {
-            command.args(["--target", "0"]);
-        }
-    }
-    command
-        .args(["--properties", &properties.to_string(), "-"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let mut recorder = command
-        .spawn()
-        .map_err(|error| format!("Could not start pw-cat. {error}"))?;
-    let mut output = recorder
-        .stdout
-        .take()
-        .ok_or_else(|| "pw-cat has no output.".to_string())?;
-    let frame_bytes = usize::from(FORMAT.channels) * size_of::<f32>();
-    let reader = thread::spawn(move || {
-        let mut buffer = vec![0u8; CHUNK_FRAMES * frame_bytes];
-        let mut filled = 0;
-        loop {
-            filled += match output.read(&mut buffer[filled..]) {
-                Ok(0) => return Ok(()),
-                Ok(read) => read,
-                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                Err(error) => return Err(format!("Could not read the PipeWire stream. {error}")),
-            };
-            let complete = filled - filled % frame_bytes;
-            if complete == 0 {
-                continue;
-            }
-            sink.push_arrived(FORMAT, samples_from_le_bytes(&buffer[..complete]))?;
-            buffer.copy_within(complete..filled, 0);
-            filled -= complete;
-        }
-    });
-    let linker = match target {
-        Target::System => None,
-        Target::Application(application) => {
-            let (stop, stopped) = mpsc::channel();
-            Some(Linker {
-                stop,
-                thread: thread::spawn(move || {
-                    keep_linking(
-                        || link_missing(&capture, &application),
-                        &stopped,
-                        LINK_INTERVAL,
-                    )
-                }),
-            })
-        }
-    };
-    Ok(Box::new(Recorder {
-        recorder,
-        reader,
-        linker,
+    let recorder = Recorder::start(&Source::computer(&target, &capture), sink)?;
+    Ok(Box::new(match target {
+        Target::System => recorder,
+        Target::Application(application) => recorder.watched(move || {
+            link_missing(&capture, &application)?;
+            Ok(ControlFlow::Continue(()))
+        }),
     }))
 }
 
@@ -471,11 +567,24 @@ pub fn request_microphone() -> Result<(), CaptureError> {
 }
 
 pub fn microphones() -> Result<Vec<Device>, String> {
-    Ok(Vec::new())
+    Ok(listed_microphones(&graph()?))
 }
 
-pub fn start_microphone(_: Option<&str>, _: Sink) -> Result<Box<dyn Stream>, CaptureError> {
-    Err(CaptureError::MicrophoneMissing)
+pub fn start_microphone(id: Option<&str>, sink: Sink) -> Result<Box<dyn Stream>, CaptureError> {
+    let objects = graph()?;
+    let microphone = connected_microphone(&objects, id).ok_or(CaptureError::MicrophoneMissing)?;
+    let recorder = Recorder::start(&Source::microphone(microphone), sink)?;
+    if id.is_some() {
+        return Ok(Box::new(recorder));
+    }
+    let followed = microphone.to_owned();
+    Ok(Box::new(recorder.watched(move || {
+        Ok(if default_source(&graph()?) == Some(&followed) {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
+        })
+    })))
 }
 
 #[cfg(test)]
