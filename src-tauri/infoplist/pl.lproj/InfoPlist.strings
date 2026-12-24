@@ -1,1 +1,2 @@
 NSAudioCaptureUsageDescription = "movo nagrywa dźwięk odtwarzany przez aplikację, gdy rozpoczniesz przechwytywanie, i zapisuje go w bibliotece.";
+NSMicrophoneUsageDescription = "movo pokazuje poziom mikrofonu wybranego do przechwytywania dźwięku, nagrywa go po rozpoczęciu przechwytywania i zapisuje w bibliotece.";
