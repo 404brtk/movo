@@ -9,6 +9,7 @@ import {
   TranscriptionDevice,
 } from "../../shared/contracts/transcriptions.ts";
 import { MediaError } from "../media/error.ts";
+import { localMediaOptions } from "../media/probe.ts";
 import type { MediaTools } from "../media-tools/tools.ts";
 import { transcriptionModel } from "../models/catalog.ts";
 import type { Models } from "../models/models.ts";
@@ -72,10 +73,7 @@ export function createTranscriptionEngine(
             "-loglevel",
             "error",
             "-n",
-            "-protocol_whitelist",
-            "file,pipe",
-            "-format_whitelist",
-            "mov,mp3,wav,ogg,flac,matroska,webm,aac",
+            ...localMediaOptions,
             "-i",
             path,
             "-map",
