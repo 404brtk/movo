@@ -368,8 +368,8 @@ struct Tap {
     _process: ProcessTap,
     included: Vec<AudioObjectID>,
     uid: Retained<NSString>,
-    format: Format,
-    interleaved: bool,
+    rate: u32,
+    buffers: usize,
 }
 
 fn create_tap(target: &Target) -> Result<Tap, String> {
@@ -386,36 +386,67 @@ fn create_tap(target: &Target) -> Result<Tap, String> {
         _process: process,
         included,
         uid: unsafe { description.UUID() }.UUIDString(),
-        format: Format {
-            rate: stream.mSampleRate.round() as u32,
-            channels: stream.mChannelsPerFrame as u16,
+        rate: stream.mSampleRate.round() as u32,
+        buffers: if stream.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0 {
+            1
+        } else {
+            stream.mChannelsPerFrame as usize
         },
-        interleaved: stream.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0,
     })
 }
 
-fn interleave(list: &AudioBufferList, interleaved: bool, channels: usize) -> Vec<f32> {
-    let buffers: &[AudioBuffer] =
-        unsafe { std::slice::from_raw_parts(list.mBuffers.as_ptr(), list.mNumberBuffers as usize) };
-    let samples = |buffer: &AudioBuffer| -> &[f32] {
-        if buffer.mData.is_null() {
-            return &[];
-        }
-        unsafe {
-            std::slice::from_raw_parts(
-                buffer.mData.cast::<f32>(),
-                buffer.mDataByteSize as usize / size_of::<f32>(),
-            )
-        }
-    };
-    if interleaved {
-        return buffers.iter().flat_map(samples).copied().collect();
+fn buffers<'a>(list: NonNull<AudioBufferList>) -> &'a [AudioBuffer] {
+    let list = list.as_ptr();
+    unsafe {
+        std::slice::from_raw_parts(
+            (&raw const (*list).mBuffers).cast(),
+            (*list).mNumberBuffers as usize,
+        )
     }
-    let planes: Vec<&[f32]> = buffers.iter().take(channels).map(samples).collect();
-    let frames = planes.iter().map(|plane| plane.len()).min().unwrap_or(0);
-    (0..frames)
-        .flat_map(|frame| planes.iter().map(move |plane| plane[frame]))
-        .collect()
+}
+
+fn last(buffers: &[AudioBuffer], count: usize) -> &[AudioBuffer] {
+    &buffers[buffers.len().saturating_sub(count)..]
+}
+
+fn samples(buffer: &AudioBuffer) -> &[f32] {
+    if buffer.mData.is_null() {
+        return &[];
+    }
+    unsafe {
+        std::slice::from_raw_parts(
+            buffer.mData.cast(),
+            buffer.mDataByteSize as usize / size_of::<f32>(),
+        )
+    }
+}
+
+fn channels(buffers: &[AudioBuffer]) -> usize {
+    buffers
+        .iter()
+        .map(|buffer| buffer.mNumberChannels as usize)
+        .sum()
+}
+
+fn interleave(buffers: &[AudioBuffer]) -> Vec<f32> {
+    let frames = buffers
+        .iter()
+        .map(|buffer| {
+            samples(buffer)
+                .len()
+                .checked_div(buffer.mNumberChannels as usize)
+                .unwrap_or(0)
+        })
+        .min()
+        .unwrap_or(0);
+    let mut interleaved = Vec::with_capacity(frames * channels(buffers));
+    for frame in 0..frames {
+        for buffer in buffers {
+            let channels = buffer.mNumberChannels as usize;
+            interleaved.extend_from_slice(&samples(buffer)[frame * channels..][..channels]);
+        }
+    }
+    interleaved
 }
 
 struct Device {
@@ -497,18 +528,19 @@ fn open_device(tap: &Tap, sink: Sink, failed: Arc<AtomicBool>) -> Result<Device,
         unsafe { AudioHardwareCreateAggregateDevice(settings, NonNull::from(&mut device.id)) },
         "create the capture device",
     )?;
-    let (interleaved, format) = (tap.interleaved, tap.format);
+    let (rate, count) = (tap.rate, tap.buffers);
     let block = device.block.insert(RcBlock::new(
         move |_: NonNull<AudioTimeStamp>,
               input: NonNull<AudioBufferList>,
               _: NonNull<AudioTimeStamp>,
               _: NonNull<AudioBufferList>,
               _: NonNull<AudioTimeStamp>| {
-            let samples = interleave(
-                unsafe { input.as_ref() },
-                interleaved,
-                usize::from(format.channels),
-            );
+            let tapped = last(buffers(input), count);
+            let format = Format {
+                rate,
+                channels: channels(tapped) as u16,
+            };
+            let samples = interleave(tapped);
             if !samples.is_empty() && sink.push_arrived(format, samples).is_err() {
                 failed.store(true, Ordering::Relaxed);
             }
@@ -710,3 +742,7 @@ pub fn microphones() -> Result<Vec<Microphone>, String> {
 pub fn start_microphone(_: Option<&str>, _: Sink) -> Result<Box<dyn Stream>, CaptureError> {
     Err(CaptureError::MicrophoneMissing)
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/desktop/capture/macos.rs"]
+mod tests;
