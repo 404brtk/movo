@@ -123,4 +123,39 @@ describe("onboarding state", () => {
       rmSync(directory, { recursive: true, force: true });
     }
   });
+
+  it("keeps onboarding incomplete during migration when only a speaker model was saved", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "movo-onboarding-speaker-migration-"));
+    const path = join(directory, "app.sqlite");
+    try {
+      const legacy = openLegacyDatabase(directory, path, 36);
+      try {
+        legacy
+          .prepare(
+            "insert into model_settings (id, speaker_model_id, correct_with_ai, search_by_meaning) values (1, 'pyannote-wespeaker', 0, 0)",
+          )
+          .run();
+      } finally {
+        legacy.close();
+      }
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const database = yield* openDatabase(path);
+            const response = yield* Effect.promise(async () =>
+              createApp(database, config).request("http://127.0.0.1:4310/api/onboarding"),
+            );
+            expect(response.status).toBe(200);
+            expect(
+              Schema.decodeUnknownSync(OnboardingStatus)(
+                yield* Effect.promise(() => response.json()),
+              ),
+            ).toEqual({ completed: false });
+          }),
+        ),
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });
