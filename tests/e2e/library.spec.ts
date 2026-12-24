@@ -63,7 +63,13 @@ test("imports audio, plays and seeks, reloads metadata and saves an identical co
   await expect(itemLink).toBeVisible();
   await itemLink.click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  const range = page.locator('[data-slot="slider-range"]');
+  await expect(range).toHaveCSS("width", "0px");
   await expectFixturePlayback(page.locator("audio"));
+  await page.getByRole("slider", { name: "Position" }).press("End");
+  await expect
+    .poll(() => range.evaluate((fill) => fill.clientWidth === fill.parentElement?.clientWidth))
+    .toBe(true);
   await page.reload();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");

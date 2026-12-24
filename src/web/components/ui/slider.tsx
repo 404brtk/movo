@@ -55,7 +55,7 @@ function Slider({
   return (
     <SliderPrimitive.Root
       data-slot="slider"
-      thumbAlignment="edge"
+      thumbAlignment="center"
       className={cn("group/slider w-full", className)}
       {...props}
     >
