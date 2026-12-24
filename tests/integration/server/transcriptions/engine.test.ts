@@ -8,8 +8,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
 import { runCommand } from "../../../../src/server/process/command.ts";
 import { createTranscriptionEngine } from "../../../../src/server/transcriptions/engine.ts";
-import { labelMicrophone } from "../../../../src/server/transcriptions/microphone.ts";
-import { readSoundLevels } from "../../../../src/server/transcriptions/prepared-audio.ts";
+import { readPreparedAudio } from "../../../../src/server/transcriptions/prepared-audio.ts";
 
 const deviceReport = 'MOVO_DEVICE:{"backend":"vulkan","name":"Test GPU"}';
 const oneAudioTrack = JSON.stringify({ streams: [{ index: 0 }] });
@@ -84,36 +83,37 @@ it.for(["tone.wav", "sample.webm"])(
   },
 );
 
-it("prepares the marked microphone track beside the mix so the worker can tell who speaks", async () => {
+async function loudestInEachSecond(path: string) {
+  const pcm = await readPreparedAudio(path);
+  const samples = new Float32Array(pcm.buffer, 0, pcm.length / 4);
+  return [samples.subarray(1_600, 14_400), samples.subarray(17_600, 30_400)].map((second) =>
+    second.reduce((loudest, sample) => Math.max(loudest, Math.abs(sample)), 0),
+  );
+}
+
+it("prepares the computer and the microphone of a capture as separate audio", async () => {
   const directory = await mkdtemp(join(tmpdir(), "movo-transcription-microphone-"));
   onTestFinished(() =>
     rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
   );
-  const heard = {
-    language: "en",
-    words: [
-      { startMs: 100, endMs: 900, text: "Hello." },
-      { startMs: 1200, endMs: 1900, text: "Hi." },
-    ],
-  };
+  let computer: number[] = [];
+  let microphone: number[] = [];
   const engine = createTranscriptionEngine(
     createMediaTools({ dataDirectory: directory }),
     { resolve: () => Effect.succeed({ transcription: "verified-model.gguf" }) },
     (file, args, options) =>
       file === process.execPath
         ? Effect.promise(async () => {
-            const [, , mix = "", result = "", , microphone = ""] = args;
+            const [, , computerPath = "", result = "", , microphonePath = ""] = args;
             options.onLine?.(deviceReport);
-            const labeled = labelMicrophone(heard, {
-              mix: await readSoundLevels(mix),
-              microphone: await readSoundLevels(microphone),
-            });
-            await writeFile(result, JSON.stringify(labeled), { flag: "wx" });
+            computer = await loudestInEachSecond(computerPath);
+            microphone = await loudestInEachSecond(microphonePath);
+            await writeFile(result, JSON.stringify({ language: null, words: [] }), { flag: "wx" });
             return "";
           })
         : runCommand(file, args, options),
   );
-  const result = await Effect.runPromise(
+  await Effect.runPromise(
     engine.transcribe(
       {
         path: fileURLToPath(new URL("../../../fixtures/microphone.m4a", import.meta.url)),
@@ -128,15 +128,10 @@ it("prepares the marked microphone track beside the mix so the worker can tell w
       },
     ),
   );
-  expect(result).toEqual({
-    language: "en",
-    words: [
-      { startMs: 100, endMs: 900, text: "Hello.", speaker: 1 },
-      { startMs: 1200, endMs: 1900, text: "Hi.", speaker: 2 },
-    ],
-    self: 2,
-    others: 1,
-  });
+  expect(computer[0]).toBeGreaterThan(0.1);
+  expect(computer[1]).toBeLessThan(0.01);
+  expect(microphone[0]).toBeLessThan(0.01);
+  expect(microphone[1]).toBeGreaterThan(0.1);
 });
 
 it.for([

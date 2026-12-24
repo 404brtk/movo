@@ -1,79 +1,65 @@
 import type { Transcript, TranscriptWord } from "../../shared/contracts/transcriptions.ts";
-import { soundFrameMs } from "./prepared-audio.ts";
+import { matchKey } from "../../shared/transcript-edits.ts";
+import { transcriptPassages } from "../../shared/transcript-passages.ts";
 
-const quietestSpeech = 1e-6;
-const microphoneShare = 0.5;
-const passagePauseMs = 300;
+const echoMs = 500;
+const pauseMs = 300;
+const self = 1;
+const others = 2;
+export const firstComputerSpeaker = others;
 
-export interface SoundLevels {
-  mix: Float32Array;
-  microphone: Float32Array;
-}
-
-function spokenIntoMicrophone(levels: SoundLevels, words: readonly TranscriptWord[]) {
-  let frames = 0;
-  let mix = 0;
-  let microphone = 0;
-  for (const { startMs, endMs } of words) {
-    if (startMs === endMs) continue;
-    const end = Math.ceil(endMs / soundFrameMs);
-    for (let frame = Math.floor(startMs / soundFrameMs); frame < end; frame++) {
-      frames++;
-      mix += levels.mix[frame] ?? 0;
-      microphone += levels.microphone[frame] ?? 0;
-    }
+export function withoutEcho(microphone: Transcript, computer: Transcript): Transcript {
+  const played = new Map<string, TranscriptWord[]>();
+  for (const word of computer.words) {
+    const same = played.get(matchKey(word.text));
+    if (same) same.push(word);
+    else played.set(matchKey(word.text), [word]);
   }
-  return mix <= frames * quietestSpeech ? undefined : microphone >= mix * microphoneShare;
-}
-
-function markMicrophoneSpeaker(transcript: Transcript, levels: SoundLevels): Transcript {
-  const balances = new Map<number, number>();
-  for (const word of transcript.words) {
-    const intoMicrophone = spokenIntoMicrophone(levels, [word]);
-    if (word.speaker === undefined || intoMicrophone === undefined) continue;
-    balances.set(word.speaker, (balances.get(word.speaker) ?? 0) + (intoMicrophone ? 1 : -1));
-  }
-  const [self, ...sharingMicrophone] = [...balances.keys()].filter(
-    (speaker) => (balances.get(speaker) ?? 0) > 0,
-  );
-  return self === undefined || sharingMicrophone.length > 0 ? transcript : { ...transcript, self };
-}
-
-function passagesBetweenPauses(words: readonly TranscriptWord[]) {
-  const passages: TranscriptWord[][] = [];
-  let latestEndMs = 0;
-  for (const word of words) {
-    const passage = passages.at(-1);
-    if (passage && word.startMs - latestEndMs < passagePauseMs) passage.push(word);
-    else passages.push([word]);
-    latestEndMs = Math.max(latestEndMs, word.endMs);
-  }
-  return passages;
-}
-
-function labelMicrophonePassages(transcript: Transcript, levels: SoundLevels): Transcript {
-  const passages = passagesBetweenPauses(transcript.words).map((words) => ({
-    words,
-    intoMicrophone: spokenIntoMicrophone(levels, words),
-  }));
-  const sides = new Set(passages.flatMap(({ intoMicrophone }) => intoMicrophone ?? []));
-  if (sides.size < 2) return transcript;
-  const [startsWithSelf] = sides;
-  const self = startsWithSelf ? 1 : 2;
-  const others = startsWithSelf ? 2 : 1;
-  let speaker = 1;
+  const echoes = ({ text, startMs }: TranscriptWord) =>
+    played.get(matchKey(text))?.some((word) => Math.abs(word.startMs - startMs) <= echoMs) ?? false;
   return {
-    ...transcript,
-    words: passages.flatMap(({ words, intoMicrophone }) => {
-      if (intoMicrophone !== undefined) speaker = intoMicrophone ? self : others;
-      return words.map((word) => ({ ...word, speaker }));
-    }),
-    self,
-    others,
+    ...microphone,
+    words: transcriptPassages(microphone.words)
+      .filter(({ words }) => words.filter(echoes).length <= words.length / 2)
+      .flatMap(({ words }) => words),
   };
 }
 
-export const labelMicrophone = (transcript: Transcript, levels: SoundLevels) =>
-  transcript.words.some((word) => word.speaker !== undefined)
-    ? markMicrophoneSpeaker(transcript, levels)
-    : labelMicrophonePassages(transcript, levels);
+function utterances(words: readonly TranscriptWord[]) {
+  return transcriptPassages(words).flatMap((passage) => {
+    const parts: TranscriptWord[][] = [];
+    let latestEndMs = 0;
+    for (const word of passage.words) {
+      const part = parts.at(-1);
+      if (part && word.startMs - latestEndMs < pauseMs) part.push(word);
+      else parts.push([word]);
+      latestEndMs = Math.max(latestEndMs, word.endMs);
+    }
+    return parts.map((part) => ({ startMs: part[0]?.startMs ?? 0, words: part }));
+  });
+}
+
+const spokenBy = (words: readonly TranscriptWord[], speaker: number) =>
+  words.map((word) => ({ ...word, speaker }));
+
+export function joinMicrophone(computer: Transcript, microphone: Transcript): Transcript {
+  if (microphone.words.length === 0) return computer;
+  if (computer.words.length === 0) return microphone;
+  const identified = computer.words.some((word) => word.speaker !== undefined);
+  let latestStartMs = 0;
+  return {
+    language: computer.language ?? microphone.language,
+    words: [
+      ...utterances(identified ? computer.words : spokenBy(computer.words, others)),
+      ...utterances(spokenBy(microphone.words, self)),
+    ]
+      .toSorted((first, second) => first.startMs - second.startMs)
+      .flatMap(({ words }) => words)
+      .map((word) => {
+        latestStartMs = Math.max(latestStartMs, word.startMs);
+        return { ...word, startMs: latestStartMs, endMs: Math.max(latestStartMs, word.endMs) };
+      }),
+    self,
+    ...(identified ? {} : { others }),
+  };
+}

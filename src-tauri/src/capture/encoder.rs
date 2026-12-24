@@ -17,9 +17,11 @@ use std::{
 };
 
 const MICROPHONE_TRACK: &str = "movo microphone";
-const MIX_AND_MICROPHONE: &str = "[0:a]asplit[sum][voice];\
+const COMPUTER_TRACK: &str = "movo computer";
+const MIX_AND_SOURCES: &str = "[0:a]asplit=3[sum][voice][played];\
     [sum]pan=stereo|c0=c0+c2|c1=c1+c2,alimiter=limit=0.95:level=disabled:latency=1[mix];\
-    [voice]pan=mono|c0=c2[microphone]";
+    [voice]pan=mono|c0=c2[microphone];\
+    [played]pan=mono|c0=0.5*c0+0.5*c1[computer]";
 
 impl Layout {
     fn channels(self) -> usize {
@@ -35,13 +37,16 @@ impl Layout {
             Self::Computer => command.args(["-b:a", "160k"]),
             Self::Microphone => command.args(["-b:a", "96k"]),
             Self::ComputerAndMicrophone => command
-                .args(["-filter_complex", MIX_AND_MICROPHONE])
+                .args(["-filter_complex", MIX_AND_SOURCES])
                 .args(["-map", "[mix]", "-b:a:0", "160k"])
                 .args(["-disposition:a:0", "default"])
-                .args(["-map", "[microphone]", "-b:a:1", "96k"])
-                .args(["-disposition:a:1", "0"])
+                .args(["-map", "[microphone]", "-map", "[computer]"])
+                .args(["-b:a:1", "64k", "-b:a:2", "64k"])
+                .args(["-disposition:a:1", "0", "-disposition:a:2", "0"])
                 .arg("-metadata:s:a:1")
-                .arg(format!("handler_name={MICROPHONE_TRACK}")),
+                .arg(format!("handler_name={MICROPHONE_TRACK}"))
+                .arg("-metadata:s:a:2")
+                .arg(format!("handler_name={COMPUTER_TRACK}")),
         };
     }
 }

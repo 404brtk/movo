@@ -59,7 +59,11 @@ function closestSpeaker(word: TranscriptWord, timelines: ReturnType<typeof speak
   return best?.speaker;
 }
 
-export function assignSpeakers(transcript: Transcript, turns: readonly SpeakerTurn[]): Transcript {
+export function assignSpeakers(
+  transcript: Transcript,
+  turns: readonly SpeakerTurn[],
+  firstSpeaker = 1,
+): Transcript {
   const timelines = speakerTimelines(turns);
   if (timelines.length === 0) return transcript;
   const order = new Map<number, number>();
@@ -68,7 +72,7 @@ export function assignSpeakers(transcript: Transcript, turns: readonly SpeakerTu
     words: transcript.words.map((word) => {
       const detected = closestSpeaker(word, timelines);
       if (detected === undefined) return word;
-      const speaker = order.get(detected) ?? order.size + 1;
+      const speaker = order.get(detected) ?? order.size + firstSpeaker;
       if (speaker > maxSpeakers)
         throw MediaError.withParameters("unsupported", "speakerLimit", { limit: maxSpeakers });
       order.set(detected, speaker);

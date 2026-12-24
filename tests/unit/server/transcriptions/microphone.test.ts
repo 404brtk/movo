@@ -1,121 +1,103 @@
 import { describe, expect, it } from "vitest";
+import { joinMicrophone, withoutEcho } from "../../../../src/server/transcriptions/microphone.ts";
 import type { Transcript } from "../../../../src/shared/contracts/transcriptions.ts";
-import {
-  labelMicrophone,
-  type SoundLevels,
-} from "../../../../src/server/transcriptions/microphone.ts";
 
-type Word = [startMs: number, endMs: number, speaker?: number];
-type Sound = [startMs: number, endMs: number, level: number];
+type Word = [startMs: number, endMs: number, text: string, speaker?: number];
 
 const transcript = (...words: Word[]): Transcript => ({
-  language: "en",
-  words: words.map(([startMs, endMs, speaker], index) => ({
+  language: null,
+  words: words.map(([startMs, endMs, text, speaker]) => ({
     startMs,
     endMs,
-    text: `w${index}`,
+    text,
     ...(speaker === undefined ? {} : { speaker }),
   })),
 });
-const speech = 0.01;
-const echo = speech / 300;
 
-function sound({ computer = [], microphone = [] }: Record<string, Sound[]>): SoundLevels {
-  const levels = { mix: new Float32Array(1000), microphone: new Float32Array(1000) };
-  for (const [startMs, endMs, level] of computer)
-    for (let frame = startMs / 10; frame < endMs / 10; frame++)
-      levels.mix[frame] = (levels.mix[frame] ?? 0) + level;
-  for (const [startMs, endMs, level] of microphone)
-    for (let frame = startMs / 10; frame < endMs / 10; frame++) {
-      levels.mix[frame] = (levels.mix[frame] ?? 0) + level;
-      levels.microphone[frame] = level;
-    }
-  return levels;
-}
+const spoken = ({ words }: Transcript) =>
+  words.map(({ speaker, text }) => `${speaker}: ${text}`).join(" ");
 
-const speakers = (result: Transcript) => result.words.map((word) => word.speaker);
-
-describe("the speaker who made the recording, among detected speakers", () => {
-  it("is the one speaker whose words mostly go into the microphone", () => {
-    const heard = transcript([0, 400, 1], [400, 800, 1], [800, 1200, 1], [2000, 2400, 2]);
-    const result = labelMicrophone(
-      heard,
-      sound({
-        computer: [
-          [800, 1200, speech],
-          [2000, 2400, speech],
-        ],
-        microphone: [
-          [0, 800, speech],
-          [2000, 2400, echo],
-        ],
-      }),
+describe("joining the microphone with the computer sound", () => {
+  it("labels both sides and puts them in the order they started speaking", () => {
+    const joined = joinMicrophone(
+      transcript([0, 400, "How"], [450, 900, "are"], [950, 1300, "you?"], [4000, 4400, "Great."]),
+      transcript([2000, 2400, "Fine."]),
     );
-    expect(result).toEqual({ ...heard, self: 1 });
+    expect(spoken(joined)).toBe("2: How 2: are 2: you? 1: Fine. 2: Great.");
+    expect(joined).toMatchObject({ self: 1, others: 2 });
   });
 
-  it("stays unmarked when nobody or several people speak into the microphone", () => {
-    const heard = transcript([0, 400, 1], [1000, 1400, 2]);
-    expect(labelMicrophone(heard, sound({ computer: [[0, 1400, speech]] }))).toEqual(heard);
-    expect(labelMicrophone(heard, sound({ microphone: [[0, 1400, speech]] }))).toEqual(heard);
-  });
-
-  it("does not count words without a length, sound or speaker", () => {
-    const heard = transcript([0, 400, 1], [405, 405, 1], [1000, 1400, 1], [2000, 2400]);
-    const levels = sound({
-      computer: [[400, 410, speech]],
-      microphone: [
-        [0, 400, speech],
-        [2000, 2400, speech],
-      ],
-    });
-    expect(labelMicrophone(heard, levels)).toEqual({ ...heard, self: 1 });
-    expect(labelMicrophone(heard, sound({ microphone: [[0, 1400, 1e-8]] }))).toEqual(heard);
-  });
-});
-
-describe("a recording without detected speakers", () => {
-  it("gives whole passages between pauses to one side, numbered by who speaks first", () => {
-    const heard = transcript([0, 400], [450, 500], [500, 1000], [2000, 2400], [2450, 3000]);
-    const result = labelMicrophone(
-      heard,
-      sound({
-        computer: [
-          [0, 400, speech],
-          [500, 1000, speech],
-        ],
-        microphone: [
-          [0, 400, echo],
-          [450, 500, speech],
-          [2000, 3000, speech],
-        ],
-      }),
+  it("keeps what people say at the same time together instead of mixing their words", () => {
+    const joined = joinMicrophone(
+      transcript([0, 400, "We"], [400, 800, "should"], [800, 1200, "go."], [1900, 2300, "Now."]),
+      transcript([300, 600, "Yes,"], [600, 1000, "sure."]),
     );
-    expect(speakers(result)).toEqual([1, 1, 1, 2, 2]);
-    expect(result).toMatchObject({ others: 1, self: 2 });
+    expect(spoken(joined)).toBe("2: We 2: should 2: go. 1: Yes, 1: sure. 2: Now.");
+    expect(joined.words.map(({ startMs, endMs }) => [startMs, endMs])).toEqual([
+      [0, 400],
+      [400, 800],
+      [800, 1200],
+      [800, 800],
+      [800, 1000],
+      [1900, 2300],
+    ]);
   });
 
-  it("numbers the microphone first when it starts the conversation", () => {
-    const result = labelMicrophone(
-      transcript([0, 400], [2000, 2400]),
-      sound({ microphone: [[0, 400, speech]], computer: [[2000, 2400, speech]] }),
+  it("answers in a pause of a longer sentence without waiting for its end", () => {
+    const joined = joinMicrophone(
+      transcript([0, 400, "First"], [1500, 1900, "second"]),
+      transcript([700, 1000, "Right"]),
     );
-    expect(speakers(result)).toEqual([1, 2]);
-    expect(result).toMatchObject({ self: 1, others: 2 });
+    expect(spoken(joined)).toBe("2: First 1: Right 2: second");
   });
 
-  it("keeps a passage nobody can be heard in with the side that spoke before it", () => {
-    const result = labelMicrophone(
-      transcript([0, 0], [1000, 1400], [2000, 2000], [3000, 3400], [4000, 4000]),
-      sound({ microphone: [[1000, 1400, speech]], computer: [[3000, 3400, speech]] }),
+  it("keeps the speakers found in the computer sound", () => {
+    const joined = joinMicrophone(
+      transcript([0, 400, "Hi.", 2], [1000, 1400, "Hello.", 3]),
+      transcript([500, 900, "Hey."]),
     );
-    expect(speakers(result)).toEqual([1, 1, 1, 2, 2]);
+    expect(spoken(joined)).toBe("2: Hi. 1: Hey. 3: Hello.");
+    expect(joined.self).toBe(1);
+    expect(joined.others).toBeUndefined();
   });
 
   it("adds no labels when only one side speaks", () => {
-    const heard = transcript([0, 400], [2000, 2400], [3000, 3000]);
-    expect(labelMicrophone(heard, sound({ microphone: [[0, 2400, speech]] }))).toEqual(heard);
-    expect(labelMicrophone(heard, sound({ computer: [[0, 2400, speech]] }))).toEqual(heard);
-    expect(labelMicrophone(transcript(), sound({}))).toEqual(transcript());
+    const heard = transcript([0, 400, "Alone."]);
+    expect(joinMicrophone(heard, transcript())).toEqual(heard);
+    expect(joinMicrophone(transcript(), heard)).toEqual(heard);
+  });
+
+  it("uses the language of the microphone when the computer sound has none", () => {
+    const joined = joinMicrophone(transcript([0, 400, "Hm."]), {
+      ...transcript([500, 900, "Tak."]),
+      language: "pl",
+    });
+    expect(joined.language).toBe("pl");
+  });
+});
+
+describe("computer sound that leaked into the microphone", () => {
+  const computer = transcript([1000, 1400, "Open"], [1400, 1800, "the"], [1800, 2200, "door."]);
+
+  it("is dropped when the same words were played at the same moment", () => {
+    const microphone = transcript(
+      [1100, 1500, "open"],
+      [1500, 1900, "a"],
+      [1900, 2300, "door."],
+      [5000, 5400, "Done."],
+    );
+    expect(withoutEcho(microphone, computer).words.map(({ text }) => text)).toEqual(["Done."]);
+  });
+
+  it("does not take a later repetition or a few shared words for an echo", () => {
+    const microphone = transcript(
+      [1500, 1700, "The"],
+      [1700, 1900, "window,"],
+      [1900, 2100, "please."],
+      [6000, 6400, "Open"],
+      [6400, 6800, "the"],
+      [6800, 7200, "door."],
+    );
+    expect(withoutEcho(microphone, computer)).toEqual(microphone);
   });
 });

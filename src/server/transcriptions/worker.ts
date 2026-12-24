@@ -3,15 +3,15 @@ import { Schema } from "effect";
 import { TranscribeModel } from "transcribe-cpp";
 import { modelDevice } from "./device.ts";
 import { readEngineTranscript } from "./engine-result.ts";
-import { labelMicrophone } from "./microphone.ts";
-import { readPreparedAudio, readSoundLevels } from "./prepared-audio.ts";
+import { firstComputerSpeaker, joinMicrophone, withoutEcho } from "./microphone.ts";
+import { readPreparedAudio } from "./prepared-audio.ts";
 import { diarizeSpeakers, SpeakerDiarizer } from "./speaker-diarization.ts";
 import { assignSpeakers } from "./speakers.ts";
 
 const ownerDisconnected = () => process.kill(process.pid, "SIGKILL");
 process.once("disconnect", ownerDisconnected);
 
-async function transcribe(modelPath: string, audioPath: string) {
+async function transcribe(modelPath: string, audioPath: string, microphonePath?: string) {
   const model = await TranscribeModel.load(modelPath, { backend: "auto" });
   try {
     console.log(`MOVO_DEVICE:${JSON.stringify(modelDevice(model))}`);
@@ -24,8 +24,13 @@ async function transcribe(modelPath: string, audioPath: string) {
       throw new Error("The model does not support the required transcription and word timestamps.");
     const pcm = await readPreparedAudio(audioPath);
     console.log("MOVO_PHASE:transcribing");
-    const result = await model.transcribe(pcm, { timestamps: "word" });
-    return { pcm, transcript: readEngineTranscript(result) };
+    const heardIn = async (audio: Buffer) =>
+      readEngineTranscript(await model.transcribe(audio, { timestamps: "word" }));
+    const transcript = await heardIn(pcm);
+    const microphone = microphonePath
+      ? withoutEcho(await heardIn(await readPreparedAudio(microphonePath)), transcript)
+      : null;
+    return { pcm, transcript, microphone };
   } finally {
     model.dispose();
   }
@@ -55,17 +60,16 @@ try {
     speakerModel,
   );
   console.log("MOVO_PHASE:loading");
-  const { pcm, transcript } = await transcribe(modelPath, audioPath);
+  const { pcm, transcript, microphone } = await transcribe(modelPath, audioPath, microphonePath);
   const identified =
     diarizer && transcript.words.length > 0
-      ? assignSpeakers(transcript, await speakerTurns(diarizer, pcm))
+      ? assignSpeakers(
+          transcript,
+          await speakerTurns(diarizer, pcm),
+          microphone?.words.length ? firstComputerSpeaker : undefined,
+        )
       : transcript;
-  const result = microphonePath
-    ? labelMicrophone(identified, {
-        mix: await readSoundLevels(audioPath),
-        microphone: await readSoundLevels(microphonePath),
-      })
-    : identified;
+  const result = microphone ? joinMicrophone(identified, microphone) : identified;
   await writeFile(resultPath, JSON.stringify(result), { flag: "wx" });
 } catch (cause) {
   console.error(

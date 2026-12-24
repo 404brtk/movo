@@ -156,7 +156,7 @@ fn records_a_microphone_alone_as_one_unmarked_mono_track() {
 }
 
 #[test]
-fn adds_a_marked_and_disabled_microphone_track_after_the_mix() {
+fn adds_the_microphone_and_the_computer_as_marked_and_disabled_tracks_after_the_mix() {
     let directory = tempfile::tempdir().unwrap();
     let output = directory.path().join("capture.m4a");
     record(Layout::ComputerAndMicrophone, &output, |encoder, origin| {
@@ -179,14 +179,17 @@ fn adds_a_marked_and_disabled_microphone_track_after_the_mix() {
         [
             json!({"codec": "aac", "channels": 2, "start": "0.000000", "handler": "SoundHandler", "default": 1}),
             json!({"codec": "aac", "channels": 1, "start": "0.000000", "handler": MICROPHONE_TRACK, "default": 0}),
+            json!({"codec": "aac", "channels": 1, "start": "0.000000", "handler": COMPUTER_TRACK, "default": 0}),
         ]
     );
-    assert_eq!(enabled_tracks(&output), [true, false]);
+    assert_eq!(enabled_tracks(&output), [true, false, false]);
     assert!((duration(&output) - 2.0).abs() < 0.1);
     assert!(peak_between(&output, 0, 0.1, 0.4) > 0.3);
     assert!(peak_between(&output, 0, 1.2, 1.9) > 0.4);
     assert!(peak_between(&output, 1, 0.1, 0.4) > 0.3);
     assert!(peak_between(&output, 1, 1.2, 1.9) < 0.01);
+    assert!(peak_between(&output, 2, 0.1, 0.4) < 0.01);
+    assert!(peak_between(&output, 2, 1.2, 1.9) > 0.4);
 }
 
 #[test]

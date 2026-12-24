@@ -23,7 +23,7 @@ const EnginePhase = Schema.Literals(["loading", "transcribing", "speakers"]);
 const readDevice = (line: string, prefix: string) =>
   Schema.decodeUnknownSync(TranscriptionDevice)(JSON.parse(line.slice(prefix.length)));
 
-const microphoneTrackName = "movo microphone";
+const separateTrackNames = { computer: "movo computer", microphone: "movo microphone" };
 const AudioTracks = Schema.fromJsonString(
   Schema.Struct({
     streams: Schema.Array(
@@ -86,7 +86,7 @@ export function createTranscriptionEngine(
             }),
           ),
         );
-  const findMicrophoneTrack = (ffprobe: string, path: string) =>
+  const findTracks = (ffprobe: string, path: string) =>
     run(
       ffprobe,
       [
@@ -104,9 +104,14 @@ export function createTranscriptionEngine(
       { timeoutMs: 15_000 },
     ).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(AudioTracks)),
-      Effect.map(({ streams }) =>
-        streams.find(({ tags }) => tags?.handler_name === microphoneTrackName),
-      ),
+      Effect.map(({ streams }) => {
+        const track = (name: string) => streams.find(({ tags }) => tags?.handler_name === name);
+        const computer = track(separateTrackNames.computer);
+        const microphone = track(separateTrackNames.microphone);
+        return computer && microphone
+          ? { audio: `0:${computer.index}`, microphone: `0:${microphone.index}` }
+          : { audio: "0:a:0", microphone: null };
+      }),
       Effect.mapError(preparationFailed),
     );
   return {
@@ -123,7 +128,7 @@ export function createTranscriptionEngine(
         const microphonePcm = join(directory, "microphone.f32");
         const resultPath = join(directory, "result.json");
         report.phase("preparing");
-        const microphoneTrack = yield* findMicrophoneTrack(ffprobe, path);
+        const tracks = yield* findTracks(ffprobe, path);
         yield* run(
           ffmpeg,
           [
@@ -135,8 +140,8 @@ export function createTranscriptionEngine(
             ...localMediaOptions,
             "-i",
             path,
-            ...preparedTrack("0:a:0", pcm),
-            ...(microphoneTrack ? preparedTrack(`0:${microphoneTrack.index}`, microphonePcm) : []),
+            ...preparedTrack(tracks.audio, pcm),
+            ...(tracks.microphone ? preparedTrack(tracks.microphone, microphonePcm) : []),
           ],
           { timeoutMs: 30 * 60 * 1000 },
         ).pipe(Effect.mapError(preparationFailed));
@@ -153,7 +158,7 @@ export function createTranscriptionEngine(
             pcm,
             resultPath,
             JSON.stringify(speakers),
-            ...(microphoneTrack ? [microphonePcm] : []),
+            ...(tracks.microphone ? [microphonePcm] : []),
           ],
           {
             timeoutMs: 6 * 60 * 60 * 1000,
