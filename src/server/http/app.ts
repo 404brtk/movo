@@ -96,6 +96,7 @@ import { createMediaLibrary } from "../media/library.ts";
 import { createMediaTools, type MediaTools } from "../media-tools/tools.ts";
 import { createYtdlp, type Ytdlp } from "../media-tools/ytdlp.ts";
 import { createModels, type Models } from "../models/models.ts";
+import { createOnboarding } from "../onboarding/onboarding.ts";
 import { createTranscriptions, type Transcriptions } from "../transcriptions/jobs.ts";
 import { createTranscriptionEngine } from "../transcriptions/engine.ts";
 import { createDictionary } from "../transcriptions/dictionary.ts";
@@ -298,6 +299,7 @@ export function createApp(
       tags,
     });
   const dictionary = createDictionary(database, transcriptions);
+  const onboarding = createOnboarding(database);
   const app = new Hono();
   app.use("*", async (context, next) => {
     const requestUrl = new URL(context.req.url);
@@ -335,6 +337,13 @@ export function createApp(
       database.get(sql`select 1`);
       return context.json({ status: "ok" } as const);
     })
+    .get("/onboarding", async (context) => {
+      context.header("Cache-Control", "no-store");
+      return context.json(await runMedia(onboarding.status()));
+    })
+    .post("/onboarding/complete", async (context) =>
+      context.json(await runMedia(onboarding.complete())),
+    )
     .get("/activity", (context) => {
       context.header("Cache-Control", "no-store");
       return context.json(readActivity(database));

@@ -87,6 +87,7 @@
   "modelPrepare": "Could not prepare the model. Check your connection, free disk space and folder permissions, then try again.",
   "modelShutdown": "Movo is shutting down. Restart it before downloading a model.",
   "speakerStorage": "Could not access the speaker labels setting. Check the database and disk space.",
+  "onboardingStorage": "Could not access onboarding status. Check the database and disk space.",
   "modelMissing": "Model not found.",
   "modelValidation": "The model worker returned an invalid validation result.",
   "unpack": "Could not unpack the download. Check that tar is available and supports this archive.",

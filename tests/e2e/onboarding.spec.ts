@@ -2,9 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { Schema } from "effect";
 import type { MediaToolsStatus, YtdlpStatus } from "../../src/shared/contracts/media-tools.ts";
 import { ModelCatalog } from "../../src/shared/contracts/models.ts";
-import { onboardingKey } from "../../src/web/lib/onboarding-key.ts";
 
-test.use({ storageState: { cookies: [], origins: [] } });
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 const idle = { phase: "idle", downloadedBytes: 0, error: null } as const;
@@ -32,6 +30,7 @@ async function firstStart(
   } = {},
 ) {
   const installs: string[] = [];
+  let onboardingCompleted = false;
   let mediaTools: MediaToolsStatus = {
     ffprobe: { state: "missing" },
     ffmpeg: { state: "missing" },
@@ -55,6 +54,14 @@ async function firstStart(
       installation: idle,
     })),
   };
+  await page.route("**/api/onboarding", (route) =>
+    route.fulfill({ json: { completed: onboardingCompleted } }),
+  );
+  await page.route("**/api/onboarding/complete", (route) => {
+    installs.push(`${route.request().method()} onboarding/complete`);
+    onboardingCompleted = true;
+    return route.fulfill({ json: { completed: true } });
+  });
   await page.route("**/api/models/speaker-labels", (route) => {
     installs.push(`${route.request().method()} speaker-labels ${route.request().postData()}`);
     return route.fulfill({ json: { speakerModelId: "pyannote-wespeaker" } });
@@ -134,7 +141,7 @@ test("guides the first start from language to the library", async ({ page }) => 
   await page.getByRole("button", { name: "Pomiń" }).click();
 
   await expect(page.getByRole("heading", { name: "Biblioteka", exact: true })).toBeVisible();
-  expect(await page.evaluate((key) => localStorage.getItem(key), onboardingKey)).toBe("done");
+  expect(installs).toContain("POST onboarding/complete");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Biblioteka", exact: true })).toBeVisible();
 });
@@ -197,25 +204,22 @@ test("downloads the saved speaker model again when its files are gone", async ({
   ]);
 });
 
-test("still offers onboarding after its first check could not reach the server", async ({
+test("retries when the onboarding check fails instead of skipping to the library", async ({
   page,
 }) => {
   await firstStart(page);
   let reachable = false;
-  await page.route("**/api/models", (route) =>
+  await page.route("**/api/onboarding", (route) =>
     reachable
       ? route.fallback()
-      : route.fulfill({ status: 503, json: { error: "Model status is unavailable." } }),
+      : route.fulfill({ status: 503, json: { error: "Onboarding status is unavailable." } }),
   );
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("alert")).toContainText("Onboarding status is unavailable.");
+  await expect(page.getByRole("heading", { name: "Library", exact: true })).toHaveCount(0);
+
   reachable = true;
-  const recovered = page.waitForResponse((response) => response.url().endsWith("/api/models"));
-  await page.getByRole("link", { name: "Settings" }).click();
-  expect((await recovered).ok()).toBe(true);
-  await page.reload();
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "movo" })).toBeVisible();
 });
 
@@ -284,12 +288,14 @@ test("waits for the setup status, with a retry, before moving past the required 
   await expect(page.getByRole("button", { name: "Download" })).toBeEnabled();
 });
 
-test("never shows onboarding to someone who had transcription set up", async ({ page }) => {
-  await firstStart(page, { transcriptionState: "ready" });
+test("still offers onboarding when the transcription model is already cached", async ({ page }) => {
+  const installs = await firstStart(page, { transcriptionState: "ready" });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "movo" })).toHaveCount(0);
-  await expect
-    .poll(() => page.evaluate((key) => localStorage.getItem(key), onboardingKey))
-    .toBe("done");
+  await expect(page.getByRole("heading", { name: "movo" })).toBeVisible();
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox", { name: /Download from links/ }).click();
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByRole("heading", { name: "Connect an AI model" })).toBeVisible();
+  expect(installs).toEqual(["POST media-tools"]);
 });
