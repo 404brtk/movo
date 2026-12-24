@@ -137,12 +137,12 @@ function StepColumn({ children }: { children: ReactNode }) {
 
 export function Onboarding({
   onDone,
-  finishing = false,
-  finishError = null,
+  finishing,
+  finishError,
 }: {
   onDone: () => void;
-  finishing?: boolean;
-  finishError?: string | null;
+  finishing: boolean;
+  finishError: string | null;
 }) {
   const [step, setStep] = useState<Step>("language");
   const [backward, setBackward] = useState(false);

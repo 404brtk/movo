@@ -3,17 +3,12 @@ import { serve } from "@hono/node-server";
 import { Effect } from "effect";
 import type { createApp } from "../../src/server/http/app.ts";
 
-export const serveBrowserApp = (
-  app: ReturnType<typeof createApp>,
-  { onboardingCompleted = true } = {},
-) =>
+export const serveBrowserApp = (app: ReturnType<typeof createApp>) =>
   Effect.gen(function* () {
-    if (onboardingCompleted) {
-      const response = yield* Effect.promise(async () =>
-        app.request("http://127.0.0.1/api/onboarding/complete", { method: "POST" }),
-      );
-      if (!response.ok) throw new Error("Could not complete test onboarding.");
-    }
+    const response = yield* Effect.promise(async () =>
+      app.request("http://127.0.0.1/api/onboarding/complete", { method: "POST" }),
+    );
+    if (!response.ok) throw new Error("Could not complete test onboarding.");
     const server = yield* Effect.acquireRelease(
       Effect.sync(() => serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 })),
       (instance) =>
