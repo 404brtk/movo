@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { contentViewport } from "../lib/content-scroll.ts";
 import i18n from "../i18n.ts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   AiChat02Icon,
   ArrowUp02Icon,
@@ -44,6 +44,7 @@ import {
 } from "./ui/dropdown-menu.tsx";
 import { Kbd } from "./ui/kbd.tsx";
 
+const askTriggerId = "ask-panel-trigger";
 const panelSuggestions = ["listDecisions", "leftOpen", "questions"] as const;
 
 const isTyping = (target: EventTarget | null) =>
@@ -61,6 +62,7 @@ export function AskButton({ open, onToggle }: { open: boolean; onToggle: () => v
     <Button
       variant="toggle"
       size="sm"
+      id={askTriggerId}
       aria-expanded={open}
       aria-keyshortcuts="/"
       onClick={onToggle}
@@ -257,6 +259,7 @@ export function AskPanel({
   open,
   covered,
   motion,
+  switcher,
   onOpenChange,
   transcribe,
 }: {
@@ -264,6 +267,7 @@ export function AskPanel({
   open: boolean;
   covered: boolean;
   motion: PanelMotion;
+  switcher: ReactNode;
   onOpenChange: SetPanelOpen;
   transcribe: TranscriptionActionMutation;
 }) {
@@ -323,6 +327,8 @@ export function AskPanel({
       <SidePanel
         label={t("askRecording")}
         title={t("title")}
+        switcher={switcher}
+        triggerId={askTriggerId}
         closeLabel={t("closeAsk")}
         open={open}
         covered={covered}

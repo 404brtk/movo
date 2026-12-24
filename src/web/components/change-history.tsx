@@ -1,6 +1,6 @@
 import i18n from "../i18n.ts";
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Undo02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -266,6 +266,8 @@ function HistoryVersions({
   );
 }
 
+export const historyTriggerId = "history-panel-trigger";
+
 export interface RevealedChange {
   revision: number;
   request: number;
@@ -302,6 +304,7 @@ function HistoryContent({
 export function ChangeHistory({
   open,
   motion,
+  switcher,
   onOpenChange,
   onSeek,
   revealed,
@@ -316,6 +319,7 @@ export function ChangeHistory({
   revealed: RevealedChange | null;
   open: boolean;
   motion: PanelMotion;
+  switcher: ReactNode;
   onOpenChange: SetPanelOpen;
 }) {
   const { t } = useTranslation("transcript");
@@ -323,6 +327,8 @@ export function ChangeHistory({
     <SidePanel
       label={t("history")}
       title={t("history")}
+      switcher={switcher}
+      triggerId={historyTriggerId}
       closeLabel={t("closeHistory")}
       open={open}
       motion={motion}

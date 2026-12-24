@@ -32,6 +32,7 @@ import { ChapterList, type ChapterContext } from "../components/chapter-list.tsx
 import { RecordingSummary } from "../components/recording-summary.tsx";
 import { formatBytes, formatDuration } from "../lib/format.ts";
 import { useMediaQuery } from "../lib/media-query.ts";
+import { SidePanelSwitch } from "../components/side-panel.tsx";
 import { useSidePanels } from "../lib/side-panels.ts";
 import { cn } from "../lib/utils.ts";
 import { searchParams } from "../lib/search-params.ts";
@@ -450,6 +451,12 @@ function MediaDetail() {
   const askShown = panels.askOpen && !panels.historyOpen;
   const split = useMediaQuery(panelOpen ? splitViewBesidePanel : splitView);
   const askButton = <AskButton open={askShown} onToggle={() => panels.setAskOpen(!askShown)} />;
+  const switcher = panels.historyAvailable ? (
+    <SidePanelSwitch
+      shown={panels.historyOpen ? "history" : "ask"}
+      onSwitch={(next) => (next === "ask" ? panels.setAskOpen(true) : panels.setHistoryOpen(true))}
+    />
+  ) : null;
   const item = media.data;
   if (media.isError && media.error instanceof ApiError && media.error.status === 404)
     return <NotFound description={t("unavailable")} />;
@@ -475,7 +482,9 @@ function MediaDetail() {
             history={{
               open: panels.historyOpen,
               motion: panels.historyMotion,
+              switcher,
               onOpenChange: panels.setHistoryOpen,
+              onAvailableChange: panels.setHistoryAvailable,
             }}
             startMs={startMs}
             moment={moment}
@@ -506,6 +515,7 @@ function MediaDetail() {
             open={panels.askOpen}
             covered={panels.askOpen && panels.historyOpen}
             motion={panels.askMotion}
+            switcher={switcher}
             onOpenChange={panels.setAskOpen}
             transcribe={transcribe}
           />

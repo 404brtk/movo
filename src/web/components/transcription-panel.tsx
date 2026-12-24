@@ -22,7 +22,12 @@ import {
   type TranscriptionActionMutation,
   useResultDescription,
 } from "../lib/transcription-actions.ts";
-import { ChangeHistory, type RevealedChange, type VersionResult } from "./change-history.tsx";
+import {
+  ChangeHistory,
+  historyTriggerId,
+  type RevealedChange,
+  type VersionResult,
+} from "./change-history.tsx";
 import { CorrectionStatusLine } from "./correction-status.tsx";
 import { ReplaceEditsDialog } from "./confirm-dialog.tsx";
 import { useFindAndReplace } from "./find-and-replace.tsx";
@@ -91,7 +96,9 @@ interface ShownVersion {
 export interface HistoryPanel {
   open: boolean;
   motion: PanelMotion;
+  switcher: ReactNode;
   onOpenChange: SetPanelOpen;
+  onAvailableChange: (available: boolean) => void;
 }
 
 const isEdited = ({ revision, resultRevision }: ShownVersion) => revision > resultRevision;
@@ -265,6 +272,7 @@ function TranscriptView({
                   <Button
                     variant="toggle"
                     size="sm"
+                    id={historyTriggerId}
                     aria-expanded={historyOpen}
                     className="max-sm:w-7 max-sm:px-0"
                     onClick={onHistoryToggle}
@@ -345,10 +353,10 @@ export function TranscriptionPanel({
   const historyAvailable = shown
     ? hasHistory(shown)
     : recordingLanguage.language !== null && !recordingLanguage.viewError;
-  const { open: historyOpen, onOpenChange: onHistoryOpenChange } = history;
+  const { open: historyOpen, onOpenChange: onHistoryOpenChange, onAvailableChange } = history;
   useEffect(() => {
-    if (historyOpen && !historyAvailable) onHistoryOpenChange(false);
-  }, [historyOpen, historyAvailable, onHistoryOpenChange]);
+    onAvailableChange(historyAvailable);
+  }, [historyAvailable, onAvailableChange]);
   const status = (
     <>
       <TranslationStatusLine />
@@ -479,6 +487,7 @@ export function TranscriptionPanel({
           revealed={revealed}
           open={historyOpen && historyAvailable}
           motion={history.motion}
+          switcher={history.switcher}
           onOpenChange={onHistoryOpenChange}
         />
       ) : null}

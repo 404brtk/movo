@@ -24,11 +24,14 @@ function storeAskOpen(open: boolean) {
   }
 }
 
+export type SidePanelName = "ask" | "history";
+
 interface SidePanels {
   askOpen: boolean;
   askMotion: PanelMotion;
   historyOpen: boolean;
   historyMotion: PanelMotion;
+  historyAvailable: boolean;
 }
 
 export function useSidePanels() {
@@ -37,10 +40,12 @@ export function useSidePanels() {
     askMotion: "none",
     historyOpen: false,
     historyMotion: "none",
+    historyAvailable: false,
   }));
   const setAskOpen = useCallback<SetPanelOpen>((open, how = "pointer") => {
     storeAskOpen(open);
     setPanels((current) => ({
+      ...current,
       askOpen: open,
       askMotion: how === "keyboard" || current.historyOpen ? "none" : "slide",
       historyOpen: false,
@@ -58,5 +63,12 @@ export function useSidePanels() {
           },
     );
   }, []);
-  return { ...panels, setAskOpen, setHistoryOpen };
+  const setHistoryAvailable = useCallback((available: boolean) => {
+    setPanels((current) => ({
+      ...current,
+      historyAvailable: available,
+      historyOpen: current.historyOpen && available,
+    }));
+  }, []);
+  return { ...panels, setAskOpen, setHistoryOpen, setHistoryAvailable };
 }

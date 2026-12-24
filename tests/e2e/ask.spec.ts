@@ -511,8 +511,9 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
   await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
   const ask = page.getByRole("complementary", { name: "Ask about this recording" });
   const history = page.getByRole("complementary", { name: "History" });
-  const askButton = page.getByRole("button", { name: "Ask", exact: true });
-  const historyButton = page.getByRole("button", { name: "History", exact: true });
+  const toolbar = page.getByRole("toolbar", { name: "Transcript", exact: true });
+  const askButton = toolbar.getByRole("button", { name: "Ask", exact: true });
+  const historyButton = toolbar.getByRole("button", { name: "History", exact: true });
   const composer = ask.getByRole("textbox", { name: "Ask about this recording…" });
   const transcript = page.getByRole("list", { name: "Timestamped passages" });
   const settledBox = async (locator: typeof ask) => {
@@ -560,6 +561,25 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
   await ask.getByRole("button", { name: "Close Ask" }).click();
   await expect(ask).toHaveCount(0);
   await expect(history).toHaveCount(0);
+
+  for (const width of [800, 480]) {
+    await page.setViewportSize({ width, height: 700 });
+    await historyButton.click();
+    const toAsk = history.getByRole("button", { name: "Ask", exact: true });
+    const toHistory = ask.getByRole("button", { name: "History", exact: true });
+    await toAsk.click();
+    await expect(history).toHaveCount(0);
+    await expect(toHistory).toBeVisible();
+    await composer.fill("Who presents");
+    await toHistory.click();
+    await expect(ask).toBeHidden();
+    await toAsk.click();
+    await expect(composer).toHaveValue("Who presents");
+    await expect(ask.getByRole("button", { name: "Ask", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(ask).toHaveCount(0);
+    await expect(askButton).toBeFocused();
+  }
 });
 
 test("keeps every audio control within reach beside the transcript and beside Ask", async ({
