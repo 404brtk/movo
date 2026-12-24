@@ -34,7 +34,7 @@ export interface McpServices {
 }
 
 const speakerList = (transcript: Transcript) => {
-  const speakers = transcriptSpeakers(transcript);
+  const speakers = transcriptSpeakers(transcript, "model");
   return speakers.ids.map((id) => ({ id, name: speakers.label(id) }));
 };
 

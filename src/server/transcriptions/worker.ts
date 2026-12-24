@@ -3,7 +3,8 @@ import { Schema } from "effect";
 import { TranscribeModel } from "transcribe-cpp";
 import { modelDevice } from "./device.ts";
 import { readEngineTranscript } from "./engine-result.ts";
-import { readPreparedAudio } from "./prepared-audio.ts";
+import { labelMicrophone } from "./microphone.ts";
+import { readPreparedAudio, readSoundLevels } from "./prepared-audio.ts";
 import { diarizeSpeakers, SpeakerDiarizer } from "./speaker-diarization.ts";
 import { assignSpeakers } from "./speakers.ts";
 
@@ -46,19 +47,25 @@ function speakerTurns(diarizer: SpeakerDiarizer, pcm: Buffer) {
 
 try {
   if (!process.connected) throw new Error("The transcription worker must be started by Movo.");
-  const [, , modelPath, audioPath, resultPath, speakerModel, ...unexpected] = process.argv;
-  if (!modelPath || !audioPath || !resultPath || unexpected.length > 0)
+  const [, , modelPath, audioPath, resultPath, speakerModel, microphonePath, ...unexpected] =
+    process.argv;
+  if (!modelPath || !audioPath || !resultPath || !speakerModel || unexpected.length > 0)
     throw new Error("Missing transcription worker arguments.");
-  const diarizer =
-    speakerModel === undefined
-      ? null
-      : Schema.decodeUnknownSync(Schema.fromJsonString(SpeakerDiarizer))(speakerModel);
+  const diarizer = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(SpeakerDiarizer)))(
+    speakerModel,
+  );
   console.log("MOVO_PHASE:loading");
   const { pcm, transcript } = await transcribe(modelPath, audioPath);
-  const result =
+  const identified =
     diarizer && transcript.words.length > 0
       ? assignSpeakers(transcript, await speakerTurns(diarizer, pcm))
       : transcript;
+  const result = microphonePath
+    ? labelMicrophone(identified, {
+        mix: await readSoundLevels(audioPath),
+        microphone: await readSoundLevels(microphonePath),
+      })
+    : identified;
   await writeFile(resultPath, JSON.stringify(result), { flag: "wx" });
 } catch (cause) {
   console.error(

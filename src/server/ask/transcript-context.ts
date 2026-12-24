@@ -11,7 +11,7 @@ export interface TranscriptContext {
 }
 
 export const unnamedSpeakersInstruction =
-  "Labels such as Speaker 1 stand for unnamed speakers. Translate the word into the language you write in and keep the number.";
+  'Labels such as Speaker 1 stand for unnamed speakers. Translate the word into the language you write in and keep the number. The one who "made this recording" is usually the user: call them by that role, not by number.';
 
 const transcriptData = (text: string) => text.replaceAll("<", "&lt;");
 
@@ -20,7 +20,7 @@ export function transcriptContext(
   revision: number,
   transcript: Transcript,
 ): TranscriptContext {
-  const passages = labeledPassages(transcript);
+  const passages = labeledPassages(transcript, "turn", "model");
   const escapedTitle = transcriptData(title);
   const language = transcript.language ? `, language ${transcriptData(transcript.language)}` : "";
   const lines = passages.map(({ passage, speaker, turnStart }) =>

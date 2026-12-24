@@ -144,9 +144,9 @@ function SearchBar({
               maxLength={maxSearchLength}
               autoComplete="off"
               placeholder={
-                filter.owner === undefined
+                filter.chosen === undefined
                   ? t("searchWords")
-                  : t("searchOwner", { owner: filter.owner })
+                  : t("searchPassages", { speakers: filter.label })
               }
               value={state.draft}
               className={fieldInputClassName}
@@ -205,7 +205,7 @@ function ReplaceBar({
           },
           notice: {
             title: t("replacedMatches", { count: state.changeCount }),
-            ...(filter.owner === undefined
+            ...(filter.chosen === undefined
               ? {}
               : { description: t("passagesBy", { names: filter.names }) }),
           },
@@ -228,7 +228,9 @@ function ReplaceBar({
               maxLength={maxReplaceCharacters}
               autoComplete="off"
               placeholder={
-                filter.owner === undefined ? t("find") : t("findOwner", { owner: filter.owner })
+                filter.chosen === undefined
+                  ? t("find")
+                  : t("findInPassages", { speakers: filter.label })
               }
               value={state.find}
               disabled={replace.pending}

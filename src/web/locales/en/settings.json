@@ -213,7 +213,7 @@
   "speakerLabels": "Speaker labels",
   "optional": "Optional",
   "off": "Off",
-  "labelsOff": "New transcripts don’t label speakers",
+  "labelsOff": "New transcripts don’t label speakers. Recordings with your microphone still separate you from others",
   "removeTerm": "Remove “{{term}}”",
   "addTerm": "Add to {{label}}",
   "addMenu": "Add…",

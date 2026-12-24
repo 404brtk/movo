@@ -14,6 +14,7 @@ import { openDatabase, type AppDatabase } from "../../../../src/server/db/databa
 import { createApp } from "../../../../src/server/http/app.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
+import { createModels } from "../../../../src/server/models/models.ts";
 import {
   createTranscriptions,
   type Transcriptions,
@@ -135,7 +136,12 @@ async function withCorrections(signal: AbortSignal, run: (harness: Harness) => P
           return reply(options);
         });
         const corrections = createCorrections(database, transcriptions, () => model);
-        const app = createApp(database, config, undefined, { tools, transcriptions, corrections });
+        const app = createApp(database, config, undefined, {
+          tools,
+          models: createModels({ database, cacheDirectory: join(directory, "hf-cache") }),
+          transcriptions,
+          corrections,
+        });
         yield* transcriptions.start();
         yield* corrections.start();
         yield* transcriptions.enqueue(media.id);

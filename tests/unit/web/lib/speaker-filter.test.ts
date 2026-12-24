@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import i18n from "../../../../src/web/i18n.ts";
 import type { TranscriptWord } from "../../../../src/shared/contracts/transcriptions.ts";
 import { transcriptPassages } from "../../../../src/shared/transcript-passages.ts";
 import {
@@ -75,5 +76,17 @@ describe("speaker filter", () => {
   it("names several speakers as a list", () => {
     expect(speakerNames(["Anna"])).toBe("Anna");
     expect(speakerNames(["Anna", "Speaker 2", "Speaker 3"])).toBe("Anna, Speaker 2, and Speaker 3");
+  });
+
+  it("joins the names in the interface language", async () => {
+    const previous = i18n.language;
+    try {
+      await i18n.changeLanguage("pl");
+      expect(speakerNames(["Ty", "Rozmówcy"])).toBe("Ty i Rozmówcy");
+      await i18n.changeLanguage("en");
+      expect(speakerNames(["You", "Others"])).toBe("You and Others");
+    } finally {
+      await i18n.changeLanguage(previous);
+    }
   });
 });

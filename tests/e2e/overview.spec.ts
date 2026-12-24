@@ -439,7 +439,7 @@ test("places chapter headings beside their passages inside a folded speaker", as
   await transcript.getByRole("button", { name: /^Speaker 1 · 2 passages/u }).click();
   await expect(transcript.getByRole("listitem")).toHaveText([
     /Opening$/u,
-    /^Hide Speaker 1/u,
+    /^Hide: Speaker 1/u,
     /Welcome to the planning meeting\./u,
     /Hiring budget$/u,
     /The hiring budget grows next year\./u,

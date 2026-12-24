@@ -34,6 +34,21 @@ it("lists every passage after the startMs a citation names, with each change of 
   expect(context.moments).toEqual([0, 5000, 9000]);
 });
 
+it("tells the model who made the recording without calling the model you", () => {
+  const words = [
+    ...timedWords(0, 900, "I will send it.").map((word) => ({ ...word, speaker: 1 })),
+    ...timedWords(5000, 5900, "Thank you.").map((word) => ({ ...word, speaker: 2 })),
+  ];
+  const call = { language: "en", words, self: 1, others: 2 };
+  expect(transcriptContext("Call", 1, call).lines).toEqual([
+    "[0] Speaker 1 (made this recording): I will send it.",
+    "[5000] Others (one or more people): Thank you.",
+  ]);
+  expect(
+    transcriptContext("Call", 1, { ...call, speakers: [{ id: 1, name: "Anna" }] }).lines[0],
+  ).toBe("[0] Anna: I will send it.");
+});
+
 it("leaves speakers and language out when the transcript has neither", () => {
   const context = transcriptContext("Note", 0, {
     language: null,

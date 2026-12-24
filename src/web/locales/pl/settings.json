@@ -213,7 +213,7 @@
   "speakerLabels": "Oznaczenia mówców",
   "optional": "Opcjonalne",
   "off": "Wyłączone",
-  "labelsOff": "W nowych transkrypcjach mówcy nie będą oznaczani",
+  "labelsOff": "W nowych transkrypcjach mówcy nie będą oznaczani. W nagraniach z mikrofonem Twoje wypowiedzi nadal będą oddzielone od wypowiedzi rozmówców",
   "removeTerm": "Usuń „{{term}}”",
   "addTerm": "Dodaj do pola „{{label}}”",
   "addMenu": "Dodaj…",

@@ -1099,7 +1099,7 @@ test("keeps the speaker filter and opens the cited turn on every choice of a mom
   await expect(page).toHaveURL(new RegExp(`startMs=${cited}`, "u"));
   await expect(page).toHaveURL(/[?&]speakers=/u);
   await expect(passage).toBeInViewport();
-  await transcript.getByRole("button", { name: /^Hide Speaker 2/u }).click();
+  await transcript.getByRole("button", { name: /^Hide: Speaker 2/u }).click();
   await expect(passage).toHaveCount(0);
 
   const entries = await page.evaluate(() => history.length);

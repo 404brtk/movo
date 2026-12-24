@@ -54,7 +54,7 @@
   "changingTranscript": "Changing the transcript…",
   "changeFailed": "The change couldn't be made",
   "namedSpeaker": "Named {{speaker}} “{{name}}”",
-  "removedSpeakerName": "Removed the name of {{speaker}}",
+  "removedSpeakerName": "Removed the name ({{speaker}})",
   "nothingMatched": "Nothing matched, so nothing changed",
   "unchanged": "Nothing changed",
   "startingAI": "Starting Correct with AI…",

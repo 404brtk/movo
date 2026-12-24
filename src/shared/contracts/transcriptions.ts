@@ -65,6 +65,8 @@ export const Transcript = Schema.Struct({
   language: Schema.NullOr(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))),
   words: Schema.Array(TranscriptWord).check(Schema.isMaxLength(maxTranscriptWords)),
   speakers: Schema.optionalKey(Schema.Array(TranscriptSpeaker)),
+  self: Schema.optionalKey(SpeakerId),
+  others: Schema.optionalKey(SpeakerId),
 }).check(
   Schema.makeFilter(
     (transcript) =>
