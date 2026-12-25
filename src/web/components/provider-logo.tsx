@@ -15,7 +15,7 @@ const providers: Record<ProviderKind, Logo> = {
   anthropic: { src: anthropic },
   gemini: { src: gemini, hasColor: true },
   openai: openaiLogo,
-  openrouter: { src: openrouter },
+  openrouter: { src: openrouter, hasColor: true },
 };
 const agents = {
   claude: { src: claude, hasColor: true },
