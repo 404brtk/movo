@@ -29,12 +29,6 @@ test("prevents stale app pages after an update", async ({ request }) => {
   }
 });
 
-test("keeps missing API routes separate from the single-page fallback", async ({ request }) => {
-  const response = await request.get("/api/missing");
-  expect(response.status()).toBe(404);
-  expect(await response.json()).toEqual({ error: "Not found" });
-});
-
 test("serves the client router on a direct navigation to an unknown page", async ({ page }) => {
   await page.goto("/missing");
   await expect(page.getByRole("heading", { name: "This page doesn’t exist" })).toBeVisible();

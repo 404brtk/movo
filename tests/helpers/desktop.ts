@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test";
 import { build } from "esbuild";
 
+const { outputFiles } = await build({
+  entryPoints: ["tests/helpers/desktop-bridge.ts"],
+  bundle: true,
+  write: false,
+});
+const bridgeScript = outputFiles.map((file) => file.text).join("\n");
+
 type Handler = (args: Record<string, unknown>) => unknown;
 
 export const rejection = (value: unknown) => ({ desktopRejection: value });
@@ -41,16 +48,9 @@ export async function desktop(
       throw new Error(`Unexpected desktop command: ${command}`);
     },
   );
-  const result = await build({
-    entryPoints: ["tests/helpers/desktop-bridge.ts"],
-    bundle: true,
-    write: false,
-  });
-  const script = result.outputFiles[0];
-  if (!script) throw new Error("Missing desktop test bridge");
   if (windowFrame)
     await page.addInitScript((frame) => Reflect.set(window, "movoWindowFrame", frame), windowFrame);
-  await page.addInitScript({ content: script.text });
+  await page.addInitScript({ content: bridgeScript });
   return {
     callsFor: (command: string) =>
       calls.filter((call) => call.command === command).map((call) => call.args),

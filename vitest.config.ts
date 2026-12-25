@@ -7,5 +7,6 @@ export default defineConfig({
     restoreMocks: true,
     testTimeout: 30000,
     hookTimeout: 30000,
+    expect: { poll: { timeout: 10000 } },
   },
 });

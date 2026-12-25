@@ -258,10 +258,9 @@ describe("media HTTP interface", () => {
     });
   });
 
-  it.each(["not-an-id", "00000000-0000-4000-8000-000000000000"])(
-    "returns JSON 404 for missing media %s",
-    async (id) => {
-      await withApp(async (app) => {
+  it("returns JSON 404 for missing media", async () => {
+    await withApp(async (app) => {
+      for (const id of ["not-an-id", "00000000-0000-4000-8000-000000000000"]) {
         for (const url of [`${base}/${id}`, `${base}/${id}/file`]) {
           const response = await app.request(url);
           expect(response.status).toBe(404);
@@ -270,25 +269,31 @@ describe("media HTTP interface", () => {
             error: "Media not found.",
           });
         }
-      });
-    },
-  );
+      }
+    });
+  });
 
-  it.each([
-    { name: "../outside.wav", size: undefined, status: 400 },
-    { name: "%invalid", size: undefined, status: 400 },
-    { name: "recording.wav", size: "0", status: 400 },
-    { name: "recording.wav", size: String(maxImportBytes + 1), status: 413 },
-  ])("rejects import name $name and size $size", async ({ name, size, status }) => {
+  it("rejects invalid import names and sizes", async () => {
     await withApp(async (app) => {
-      const headers: Record<string, string> = { "x-file-name": name };
-      if (size !== undefined) headers["content-length"] = size;
-      const response = await app.request(base, {
-        method: "POST",
-        headers,
-        body: new Uint8Array(wave),
-      });
-      expect(response.status).toBe(status);
+      for (const { headers, status } of [
+        { headers: { "x-file-name": "../outside.wav" }, status: 400 },
+        { headers: { "x-file-name": "%invalid" }, status: 400 },
+        { headers: { "x-file-name": "recording.wav", "content-length": "0" }, status: 400 },
+        {
+          headers: {
+            "x-file-name": "recording.wav",
+            "content-length": String(maxImportBytes + 1),
+          },
+          status: 413,
+        },
+      ]) {
+        const response = await app.request(base, {
+          method: "POST",
+          headers: new Headers(headers),
+          body: new Uint8Array(wave),
+        });
+        expect({ headers, status: response.status }).toEqual({ headers, status });
+      }
       expect(await (await app.request(base)).json()).toEqual({ items: [], transcribing: false });
     });
   });

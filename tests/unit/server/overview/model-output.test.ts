@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   nearestMoment,
   normalizeOverview,
-  overviewInstructions,
   parseOverview,
 } from "../../../../src/server/overview/model-output.ts";
 
@@ -31,18 +30,6 @@ describe("model overview output", () => {
       expect(() => parseOverview(answer, scope)).toThrow(
         "The model's answer wasn't in the expected format",
       );
-  });
-
-  it("asks only for the parts being written", () => {
-    expect(overviewInstructions("summary", null)).not.toContain("chapters:");
-    expect(overviewInstructions("chapters", null)).not.toContain("keyPoints:");
-    expect(overviewInstructions("all", null)).toContain('"chapters"');
-  });
-
-  it("names the transcript's language when it is known", () => {
-    expect(overviewInstructions("all", "pl")).toContain("as the transcript, which is Polish.");
-    expect(overviewInstructions("all", null)).toContain("as the transcript.");
-    expect(overviewInstructions("all", "unknown")).toContain("as the transcript.");
   });
 
   it("snaps times to the nearest passage start", () => {

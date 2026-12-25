@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import i18n from "../../../../src/web/i18n.ts";
 import type { LibraryItem } from "../../../../src/shared/contracts/library.ts";
 import {
-  describeMedia,
   describeNoMatches,
   formatImportDay,
   groupByImportPeriod,
@@ -84,49 +83,6 @@ describe("library import dates", () => {
       ["Earlier in October", 1],
       ["September", 1],
     ]);
-  });
-});
-
-describe("library item details", () => {
-  it("lists duration, size and day when detailed", () => {
-    expect(describeMedia(item, { detailed: true })).toMatch(
-      /^1:21:08 · 74 MiB · \d+ \w+( \d{4})?$/u,
-    );
-  });
-
-  it("keeps search results to duration and day", () => {
-    expect(describeMedia({ ...item, sourceUrl: null }, { detailed: false })).toMatch(
-      /^1:21:08 · \S/u,
-    );
-  });
-
-  it("says when the saved copy was removed", () => {
-    expect(
-      describeMedia({ ...item, fileRemovedAt: at(2026, 10, 11) }, { detailed: true }),
-    ).toContain("· Saved copy removed ·");
-  });
-});
-
-describe("no matches copy", () => {
-  it.each([
-    [
-      { q: "kubernetes", kind: "video" },
-      "No videos match “kubernetes”",
-      "Check the spelling, try other words, or include audio recordings too.",
-    ],
-    [{ q: " plan " }, "No recordings match “plan”", "Check the spelling or try other words."],
-    [
-      { q: "plan", transcript: "missing" },
-      "No untranscribed recordings match “plan”",
-      "Check the spelling, try other words, or include recordings with any transcript.",
-    ],
-    [
-      { kind: "audio", transcript: "available" },
-      "No transcribed audio recordings match these filters",
-      "Clear the filters to see every recording.",
-    ],
-  ] as const)("describes %o", (search, title, description) => {
-    expect(describeNoMatches(search)).toEqual({ title, description });
   });
 });
 

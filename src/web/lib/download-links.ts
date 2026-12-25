@@ -67,6 +67,22 @@ export function* downloadRequestBatches(request: DownloadRequest): Iterable<Down
   if (links.length > 0) yield { ...emptyRequest, links };
 }
 
+export async function sendDownloadRequest(
+  request: DownloadRequest,
+  send: (batch: DownloadRequest) => Promise<unknown>,
+) {
+  let added = 0;
+  try {
+    for (const batch of downloadRequestBatches(request)) {
+      await send(batch);
+      added += batch.links.length;
+    }
+  } catch (cause) {
+    if (added === 0) throw cause;
+    throw new PartialDownloadError(added, cause);
+  }
+}
+
 export function addLinks(rows: readonly LinkRow[], text: string, kind: SaveKind) {
   const inputs = text.split(/\s+/u).filter(Boolean);
   const rowKeys = new Set(rows.map((row) => row.key));

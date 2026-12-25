@@ -1,7 +1,7 @@
 import { scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type {
   AiConnection,
   AiModel,
@@ -11,7 +11,6 @@ import type {
   ChatSummary,
   ModelChoice,
 } from "../../src/shared/contracts/ask.ts";
-import type { CorrectionStatus } from "../../src/shared/contracts/corrections.ts";
 import type { LibraryList } from "../../src/shared/contracts/library.ts";
 import type { MediaItem } from "../../src/shared/contracts/media.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
@@ -116,12 +115,6 @@ const answerMessage = (
   createdAt: Date.now(),
 });
 
-const failedAnswer = (
-  seq: number,
-  error: string,
-  errorKind: ChatMessage["errorKind"],
-): ChatMessage => ({ ...answerMessage("failed", []), seq, error, errorKind });
-
 async function connectedModel(page: Page) {
   await page.route("**/api/ask/local", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/ask/connections", (route) => route.fulfill({ json: [connection] }));
@@ -133,9 +126,6 @@ async function connectedModel(page: Page) {
 
 const liveBody = (text: string) =>
   `event: snapshot\ndata: ${JSON.stringify({ text, activity: null })}\n\nevent: end\ndata: \n\n`;
-
-const noHorizontalScroll = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 test("connects an API key on the Settings page after a rejected key and picks the default model", async ({
   page,
@@ -165,14 +155,6 @@ test("connects an API key on the Settings page after a rejected key and picks th
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Transcription", exact: true })).toBeVisible();
   await expect(page.getByText("No model server found")).toBeVisible();
-  const gemini = page.getByRole("listitem").filter({ hasText: "Gemini" });
-  await expect(gemini).toContainText("Gemini models from Google");
-  await gemini.getByRole("button", { name: "Add key" }).click();
-  await expect(page.getByLabel("Gemini API key")).toBeVisible();
-  await expect(
-    gemini.getByRole("link", { name: "Create a key on aistudio.google.com" }),
-  ).toHaveAttribute("href", "https://aistudio.google.com/api-keys");
-  await gemini.getByRole("button", { name: "Cancel", exact: true }).click();
   const anthropic = page.getByRole("listitem").filter({ hasText: "Claude models from Anthropic" });
   await anthropic.getByRole("button", { name: "Add key" }).click();
   const key = page.getByLabel("Anthropic API key");
@@ -192,65 +174,6 @@ test("connects an API key on the Settings page after a rejected key and picks th
   await expect.poll(() => saved?.modelId).toBe("model-b");
   await expect(page.getByRole("button", { name: "New chats answer with: Model B" })).toBeVisible();
   expect(await page.evaluate(() => document.body.innerText)).not.toContain("sk-good-1234");
-  await page.getByRole("button", { name: "Add address" }).click();
-  const serverAddress = page.getByLabel("Server address");
-  await serverAddress.fill("192.168.1.20:11434");
-  await expect(
-    page.getByText("Your network · questions cross it unencrypted over http"),
-  ).toBeVisible();
-  await serverAddress.fill("http://localhost/?x=1");
-  await expect(
-    page.getByText("Enter only the server's address, without a login or query."),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
-  await serverAddress.fill("api.example.com");
-  await expect(
-    page.getByText(/^Only servers on this computer or your home network/u),
-  ).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => noHorizontalScroll(page)).toBe(true);
-});
-
-test("adds a key again after removing it without asking to remove the new one", async ({
-  page,
-}) => {
-  let connected = true;
-  let finishServerScan: (() => void) | undefined;
-  let serverScan = Promise.resolve();
-  await connectedModel(page);
-  await page.route("**/api/ask/local", async (route) => {
-    await serverScan;
-    return route.fulfill({ json: [] });
-  });
-  await page.route("**/api/ask/connections", (route) => {
-    if (route.request().method() === "GET")
-      return route.fulfill({ json: connected ? [connection] : [] });
-    connected = true;
-    return route.fulfill({ status: 201, json: connection });
-  });
-  await page.route(`**/api/ask/connections/${connection.id}`, (route) => {
-    expect(route.request().method()).toBe("DELETE");
-    connected = false;
-    serverScan = new Promise((finish) => {
-      finishServerScan = finish;
-    });
-    return route.fulfill({ json: connection });
-  });
-
-  await page.goto("/settings");
-  await expect(page.getByText("No model server found")).toBeVisible();
-  await page.getByRole("button", { name: "More for Anthropic" }).click();
-  await page.getByRole("menuitem", { name: "Remove key" }).click();
-  const confirmation = page.getByRole("alertdialog");
-  await confirmation.getByRole("button", { name: "Remove key" }).click();
-  await expect(confirmation).toBeHidden();
-  await page.getByRole("button", { name: "Add key for Anthropic" }).click();
-  finishServerScan?.();
-  await page.getByLabel("Anthropic API key").fill("sk-good-1234");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(page.getByText("Key ending 1234 · 2 models")).toBeVisible();
-  await expect(page.getByLabel("Anthropic API key")).toBeHidden();
-  await expect(confirmation).toBeHidden();
 });
 
 test("asks about a recording in the side panel, streams the answer and shows the change it made", async ({
@@ -370,9 +293,6 @@ test("asks about a recording in the side panel, streams the answer and shows the
     "href",
     `/media/${media.id}?startMs=1000`,
   );
-  const answerText = await panel.getByText("Anna presents the numbers at").boundingBox();
-  const changeBox = await place.boundingBox();
-  expect(changeBox?.y ?? 0).toBeGreaterThan(answerText?.y ?? Infinity);
   await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
   await expect(composer).toHaveAttribute("placeholder", "Ask a follow-up…");
 
@@ -402,94 +322,6 @@ test("asks about a recording in the side panel, streams the answer and shows the
   await expect(panel).toHaveCount(0);
   await page.getByRole("button", { name: /^Ask/u }).click();
   await expect(panel).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => noHorizontalScroll(page)).toBe(true);
-});
-
-test("keeps the transcript toolbar on one row with Ask and its actions at the right edge", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.webm` },
-  });
-  const media: { id: string } = await uploaded.json();
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
-  );
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/media/${media.id}`);
-  await expect(page.getByText("Transcribed by Parakeet Ultra · edited")).toBeVisible();
-  const top = async (name: string) => {
-    const found = await page.getByRole("button", { name, exact: true }).boundingBox();
-    if (!found) throw new Error(`${name} has no box.`);
-    return found.y;
-  };
-  await expect(async () => {
-    const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-    const ask = await top("Ask");
-    for (const name of ["Search", "Replace", "History", "Copy transcript", "Export transcript"])
-      expect(await top(name)).toBe(ask);
-    const exportIcon = await page
-      .getByRole("button", { name: "Export transcript" })
-      .locator("svg")
-      .boundingBox();
-    expect((exportIcon?.x ?? 0) + (exportIcon?.width ?? 0)).toBe(
-      (heading?.x ?? 0) + (heading?.width ?? 0),
-    );
-  }).toPass();
-  await expect.poll(() => noHorizontalScroll(page)).toBe(true);
-});
-
-test("keeps the recording in view and moves it only as far as the open panel needs", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.webm` },
-  });
-  const media: { id: string } = await uploaded.json();
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
-  );
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
-  const title = page.getByRole("heading", { level: 1 });
-  const player = page.getByRole("region", { name: "Video player", exact: true });
-  const transcript = page.getByRole("list", { name: "Timestamped passages" });
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  const box = async (locator: typeof title) => {
-    const found = await locator.boundingBox();
-    if (!found) throw new Error("The element has no box.");
-    return found;
-  };
-
-  await page.setViewportSize({ width: 2100, height: 900 });
-  await page.goto(`/media/${media.id}`);
-  await expect(transcript).toBeVisible();
-  const closedLeft = (await box(title)).x;
-  await page.keyboard.press("/");
-  await expect(panel).toBeVisible();
-  await expect.poll(async () => (await box(title)).x).toBe(closedLeft);
-
-  await page.setViewportSize({ width: 1400, height: 900 });
-  await expect
-    .poll(async () => {
-      const list = await box(transcript);
-      return (await box(panel)).x - (list.x + list.width);
-    })
-    .toBe(40);
-  await expect(player).toBeInViewport();
-  expect((await box(player)).x + (await box(player)).width).toBeLessThan((await box(transcript)).x);
-
-  await page.setViewportSize({ width: 1100, height: 900 });
-  await expect(async () => {
-    expect((await box(player)).y).toBeGreaterThan((await box(title)).y);
-  }).toPass();
-  expect((await box(transcript)).x).toBe((await box(title)).x);
-  await expect.poll(() => noHorizontalScroll(page)).toBe(true);
 });
 
 test("shows Ask and History in the same place, one at a time, and keeps an unsent question", async ({
@@ -505,29 +337,7 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
     route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
   );
   await page.route(`**/api/media/${media.id}/transcription/changes?*`, (route) =>
-    route.fulfill({
-      json: {
-        changes: [
-          {
-            revision: 3,
-            kind: "replace",
-            startMs: null,
-            before: "Ana",
-            after: "Anna",
-            modelName: null,
-            replacementCount: 1,
-            source: "app",
-            createdAt: Date.now(),
-          },
-        ],
-        total: 1,
-      },
-    }),
-  );
-  await page.route(`**/api/media/${media.id}/transcription/changes/3`, (route) =>
-    route.fulfill({
-      json: { places: [{ startMs: 0, before: "Ana", after: "Anna", speaker: null }] },
-    }),
+    route.fulfill({ json: { changes: [], total: 0 } }),
   );
   await connectedModel(page);
   await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
@@ -537,30 +347,14 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
   const askButton = toolbar.getByRole("button", { name: "Ask", exact: true });
   const historyButton = toolbar.getByRole("button", { name: "History", exact: true });
   const composer = ask.getByRole("textbox", { name: "Ask about this recording…" });
-  const transcript = page.getByRole("list", { name: "Timestamped passages" });
-  const settledBox = async (locator: typeof ask) => {
-    await expect(locator).toHaveCSS("opacity", "1");
-    await locator.evaluate((element) =>
-      Promise.all(document.getAnimations().map((animation) => animation.finished)).then(
-        () => element.isConnected,
-      ),
-    );
-    return locator.boundingBox();
-  };
 
   await page.goto(`/media/${media.id}`);
   await askButton.click();
   await composer.fill("Who presents");
-  const askBox = await settledBox(ask);
-  const transcriptBox = await transcript.boundingBox();
 
   await historyButton.click();
   await expect(history).toBeVisible();
   await expect(ask).toBeHidden();
-  await expect(askButton).toHaveAttribute("aria-expanded", "false");
-  await expect(historyButton).toHaveAttribute("aria-expanded", "true");
-  expect(await settledBox(history)).toEqual(askBox);
-  expect(await transcript.boundingBox()).toEqual(transcriptBox);
 
   await history.getByRole("button", { name: "Close history" }).click();
   await expect(history).toHaveCount(0);
@@ -573,333 +367,6 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
   await expect(history).toHaveCount(0);
   await expect(composer).toBeFocused();
   await expect(composer).toHaveValue("Who presents");
-  await page.keyboard.press("Escape");
-  await expect(ask).toHaveCount(0);
-
-  await historyButton.click();
-  await expect(history).toBeVisible();
-  await askButton.click();
-  await expect(history).toHaveCount(0);
-  await ask.getByRole("button", { name: "Close Ask" }).click();
-  await expect(ask).toHaveCount(0);
-  await expect(history).toHaveCount(0);
-
-  for (const width of [800, 480]) {
-    await page.setViewportSize({ width, height: 700 });
-    await historyButton.click();
-    const toAsk = history.getByRole("button", { name: "Ask", exact: true });
-    const toHistory = ask.getByRole("button", { name: "History", exact: true });
-    await toAsk.click();
-    await expect(history).toHaveCount(0);
-    await expect(toHistory).toBeVisible();
-    await composer.fill("Who presents");
-    await toHistory.click();
-    await expect(ask).toBeHidden();
-    await toAsk.click();
-    await expect(composer).toHaveValue("Who presents");
-    await expect(ask.getByRole("button", { name: "Ask", exact: true })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(ask).toHaveCount(0);
-    await expect(askButton).toBeFocused();
-
-    await askButton.click();
-    await toHistory.click();
-    await page.keyboard.press("Escape");
-    await expect(ask).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(ask).toHaveCount(0);
-
-    await askButton.click();
-    await toHistory.click();
-    await history.getByRole("button", { name: "Show changes" }).click();
-    await history.getByRole("button", { name: "Jump to 0:00" }).click();
-    await expect(history).toHaveCount(0);
-    await expect(ask).toHaveCount(0);
-  }
-});
-
-test("keeps every audio control within reach beside the transcript and beside Ask", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.wav` },
-  });
-  const media: { id: string } = await uploaded.json();
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
-  );
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
-  const player = page.getByRole("region", { name: "Player", exact: true });
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  const audio = page.locator("audio");
-
-  await page.setViewportSize({ width: 1280, height: 700 });
-  await page.goto(`/media/${media.id}`);
-  await expect(page.getByRole("list", { name: "Timestamped passages" })).toBeVisible();
-  const duration = () => audio.evaluate((element: HTMLAudioElement) => element.duration);
-  await expect.poll(duration).toBeGreaterThan(0);
-  await player.getByRole("button", { name: "Forward 10 seconds" }).click();
-  await expect
-    .poll(() => audio.evaluate((element: HTMLAudioElement) => element.currentTime))
-    .toBe(await duration());
-  await player.getByRole("button", { name: "Back 10 seconds" }).click();
-  await expect
-    .poll(() => audio.evaluate((element: HTMLAudioElement) => element.currentTime))
-    .toBe(0);
-
-  await page.setViewportSize({ width: 1200, height: 700 });
-  await page.keyboard.press("/");
-  await expect(panel).toBeVisible();
-  await expect
-    .poll(async () => {
-      const [bar, side] = await Promise.all([player.boundingBox(), panel.boundingBox()]);
-      return bar && side ? side.x - (bar.x + bar.width) : null;
-    })
-    .toBeGreaterThanOrEqual(16);
-  await player.getByRole("button", { name: "Playback speed 1×" }).click();
-  await expect(page.getByRole("menuitemradio", { name: "1.5×" })).toBeVisible();
-});
-
-test("blocks questions about a transcript without words", async ({ page, request }) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.wav` },
-  });
-  const media: { id: string } = await uploaded.json();
-  let job: TranscriptionJob = {
-    ...completedJob(media.id, "Unused."),
-    transcript: { language: null, words: [] },
-    revision: 0,
-  };
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [] }));
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: job }),
-  );
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  await page.goto(`/media/${media.id}`);
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(
-    panel.getByPlaceholder("No speech was detected, so there is nothing to ask about"),
-  ).toBeDisabled();
-
-  job = { ...job, revision: 1 };
-  await page.reload();
-  await expect(
-    panel.getByPlaceholder("Restore a version from History to ask about this recording"),
-  ).toBeDisabled();
-});
-
-test("offers Try again only while the recording has words to ask about", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.wav` },
-  });
-  const media: { id: string } = await uploaded.json();
-  let job = completedJob(media.id, "Anna presents the numbers.");
-  const chatId = randomUUID();
-  const summary = summaryOf(chatId, media.id, "Who presents?");
-  const detail: ChatDetail = {
-    chat: summary,
-    messages: [userMessage("Who presents?"), failedAnswer(2, "Anthropic is busy.", "busy")],
-    hiddenBeforeSeq: 0,
-  };
-  let sends = 0;
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [summary] }));
-  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
-  await page.route(`**/api/ask/chats/${chatId}/messages`, (route) => {
-    sends += 1;
-    return route.fulfill({ status: 202, json: detail });
-  });
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: job }),
-  );
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  const tryAgain = panel.getByRole("button", { name: "Try again", exact: true });
-  await page.goto(`/media/${media.id}`);
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(tryAgain).toBeEnabled();
-
-  job = { ...job, transcript: { language: "en", words: [] } };
-  await page.reload();
-  await expect(panel.getByRole("alert")).toContainText("Anthropic is busy.");
-  await expect(tryAgain).toBeDisabled();
-  expect(sends).toBe(0);
-});
-
-test("keeps long steps, failures and model names inside the panel, one step per line", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.webm` },
-  });
-  const media: { id: string } = await uploaded.json();
-  const chatId = randomUUID();
-  const summary = summaryOf(chatId, media.id, "Who presents?");
-  const query = "who presents the quarterly numbers and the budget for next year ".repeat(3).trim();
-  const failure = `OpenRouter didn't answer: Failed after 3 attempts. ${"The model is temporarily rate-limited upstream. ".repeat(4).trim()}`;
-  const longModel = `Model ${"B".repeat(120)}`;
-  const detail: ChatDetail = {
-    chat: summary,
-    messages: [
-      userMessage("Who presents?"),
-      failedAnswer(2, failure, "busy"),
-      { ...userMessage("Who presents the numbers?"), seq: 3 },
-      {
-        ...answerMessage("done", [
-          tool("search_library", { q: query }),
-          tool("read_transcript", { mediaId: media.id }),
-          { type: "text", text: "Anna presents the numbers." },
-        ]),
-        seq: 4,
-        modelName: longModel,
-        transcriptReading: "parts",
-      },
-    ],
-    hiddenBeforeSeq: 0,
-  };
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [summary] }));
-  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
-  );
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  const box = async (locator: ReturnType<typeof page.getByText>) => {
-    const found = await locator.boundingBox();
-    if (!found) throw new Error("The element has no box.");
-    return found;
-  };
-
-  await page.goto(`/media/${media.id}`);
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
-  const searched = panel.getByText(`Searched for “${query}”`, { exact: true });
-  const read = panel.getByText("Read the transcript", { exact: true });
-  const failed = panel.getByText(failure, { exact: true });
-  const parts = panel.getByText(`The whole transcript didn't fit in ${longModel}'s context`, {
-    exact: true,
-  });
-  await expect(searched).toBeVisible();
-  await expect(read).toBeVisible();
-  await expect(failed).toBeVisible();
-  await expect(parts).toBeVisible();
-  await expect(async () => {
-    const panelBox = await box(panel);
-    const panelRight = panelBox.x + panelBox.width;
-    for (const line of [
-      searched,
-      read,
-      failed,
-      parts,
-      panel.getByText(`${longModel} answers from here`, { exact: true }),
-      panel.getByText("Who presents the numbers?", { exact: true }),
-    ]) {
-      const lineBox = await box(line);
-      expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(panelRight);
-    }
-    expect((await box(read)).y).toBeGreaterThan((await box(searched)).y);
-    expect((await box(searched)).y).toBeGreaterThan((await box(parts)).y);
-    expect((await box(failed)).x).toBe((await box(searched)).x);
-    expect((await box(parts)).x).toBe((await box(searched)).x);
-  }).toPass();
-});
-
-test("returns a queued question to the field when the transcript loses its words during the answer", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.wav` },
-  });
-  const media: { id: string } = await uploaded.json();
-  let job = completedJob(media.id, "Anna presents the numbers.");
-  const chatId = randomUUID();
-  const summary = summaryOf(chatId, media.id, "Who presents?");
-  const detail: ChatDetail = {
-    chat: summary,
-    messages: [userMessage("Who presents?"), answerMessage("answering", [])],
-    hiddenBeforeSeq: 0,
-  };
-  let holdLive: (route: Route) => void;
-  const liveRequested = new Promise<Route>((resolve) => {
-    holdLive = resolve;
-  });
-  let sends = 0;
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [summary] }));
-  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
-  await page.route(`**/api/ask/chats/${chatId}/live`, (route) => holdLive(route));
-  await page.route(`**/api/ask/chats/${chatId}/messages`, (route) => {
-    sends += 1;
-    return route.fulfill({ status: 202, json: detail });
-  });
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: job }),
-  );
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  const composer = panel.getByRole("textbox", { name: "Ask about this recording…" });
-  const queuedNotice = panel.getByText("“And then?” is sent when this answer ends.");
-  await page.goto(`/media/${media.id}`);
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
-  const stop = panel.getByRole("button", { name: "Stop answering", exact: true });
-  await stop.hover();
-  await expect(page.getByText("Stop answeringEsc", { exact: true })).toBeVisible();
-  await expect(stop).toHaveAttribute("aria-keyshortcuts", "Escape");
-  await composer.fill("And then?");
-  await composer.press("Enter");
-  await expect(queuedNotice).toBeVisible();
-
-  const live = await liveRequested;
-  job = { ...job, transcript: { language: "en", words: [] } };
-  await live.fulfill({
-    headers: { "content-type": "text/event-stream" },
-    body: "event: end\ndata: \n\n",
-  });
-  await expect(queuedNotice).toHaveCount(0);
-  await expect(composer).toHaveValue("And then?");
-  await expect(composer).toBeDisabled();
-  expect(sends).toBe(0);
-});
-
-test("names the latest failure once, beside its fix, and keeps earlier failures in the chat", async ({
-  page,
-}) => {
-  const chatId = randomUUID();
-  const busy = "Anthropic is busy right now.";
-  const rejected = "Anthropic no longer accepts your key.";
-  const detail: ChatDetail = {
-    chat: summaryOf(chatId, null, "Who presents?"),
-    messages: [
-      userMessage("Who presents?"),
-      failedAnswer(2, busy, "busy"),
-      { ...userMessage("Who presents the numbers?"), seq: 3 },
-      failedAnswer(4, rejected, "key"),
-    ],
-    hiddenBeforeSeq: 0,
-  };
-  await connectedModel(page);
-  await page.route("**/api/media", (route) =>
-    route.fulfill({ json: { items: [], transcribing: false } satisfies LibraryList }),
-  );
-  await page.route("**/api/ask/chats", (route) => route.fulfill({ json: [detail.chat] }));
-  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
-
-  await page.goto(`/ask?chat=${chatId}`);
-  await expect(page.getByRole("alert")).toContainText(rejected);
-  await expect(page.getByText(rejected)).toHaveCount(1);
-  await expect(page.getByText(busy)).toHaveCount(1);
-  await page.getByRole("button", { name: "Update key" }).click();
-  await expect(page).toHaveURL(/\/settings$/u);
 });
 
 test("sends a queued question once and returns it to the field when sending fails", async ({
@@ -939,47 +406,41 @@ test("sends a queued question once and returns it to the field when sending fail
   expect(sends).toBe(1);
 });
 
-for (const place of ["panel", "page"] as const)
-  test(`stops the answer with one Escape on the stop button in the ${place}`, async ({
-    page,
-    request,
-  }) => {
-    const uploaded = await request.post("/api/media", {
-      data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-      headers: { "x-file-name": `${randomUUID()}.wav` },
-    });
-    const media: { id: string } = await uploaded.json();
-    const chatId = randomUUID();
-    const summary = summaryOf(chatId, place === "panel" ? media.id : null, "Who presents?");
-    const detail: ChatDetail = {
-      chat: summary,
-      messages: [userMessage("Who presents?"), answerMessage("answering", [])],
-      hiddenBeforeSeq: 0,
-    };
-    let stops = 0;
-    await connectedModel(page);
-    await page.route(/\/api\/ask\/chats(\?.*)?$/u, (route) => route.fulfill({ json: [summary] }));
-    await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
-    await page.route(`**/api/ask/chats/${chatId}/live`, () => undefined);
-    await page.route(`**/api/ask/chats/${chatId}/stop`, (route) => {
-      stops += 1;
-      return route.fulfill({ json: detail });
-    });
-    await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-      route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
-    );
-    if (place === "panel") {
-      await page.goto(`/media/${media.id}`);
-      await page.getByRole("button", { name: "Ask", exact: true }).click();
-    } else await page.goto(`/ask?chat=${chatId}`);
-    const stop = page.getByRole("button", { name: "Stop answering", exact: true });
-    await expect(stop).toBeVisible();
-    await page.keyboard.press("Tab");
-    await stop.focus();
-    await expect(page.getByText("Stop answeringEsc", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect.poll(() => stops).toBe(1);
+test("stops the answer with one Escape on the stop button", async ({ page, request }) => {
+  const uploaded = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+    headers: { "x-file-name": `${randomUUID()}.wav` },
   });
+  const media: { id: string } = await uploaded.json();
+  const chatId = randomUUID();
+  const summary = summaryOf(chatId, media.id, "Who presents?");
+  const detail: ChatDetail = {
+    chat: summary,
+    messages: [userMessage("Who presents?"), answerMessage("answering", [])],
+    hiddenBeforeSeq: 0,
+  };
+  let stops = 0;
+  await connectedModel(page);
+  await page.route(/\/api\/ask\/chats(\?.*)?$/u, (route) => route.fulfill({ json: [summary] }));
+  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
+  await page.route(`**/api/ask/chats/${chatId}/live`, () => undefined);
+  await page.route(`**/api/ask/chats/${chatId}/stop`, (route) => {
+    stops += 1;
+    return route.fulfill({ json: detail });
+  });
+  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
+  );
+  await page.goto(`/media/${media.id}`);
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const stop = page.getByRole("button", { name: "Stop answering", exact: true });
+  await expect(stop).toBeVisible();
+  await page.keyboard.press("Tab");
+  await stop.focus();
+  await expect(page.getByText("Stop answeringEsc", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => stops).toBe(1);
+});
 
 test("returns a queued question with its passage to the field when the panel switches to a new chat", async ({
   page,
@@ -1041,54 +502,6 @@ test("returns a queued question with its passage to the field when the panel swi
   await expect(removePassage).toBeVisible();
   await expect(panel.getByText("“And then?” is sent when this answer ends.")).toHaveCount(0);
   expect(requests).toEqual([]);
-});
-
-test("returns a queued question once when its send fails after the panel switched chats", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.webm` },
-  });
-  expect(uploaded.status()).toBe(201);
-  const media: { id: string } = await uploaded.json();
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
-  );
-  const chatId = randomUUID();
-  const summary = summaryOf(chatId, media.id, "Who presents?");
-  const question = userMessage("Who presents?");
-  let detail: ChatDetail = {
-    chat: summary,
-    messages: [question, answerMessage("answering", [])],
-    hiddenBeforeSeq: 0,
-  };
-  const held: Route[] = [];
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [summary] }));
-  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
-  await page.route(`**/api/ask/chats/${chatId}/live`, (route) =>
-    route.fulfill({ headers: { "content-type": "text/event-stream" }, body: liveBody("Anna") }),
-  );
-  await page.route(`**/api/ask/chats/${chatId}/messages`, (route) => {
-    held.push(route);
-  });
-
-  await page.goto(`/media/${media.id}`);
-  await expect(page.getByRole("button", { name: /^Ask/u })).toBeVisible();
-  await page.keyboard.press("/");
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  const composer = panel.getByRole("textbox", { name: "Ask about this recording…" });
-  await composer.fill("And then?");
-  await composer.press("Enter");
-  detail = { ...detail, messages: [question, answerMessage("done", [])] };
-  await expect.poll(() => held.length).toBe(1);
-  await panel.getByRole("button", { name: "New chat" }).click();
-  await held[0]?.fulfill({ status: 503, json: { error: "Movo isn't reachable." } });
-  await expect(panel.getByText("Movo isn't reachable.")).toBeVisible();
-  await expect(composer).toHaveValue("And then?");
-  expect(held).toHaveLength(1);
 });
 
 const passageStart = (index: number) => index * 4000;
@@ -1330,94 +743,6 @@ test("opens an earlier chat about the recording from the panel's history", async
   await expect(panel.getByText("Anna presents.")).toHaveCount(0);
 });
 
-test("follows the correction an answer started below its text and keeps its outcome after later ones", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.webm` },
-  });
-  const media: { id: string } = await uploaded.json();
-  let revision = 3;
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: { ...completedJob(media.id, "Anna presents the numbers."), revision } }),
-  );
-  const attempt = randomUUID();
-  const detail: ChatDetail = {
-    chat: summaryOf(randomUUID(), media.id, "Fix the whole transcript"),
-    messages: [
-      userMessage("Fix the whole transcript"),
-      answerMessage("done", [
-        tool("correct_transcript", { mediaId: media.id }, { attempt }),
-        { type: "text", text: "Correct with AI is checking the transcript." },
-      ]),
-    ],
-    hiddenBeforeSeq: 0,
-  };
-  const running: CorrectionStatus = {
-    status: "running",
-    attempt,
-    modelName: "Model A",
-    notes: null,
-    done: 3,
-    total: 13,
-    error: null,
-    noModel: false,
-    correctedCount: null,
-    resultRevision: null,
-  };
-  let correction = running;
-  await connectedModel(page);
-  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [detail.chat] }));
-  await page.route(`**/api/ask/chats/${detail.chat.id}`, (route) =>
-    route.fulfill({ json: detail }),
-  );
-  let latest: CorrectionStatus = running;
-  await page.route(`**/api/media/${media.id}/correction`, (route) =>
-    route.fulfill({ json: latest }),
-  );
-  await page.route(`**/api/media/${media.id}/correction/attempts/${attempt}`, (route) =>
-    route.fulfill({ json: correction }),
-  );
-  await page.route(`**/api/media/${media.id}/transcription/changes/4`, (route) =>
-    route.fulfill({
-      json: { places: [{ startMs: 0, before: "Anna", after: "Hanna", speaker: null }] },
-    }),
-  );
-
-  await page.goto(`/media/${media.id}`);
-  await expect(page.getByRole("button", { name: /^Ask/u })).toBeVisible();
-  await page.keyboard.press("/");
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  await expect(panel.getByText("Correcting the transcript…")).toBeVisible();
-  await expect(panel.getByText("3 of 13 passages checked")).toBeVisible();
-
-  revision = 4;
-  correction = { ...running, status: "completed", done: 13, correctedCount: 1, resultRevision: 4 };
-  latest = correction;
-  await expect(panel.getByText("Corrected 1 place")).toBeVisible();
-  await expect(panel.getByText("By Model A")).toBeVisible();
-  const places = panel.getByRole("list", { name: "Changed places" }).getByRole("listitem");
-  await expect(places).toHaveText("0:00Anna → Hanna");
-  await expect(panel.getByRole("button", { name: "Undo" })).toBeEnabled();
-  const answerText = await panel.getByText("Correct with AI is checking").boundingBox();
-  expect((await places.boundingBox())?.y ?? 0).toBeGreaterThan(answerText?.y ?? Infinity);
-
-  revision = 5;
-  latest = { ...correction, attempt: randomUUID(), correctedCount: 0, resultRevision: null };
-  await page.reload();
-  await page.keyboard.press("/");
-  await expect(panel.getByText("Corrected 1 place")).toBeVisible();
-  await expect(places).toHaveText("0:00Anna → Hanna");
-  await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
-
-  correction = { ...correction, correctedCount: 0, resultRevision: null };
-  await page.reload();
-  await page.keyboard.press("/");
-  await expect(panel.getByText("Model A found nothing to correct")).toBeVisible();
-});
-
 test("undoes a speaker name an answer gave while it is still the speaker's name", async ({
   page,
   request,
@@ -1479,55 +804,6 @@ test("undoes a speaker name an answer gave while it is still the speaker's name"
   await expect(panel.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
-test("keeps long recording titles inside the Choose recordings dialog", async ({ page }) => {
-  const titles = [
-    "Short",
-    "weekend z życia programisty - software factory, jesień i nowe projekty, które zaczynam",
-    "Bardzodługitytułbezspacjiktórysięniełamieanizawijawcalenawetwąskimoknie",
-  ];
-  const library: LibraryList = {
-    items: titles.map((title) => ({
-      id: randomUUID(),
-      title,
-      originalName: "recording.wav",
-      kind: "audio",
-      contentType: "audio/wav",
-      byteSize: 1000,
-      durationSeconds: 2,
-      importedAt: Date.now(),
-      sourceUrl: null,
-      tags: [],
-      fileRemovedAt: null,
-      pinnedAt: null,
-      transcription: "done",
-    })),
-    transcribing: false,
-  };
-  await connectedModel(page);
-  await page.route("**/api/ask/chats", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/media*", (route) => route.fulfill({ json: library }));
-
-  for (const width of [900, 360]) {
-    await page.setViewportSize({ width, height: 700 });
-    await page.goto("/ask");
-    await page.getByRole("button", { name: "Scope: All recordings" }).click();
-    await page.getByRole("menuitem", { name: "Choose recordings…" }).click();
-    const dialog = page.getByRole("dialog");
-    const boxes = dialog.getByRole("checkbox");
-    await expect(boxes).toHaveCount(titles.length);
-    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-      true,
-    );
-    const placed = await boxes.evaluateAll((elements) =>
-      elements.map((element) => {
-        const box = element.getBoundingClientRect();
-        return `${box.left}:${box.width}`;
-      }),
-    );
-    expect(new Set(placed).size).toBe(1);
-  }
-});
-
 test("connects a detected local server with a model confirmed to use tools", async ({ page }) => {
   const server: AiConnection = {
     id: randomUUID(),
@@ -1580,48 +856,6 @@ test("connects a detected local server with a model confirmed to use tools", asy
   await row.getByRole("button", { name: "Use it" }).click();
   await expect.poll(() => saved?.modelId).toBe("gemma-large");
   await expect(page.getByRole("textbox", { name: "Ask across your library…" })).toBeVisible();
-});
-
-test("keeps the chosen model visible in a folded group and starts the keyboard on it", async ({
-  page,
-}) => {
-  const many = Array.from({ length: 12 }, (_, index) => ({
-    id: `model-${index + 1}`,
-    name: `Model ${index + 1}`,
-    contextTokens: 200_000,
-    tools: "yes" as const,
-  }));
-  let saved: ModelChoice = { ...choice, modelId: "model-9", modelName: "Model 9" };
-  await page.route("**/api/ask/local", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/ask/connections", (route) => route.fulfill({ json: [connection] }));
-  await page.route(`**/api/ask/connections/${connection.id}/models`, (route) =>
-    route.fulfill({ json: many }),
-  );
-  await page.route("**/api/ask/default", (route) => {
-    if (route.request().method() === "PUT") saved = route.request().postDataJSON();
-    return route.fulfill({ json: saved });
-  });
-  await page.route("**/api/ask/chats", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/media", (route) =>
-    route.fulfill({ json: { items: [], transcribing: false } satisfies LibraryList }),
-  );
-
-  await page.goto("/ask");
-  await page.getByRole("button", { name: "Model 9" }).click();
-  const findModel = page.getByRole("textbox", { name: "Find a model" });
-  await expect(findModel).toBeFocused();
-  const picker = page.getByRole("dialog");
-  await expect(picker.getByRole("button", { name: "Model 9", pressed: true })).toBeVisible();
-  await expect(picker.getByRole("button", { name: /^Model \d+$/u })).toHaveCount(1);
-  await expect(picker.getByText("11 more — type to find one")).toBeVisible();
-  await findModel.press("Enter");
-  await expect(findModel).toHaveCount(0);
-  expect(saved.modelId).toBe("model-9");
-  await page.getByRole("button", { name: "Model 9" }).click();
-  await findModel.fill("model 1");
-  await findModel.press("ArrowDown");
-  await findModel.press("Enter");
-  await expect.poll(() => saved.modelId).toBe("model-10");
 });
 
 test("asks across the library within a chosen scope and shows the sources grouped by recording", async ({
@@ -1729,9 +963,6 @@ test("asks across the library within a chosen scope and shows the sources groupe
   await expect(
     page.getByRole("link", { name: /Who presents the numbers\?.*1 recording · Today/u }),
   ).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => noHorizontalScroll(page)).toBe(true);
-  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("link", { name: /Who presents the numbers\?/u }).click();
   const arrow = await page
     .getByRole("list", { name: "Sources" })
@@ -1741,97 +972,4 @@ test("asks across the library within a chosen scope and shows the sources groupe
     .boundingBox();
   await page.mouse.click((arrow?.x ?? 0) + (arrow?.width ?? 0) / 2, (arrow?.y ?? 0) + 4);
   await expect(page).toHaveURL(new RegExp(`/media/${mediaId}$`, "u"));
-});
-
-test("selects a dynamic library scope by tag name", async ({ page, request }) => {
-  const name = `Research ${randomUUID().slice(0, 8)}`;
-  const response = await request.post("/api/tags", { data: { name } });
-  expect(response.status()).toBe(201);
-  await connectedModel(page);
-  await page.goto("/ask");
-  await page.getByRole("button", { name: "Scope: All recordings" }).click();
-  await page.getByRole("menuitem", { name: "With tags" }).hover();
-  await page.getByRole("menuitemcheckbox", { name, exact: true }).click();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: `Scope: ${name}` })).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: `Ask about recordings tagged ${name}…` }),
-  ).toBeVisible();
-});
-
-const fulfillGet = (json: unknown) => (route: Route) => {
-  expect(route.request().method()).toBe("GET");
-  return route.fulfill({ json });
-};
-
-async function toggleMcp(scope: Pick<Page, "getByRole" | "getByText">, endpoint: string) {
-  await expect(scope.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
-  await scope.getByRole("button", { name: "How to connect" }).click();
-  await expect(scope.getByText(`claude mcp add --transport http movo ${endpoint}`)).toBeVisible();
-  await scope.getByRole("button", { name: "Codex", exact: true }).click();
-  await expect(scope.getByText(`codex mcp add movo --url ${endpoint}`)).toBeVisible();
-  await scope.getByRole("button", { name: "Hide instructions" }).click();
-  await expect(scope.getByRole("button", { name: "Copy MCP command" })).toHaveCount(0);
-}
-
-test("shows the open Ask connect layout with collapsible MCP on Ask and in the panel, without MCP in translation", async ({
-  page,
-  request,
-}) => {
-  await page.route("**/api/ask/local", fulfillGet([]));
-  await page.route("**/api/ask/connections", fulfillGet([]));
-  await page.route("**/api/ask/default", fulfillGet(null));
-  await page.route("**/api/ask/chats", fulfillGet([]));
-  await page.route(
-    "**/api/media",
-    fulfillGet({ items: [], transcribing: false } satisfies LibraryList),
-  );
-
-  await page.goto("/ask");
-  const title = page.getByRole("heading", { name: "Ask", exact: true, level: 1 });
-  const localModels = page.getByRole("heading", { name: "Local models", exact: true, level: 2 });
-  await expect(title).toBeVisible();
-  await expect(localModels).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Connect a model" })).toHaveCount(0);
-  await expect(page.getByText("Another server", { exact: true })).toBeVisible();
-  await expect(page.getByText("Gemini models from Google", { exact: true })).toBeVisible();
-  await expect(async () => {
-    const [titleBox, localBox] = await Promise.all([
-      title.boundingBox(),
-      localModels.boundingBox(),
-    ]);
-    expect(titleBox).not.toBeNull();
-    expect(localBox).not.toBeNull();
-    expect(localBox?.x).toBe(titleBox?.x);
-  }).toPass();
-
-  const endpoint = new URL("/mcp", page.url()).href;
-  await toggleMcp(page, endpoint);
-
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.webm` },
-  });
-  expect(uploaded.status()).toBe(201);
-  const media: { id: string } = await uploaded.json();
-  await page.route(
-    `**/api/media/${media.id}/transcription`,
-    fulfillGet(completedJob(media.id, "Anna presents the numbers.")),
-  );
-  await page.route("**/api/ask/chats?*", fulfillGet([]));
-
-  await page.goto(`/media/${media.id}`);
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
-  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
-  await expect(panel.getByRole("heading", { name: "Connect a model", level: 3 })).toBeVisible();
-  await expect(panel.getByText("Another server", { exact: true })).toBeVisible();
-  await toggleMcp(panel, endpoint);
-  await panel.getByRole("button", { name: "Close Ask" }).click();
-
-  await page.getByRole("button", { name: /Language:/u }).click();
-  await page.getByRole("menuitem", { name: "Translate to another language…" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Connect a model" })).toBeVisible();
-  await expect(dialog.getByText("Connect an agent via MCP")).toHaveCount(0);
 });

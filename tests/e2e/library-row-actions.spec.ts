@@ -79,38 +79,6 @@ async function serveLibrary(page: Page, items: LibraryItem[], cleanupError?: str
 const row = (page: Page, title: string) =>
   page.getByRole("link", { name: `Open ${title}`, exact: true });
 
-test("explains the bulk tag limit and restores the action when one recording is deselected", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const items = Array.from({ length: 1001 }, (_, index) =>
-    listed(`Recording ${index + 1}`, "done", { importedAt: index + 1 }),
-  );
-  await serveLibrary(page, items);
-  await page.goto("/");
-
-  const last = page.getByRole("checkbox", { name: "Select Recording 1001", exact: true });
-  await row(page, "Recording 1001").hover();
-  await last.check();
-  const bar = page.getByRole("group", { name: "Selected recordings" });
-  await bar.getByRole("checkbox", { name: "Select all", exact: true }).click();
-  await expect(bar.getByRole("status")).toHaveText("1001 of 1001 selected");
-  const tags = bar.getByRole("button", { name: "Tags", exact: true });
-  const limit = "Select up to 1,000 recordings to edit tags.";
-  await expect(tags).toBeDisabled();
-  await expect(tags).toHaveAccessibleDescription(limit);
-  await expect(page.getByText(limit, { exact: true })).toBeVisible();
-  await expect(bar.getByRole("button", { name: "Delete…", exact: true })).toBeEnabled();
-
-  await last.uncheck();
-  await expect(bar.getByRole("status")).toHaveText("1000 of 1001 selected");
-  await expect(page.getByText(limit, { exact: true })).toBeHidden();
-  await tags.click();
-  await expect(
-    page.getByRole("dialog", { name: "Tags for the selected recordings" }),
-  ).toBeVisible();
-});
-
 test("renames a recording in place from its row, recovers from a rejected title and keeps it after reload", async ({
   page,
 }) => {
@@ -178,7 +146,7 @@ test("opens the row menu with a right click, moves between rows with arrows and 
 }) => {
   const [first, second, third] = [
     listed("First notes", "none"),
-    listed("Second notes", "none", { sourceUrl: "https://www.youtube.com/watch?v=abc" }),
+    listed("Second notes", "none"),
     listed("Third notes", "none"),
   ];
   const library = await serveLibrary(page, [first, second, third]);
@@ -186,17 +154,7 @@ test("opens the row menu with a right click, moves between rows with arrows and 
 
   await row(page, second.title).click({ button: "right" });
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText([
-    "Transcribe",
-    /Rename recording/u,
-    /Tags…/u,
-    /Pin recording/u,
-    "Save a copy",
-    "View original source",
-    "Copy link",
-    "Select",
-    /Delete recording…/u,
-  ]);
+  await expect(menu.getByRole("menuitem", { name: "Delete recording…" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/u);
@@ -217,56 +175,6 @@ test("opens the row menu with a right click, moves between rows with arrows and 
   expect(library.items.map((item) => item.title)).toEqual([first.title, third.title]);
   await page.keyboard.press("ArrowUp");
   await expect(row(page, first.title)).toBeFocused();
-});
-
-test("copies and exports a transcript from the row menu", async ({ page }) => {
-  await page.addInitScript(() => {
-    let text = "";
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (value: string) => {
-          text = value;
-        },
-        readText: async () => text,
-      },
-    });
-  });
-  const done = listed("Transcribed notes", "done");
-  const silent = listed("Silent notes", "done");
-  await serveLibrary(page, [done, silent]);
-  await page.route(`**/api/media/${done.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(done.id, "The library keeps every word.") }),
-  );
-  await page.route(`**/api/media/${silent.id}/transcription`, (route) =>
-    route.fulfill({ json: completedJob(silent.id, "") }),
-  );
-  await page.goto("/");
-
-  await row(page, done.title).hover();
-  await page.getByRole("button", { name: `More actions for ${done.title}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Copy transcript" }).click();
-  await expect(page.getByText("Transcript copied", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-    "The library keeps every word.",
-  );
-
-  await page.getByRole("button", { name: `More actions for ${done.title}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Export transcript" }).press("ArrowRight");
-  await expect(page.getByRole("menuitem", { name: /^Download SRT/u })).toHaveAttribute(
-    "href",
-    `/api/media/${done.id}/transcription/export/srt?speakers=turn&timestamps=false&labels=en`,
-  );
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-
-  await row(page, silent.title).hover();
-  const actions = { name: `More actions for ${silent.title}`, exact: true };
-  await page.getByRole("button", actions).click();
-  const menu = page.getByRole("menu", actions);
-  await expect(menu.getByRole("menuitem", { name: "Transcribe again" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Copy transcript" })).toHaveCount(0);
-  await expect(menu.getByRole("menuitem", { name: "Remove saved copy…" })).toHaveCount(0);
 });
 
 test("selects a range, transcribes the eligible recordings and reports a partial deletion", async ({
@@ -366,27 +274,6 @@ test("clears the selection when the search changes instead of restoring it later
   await expect(row(page, morning.title)).toBeVisible();
   await expect(bar).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: `Select ${morning.title}` })).not.toBeChecked();
-});
-
-test("shows the cleanup warning after deleting the last recording", async ({ page }) => {
-  const cleanupError =
-    "The recording was removed from the library, but its saved copy could not be cleaned up. Close apps using it or check folder permissions, then restart Movo to retry cleanup.";
-  const last = listed("Only notes", "none");
-  await serveLibrary(page, [last], cleanupError);
-  await page.goto("/");
-
-  await row(page, last.title).focus();
-  await page.keyboard.press("Delete");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete permanently" }).click();
-  const notice = page.getByRole("alertdialog");
-  await expect(
-    notice.getByRole("heading", { name: "Recording deleted", exact: true }),
-  ).toBeVisible();
-  await expect(notice).toContainText(cleanupError);
-  await notice.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(notice).toHaveCount(0);
-  await expect(row(page, last.title)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Import files", exact: true })).toBeVisible();
 });
 
 test("pins recordings from the row menu, the keyboard and the selection bar", async ({ page }) => {

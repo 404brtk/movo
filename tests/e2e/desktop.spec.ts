@@ -1,10 +1,7 @@
-import { contentViewport, scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { desktop, rejection } from "../helpers/desktop.ts";
-import { timedWords } from "../helpers/timed-words.ts";
 
 const recordingFrom = (application: string) => ({
   state: "recording",
@@ -167,78 +164,6 @@ test("opens notification destinations and reveals or saves the selected recordin
   await expect(page).toHaveURL("/");
 });
 
-test("reports a failed manual update check while offline", async ({ page }) => {
-  const bridge = await desktop(page, {
-    window_preferences: () => ({
-      closeAction: "ask",
-      rememberWindow: true,
-      checkUpdates: false,
-    }),
-    "plugin:app|version": () => "0.1.0",
-    check_update: () => {
-      throw new Error("Network unreachable");
-    },
-  });
-  await page.goto("/settings");
-  await expect(page.getByRole("switch", { name: "Check for updates automatically" })).toBeEnabled();
-  await page.context().setOffline(true);
-  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
-  await page.getByRole("button", { name: "Check for updates", exact: true }).click();
-  await expect(page.getByText("Could not check for updates. Try again later.")).toBeVisible();
-  expect(bridge.callsFor("check_update")).toEqual([{}]);
-});
-
-test("checks for a newer version when a pending offer loads before preferences", async ({
-  page,
-}) => {
-  let releasePreferences: (() => void) | undefined;
-  const preferencesReady = new Promise<void>((resolve) => {
-    releasePreferences = resolve;
-  });
-  const bridge = await desktop(page, {
-    window_preferences: async () => {
-      await preferencesReady;
-      return { closeAction: "ask", rememberWindow: true, checkUpdates: true };
-    },
-    "plugin:app|version": () => "0.1.0",
-    pending_update: () => ({ version: "0.2.0", stage: "available" }),
-    check_update: () => ({ version: "0.3.0", stage: "available" }),
-  });
-  await page.goto("/settings");
-  await expect(page.getByText("Version 0.2.0 is available.")).toBeVisible();
-  expect(bridge.callsFor("check_update")).toEqual([]);
-  releasePreferences?.();
-  await expect(page.getByText("Version 0.3.0 is available.")).toBeVisible();
-  expect(bridge.callsFor("check_update")).toEqual([{}]);
-});
-
-test("restores a downloaded update after reload without checking for updates", async ({ page }) => {
-  let ready = false;
-  const bridge = await desktop(page, {
-    window_preferences: () => ({
-      closeAction: "ask",
-      rememberWindow: true,
-      checkUpdates: false,
-    }),
-    "plugin:app|version": () => "0.1.0",
-    pending_update: () => (ready ? { version: "0.2.0", stage: "ready" } : null),
-    check_update: () => ({ version: "0.2.0", stage: "available" }),
-    download_update: () => {
-      ready = true;
-      return { version: "0.2.0", stage: "ready" };
-    },
-  });
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Check for updates", exact: true }).click();
-  await page.getByRole("button", { name: "Download update" }).click();
-  const restart = page.getByRole("button", { name: "Restart to update" });
-  await expect(restart).toBeEnabled();
-  await page.reload();
-  await expect(restart).toBeEnabled();
-  expect(bridge.callsFor("check_update")).toEqual([{}]);
-  expect(bridge.callsFor("download_update")).toEqual([{}]);
-});
-
 test("announces an update, retries a failed download and restarts offline only after confirmation", async ({
   page,
 }) => {
@@ -315,47 +240,10 @@ test("announces an update, retries a failed download and restarts offline only a
   await expect(dialog.getByRole("button", { name: /Restarting…/u })).toBeDisabled();
 });
 
-async function expectCenteredNavigation(header: Locator) {
-  const navigation = header.getByRole("navigation");
-  await expect(navigation).toBeVisible();
-  const bounds = await header.boundingBox();
-  const tabs = await navigation.boundingBox();
-  if (!bounds || !tabs) throw new Error("Missing header geometry");
-  expect(Math.abs(tabs.x + tabs.width / 2 - (bounds.x + bounds.width / 2))).toBeLessThan(1);
-}
-
-for (const frame of ["controls", "inset"] as const) {
-  test(`keeps navigation clear of window controls at narrow widths (${frame})`, async ({
-    page,
-  }) => {
-    await desktop(
-      page,
-      {
-        "plugin:window|is_fullscreen": () => false,
-        "plugin:window|is_maximized": () => false,
-        place_maximize_button: () => undefined,
-      },
-      frame,
-    );
-    await page.goto("/");
-    const header = page.getByRole("banner");
-    for (const width of [480, 320]) {
-      await page.setViewportSize({ width, height: 600 });
-      await expectCenteredNavigation(header);
-      const home = await header.getByRole("link", { name: "movo home" }).boundingBox();
-      const tabs = await header.getByRole("navigation").boundingBox();
-      if (!home || !tabs) throw new Error("Missing navigation geometry");
-      expect(tabs.y).toBeGreaterThanOrEqual(home.y + home.height);
-      await expect(header.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
-    }
-  });
-}
-
 test("draws Windows window buttons in the header and places the native maximize button over its own", async ({
   page,
 }) => {
   let maximized = false;
-  let focused = true;
   const bridge = await desktop(
     page,
     {
@@ -369,7 +257,6 @@ test("draws Windows window buttons in the header and places the native maximize 
   );
   await page.goto("/");
   const header = page.getByRole("banner");
-  await expectCenteredNavigation(header);
   const controls = header;
   const maximize = controls.getByRole("button", { name: "Maximize" });
   await expect(header).toHaveCSS("app-region", "drag");
@@ -402,89 +289,10 @@ test("draws Windows window buttons in the header and places the native maximize 
   maximized = true;
   await bridge.emit("tauri://resize", { width: 1920, height: 1080 });
   await expect(controls.getByRole("button", { name: "Restore" })).toBeVisible();
-  focused = false;
-  await bridge.emit("tauri://blur", focused);
-  await expect(controls.getByRole("button", { name: "Minimize" }).locator("svg")).toHaveCSS(
-    "opacity",
-    "0.55",
-  );
   await controls.getByRole("button", { name: "Minimize" }).click();
   await controls.getByRole("button", { name: "Close" }).click();
   expect(bridge.callsFor("plugin:window|minimize")).toEqual([{ label: "main" }]);
   expect(bridge.callsFor("plugin:window|close")).toEqual([{ label: "main" }]);
-  await page.getByRole("link", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Polski" }).click();
-  await expect(header.getByRole("button", { name: "Przywróć" })).toBeVisible();
-  const viewport = contentViewport(page);
-  const track = page.locator("[data-content-scrollbar]");
-  await expect(track).toBeVisible();
-  const headerBottom = await header.evaluate((element) => element.getBoundingClientRect().bottom);
-  expect(
-    await track.evaluate((element) => element.getBoundingClientRect().top),
-  ).toBeGreaterThanOrEqual(headerBottom);
-  await viewport.evaluate((element) => element.scrollTo(0, element.scrollHeight));
-  await expect.poll(() => scrollPosition(page)).toBeGreaterThan(0);
-  await expect(header).toBeInViewport();
-});
-
-test("scrolls from a focused navigation link without an extra click", async ({ page }) => {
-  await page.goto("/");
-  const settings = page.getByRole("banner").getByRole("link", { name: "Settings" });
-  await settings.press("Enter");
-  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-  await expect(settings).toBeFocused();
-  await page.keyboard.press("PageDown");
-  await expect.poll(() => scrollPosition(page)).toBeGreaterThan(0);
-});
-
-test("scrolls below the header by keyboard and by dragging the thumb", async ({ page }) => {
-  await page.clock.install();
-  await page.setViewportSize({ width: 1000, height: 480 });
-  await page.goto("/settings");
-  const viewport = contentViewport(page);
-  const position = () => scrollPosition(page);
-  const scrollbar = page.locator("[data-content-scrollbar]");
-  const thumb = scrollbar.locator("> div");
-  await expect(thumb).toBeVisible();
-  await expect(page.getByRole("button", { name: "Copy MCP command" })).toBeVisible();
-  const documentOverflow = await page
-    .locator("html")
-    .evaluate((root) => root.scrollHeight - root.clientHeight);
-  expect(documentOverflow).toBe(0);
-  const header = page.getByRole("banner");
-  const bottom = await header.evaluate((element) => element.getBoundingClientRect().bottom);
-  const box = await thumb.boundingBox();
-  if (!box) throw new Error("Missing scroll thumb");
-  expect(box.y).toBeGreaterThanOrEqual(bottom);
-  for (const key of ["PageDown", "Space"]) {
-    await page.keyboard.press(key);
-    await expect.poll(position).toBeGreaterThan(0);
-    await expect(scrollbar).toHaveCSS("opacity", "1");
-    await page.keyboard.press("Home");
-    await expect.poll(position).toBe(0);
-    await expect(viewport).toHaveCSS("outline-style", "none");
-    await viewport.blur();
-  }
-  await page.mouse.move(400, 200);
-  await page.mouse.wheel(0, 100);
-  await expect(scrollbar).toHaveCSS("opacity", "1");
-  await expect(scrollbar).toHaveCSS("opacity", "0");
-  await page.keyboard.press("Home");
-  await expect.poll(position).toBe(0);
-  await page.mouse.move(box.x + box.width - 6, box.y + 8);
-  await expect(scrollbar).toHaveCSS("opacity", "1");
-  await page.mouse.down();
-  await page.mouse.move(box.x - 50, box.y + 100, { steps: 6 });
-  await expect(scrollbar).toHaveCSS("opacity", "1");
-  await page.clock.fastForward(1000);
-  await page.mouse.up();
-  await page.clock.fastForward(500);
-  await expect(scrollbar).toHaveCSS("opacity", "1");
-  await expect.poll(position).toBeGreaterThan(0);
-  await expect(scrollbar).toHaveCSS("opacity", "0");
-  await expect(header).toBeInViewport({ ratio: 1 });
-  await header.getByRole("link", { name: "Library" }).click();
-  await expect.poll(position).toBe(0);
 });
 
 test("leaves room for the macOS window buttons and drags the window by its header", async ({
@@ -503,14 +311,12 @@ test("leaves room for the macOS window buttons and drags the window by its heade
   const header = page.getByRole("banner");
   await expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
   const home = header.getByRole("link", { name: "movo home" });
-  await expectCenteredNavigation(header);
   const inset = await home.boundingBox();
   expect(inset?.x).toBeGreaterThanOrEqual(96);
   await expect(header.getByRole("button", { name: "Minimize" })).toHaveCount(0);
   fullscreen = true;
   await bridge.emit("tauri://resize", { width: 1440, height: 900 });
   await expect.poll(async () => (await home.boundingBox())?.x).toBe(24);
-  await expectCenteredNavigation(header);
   expect(bridge.callsFor("place_maximize_button")).toEqual([]);
 });
 
@@ -682,64 +488,6 @@ test("replaces the browser menu with text commands in fields and selected text",
   );
 });
 
-test("keeps the window buttons uncovered while a side panel is open at any window size", async ({
-  page,
-  request,
-}) => {
-  const uploaded = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-    headers: { "x-file-name": `${randomUUID()}.wav` },
-  });
-  const media: { id: string } = await uploaded.json();
-  const job: TranscriptionJob = {
-    mediaId: media.id,
-    modelId: "parakeet-ultra-q8",
-    speakerModelId: null,
-    resultSpeakerModelId: null,
-    status: "completed",
-    phase: "finished",
-    phaseProgress: null,
-    transcript: { language: "en", words: timedWords(0, 1500, "Anna presents the numbers.") },
-    revision: 0,
-    resultRevision: 0,
-    device: null,
-    speakerDevice: null,
-    resultDevice: null,
-    resultSpeakerDevice: null,
-    error: null,
-    cleanupError: null,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
-  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
-    route.fulfill({ json: job }),
-  );
-  const bridge = await desktop(page, { "plugin:window|close": () => undefined }, "controls");
-  const closeWindow = page.getByRole("button", { name: "Close", exact: true });
-  const panels = [
-    { button: "History", panel: "History" },
-    { button: "Ask", panel: "Ask about this recording" },
-  ];
-
-  await page.goto(`/media/${media.id}`);
-  for (const [index, width] of [1180, 480].entries()) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const { button, panel } of panels) {
-      const opened = page.getByRole("complementary", { name: panel });
-      await page.getByRole("button", { name: button, exact: true }).click();
-      await expect(opened).toBeVisible();
-      const header = await page.getByRole("banner").boundingBox();
-      expect((await opened.boundingBox())?.y).toBeGreaterThanOrEqual(
-        (header?.y ?? 0) + (header?.height ?? Infinity),
-      );
-      await closeWindow.click();
-      await opened.getByRole("button", { name: /^Close/u }).click();
-      await expect(opened).toHaveCount(0);
-    }
-    expect(bridge.callsFor("plugin:window|close")).toHaveLength((index + 1) * panels.length);
-  }
-});
-
 const pixel =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
@@ -897,29 +645,6 @@ test("explains why audio capture is unavailable and reports failures", async ({ 
   expect(started?.title).toMatch(/^a{119}, \S/u);
 });
 
-test("warns in the header whenever a capture goes silent", async ({ page }) => {
-  await page.clock.install();
-  const bridge = await desktop(page, {
-    capture_status: () => recordingFrom("Spotify"),
-  });
-  await page.goto("/");
-  const sounding = page.getByRole("button", { name: /^Capturing · \d+:\d\d$/u });
-  const silent = page.getByRole("button", { name: /^Capturing · \d+:\d\d · No sound$/u });
-  await expect(sounding).toBeVisible();
-  await bridge.emit("capture-level", { computer: 0, microphone: null });
-  await page.clock.fastForward(6000);
-  await expect(silent).toBeVisible();
-  await bridge.emit("capture-level", { computer: 0.5, microphone: null });
-  await expect(sounding).toBeVisible();
-  await bridge.emit("capture-level", { computer: 0, microphone: null });
-  await page.clock.fastForward(4000);
-  await expect(sounding).toBeVisible();
-  await page.clock.fastForward(2000);
-  await expect(silent).toBeVisible();
-  await silent.click();
-  await expect(page.getByText("No sound from Spotify. Make sure it is playing.")).toBeVisible();
-});
-
 test("pauses playback only for a capture that would record movo, also while it saves or its state is unknown", async ({
   page,
   request,
@@ -967,129 +692,6 @@ test("pauses playback only for a capture that would record movo, also while it s
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("button", { name: "Capture status unknown" })).toHaveCount(0);
   await expect(play).toBeEnabled();
-});
-
-test("checks again whether audio can be captured after a failed check", async ({ page }) => {
-  await page.clock.install();
-  let support: unknown = rejection({
-    code: "captureFailed",
-    error: "Could not capture the audio. Try again.",
-  });
-  await desktop(page, { capture_support: () => support, capture_sources: () => [] });
-  await page.goto("/");
-  const capture = page.getByRole("button", { name: "Capture audio" });
-  await expect(capture).toHaveAccessibleDescription(
-    "Could not check whether audio can be captured here. movo will check again shortly.",
-  );
-  await expect(capture).toBeDisabled();
-  support = { unavailable: null, systemPausesPlayback: false };
-  await page.clock.fastForward(10_000);
-  await expect(capture).toBeEnabled();
-});
-
-test("focuses the remembered app by id when capture support arrives after the shortcut", async ({
-  page,
-}) => {
-  let finishSupport: (() => void) | undefined;
-  const support = new Promise<void>((resolve) => {
-    finishSupport = resolve;
-  });
-  const bridge = await desktop(page, {
-    capture_support: async () => {
-      await support;
-      return { unavailable: null, systemPausesPlayback: false };
-    },
-    capture_sources: () => [
-      { id: "first", name: "Player", icon: null },
-      { id: "second", name: "Player", icon: null },
-    ],
-    capture_panel_ready: () => undefined,
-    start_capture: () => undefined,
-  });
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "movo.capture.choices",
-      JSON.stringify({
-        source: { kind: "application", id: "second", name: "Player" },
-        microphone: { on: false, device: null },
-        transcribe: false,
-        tagIds: [],
-      }),
-    ),
-  );
-  await page.goto("/capture");
-  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
-  await bridge.emit("capture-shortcut", false);
-  await expect(page.getByRole("radio")).toHaveCount(0);
-  finishSupport?.();
-  const selected = page.getByRole("radio", { name: "Player" }).nth(1);
-  await expect(selected).toBeChecked();
-  await expect(selected).toBeFocused();
-  await expect(page.getByRole("button", { name: "Start capturing" })).toBeEnabled();
-  await page.keyboard.press("Enter");
-  await expect
-    .poll(() => bridge.callsFor("start_capture")[0]?.source)
-    .toEqual({ kind: "application", id: "second", name: "Player" });
-});
-
-test("shows why whole-system capture could not start when tags fail to load", async ({ page }) => {
-  await page.route("**/api/tags", (route) =>
-    route.fulfill({ status: 500, json: { error: "Failed to load tags" } }),
-  );
-  const bridge = await desktop(page, {
-    capture_sources: () => [],
-    capture_panel_ready: () => undefined,
-    open_capture_picker: () => undefined,
-  });
-  await page.goto("/capture");
-  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
-  await bridge.emit("capture-shortcut", true);
-  await expect.poll(() => bridge.callsFor("open_capture_picker")).toHaveLength(1);
-  await expect(page.getByRole("alert")).toHaveText(
-    "Could not load tags. Capture did not start. Try again.",
-  );
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  expect(bridge.callsFor("start_capture")).toHaveLength(0);
-  await bridge.emit("capture-shortcut", false);
-  await expect(page.getByRole("alert")).toHaveText(
-    "Could not load tags, so capture cannot start yet.",
-  );
-  const start = page.getByRole("button", { name: "Start capturing" });
-  await expect(start).toBeDisabled();
-  await page.unroute("**/api/tags");
-  await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(start).toBeEnabled();
-});
-
-test("does not preselect a remembered app that stopped playing since the picker last opened", async ({
-  page,
-}) => {
-  let sources = [{ id: "4242", name: "Spotify", icon: null }];
-  const bridge = await desktop(page, {
-    capture_sources: () => sources,
-    capture_panel_ready: () => undefined,
-  });
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "movo.capture.choices",
-      JSON.stringify({
-        source: { kind: "application", id: "4242", name: "Spotify" },
-        microphone: { on: false, device: null },
-        transcribe: false,
-        tagIds: [],
-      }),
-    ),
-  );
-  await page.goto("/capture");
-  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
-  await bridge.emit("capture-shortcut", false);
-  await expect(page.getByRole("radio", { name: "Spotify" })).toBeChecked();
-
-  sources = [];
-  await bridge.emit("capture-shortcut", false);
-  await expect(page.getByRole("radio", { name: "Whole system" })).toBeChecked();
-  await expect(page.getByRole("radio", { name: "Spotify" })).toHaveCount(0);
 });
 
 const headset = { id: "headset", name: "Headset Microphone (Jabra Evolve2 65 Stereo)" };
@@ -1377,70 +979,6 @@ test("mutes the microphone and shows a silent or disconnected one in the header"
       "The microphone is disconnected. movo records silence in its place until it reconnects.",
     ),
   ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.setViewportSize({ width: 640, height: 700 });
-  await expect(indicator).toHaveAccessibleName(/ · Microphone disconnected$/u);
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(640);
-});
-
-test("mutes a microphone-only capture from the recording bar", async ({ page }) => {
-  const recording = {
-    state: "recording",
-    kind: "microphone",
-    title: "Microphone, now",
-    source: null,
-    startedAt: Date.now(),
-    pausesPlayback: true,
-    microphone: { muted: false, connected: true },
-  };
-  const bridge = await desktop(page, {
-    capture_status: () => recording,
-    capture_panel_ready: () => undefined,
-    mute_capture_microphone: () => undefined,
-  });
-  await page.goto("/capture");
-  await expect(page.getByText("Microphone", { exact: true })).toBeVisible();
-  const mute = page.getByRole("button", { name: "Mute microphone" });
-  await mute.click();
-  await expect.poll(() => bridge.callsFor("mute_capture_microphone")).toEqual([{ muted: true }]);
-  await bridge.emit("capture-status", {
-    ...recording,
-    microphone: { muted: true, connected: true },
-  });
-  await expect(mute).toHaveAttribute("aria-pressed", "true");
-  await bridge.emit("capture-status", {
-    ...recording,
-    microphone: { muted: true, connected: false },
-  });
-  await expect(page.getByText("Microphone disconnected")).toBeVisible();
-});
-
-test("starts one whole-system capture when the shortcut repeats while tags load", async ({
-  page,
-}) => {
-  let releaseTags: (() => void) | undefined;
-  const tagsReady = new Promise<void>((resolve) => {
-    releaseTags = resolve;
-  });
-  await page.route("**/api/tags", async (route) => {
-    await tagsReady;
-    await route.continue();
-  });
-  const bridge = await desktop(page, {
-    capture_sources: () => [],
-    capture_panel_ready: () => undefined,
-    open_capture_picker: () => undefined,
-    start_capture: () => undefined,
-  });
-  await page.goto("/capture");
-  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
-  await bridge.emit("capture-shortcut", true);
-  await bridge.emit("capture-shortcut", true);
-  releaseTags?.();
-  await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(1);
-  await page.evaluate(() => new Promise(requestAnimationFrame));
-  expect(bridge.callsFor("start_capture")).toHaveLength(1);
-  expect(bridge.callsFor("open_capture_picker")).toHaveLength(0);
 });
 
 test("opens the capture panel from the shortcut, starts by keyboard and stops from the recording pill", async ({

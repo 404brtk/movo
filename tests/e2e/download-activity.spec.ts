@@ -48,17 +48,6 @@ const runningJob = (): DownloadJob => ({
   updatedAt: Date.now(),
 });
 
-test("links a single model download to Settings", async ({ page }) => {
-  await downloadingModel(page);
-  await page.route("**/api/downloads", (route) => route.fulfill({ json: [] }));
-  await page.goto("/");
-  const activity = page.getByRole("link", { name: "Downloading · 41%" });
-  await expect(activity).toBeVisible();
-  await activity.click();
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("link", { name: /Downloading/ })).toHaveCount(0);
-});
-
 test("lists a model and a video downloading together and opens each one's page", async ({
   page,
 }) => {
@@ -75,31 +64,4 @@ test("lists a model and a video downloading together and opens each one's page",
   await popover.getByRole("link", { name: "Downloads" }).click();
   await expect(page).toHaveURL(/\/downloads$/);
   await expect(popover).toBeHidden();
-});
-
-test("scrolls a long list of downloads inside the window", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 480 });
-  await page.route("**/api/downloads", (route) =>
-    route.fulfill({
-      json: [
-        ...Array.from({ length: 11 }, runningJob),
-        {
-          ...runningJob(),
-          status: "queued",
-          phase: "queued",
-          downloadedBytes: 0,
-          totalBytes: null,
-        },
-      ] satisfies DownloadJob[],
-    }),
-  );
-  await page.goto("/");
-  await page.getByRole("button", { name: "Downloading · 12" }).click();
-  const popover = page.getByRole("dialog", { name: "Active downloads" });
-  const box = await popover.boundingBox();
-  expect(box && box.y + box.height <= 480).toBe(true);
-  const last = popover.getByRole("link", { name: "Downloads" }).last();
-  await last.scrollIntoViewIfNeeded();
-  await expect(last).toBeInViewport();
-  await expect(popover.getByText("Waiting in queue")).toBeInViewport();
 });

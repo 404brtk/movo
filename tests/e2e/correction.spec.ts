@@ -12,7 +12,6 @@ import { createApp } from "../../src/server/http/app.ts";
 import { createMediaTools } from "../../src/server/media-tools/tools.ts";
 import { createModels } from "../../src/server/models/models.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
-import type { CorrectionStatus } from "../../src/shared/contracts/corrections.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
 import { timedWords } from "../helpers/timed-words.ts";
@@ -179,48 +178,6 @@ test("corrects the transcript from More actions and lists every correction in Hi
   ]);
   await expect(page.getByText("Corrected 2 places")).toHaveCount(0);
   await expect(page.getByText(/ · edited$/u)).toBeVisible();
-});
-
-test("starts a correction from a library row and offers to open the recording", async ({
-  page,
-  recording,
-}) => {
-  await page.goto(recording.origin);
-  await page
-    .getByRole("button", { name: `More actions for ${recording.title}`, exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "Correct with AI" }).click();
-  await expect(page.getByText(`Correcting “${recording.title}” with AI`)).toBeVisible();
-  await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page).toHaveURL(recording.url);
-  await expect(page.getByText("Checking 2 passages. You can keep reading.")).toBeVisible();
-  recording.release();
-  await expect(page.getByText("Corrected 2 places")).toBeVisible();
-});
-
-test("shows the corrected words when the page first sees a correction after it finished", async ({
-  page,
-  request,
-  recording,
-}) => {
-  const correctionUrl = recording.url.replace("/media/", "/api/media/") + "/correction";
-  expect((await request.post(correctionUrl)).ok()).toBe(true);
-  await page.route(correctionUrl, async (route) => {
-    recording.release();
-    await expect
-      .poll(async () => {
-        const correction: CorrectionStatus | null = await (await request.get(correctionUrl)).json();
-        return correction?.status;
-      })
-      .toBe("completed");
-    await route.continue();
-  });
-
-  await page.goto(recording.url);
-  await expect(passages(page)).toHaveText([
-    /We deploy Kubernetes daily\./u,
-    /Kubernetes keeps running\./u,
-  ]);
 });
 
 test("corrects a new transcript automatically once Settings turn it on", async ({

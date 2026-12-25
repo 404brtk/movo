@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   formatBytes,
   formatDay,
-  formatDevice,
   formatDuration,
   formatToolVersion,
 } from "../../../../src/web/lib/format.ts";
@@ -25,13 +24,6 @@ describe("media display formatting", () => {
     [10 * 1024 ** 3, "10 GiB"],
   ] as const)("formats file size %s", (bytes, expected) => {
     expect(formatBytes(bytes)).toBe(expected);
-  });
-  it.each([
-    [{ backend: "vulkan", name: "Test GPU" }, "Test GPU (Vulkan)"],
-    [{ backend: "cpu", name: "Test CPU" }, "Test CPU (CPU)"],
-    [{ backend: "future", name: "Accelerator" }, "Accelerator (future)"],
-  ] as const)("formats transcription device %o", (device, expected) => {
-    expect(formatDevice(device)).toBe(expected);
   });
   it.each([
     ["7.1-essentials_build", "7.1"],

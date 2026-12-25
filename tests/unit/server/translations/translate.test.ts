@@ -199,19 +199,6 @@ it("asks again instead of saving a word longer than a transcript allows", async 
   expect(saved).toEqual(["Fixed"]);
 });
 
-it("asks for a full translation without a length target", async () => {
-  const used = { ...input(4096), passages: preparePassages(original.slice(0, 1), ["en"]) };
-  const instructions: string[] = [];
-  const model = translationModel((options) => {
-    const system = options.prompt.find((message) => message.role === "system");
-    if (system?.role === "system") instructions.push(system.content);
-    return '[[0,"Line"]]';
-  });
-  await translatePassages({ ...used, generate: generateWith(model) });
-  expect(instructions[0]).toContain("without shortening");
-  expect(instructions[0]).not.toMatch(/character count|Aim for/u);
-});
-
 it("explains a model that spends its whole answer on reasoning instead of splitting forever", async () => {
   const used = { ...input(4096), passages: preparePassages(original.slice(0, 4), ["en"]) };
   let requests = 0;

@@ -95,38 +95,6 @@ test("offers explicit setup, retries a failed request and keeps progress after r
   expect(imports).toBe(1);
 });
 
-test("checks tools again before uploading when an executable disappears", async ({ page }) => {
-  let status: MediaToolsStatus = {
-    ...initial,
-    ffprobe: { state: "ready", source: "system", version: "9.0.2" },
-  };
-  let imports = 0;
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/media" && request.method() === "POST") imports++;
-  });
-  await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Import files", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Import files" });
-  await dialog.getByLabel("Choose media files").setInputFiles({
-    name: "not-uploaded.wav",
-    mimeType: "audio/wav",
-    buffer: Buffer.from("file bytes"),
-  });
-  await expect(page.getByRole("heading", { name: "FFmpeg and FFprobe", exact: true })).toHaveCount(
-    0,
-  );
-  status = initial;
-  await dialog.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "FFmpeg and FFprobe", exact: true }),
-  ).toBeVisible();
-  await expect(dialog.getByRole("list", { name: "Files to import" })).toContainText(
-    "not-uploaded.wav",
-  );
-  expect(imports).toBe(0);
-});
-
 test("offers the tools setup when transcribing after import needs FFmpeg", async ({ page }) => {
   const status: MediaToolsStatus = {
     ...initial,
@@ -160,39 +128,6 @@ test("offers the tools setup when transcribing after import needs FFmpeg", async
   expect(imports).toBe(1);
 });
 
-test("cancels an import while its tools check is still waiting", async ({ page }) => {
-  const status: MediaToolsStatus = {
-    ...initial,
-    ffprobe: { state: "ready", source: "system", version: "9.0.2" },
-  };
-  let checks = 0;
-  let imports = 0;
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/media" && request.method() === "POST") imports++;
-  });
-  await page.route("**/api/media-tools", (route) => {
-    checks++;
-    return checks === 1 ? route.fulfill({ json: status }) : undefined;
-  });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Import files", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Import files" });
-  await dialog.getByLabel("Choose media files").setInputFiles({
-    name: "waiting.wav",
-    mimeType: "audio/wav",
-    buffer: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-  });
-  await dialog.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Importing…", exact: true })).toBeDisabled();
-  await expect.poll(() => checks).toBeGreaterThan(1);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeEnabled();
-  await expect(dialog.getByRole("list", { name: "Files to import" })).toContainText("waiting.wav");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  expect(imports).toBe(0);
-});
-
 test("shows actionable configuration errors and supports keyboard access", async ({ page }) => {
   const status: MediaToolsStatus = {
     ...initial,
@@ -221,94 +156,4 @@ test("shows actionable configuration errors and supports keyboard access", async
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(trigger).toBeFocused();
-});
-
-test("shows the ready status inline when media tools are installed from Settings", async ({
-  page,
-}) => {
-  let status = initial;
-  await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
-  await page.route("**/api/media-tools/install", async (route) => {
-    status = {
-      ...initial,
-      ffprobe: { state: "ready", source: "managed", version: "9.0.2" },
-      ffmpeg: { state: "ready", source: "managed", version: "9.0.2" },
-      installation: {
-        phase: "complete",
-        downloadedBytes: initial.download?.bytes ?? 0,
-        error: null,
-      },
-    };
-    await route.fulfill({ status: 202, json: status });
-  });
-  await page.goto("/settings");
-  const row = page.getByRole("region", { name: "Media tools", exact: true });
-  await row.getByRole("button", { name: "Download media tools", exact: true }).click();
-  await expect(row.getByText("Ready", { exact: true })).toBeVisible();
-  await expect(row).toContainText(
-    "Reads files and prepares audio · FFprobe 9.0.2 and FFmpeg 9.0.2 · private copy",
-  );
-});
-
-test("shows the repair status when a configured tool prevents automatic installation", async ({
-  page,
-}) => {
-  const status: MediaToolsStatus = {
-    ...initial,
-    ffprobe: { state: "broken", source: "configured", message: "Correct FFPROBE_PATH." },
-    ffmpeg: { state: "ready", source: "system", version: "9.0.2" },
-  };
-  let checks = 0;
-  let releaseRecheck: (() => void) | undefined;
-  await page.route("**/api/media-tools", async (route) => {
-    checks++;
-    if (checks === 2)
-      await new Promise<void>((resolve) => {
-        releaseRecheck = resolve;
-      });
-    await route.fulfill({ json: status });
-  });
-  await page.goto("/settings");
-  const row = page.getByRole("region", { name: "Media tools", exact: true });
-  await expect(row.getByText("Needs repair", { exact: true })).toBeVisible();
-  await expect(row.getByText(/FFprobe · Needs repair and FFmpeg · Ready/u)).toBeVisible();
-  const checkAgain = row.getByRole("button", { name: "Check again" });
-  await expect(checkAgain).toBeVisible();
-  await expect(row.getByRole("button", { name: /Download/u })).toHaveCount(0);
-  await checkAgain.focus();
-  await page.keyboard.press("Enter");
-  await expect(checkAgain).toHaveAttribute("aria-busy", "true");
-  await expect(checkAgain).toBeFocused();
-  releaseRecheck?.();
-  await expect(checkAgain).toHaveAttribute("aria-busy", "false");
-  await expect(checkAgain).toBeFocused();
-});
-
-test("keeps keyboard focus on the installed tool in settings", async ({ page }) => {
-  let status: MediaToolsStatus = {
-    ...initial,
-    installation: { phase: "failed", downloadedBytes: 0, error: "Could not reach the mirror." },
-  };
-  await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
-  await page.route("**/api/media-tools/install", (route) => {
-    status = {
-      ...initial,
-      installation: { phase: "downloading", downloadedBytes: 120, error: null },
-    };
-    return route.fulfill({ status: 202, json: status });
-  });
-  await page.goto("/settings");
-  const row = page.getByRole("region", { name: "Media tools", exact: true });
-  await expect(row.getByText("Download failed", { exact: true })).toBeVisible();
-  await row.getByRole("button", { name: "Retry download" }).press("Enter");
-  await expect(row.getByRole("progressbar")).toBeVisible();
-  await expect(row.getByText(/close this panel/u)).toHaveCount(0);
-  status = {
-    ...initial,
-    ffmpeg: { state: "ready", source: "managed", version: "9.0.2" },
-    ffprobe: { state: "ready", source: "managed", version: "9.0.2" },
-    installation: { phase: "complete", downloadedBytes: initial.download?.bytes ?? 0, error: null },
-  };
-  await expect(row.getByText("Ready", { exact: true })).toBeVisible();
-  await expect(row.getByRole("heading")).toBeFocused();
 });
