@@ -129,7 +129,7 @@
   "tools": "Media tools",
   "canRetry": "You can retry the transcription.",
   "transcribed": "Transcribed",
-  "notYet": "Not yet",
+  "notYet": "Not transcribed",
   "undoError": "Could not undo the replacement",
   "replaceError": "Could not replace matches",
   "undo": "Undo",

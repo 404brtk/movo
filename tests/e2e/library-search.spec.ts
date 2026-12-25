@@ -207,11 +207,11 @@ test("keeps filters and order in the URL and recovers from an empty result", asy
   await page.getByRole("button", { name: "Sort by Newest" }).click();
   await page.getByRole("menuitemradio", { name: "Oldest" }).click();
   await expect(titles).toHaveText([/Łódź meeting/u, /Budget review/u]);
-  await transcript.getByRole("button", { name: "Not yet" }).click();
+  await transcript.getByRole("button", { name: "Not transcribed" }).click();
   await expect(page).toHaveURL(/sort=oldest/u);
   await expect(page).toHaveURL(/transcript=missing/u);
   await page.reload();
-  await expect(transcript.getByRole("button", { name: "Not yet" })).toHaveAttribute(
+  await expect(transcript.getByRole("button", { name: "Not transcribed" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
