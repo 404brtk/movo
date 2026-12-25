@@ -11,6 +11,8 @@ import {
   downloadRequestBatches,
   linkPreset,
   linkSkip,
+  PartialDownloadError,
+  sendDownloadRequest,
 } from "../../../../src/web/lib/download-links.ts";
 
 const youtube = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
@@ -19,16 +21,18 @@ const playlist = "https://www.youtube.com/playlist?list=PLabcdefghijk";
 const channel = "https://www.youtube.com/@example/videos";
 const byteLength = (value: DownloadRequest) => Buffer.byteLength(JSON.stringify(value), "utf8");
 
+const largeRequest: DownloadRequest = {
+  links: Array.from({ length: 650 }, (_, index) => ({
+    url: `https://www.youtube.com/watch?v=${String(index).padStart(11, "0")}`,
+    preset: index % 2 === 0 ? "video-1080p" : "audio",
+    title: `${"あ".repeat(510)}"\n`,
+  })),
+  transcribe: true,
+  tagIds: ["6f1f4f8e-8a7c-4d2b-9a55-0d7c2f4b9e11"],
+};
+
 it("batches the UTF-8 JSON body without changing link order or download settings", () => {
-  const request: DownloadRequest = {
-    links: Array.from({ length: 650 }, (_, index) => ({
-      url: `https://www.youtube.com/watch?v=${String(index).padStart(11, "0")}`,
-      preset: index % 2 === 0 ? "video-1080p" : "audio",
-      title: `${"あ".repeat(510)}"\n`,
-    })),
-    transcribe: true,
-    tagIds: ["6f1f4f8e-8a7c-4d2b-9a55-0d7c2f4b9e11"],
-  };
+  const request = largeRequest;
   expect(JSON.stringify(request).length).toBeLessThan(maxDownloadRequestBytes);
   expect(byteLength(request)).toBeGreaterThan(maxDownloadRequestBytes);
   const [first, next, ...rest] = downloadRequestBatches(request);
@@ -42,6 +46,22 @@ it("batches the UTF-8 JSON body without changing link order or download settings
   expect(
     byteLength({ ...first, links: [...first.links, ...next.links.slice(0, 1)] }),
   ).toBeGreaterThan(maxDownloadRequestBytes);
+});
+
+it("counts the links accepted before a later batch fails", async () => {
+  const refused = new Error("The disk is full.");
+  const accepted: string[] = [];
+  const failure = await sendDownloadRequest(largeRequest, async (batch) => {
+    if (accepted.length > 0) throw refused;
+    accepted.push(...batch.links.map((link) => link.url));
+  }).catch((error: unknown) => error);
+  if (!(failure instanceof PartialDownloadError)) throw new Error("Expected a partial failure");
+  expect(failure.cause).toBe(refused);
+  expect(largeRequest.links.slice(0, failure.added).map((link) => link.url)).toEqual(accepted);
+
+  await expect(sendDownloadRequest(largeRequest, () => Promise.reject(refused))).rejects.toBe(
+    refused,
+  );
 });
 
 const job = (changes: Partial<DownloadJob>): DownloadJob => ({

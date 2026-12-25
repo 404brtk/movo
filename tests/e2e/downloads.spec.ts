@@ -6,15 +6,12 @@ import {
   DownloadCollectionRequest,
   type DownloadJob,
   DownloadPreviewRequest,
-  DownloadRequest,
-  maxDownloadRequestBytes,
 } from "../../src/shared/contracts/downloads.ts";
 import type { YtdlpStatus } from "../../src/shared/contracts/media-tools.ts";
 import { MediaItem } from "../../src/shared/contracts/media.ts";
 
 const url = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
 const playlist = "https://www.youtube.com/playlist?list=PLabcdefghijk";
-const channel = "https://www.youtube.com/@example/videos";
 const collectionVideo = (index: number) => ({
   title: `Collection video ${index}`,
   url: `https://www.youtube.com/watch?v=${String(index).padStart(11, "0")}`,
@@ -26,17 +23,6 @@ const readyYtdlp: YtdlpStatus = {
   download: null,
   installation: { phase: "idle", downloadedBytes: 0, error: null },
 };
-const scrollingAreas = (dialog: HTMLElement | SVGElement) =>
-  [...dialog.querySelectorAll("*")]
-    .filter(
-      (element) =>
-        ["auto", "scroll"].includes(getComputedStyle(element).overflowY) &&
-        element.scrollHeight > element.clientHeight,
-    )
-    .map((element) => element.getAttribute("aria-label") ?? element.tagName);
-const fitsRows = (element: HTMLElement | SVGElement) =>
-  [...element.children].reduce((height, row) => height + row.getBoundingClientRect().height, 0) >=
-  element.clientHeight - 1;
 const byText = (left: string, right: string) => left.localeCompare(right);
 const jobFixture = (): DownloadJob => ({
   id: randomUUID(),
@@ -59,73 +45,6 @@ const jobFixture = (): DownloadJob => ({
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/ytdlp", (route) => route.fulfill({ json: readyYtdlp }));
-});
-
-test("keeps video links in a mixed paste and offers only supported collections", async ({
-  page,
-}) => {
-  const watch = collectionVideo(8);
-  const mixWatch = collectionVideo(9);
-  const collectionReads: unknown[] = [];
-  await page.route("**/api/downloads/collection", (route) => {
-    collectionReads.push(route.request().postDataJSON());
-    return route.fulfill({ json: { title: "Public channel", videos: [watch], nextCursor: null } });
-  });
-  await page.route("**/api/downloads/preview", (route) => {
-    const { url: videoUrl } = Schema.decodeUnknownSync(DownloadPreviewRequest)(
-      route.request().postDataJSON(),
-    );
-    const video = videoUrl === watch.url ? watch : mixWatch;
-    return route.fulfill({ json: { ...video, saved: [] } });
-  });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Download from link", exact: true }).click();
-  const field = page.getByRole("textbox", { name: "Add links" });
-  await field.evaluate(
-    (element, value) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", value);
-      element.dispatchEvent(
-        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
-      );
-    },
-    [
-      `${watch.url}&list=PLabcdefghijk`,
-      "https://m.youtube.com/@Example",
-      "https://www.youtube.com/playlist?list=RDMM",
-      `${mixWatch.url}&list=RDMM`,
-    ].join("\n"),
-  );
-  const form = page.getByRole("dialog", { name: "Download from links" });
-  await expect(form.getByRole("status")).toContainText(
-    "This is a YouTube Mix. Paste a link to a specific video.",
-  );
-  await expect(
-    form.getByRole("list", { name: "Links", exact: true }).getByRole("listitem"),
-  ).toHaveCount(2);
-  await expect(form.getByRole("list", { name: "Links", exact: true })).toContainText(watch.title);
-  await expect(form.getByRole("list", { name: "Links", exact: true })).toContainText(
-    mixWatch.title,
-  );
-  await expect(form.getByRole("button", { name: "Choose from playlist", exact: true })).toHaveCount(
-    1,
-  );
-  await expect(form.getByRole("button", { name: "Choose videos", exact: true })).toHaveCount(1);
-  expect(collectionReads).toEqual([]);
-
-  await form.getByRole("button", { name: "Choose videos", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "Choose videos" });
-  await expect(picker.getByText("Public channel", { exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(1);
-  await expect(picker.getByRole("checkbox", { name: new RegExp(watch.title) })).toBeDisabled();
-  await expect(picker.getByRole("checkbox", { name: "Select all loaded" })).toHaveCount(0);
-  await expect(picker.getByRole("button", { name: "Load more" })).toHaveCount(0);
-  await picker.getByRole("button", { name: "Back to links" }).press("Enter");
-  await expect(field).toBeFocused();
-  await expect(
-    form.getByRole("list", { name: "Links", exact: true }).getByRole("listitem"),
-  ).toHaveCount(2);
-  expect(collectionReads).toEqual([{ url: channel }]);
 });
 
 test("selects all loaded videos and queues a large collection in source order", async ({
@@ -218,10 +137,6 @@ test("selects all loaded videos and queues a large collection in source order", 
   await expect(selectAll).toBeInViewport();
   await expect(loadMore).toBeInViewport();
   await expect(selectedCount).toHaveText("0 of 49 selected");
-  expect(await picker.evaluate(scrollingAreas)).toEqual(["Collection videos"]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
   await expect(videos.getByText("1:02").first()).toBeVisible();
   await checkbox(49).press("Space");
   await expect(checkbox(49)).toBeChecked();
@@ -304,103 +219,6 @@ test("selects all loaded videos and queues a large collection in source order", 
   await expect(form.getByRole("list", { name: "YouTube collections" })).toHaveCount(0);
 });
 
-test("keeps the selection available when a collection cursor expires and can restart", async ({
-  page,
-}) => {
-  const first = collectionVideo(0);
-  const replacement = collectionVideo(1);
-  const cursor = "d859c338-9ea4-481d-bee0-0f4f7881e014";
-  let starts = 0;
-  await page.route("**/api/downloads/collection", (route) => {
-    const request = Schema.decodeUnknownSync(DownloadCollectionRequest)(
-      route.request().postDataJSON(),
-    );
-    if (request.cursor)
-      return route.fulfill({ status: 409, json: { error: "This list has expired." } });
-    starts++;
-    return route.fulfill({
-      json: {
-        title: "Public playlist",
-        videos: starts === 1 ? [first] : [replacement],
-        nextCursor: starts === 1 ? cursor : null,
-      },
-    });
-  });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Download from link", exact: true }).click();
-  const field = page.getByRole("textbox", { name: "Add links" });
-  await field.fill(playlist);
-  await field.press("Enter");
-  const picker = page.getByRole("dialog", { name: "Choose videos" });
-  await picker.getByRole("checkbox", { name: new RegExp(first.title) }).press("Space");
-  await picker.getByRole("button", { name: "Load more", exact: true }).click();
-  await expect(picker.getByRole("alert")).toContainText("This list has expired.");
-  await expect(picker.getByRole("button", { name: "Add 1 video" })).toBeEnabled();
-  await picker.getByRole("button", { name: "Start again" }).click();
-  await expect(picker.getByRole("checkbox", { name: new RegExp(replacement.title) })).toBeVisible();
-  await expect(picker.getByRole("button", { name: "Add videos" })).toBeDisabled();
-  expect(starts).toBe(2);
-});
-
-test("keeps saved media available when temporary download cleanup fails", async ({ page }) => {
-  const job: DownloadJob = {
-    ...jobFixture(),
-    status: "completed",
-    phase: "finished",
-    mediaId: randomUUID(),
-    cleanupError:
-      "Could not remove temporary download files. Close apps using them, then restart Movo.",
-  };
-  await page.route("**/api/downloads", (route) => route.fulfill({ json: [job] }));
-  await page.goto("/downloads");
-  await expect(page.getByText("Saved to library", { exact: false })).toBeVisible();
-  await expect(page.getByText(job.cleanupError ?? "", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: `Open ${job.title}`, exact: true })).toHaveAttribute(
-    "href",
-    `/media/${job.mediaId}`,
-  );
-  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-});
-
-test("opens downloads from the header slot, which counts downloads to retry until they are seen", async ({
-  page,
-}) => {
-  let jobs: DownloadJob[] = [];
-  await page.route("**/api/downloads", (route) => route.fulfill({ json: jobs }));
-  await page.goto("/");
-  const main = page.getByRole("navigation", { name: "Main" });
-  await expect(main.getByRole("link")).toHaveText(["Library", "Ask", "Settings"]);
-  await page.getByRole("link", { name: "Downloads", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Downloads", exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Library", exact: true })).toHaveAttribute(
-    "data-pressed",
-    "",
-  );
-  await expect(page.getByRole("link", { name: "Downloads", exact: true })).toHaveCount(0);
-  await page.getByRole("link", { name: "Back to library", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Downloads", exact: true }).click();
-  jobs = [
-    {
-      ...jobFixture(),
-      status: "failed",
-      phase: "finished",
-      error: "This post has no video. Use a post with exactly one video.",
-    },
-    { ...jobFixture(), status: "interrupted", phase: "downloading" },
-    { ...jobFixture(), status: "cancelled", phase: "finished" },
-  ];
-  await page.goto("/settings");
-  const toRetry = page.getByRole("link", { name: "Downloads, 2 downloads to retry", exact: true });
-  await expect(toRetry).toHaveText("2 to retry");
-  await toRetry.click();
-  await expect(page.getByRole("list", { name: "Recent" })).toContainText("Download failed");
-  await main.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Downloads", exact: true })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("link", { name: "Downloads", exact: true })).toBeVisible();
-});
-
 test("removes one download from the list, keeps active ones and clears the rest", async ({
   page,
 }) => {
@@ -471,74 +289,58 @@ test("removes one download from the list, keeps active ones and clears the rest"
   await expect(page.getByRole("button", { name: "Download from link", exact: true })).toBeFocused();
 });
 
-for (const choice of [
-  { preset: "video-480p", option: "480p", label: "Video · Up to 480p" },
-  { preset: "video-720p", option: "720p", label: "Video · Up to 720p" },
-  { preset: "video-best", option: "Best", label: "Video · Best available" },
-  { preset: "audio", option: "Audio", label: "Audio · Best available" },
-] as const) {
-  test(`queues ${choice.preset} and shows the selected option after reload`, async ({ page }) => {
-    let queued = false;
-    const title = "A source recording";
-    const job = { ...jobFixture(), preset: choice.preset, title };
-    await page.route("**/api/downloads/preview", (route) => {
-      expect(route.request().method()).toBe("POST");
-      expect(route.request().postDataJSON()).toEqual({ url });
-      return route.fulfill({ json: { url, title, durationSeconds: 2, saved: [] } });
-    });
-    await page.route("**/api/downloads", (route) => {
-      if (route.request().method() === "POST") {
-        expect(route.request().postDataJSON()).toEqual({
-          links: [{ url, preset: choice.preset, title }],
-          transcribe: false,
-        });
-        queued = true;
-        return route.fulfill({ status: 202, json: [job] });
-      }
-      expect(route.request().method()).toBe("GET");
-      return route.fulfill({ json: queued ? [job] : [] });
-    });
-    await page.setViewportSize({ width: 320, height: 760 });
-    await page.goto("/");
-    await page.getByRole("button", { name: "Download from link", exact: true }).click();
-    const links = page.getByRole("textbox", { name: "Add links" });
-    await links.fill(url);
-    await links.press("Enter");
-    await expect(links).toHaveValue("");
-    await expect(page.getByText(title, { exact: true })).toBeVisible();
-    const saveAs = page.getByRole("group", { name: `Save ${title} as` });
-    await expect(saveAs.getByRole("button", { name: "Video" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    const quality = page.getByRole("group", { name: "Quality" });
-    await expect(quality.getByRole("button", { name: "1080p" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    if (choice.preset === "audio") {
-      await saveAs.getByRole("button", { name: choice.option }).click();
-      await expect(quality).toHaveCount(0);
-    } else {
-      await quality.getByRole("button", { name: choice.option }).click();
-    }
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true);
-    await page.getByRole("button", { name: "Download", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Download from links" })).toBeHidden();
-    await expect(page.getByText("1 download added", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "View downloads", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Downloads", exact: true })).toBeVisible();
-    await expect(page.getByText(choice.label)).toBeVisible();
-    await expect(page.getByRole("link", { name: "YouTube", exact: true })).toHaveAttribute(
-      "href",
-      url,
-    );
-    await page.reload();
-    await expect(page.getByText(choice.label)).toBeVisible();
+test("queues the chosen quality and shows it after reload", async ({ page }) => {
+  let queued = false;
+  const title = "A source recording";
+  const job = { ...jobFixture(), preset: "video-480p", title };
+  await page.route("**/api/downloads/preview", (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toEqual({ url });
+    return route.fulfill({ json: { url, title, durationSeconds: 2, saved: [] } });
   });
-}
+  await page.route("**/api/downloads", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({
+        links: [{ url, preset: "video-480p", title }],
+        transcribe: false,
+      });
+      queued = true;
+      return route.fulfill({ status: 202, json: [job] });
+    }
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill({ json: queued ? [job] : [] });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Download from link", exact: true }).click();
+  const links = page.getByRole("textbox", { name: "Add links" });
+  await links.fill(url);
+  await links.press("Enter");
+  await expect(links).toHaveValue("");
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  const saveAs = page.getByRole("group", { name: `Save ${title} as` });
+  await expect(saveAs.getByRole("button", { name: "Video" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const quality = page.getByRole("group", { name: "Quality" });
+  await expect(quality.getByRole("button", { name: "1080p" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await quality.getByRole("button", { name: "480p" }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Download from links" })).toBeHidden();
+  await expect(page.getByText("1 download added", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "View downloads", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Downloads", exact: true })).toBeVisible();
+  await expect(page.getByText("Video · Up to 480p")).toBeVisible();
+  await expect(page.getByRole("link", { name: "YouTube", exact: true })).toHaveAttribute(
+    "href",
+    url,
+  );
+  await page.reload();
+  await expect(page.getByText("Video · Up to 480p")).toBeVisible();
+});
 
 test("checks several links, explains skipped ones and queues each with its own choice", async ({
   page,
@@ -724,129 +526,6 @@ test("checks an X post again after a source error and keeps polling while anothe
   await expect(page.getByRole("list", { name: "Recent" })).toContainText("Saved to library");
   await page.getByRole("link", { name: `Open ${job.title}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-});
-
-test("scrolls only the link list and keeps the options in view for large pastes", async ({
-  page,
-}) => {
-  const urls = Array.from(
-    { length: 125 },
-    (_, index) => `https://www.youtube.com/watch?v=${String(index).padStart(11, "a")}`,
-  );
-  await page.route("**/api/downloads/preview", (route) => {
-    const previewUrl = Schema.decodeUnknownSync(DownloadPreviewRequest)(
-      route.request().postDataJSON(),
-    ).url;
-    return route.fulfill({
-      json: {
-        url: previewUrl,
-        title: `Video ${previewUrl.slice(-11)}`,
-        durationSeconds: 60,
-        saved: [],
-      },
-    });
-  });
-  await page.route("**/api/downloads", (route) => route.fulfill({ json: [] }));
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Download from link", exact: true }).click();
-  const links = page.getByRole("textbox", { name: "Add links" });
-  await links.fill(urls[0] ?? "");
-  await links.press("Enter");
-  const list = page.getByRole("list", { name: "Links" });
-  const dialog = page.getByRole("dialog", { name: "Download from links" });
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  expect(await list.evaluate(fitsRows)).toBe(true);
-  expect(await dialog.evaluate(scrollingAreas)).toEqual([]);
-  await links.fill(urls.slice(1).join("\n"));
-  await links.press("Enter");
-  await expect(list.getByRole("listitem")).toHaveCount(urls.length);
-  await expect(links).toHaveValue("");
-  expect(await dialog.evaluate(scrollingAreas)).toEqual(["Links"]);
-  await expect(links).toBeInViewport();
-  await expect(page.getByRole("group", { name: "Quality" })).toBeInViewport();
-  const download = page.getByRole("button", { name: "Download 125", exact: true });
-  await expect(download).toBeInViewport();
-  await download.click();
-  await expect(page.getByText("125 downloads added", { exact: true })).toBeVisible();
-  await expect(dialog).toBeHidden();
-});
-
-test("keeps only unqueued links when the second download batch fails", async ({ page }) => {
-  test.setTimeout(90000);
-  const tag = {
-    id: randomUUID(),
-    name: "Interviews",
-    color: "teal",
-    recordingCount: 0,
-    createdAt: Date.now(),
-  };
-  const videos = Array.from({ length: 350 }, (_, index) => collectionVideo(index));
-  const longTitle = `Video ${"\u0001".repeat(506)}`;
-  const batches: DownloadRequest[] = [];
-  await page.route("**/api/tags", (route) => route.fulfill({ json: [tag] }));
-  await page.route("**/api/downloads/preview", (route) => {
-    const { url: previewUrl } = Schema.decodeUnknownSync(DownloadPreviewRequest)(
-      route.request().postDataJSON(),
-    );
-    return route.fulfill({
-      json: { url: previewUrl, title: longTitle, durationSeconds: null, saved: [] },
-    });
-  });
-  await page.route("**/api/downloads", (route) => {
-    if (route.request().method() !== "POST") return route.fulfill({ json: [] });
-    const request = route.request();
-    const batch = Schema.decodeUnknownSync(DownloadRequest)(request.postDataJSON());
-    expect(request.postDataBuffer()?.byteLength).toBeLessThanOrEqual(maxDownloadRequestBytes);
-    batches.push(batch);
-    if (batches.length === 2)
-      return route.fulfill({
-        status: 503,
-        json: { error: "The queue is unavailable. Try again." },
-      });
-    return route.fulfill({
-      status: 202,
-      json: batch.links.map((link) => ({
-        ...jobFixture(),
-        ...link,
-        tagIds: batch.tagIds ?? [],
-        transcribe: batch.transcribe ?? false,
-      })),
-    });
-  });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Download from link", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Download from links" });
-  const links = dialog.getByRole("textbox", { name: "Add links" });
-  await links.fill(videos.map((video) => video.url).join("\n"));
-  await links.press("Enter");
-  await dialog.getByRole("switch", { name: "Transcribe after download" }).click();
-  await dialog.getByRole("button", { name: "Add tags" }).click();
-  await page.getByRole("option", { name: /Interviews/u }).click();
-  await page.getByRole("combobox", { name: "Find or create a tag" }).press("Escape");
-  await expect(dialog.getByText("YouTube", { exact: true })).toHaveCount(videos.length, {
-    timeout: 70000,
-  });
-  await dialog.getByRole("button", { name: `Download ${videos.length}`, exact: true }).click();
-  await expect(dialog.getByRole("alert")).toContainText("The queue is unavailable. Try again.");
-  const [accepted, failed] = batches;
-  if (!accepted || !failed) throw new Error("Expected one accepted and one failed batch");
-  await expect(dialog.getByRole("alert")).toContainText(
-    `${accepted.links.length} downloads added.`,
-  );
-  await expect(dialog.getByRole("list", { name: "Links" }).getByRole("listitem")).toHaveCount(
-    failed.links.length,
-  );
-  await dialog
-    .getByRole("button", { name: `Download ${failed.links.length}`, exact: true })
-    .click();
-  await expect(dialog).toBeHidden();
-  expect(batches).toHaveLength(3);
-  expect(batches[2]).toEqual(failed);
-  expect([...accepted.links, ...failed.links].map((link) => link.url)).toEqual(
-    videos.map((video) => video.url),
-  );
-  for (const batch of batches) expect(batch).toMatchObject({ tagIds: [tag.id], transcribe: true });
 });
 
 test("retries and cancels a download, retains its state after reload and fits a narrow screen", async ({

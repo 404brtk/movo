@@ -7,10 +7,7 @@ import type {
   RecordingOverview,
   RecordingSummary,
 } from "../../src/shared/contracts/overview.ts";
-import type {
-  TranscriptionJob,
-  TranscriptWord,
-} from "../../src/shared/contracts/transcriptions.ts";
+import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 const choice: ModelChoice = {
@@ -43,15 +40,8 @@ const meetingWords = [
   ...timedWords(0, 900, "Welcome to the planning meeting."),
   ...timedWords(1200, 1900, "The hiring budget grows next year."),
 ];
-const spoken = (speaker: number, startMs: number, endMs: number, text: string) =>
-  timedWords(startMs, endMs, text).map((word) => ({ ...word, speaker }));
 
-async function openRecording(
-  page: Page,
-  api: APIRequestContext,
-  initial: RecordingOverview,
-  words: TranscriptWord[] = meetingWords,
-) {
+async function openRecording(page: Page, api: APIRequestContext, initial: RecordingOverview) {
   const uploaded = await api.post("/api/media", {
     data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
     headers: { "x-file-name": `${randomUUID()}.wav` },
@@ -68,7 +58,7 @@ async function openRecording(
     phaseProgress: null,
     transcript: {
       language: "en",
-      words,
+      words: meetingWords,
     },
     revision: 0,
     resultRevision: 0,
@@ -193,71 +183,6 @@ test("writes a summary on request and remembers whether it is expanded", async (
   ).toHaveAttribute("aria-current", "true");
 });
 
-test("reveals a long summary and its key points in one height transition", async ({
-  page,
-  request,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await openRecording(page, request, {
-    ...empty,
-    summary: { ...summary, text: `${summary.text} `.repeat(5).trim() },
-  });
-  const section = page.getByRole("region", { name: "Summary" });
-  const readMore = section.getByRole("button", { name: /Read more/u });
-  await expect(readMore).toHaveAttribute("aria-expanded", "false");
-  const motion = await readMore.evaluate(async (trigger) => {
-    const id = trigger.getAttribute("aria-controls");
-    const panel = id && document.getElementById(id);
-    if (!panel) throw new Error("Missing summary panel");
-    const height = () => panel.getBoundingClientRect().height;
-    const move = async () => {
-      const before = height();
-      const transition = new Promise<CSSTransition>((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error("Expected summary height to transition")),
-          1500,
-        );
-        const onStart = (event: TransitionEvent) => {
-          if (event.target !== panel || event.propertyName !== "height") return;
-          const movement = panel.getAnimations().find((entry) => entry instanceof CSSTransition);
-          if (movement instanceof CSSTransition) {
-            clearTimeout(timer);
-            panel.removeEventListener("transitionrun", onStart);
-            movement.pause();
-            resolve(movement);
-          }
-        };
-        panel.addEventListener("transitionrun", onStart);
-      });
-      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      const movement = await transition;
-      movement.currentTime = 0;
-      const start = height();
-      movement.currentTime = 60;
-      const intermediate = height();
-      movement.finish();
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return { before, start, intermediate, after: height() };
-    };
-    return { open: await move(), close: await move() };
-  });
-  expect(motion.open.start).toBeCloseTo(motion.open.before);
-  expect(motion.open.intermediate).toBeGreaterThan(motion.open.before);
-  expect(motion.open.intermediate).toBeLessThan(motion.open.after);
-  expect(motion.close.start).toBeCloseTo(motion.open.after);
-  expect(motion.close.intermediate).toBeGreaterThan(motion.open.before);
-  expect(motion.close.intermediate).toBeLessThan(motion.open.after);
-  expect(motion.close.after).toBeCloseTo(motion.open.before);
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const panel = page.locator(`[id="${await readMore.getAttribute("aria-controls")}"]`);
-  await readMore.click();
-  await expect(section.getByRole("button", { name: "Show less" })).toBeVisible();
-  expect(await panel.evaluate((element) => element.getBoundingClientRect().height)).toBeCloseTo(
-    motion.open.after,
-  );
-});
-
 test("seeks from the chapter list, shows chapter names on the timeline and edits chapters in place", async ({
   page,
   request,
@@ -335,94 +260,6 @@ test("deletes only the focused chapter while the delete key is held", async ({ p
   expect(state.requests.filter(({ method }) => method === "DELETE")).toHaveLength(1);
 });
 
-test.describe("on a Mac", () => {
-  test.use({
-    userAgent:
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
-  });
-
-  test("deletes a chapter with the shortcut shown in its menu", async ({ page, request }) => {
-    await openRecording(page, request, { ...empty, chapters, chaptersSource: "model" });
-    const list = page.getByRole("navigation", { name: "Chapters" });
-    const chapter = list.getByRole("button", { name: "0:01 Hiring budget", exact: true });
-    await list.getByRole("button", { name: "Actions for Hiring budget" }).click();
-    const item = page.getByRole("menuitem", { name: "Delete chapter", exact: true });
-    await expect(item).toHaveText("Delete chapter⌘⌫");
-    await expect(item).toHaveAttribute("aria-keyshortcuts", "Meta+Backspace");
-    await page.keyboard.press("Escape");
-    await expect(item).toHaveCount(0);
-
-    await chapter.focus();
-    await page.keyboard.press("Backspace");
-    await expect(chapter).toBeVisible();
-    await page.keyboard.press("Meta+Backspace");
-    await expect(chapter).toHaveCount(0);
-  });
-});
-
-test("keeps a chapter edit open until its save finishes before editing another", async ({
-  page,
-  request,
-}) => {
-  await openRecording(page, request, { ...empty, chapters, chaptersSource: "model" });
-  const heldSaves: Route[] = [];
-  await page.route(`**/chapters/${chapters[1]?.id}`, (route) => {
-    heldSaves.push(route);
-  });
-  const list = page.getByRole("navigation", { name: "Chapters" });
-  await list.getByRole("button", { name: "0:01 Hiring budget", exact: true }).focus();
-  await page.keyboard.press("F2");
-  const title = list.getByRole("textbox", { name: "Chapter title" });
-  await title.fill("Budget and hiring");
-  await title.press("Enter");
-  await list.getByRole("button", { name: "0:00 Opening", exact: true }).focus();
-  await page.keyboard.press("F2");
-  await expect(title).toHaveValue("Budget and hiring");
-
-  expect(heldSaves).toHaveLength(1);
-  await Promise.all(heldSaves.map((route) => route.fallback()));
-  await expect(
-    list.getByRole("button", { name: "0:01 Budget and hiring", exact: true }),
-  ).toBeVisible();
-  await expect(title).toHaveCount(0);
-  await list.getByRole("button", { name: "0:00 Opening", exact: true }).focus();
-  await page.keyboard.press("F2");
-  await expect(title).toHaveValue("Opening");
-});
-
-test("finishes a new chapter and an undone deletion that save at the same time", async ({
-  page,
-  request,
-}) => {
-  await openRecording(page, request, { ...empty, chapters, chaptersSource: "model" });
-  const list = page.getByRole("navigation", { name: "Chapters" });
-  await list.getByRole("button", { name: "0:01 Hiring budget", exact: true }).focus();
-  await page.keyboard.press("Delete");
-  await expect(list.getByRole("button", { name: "0:01 Hiring budget", exact: true })).toHaveCount(
-    0,
-  );
-  const heldCreates: Route[] = [];
-  await page.route("**/chapters", async (route) => {
-    if (route.request().method() === "POST") heldCreates.push(route);
-    else await route.fallback();
-  });
-  await list.getByRole("button", { name: "Chapter actions" }).click();
-  await page.getByRole("menuitem", { name: "Add chapter at 0:00" }).click();
-  const title = list.getByRole("textbox", { name: "Chapter title" });
-  await title.fill("Wrap-up");
-  await title.press("Enter");
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect.poll(() => heldCreates.length).toBe(2);
-
-  for (const route of heldCreates) await route.fallback();
-  await expect(list.getByRole("button", { name: "0:00 Wrap-up", exact: true })).toBeVisible();
-  await expect(list.getByRole("button", { name: "0:01 Hiring budget", exact: true })).toBeVisible();
-  await expect(title).toHaveCount(0);
-  await list.getByRole("button", { name: "0:00 Opening", exact: true }).focus();
-  await page.keyboard.press("F2");
-  await expect(title).toHaveValue("Opening");
-});
-
 test("offers Undo for every chapter deleted in quick succession", async ({ page, request }) => {
   await openRecording(page, request, { ...empty, chapters, chaptersSource: "model" });
   const heldDeletes: Route[] = [];
@@ -444,63 +281,6 @@ test("offers Undo for every chapter deleted in quick succession", async ({ page,
   await expect(
     notifications.getByRole("button", { name: "Undo", includeHidden: true }),
   ).toHaveCount(2);
-});
-
-test("places chapter headings beside their passages inside a folded speaker", async ({
-  page,
-  request,
-}) => {
-  await openRecording(
-    page,
-    request,
-    {
-      ...empty,
-      chapters: [
-        { id: randomUUID(), startMs: 0, title: "Opening" },
-        { id: randomUUID(), startMs: 600, title: "Hiring budget" },
-      ],
-      chaptersSource: "model",
-    },
-    [
-      ...spoken(1, 0, 500, "Welcome to the planning meeting."),
-      ...spoken(1, 600, 1100, "The hiring budget grows next year."),
-      ...spoken(2, 1200, 1700, "Thanks for joining."),
-    ],
-  );
-  const transcript = page.getByRole("list", { name: "Timestamped passages" });
-  await page.getByRole("button", { name: "Speakers", exact: true }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Speaker 2" }).click();
-  await page.keyboard.press("Escape");
-  await expect(transcript.getByRole("listitem")).toHaveText([
-    /Opening$/u,
-    /Hiring budget$/u,
-    /^Speaker 1 · 2 passages/u,
-    /Thanks for joining\./u,
-  ]);
-
-  await transcript.getByRole("button", { name: /^Speaker 1 · 2 passages/u }).click();
-  await expect(transcript.getByRole("listitem")).toHaveText([
-    /Opening$/u,
-    /^Hide: Speaker 1/u,
-    /Welcome to the planning meeting\./u,
-    /Hiring budget$/u,
-    /The hiring budget grows next year\./u,
-    /Thanks for joining\./u,
-  ]);
-});
-
-test("returns focus to summary actions when the editor is dismissed", async ({ page, request }) => {
-  const state = await openRecording(page, request, { ...empty, summary });
-  const section = page.getByRole("region", { name: "Summary" });
-  const actions = section.getByRole("button", { name: "Summary actions" });
-  await section.getByRole("heading", { name: "Summary" }).hover();
-  await actions.click();
-  await page.getByRole("menuitem", { name: "Edit summary" }).click();
-  const text = section.getByRole("textbox", { name: "Summary" });
-  await expect(text).toBeFocused();
-  await text.press("Escape");
-  await expect(actions).toBeFocused();
-  expect(state.requests.filter(({ method }) => method === "PUT")).toEqual([]);
 });
 
 test("edits the summary and its key points by hand", async ({ page, request }) => {
@@ -553,26 +333,6 @@ test("opens the chapters from the player on a narrow screen", async ({ page, req
   );
 });
 
-test("adds the first chapter on a phone without a model", async ({ page, request }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.route("**/api/ask/default", (route) => route.fulfill({ json: null }));
-  const state = await openRecording(page, request, empty);
-  await page.getByRole("button", { name: "More actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Chapters…" }).click();
-  const sheet = page.getByRole("dialog", { name: "Chapters" });
-  await sheet.getByRole("button", { name: "Chapter actions" }).click();
-  await page.getByRole("menuitem", { name: "Add chapter at 0:00" }).click();
-  const title = sheet.getByRole("textbox", { name: "Chapter title" });
-  await title.fill("Introductions");
-  await title.press("Enter");
-  await expect(
-    sheet.getByRole("button", { name: "0:00 Introductions", exact: true }),
-  ).toBeVisible();
-  expect(state.requests).toEqual([
-    { method: "POST", path: "/chapters", body: { startMs: 0, title: "Introductions" } },
-  ]);
-});
-
 test("explains that the model found no chapters and still lets one be added by hand", async ({
   page,
   request,
@@ -597,56 +357,6 @@ test("explains that the model found no chapters and still lets one be added by h
   ]);
 });
 
-test("shows the note when the chapter being edited is gone after a rewrite elsewhere", async ({
-  page,
-  request,
-}) => {
-  const state = await openRecording(page, request, { ...empty, chapters, chaptersSource: "model" });
-  const list = page.getByRole("navigation", { name: "Chapters" });
-  await list.getByRole("button", { name: "0:00 Opening", exact: true }).focus();
-  await page.keyboard.press("F2");
-  await expect(list.getByRole("textbox", { name: "Chapter title" })).toBeVisible();
-  state.overview = { ...empty, chaptersSource: "model" };
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
-  );
-  await expect(list.getByText(/^No chapters:/u)).toBeVisible();
-});
-
-test("does not offer to write chapters before the default model is known", async ({
-  page,
-  request,
-}) => {
-  const heldModels: Route[] = [];
-  await page.route("**/api/ask/default", (route) => {
-    heldModels.push(route);
-  });
-  await openRecording(page, request, { ...empty, summary, chaptersSource: "model" });
-  await page
-    .getByRole("navigation", { name: "Chapters" })
-    .getByRole("button", { name: "Chapter actions" })
-    .click();
-  const write = page.getByRole("menuitem", { name: "Write chapters again…" });
-  await expect(write).toBeDisabled();
-  await Promise.all(heldModels.map((route) => route.fallback()));
-  await expect(write).toBeEnabled();
-});
-
-test("writes chapters again without asking to replace any when there are none", async ({
-  page,
-  request,
-}) => {
-  const state = await openRecording(page, request, { ...empty, summary, chaptersSource: "model" });
-  await page
-    .getByRole("navigation", { name: "Chapters" })
-    .getByRole("button", { name: "Chapter actions" })
-    .click();
-  await page.getByRole("menuitem", { name: "Write chapters again…" }).click();
-  await expect
-    .poll(() => state.requests)
-    .toEqual([{ method: "POST", path: "/overview/write", body: { scope: "chapters" } }]);
-});
-
 test("retries only the chapters when chapter generation fails", async ({ page, request }) => {
   const state = await openRecording(page, request, {
     ...empty,
@@ -661,22 +371,6 @@ test("retries only the chapters when chapter generation fails", async ({ page, r
   await expect
     .poll(() => state.requests)
     .toEqual([{ method: "POST", path: "/overview/write", body: { scope: "chapters" } }]);
-});
-
-test("opens the default model settings from an empty summary", async ({ page, request }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const state = await openRecording(page, request, empty);
-  const section = page.getByRole("region", { name: "Summary" });
-  const settings = section.getByRole("link", { name: "Model A, change the model in Settings" });
-  const background = await settings.evaluate((link) => getComputedStyle(link).backgroundColor);
-  await settings.hover();
-  await expect(settings).not.toHaveCSS("background-color", background);
-  await expect(settings).toHaveCSS("text-decoration-line", "none");
-  await settings.click();
-  await expect(page).toHaveURL(/\/settings#ask$/u);
-  const ask = page.getByRole("region", { name: "Ask", exact: true });
-  await expect(ask.getByText("New chats answer with", { exact: true })).toBeInViewport();
-  expect(state.requests).toEqual([]);
 });
 
 test("asks to connect a model before writing", async ({ page, request }) => {

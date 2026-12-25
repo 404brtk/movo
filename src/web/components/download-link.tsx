@@ -31,7 +31,6 @@ import {
   addLinks,
   canChooseKind,
   type CollectionOffer,
-  downloadRequestBatches,
   type LinkRow,
   type LinkNotice,
   PartialDownloadError,
@@ -40,6 +39,7 @@ import {
   linkSkip,
   linkTitle,
   type SaveKind,
+  sendDownloadRequest,
 } from "../lib/download-links.ts";
 import { formatDuration } from "../lib/format.ts";
 import { useToolSetupPrompt } from "../lib/tool-setup-prompt.ts";
@@ -283,20 +283,13 @@ export function DownloadLink() {
   };
   const download = useMutation({
     mutationFn: async (request: DownloadRequest) => {
-      let added = 0;
-      try {
-        for (const batch of downloadRequestBatches(request)) {
-          await enqueueDownload(batch);
-          added += batch.links.length;
-        }
-      } catch (cause) {
-        if (added === 0) throw cause;
-        const accepted = new Set(request.links.slice(0, added).map((link) => link.url));
-        setRows((current) => current.filter((row) => !accepted.has(row.key)));
-        throw new PartialDownloadError(added, cause);
-      }
+      await sendDownloadRequest(request, enqueueDownload);
     },
-    onError: async () => {
+    onError: async (error, request) => {
+      if (error instanceof PartialDownloadError) {
+        const accepted = new Set(request.links.slice(0, error.added).map((link) => link.url));
+        setRows((current) => current.filter((row) => !accepted.has(row.key)));
+      }
       await queryClient.invalidateQueries({ queryKey: downloadsOptions.queryKey });
     },
     onSuccess: async (_result, request) => {

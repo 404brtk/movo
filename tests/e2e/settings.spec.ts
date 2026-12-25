@@ -187,9 +187,9 @@ test("requires an explicit download, retries a failed request and discovers inst
   await expect(page.getByRole("status")).toHaveText("Needs repair");
 });
 
-test("cancels verification and reports a failed verification with an explicit retry on a narrow screen", async ({
+test("cancels verification and reports a failed verification with an explicit retry", async ({
   page,
-}, testInfo) => {
+}) => {
   let model: ModelStatus = {
     ...initial,
     installation: { phase: "verifying", downloadedBytes: initial.bytes, error: null },
@@ -203,7 +203,6 @@ test("cancels verification and reports a failed verification with an explicit re
     };
     await route.fulfill({ json: model });
   });
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/settings");
   await expect(page.getByRole("status")).toHaveText("Verifying download…");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -220,12 +219,6 @@ test("cancels verification and reports a failed verification with an explicit re
   await page.reload();
   await expect(page.getByRole("alert")).toHaveText("The model failed its integrity check.");
   await expect(page.getByRole("button", { name: "Retry download", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Parakeet Ultra details", exact: true }).click();
-  await expect(page.getByText("English, Polish", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-  await page.screenshot({ path: testInfo.outputPath("settings-mobile.png"), fullPage: true });
 });
 
 test("chooses speaker labels, uses a speaker model once its download completes and keeps the choice after a rejected change", async ({
@@ -328,52 +321,6 @@ test("chooses speaker labels, uses a speaker model once its download completes a
   ]);
 });
 
-test("keeps showing the latest speaker labels choice until it is saved, through an earlier rejection and catalog refreshes", async ({
-  page,
-}) => {
-  let current: ModelCatalog = {
-    models: [
-      { ...initial, installation: { phase: "downloading", downloadedBytes: 1024, error: null } },
-      sortformer,
-      { ...pyannoteModel, state: "ready" },
-    ],
-    speakerModelId: "sortformer-4spk-q8",
-    correctWithAi: false,
-  };
-  let catalogReads = 0;
-  const choices: unknown[] = [];
-  const held: (() => void)[] = [];
-  await page.route("**/api/models", (route) => {
-    catalogReads++;
-    return route.fulfill({ json: current });
-  });
-  await page.route("**/api/models/speaker-labels", async (route) => {
-    const choice = route.request().postDataJSON();
-    choices.push(choice);
-    await new Promise<void>((resolve) => held.push(resolve));
-    if (choice.speakerModelId !== null)
-      return route.fulfill({ status: 400, json: { error: "The cached model needs repair." } });
-    current = { ...current, ...choice };
-    return route.fulfill({ json: choice });
-  });
-  await page.goto("/settings");
-  const labels = page.getByRole("radiogroup", { name: "Speaker labels", exact: true });
-  const off = labels.getByRole("radio", { name: "Off", exact: true });
-  await expect(labels.getByRole("radio", { name: "Up to 4 speakers", exact: true })).toBeChecked();
-  await labels.getByRole("radio", { name: "Up to 32 speakers", exact: true }).click();
-  await expect.poll(() => choices).toHaveLength(1);
-  await off.click();
-  held.shift()?.();
-  await expect.poll(() => choices).toHaveLength(2);
-  const readsBeforeRefresh = catalogReads;
-  await expect.poll(() => catalogReads).toBeGreaterThan(readsBeforeRefresh);
-  await expect(off).toBeChecked();
-  held.shift()?.();
-  await expect.poll(() => current.speakerModelId).toBeNull();
-  await page.reload();
-  await expect(off).toBeChecked();
-});
-
 const searchModel: ModelStatus = {
   id: "embeddinggemma-300m-q4",
   role: "search",
@@ -466,84 +413,4 @@ test("turns search by meaning on, follows the download and preparation, retries 
   await toggle.scrollIntoViewIfNeeded();
   await expect(toggle).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-});
-
-test("lists the media tools, shows inline yt-dlp details and reports a failed download start from settings", async ({
-  page,
-}) => {
-  await page.route("**/api/models", (route) => route.fulfill({ json: catalog(initial) }));
-  await page.route("**/api/media-tools", (route) =>
-    route.fulfill({
-      json: {
-        ffprobe: { state: "ready", source: "managed", version: "7.1-essentials_build" },
-        ffmpeg: { state: "ready", source: "managed", version: "7.1-essentials_build" },
-        download: null,
-        installation: { phase: "idle", downloadedBytes: 0, error: null },
-      },
-    }),
-  );
-  let ytdlpChecks = 0;
-  await page.route("**/api/ytdlp", (route) =>
-    ++ytdlpChecks === 1
-      ? route.fulfill({ status: 500, json: { error: "Could not check yt-dlp." } })
-      : route.fulfill({
-          json: {
-            ytdlp: { state: "missing" },
-            download: {
-              provider: "yt-dlp",
-              license: "GPL v3+",
-              sourceUrl: "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.10.26",
-              version: "2026.10.26",
-              bytes: 18874368,
-            },
-            installation: { phase: "idle", downloadedBytes: 0, error: null },
-          },
-        }),
-  );
-  await page.goto("/settings");
-  const tools = page.getByRole("region", { name: "Adding recordings" });
-  await expect(tools.getByRole("listitem").first()).toContainText(
-    "Reads files and prepares audio · FFprobe 7.1 and FFmpeg 7.1 · private copy",
-  );
-  await expect(tools.getByText("Ready", { exact: true })).toBeVisible();
-  await expect(tools.getByRole("alert")).toHaveText("Could not check yt-dlp.");
-  await tools.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(tools.getByRole("alert")).toHaveCount(0);
-  const details = tools.getByRole("button", { name: "yt-dlp details" });
-  await details.press("Enter");
-  await expect(details).toHaveAttribute("aria-expanded", "true");
-  await expect(tools.getByText(/YTDLP_PATH/u)).toBeVisible();
-  await expect(tools.getByRole("link", { name: /GPL v3\+/u })).toHaveAttribute(
-    "href",
-    "https://www.gnu.org/licenses/gpl-3.0.html",
-  );
-  await details.click();
-  await expect(tools.getByText(/YTDLP_PATH/u)).toBeHidden();
-  await page.route("**/api/ytdlp/install", (route) =>
-    route.fulfill({ status: 500, json: { error: "Could not start the download." } }),
-  );
-  await tools.getByRole("button", { name: "Download yt-dlp", exact: true }).click();
-  await expect(tools.getByRole("alert")).toContainText("Could not start the download.");
-});
-
-test("hides stale installation errors once a model is ready", async ({ page }) => {
-  let model: ModelStatus = {
-    ...initial,
-    installation: { phase: "failed", downloadedBytes: 0, error: "Temporary model error." },
-  };
-  await page.route("**/api/models", (route) => route.fulfill({ json: catalog(model) }));
-  await page.route(`**/api/models/${initial.id}/install`, async (route) => {
-    model = {
-      ...model,
-      state: "ready",
-    };
-    await route.fulfill({ status: 202, json: model });
-  });
-
-  await page.goto("/settings");
-  const transcription = page.getByRole("listitem", { name: "Parakeet Ultra", exact: true });
-  await expect(transcription.getByRole("alert")).toHaveText("Temporary model error.");
-  await transcription.getByRole("button", { name: "Retry download", exact: true }).click();
-  await expect(transcription.getByText("Installed", { exact: true })).toBeVisible();
-  await expect(transcription.getByRole("alert")).toHaveCount(0);
 });

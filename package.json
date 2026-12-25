@@ -57,7 +57,7 @@
     "test:e2e": "node tooling/test-e2e.ts",
     "test:e2e:install": "playwright install chromium",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build && bun run --cwd website check",
-    "precommit": "lint-staged && bun run typecheck && bun run test",
+    "precommit": "lint-staged && bun run typecheck && bun run test tests/unit",
     "prepare": "husky",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

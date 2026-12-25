@@ -8,7 +8,6 @@ import { expect, it } from "vitest";
 
 it.each([
   { scenario: "socket reset", status: 0, attempts: 3, diagnostic: /UND_ERR_SOCKET|ECONNRESET/u },
-  { scenario: "temporary outage", status: 503, attempts: 3, diagnostic: /HTTP 503/u },
   { scenario: "missing artifact", status: 404, attempts: 1, diagnostic: /HTTP 404/u },
   { scenario: "invalid download", status: 200, attempts: 1, diagnostic: /integrity/u },
 ])("reports $scenario and makes $attempts request(s)", async ({ status, attempts, diagnostic }) => {

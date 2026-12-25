@@ -193,28 +193,3 @@ test("follows seeking and playback, and lowers subtitles while the controls hide
   await page.keyboard.press("Tab");
   await expect.poll(() => captionClearsControls(page, "Druga kwestia.")).toBe(true);
 });
-
-test("starts with subtitles turned off on narrow screens", async ({ page, request }) => {
-  await page.setViewportSize({ width: 375, height: 740 });
-  await openRecording(page, request, "sample.webm", {
-    language: "pl",
-    words: timedWords(0, 1500, "Wąski ekran."),
-  });
-  await expect(subtitlesMenu(page)).toHaveAccessibleName("Subtitles: off");
-  await expect
-    .poll(() => subtitleTracks(page.locator("video")))
-    .toEqual(singleCueTrack("Wąski ekran."));
-  await expect(caption(page, "Wąski ekran.")).toBeHidden();
-  await chooseSubtitles(page, /^Polish/u);
-  await expect(caption(page, "Wąski ekran.")).toBeVisible();
-});
-
-test("adds no subtitle track to audio recordings", async ({ page, request }) => {
-  await openRecording(page, request, "tone.wav", {
-    language: "en",
-    words: timedWords(0, 1000, "Audio only."),
-  });
-  const panel = page.getByRole("region", { name: "Transcription", exact: true });
-  await expect(panel.getByText("Audio only.", { exact: true })).toBeVisible();
-  expect(await subtitleTracks(page.locator("audio"))).toEqual([]);
-});

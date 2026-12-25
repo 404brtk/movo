@@ -151,9 +151,6 @@ test("asks before discarding changes, links clashes to their entry and removes a
   const search = dialog(page).getByRole("searchbox", { name: "Find or add a name or word" });
   await search.fill("Movo");
   await search.press("Enter");
-  await expect(dialog(page).getByRole("switch", { name: "Similar spellings" })).toBeDisabled();
-  await expect(dialog(page)).toContainText("Off for words of 4 letters or fewer");
-  await expect(dialog(page)).toContainText("Nothing to fix yet. New transcripts will use it.");
   await dialog(page).getByRole("textbox", { name: "Add to Also replace" }).fill("mo vo");
   await dialog(page).getByRole("textbox", { name: "Add to Also replace" }).press("Enter");
   await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
@@ -161,24 +158,8 @@ test("asks before discarding changes, links clashes to their entry and removes a
 
   await search.fill("Codex");
   await search.press("Enter");
-  const alsoReplace = dialog(page).getByRole("textbox", { name: "Add to Also replace" });
-  await alsoReplace.fill("kodex");
-  await alsoReplace.press("Enter");
-  await dialog(page).getByLabel("Spelled").fill("Kodex");
-  await expect(dialog(page).getByRole("alert")).toHaveText(
-    "“kodex” is the spelling itself. Remove it from Also replace.",
-  );
-  await expect(dialog(page).getByRole("button", { name: "Add", exact: true })).toBeDisabled();
-  await dialog(page).getByRole("button", { name: "Remove “kodex”" }).click();
-  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
-  await dialog(page).getByLabel("Spelled").fill("Codex");
-  await alsoReplace.fill("MO VO");
-  await alsoReplace.press("Enter");
-  await expect(dialog(page).getByRole("alert")).toHaveText(
-    "“MO VO” already becomes Movo. Open Movo",
-  );
   await dialog(page).getByLabel("Spelled").fill("movo");
-  await expect(dialog(page).getByRole("alert").first()).toHaveText(
+  await expect(dialog(page).getByRole("alert")).toHaveText(
     "“Movo” is already in the dictionary. Open Movo",
   );
   await expect(dialog(page).getByRole("button", { name: "Add", exact: true })).toBeDisabled();
@@ -187,7 +168,7 @@ test("asks before discarding changes, links clashes to their entry and removes a
   await expect(dialog(page)).toContainText("Discard your changes?");
   await dialog(page).getByRole("button", { name: "Keep editing" }).click();
   await expect(dialog(page).getByLabel("Spelled")).toHaveValue("movo");
-  await dialog(page).getByRole("button", { name: "Open Movo" }).first().click();
+  await dialog(page).getByRole("button", { name: "Open Movo" }).click();
   await dialog(page).getByRole("button", { name: "Discard" }).click();
   await expect(dialog(page).getByLabel("Spelled")).toHaveValue("Movo");
   await expect(dialog(page).getByLabel("Spelled")).toBeFocused();

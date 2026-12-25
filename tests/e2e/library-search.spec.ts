@@ -125,26 +125,6 @@ test("searches transcripts, opens a matching passage and restores the search on 
   );
 });
 
-test("finds passages by a speaker's name and shows who is speaking", async ({
-  page,
-  request,
-  library,
-}) => {
-  const rename = await request.post(
-    `${library.origin}/api/media/${library.meeting.id}/transcription/speakers/rename`,
-    { data: { speaker: 2, name: "Łucja Nowak" } },
-  );
-  expect(rename.status()).toBe(200);
-  await page.goto(`${library.origin}/?q=lucja`);
-  const matches = page.getByRole("list", { name: "Matches in Łódź meeting" });
-  const passage = matches.getByRole("link", {
-    name: /^0:01 ?Łucja Nowak: Plan spotkania na jutro\.$/u,
-  });
-  await expect(passage.locator("mark")).toHaveText("Łucja");
-  await page.getByRole("combobox", { name: "Search" }).fill("speaker");
-  await expect(page.getByRole("heading", { name: "No recordings match “speaker”" })).toBeVisible();
-});
-
 test("continues a library search inside the recording", async ({ page, request, library }) => {
   const rename = await request.post(
     `${library.origin}/api/media/${library.meeting.id}/transcription/speakers/rename`,

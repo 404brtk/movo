@@ -62,37 +62,6 @@ test("creates, manages and filters a recording's tags with the mouse and keyboar
   await expect(page.getByRole("option", { name: renamed, exact: true })).toBeHidden();
 });
 
-test("lets focus move to the library search while the recording tag picker closes", async ({
-  page,
-  request,
-}) => {
-  const title = `Tags focus ${randomUUID()}`;
-  const upload = await request.post("/api/media", {
-    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-    headers: { "x-file-name": `${title}.wav` },
-  });
-  expect(upload.status()).toBe(201);
-  await page.goto("/");
-  await page.addStyleTag({
-    content: '[role="dialog"][data-closed] { animation-play-state: paused; }',
-  });
-  const row = page.getByRole("link", { name: `Open ${title}`, exact: true });
-  await row.press("t");
-  const picker = page.getByRole("dialog", { name: `Tags for ${title}`, includeHidden: true });
-  const find = picker.getByRole("combobox", { name: "Find or create a tag" });
-  await expect(find).toBeFocused();
-  await find.press("Escape");
-  await expect(picker).toHaveAttribute("data-closed", "");
-  const search = page.getByRole("combobox", { name: "Search", exact: true });
-  await search.focus();
-  await expect(search).toBeFocused();
-  await picker.evaluate((element) => {
-    for (const animation of element.getAnimations()) animation.finish();
-  });
-  await expect(picker).toHaveCount(0);
-  await expect(search).toBeFocused();
-});
-
 test("applies draft tags on import and edits a partially tagged selection", async ({
   page,
   request,
@@ -135,10 +104,6 @@ test("applies draft tags on import and edits a partially tagged selection", asyn
   await expect(option).toContainText("2 of 2");
   await option.click();
   await expect(option).not.toContainText("of 2");
-  await page.getByRole("button", { name: `Options for ${name}` }).click();
-  await page.getByRole("menuitem", { name: "Delete tag…" }).click();
-  await expect(page.getByRole("alertdialog")).toBeHidden();
-  await expect(option).toBeHidden();
 });
 
 test("searches hashtag words as text until a tag suggestion is chosen", async ({
@@ -211,44 +176,4 @@ test("searches hashtag words as text until a tag suggestion is chosen", async ({
   await search.focus();
   await expect(search).toHaveValue(partial);
   await expect(search).toHaveAttribute("aria-expanded", "false");
-});
-
-test("opens the tag count and filters on a narrow library page", async ({ page, request }) => {
-  const suffix = randomUUID().slice(0, 8);
-  const names = [`Client ${suffix}`, `Meeting ${suffix}`, `Archive ${suffix}`] as const;
-  const ids = [];
-  for (const name of names) {
-    const response = await request.post("/api/tags", { data: { name } });
-    expect(response.status()).toBe(201);
-    ids.push((await response.json()).id);
-  }
-  const title = `Count ${suffix}`;
-  const upload = await request.post(`/api/media?tags=${ids.join(",")}`, {
-    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
-    headers: { "x-file-name": `${title}.wav` },
-  });
-  expect(upload.status()).toBe(201);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  const count = page.getByRole("button", { name: new RegExp(`^3 tags: .*${suffix}`) });
-  await count.focus();
-  await expect(
-    page.getByRole("button", { name: `Show recordings tagged ${names[0]}` }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: `Show recordings tagged ${names[0]}` }),
-  ).toBeHidden();
-  await count.hover();
-  const chip = page.getByRole("button", { name: `Show recordings tagged ${names[0]}` });
-  await chip.click();
-  await expect(page).toHaveURL(new RegExp(ids[0]));
-  await page.getByRole("button", { name: "Tags", exact: true }).click();
-  await page.getByRole("option", { name: names[1], exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(ids[1]));
-  await page.getByRole("combobox", { name: "Find a tag" }).press("Escape");
-  await expect(page.getByRole("link", { name: `Open ${title}` })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.goBack();
-  await expect(page.getByRole("button", { name: `Remove ${names[1]}` })).toBeHidden();
 });

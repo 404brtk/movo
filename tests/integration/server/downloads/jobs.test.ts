@@ -753,18 +753,20 @@ describe("persistent download jobs", () => {
     }
   });
 
-  it("reconciles media published before a crash without downloading it again", async ({
+  it("reconciles media published before a crash with its tags without downloading it again", async ({
     signal,
   }) => {
     await withJobs(signal, (database, directory) =>
       Effect.gen(function* () {
         const tools = createMediaTools({ dataDirectory: directory });
+        const library = createMediaLibrary(database, directory, () => tools.resolve("ffprobe"));
         const jobs = createDownloads(database, { dataDirectory: directory }, tools, {
           preview,
           download: () =>
             Effect.fail(new MediaError("unavailable", "This download must not run again.")),
         });
-        const job = yield* jobs.enqueue(firstUrl);
+        const tag = yield* createTags(database, library).create({ name: "Podcasty" });
+        const job = yield* jobs.enqueue(firstUrl, "video-1080p", false, [tag.id]);
         const staging = join(directory, "downloads", job.id);
         const path = join(staging, "media.wav");
         yield* Effect.promise(async () => {
@@ -772,7 +774,6 @@ describe("persistent download jobs", () => {
           await copyFile(wavePath, path);
           await writeFile(join(staging, "source.info.json"), "temporary metadata");
         });
-        const library = createMediaLibrary(database, directory, () => tools.resolve("ffprobe"));
         const media = yield* library.adoptDownload(
           path,
           "Already saved",
@@ -793,7 +794,8 @@ describe("persistent download jobs", () => {
           mediaId: media.id,
         });
         expect(yield* Effect.promise(() => stat(staging).catch(() => null))).toBeNull();
-        expect((yield* library.list()).length).toBe(1);
+        const saved = yield* library.list();
+        expect(saved.map((item) => item.tags.map((given) => given.name))).toEqual([["Podcasty"]]);
         yield* Fiber.interrupt(worker);
       }),
     );
@@ -855,42 +857,6 @@ describe("persistent download jobs", () => {
         );
         expect(combined.tagIds).toHaveLength(23);
         expect((yield* library.get(first.id)).tags).toHaveLength(20);
-        yield* Fiber.interrupt(worker);
-      }),
-    );
-  });
-
-  it("gives a recording published before a crash the tags of its job", async ({ signal }) => {
-    await withJobs(signal, (database, directory) =>
-      Effect.gen(function* () {
-        const tools = createMediaTools({ dataDirectory: directory });
-        const library = createMediaLibrary(database, directory, () => tools.resolve("ffprobe"));
-        const tag = yield* createTags(database, library).create({ name: "Podcasty" });
-        const jobs = createDownloads(database, { dataDirectory: directory }, tools, {
-          preview,
-          download: () =>
-            Effect.fail(new MediaError("unavailable", "This download must not run again.")),
-        });
-        const job = yield* jobs.enqueue(firstUrl, "audio", false, [tag.id]);
-        const staging = join(directory, "downloads", job.id);
-        const path = join(staging, "media.wav");
-        yield* Effect.promise(async () => {
-          await mkdir(staging, { recursive: true });
-          await copyFile(wavePath, path);
-        });
-        yield* library.adoptDownload(
-          path,
-          "Already saved",
-          { url: firstUrl, preset: job.preset },
-          job.id,
-        );
-        database
-          .update(downloadJobs)
-          .set({ status: "running", phase: "saving", ownerPid: null })
-          .where(eq(downloadJobs.id, job.id))
-          .run();
-        const worker = yield* jobs.start();
-        expect((yield* library.get(job.id)).tags.map((item) => item.name)).toEqual(["Podcasty"]);
         yield* Fiber.interrupt(worker);
       }),
     );

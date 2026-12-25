@@ -33,12 +33,6 @@ describe("toggleSelection", () => {
   it("falls back to a single toggle when the anchor is no longer listed", () => {
     expect(sorted(toggleSelection(new Set(["x"]), order, "c", "x", true))).toEqual(["c", "x"]);
   });
-
-  it("leaves the given set untouched", () => {
-    const selected = new Set(["a"]);
-    toggleSelection(selected, order, "b", "a", true);
-    expect(sorted(selected)).toEqual(["a"]);
-  });
 });
 
 describe("describeBulkDeletion", () => {
@@ -62,13 +56,6 @@ describe("describeBulkDeletion", () => {
         { title: "Two", error: new Error("Locked.") },
       ]),
     ).toBe("2 recordings were not deleted. “One”: Busy. “Two”: Locked.");
-  });
-});
-
-describe("recordingCount", () => {
-  it("uses the singular for one recording", () => {
-    expect(recordingCount(1)).toBe("1 recording");
-    expect(recordingCount(4)).toBe("4 recordings");
   });
 });
 

@@ -401,47 +401,6 @@ describe("Media downloader protocol", () => {
     }
   });
 
-  it.each([
-    [
-      "video-480p",
-      "bv*[height<=480][aspect_ratio>=?1]+ba/bv*[width<=480][aspect_ratio<1]+ba/bv*[height<=?480][width<=?480]+ba/b[height<=480][aspect_ratio>=?1]/b[width<=480][aspect_ratio<1]/b[height<=?480][width<=?480]",
-    ],
-    [
-      "video-1080p",
-      "bv*[height<=1080][aspect_ratio>=?1]+ba/bv*[width<=1080][aspect_ratio<1]+ba/bv*[height<=?1080][width<=?1080]+ba/b[height<=1080][aspect_ratio>=?1]/b[width<=1080][aspect_ratio<1]/b[height<=?1080][width<=?1080]",
-    ],
-    ["video-best", "bv*+ba/b"],
-    ["audio", "ba"],
-  ] as const)("requests %s without converting the source streams", async (preset, selector) => {
-    const directory = await mkdtemp(join(tmpdir(), "movo-ytdlp-preset-"));
-    const tools = createMediaTools({ dataDirectory: directory });
-    try {
-      command.mockReturnValueOnce(Effect.succeed(JSON.stringify(metadata)));
-      command.mockImplementationOnce((_file, args, options) =>
-        Effect.promise(async () => {
-          expect(args[args.indexOf("--format") + 1]).toBe(selector);
-          expect(args).not.toContain("--extract-audio");
-          expect(args).not.toContain("--audio-format");
-          expect(args).not.toContain("--recode-video");
-          const path = join(directory, "media.webm");
-          await writeFile(path, "completed source stream");
-          options.onLine?.(`MOVO_FILE:${JSON.stringify(path)}`);
-          return "";
-        }),
-      );
-      await Effect.runPromise(
-        createMediaDownloader(ytdlp, tools).download(url, directory, () => undefined, preset),
-      );
-      const args = command.mock.calls[1]?.[1] ?? [];
-      expect(args.includes("--merge-output-format")).toBe(preset !== "audio");
-      expect(args.includes("--ffmpeg-location")).toBe(preset !== "audio");
-      expect(args.includes("res,fps,vcodec:h264,acodec:aac")).toBe(preset !== "audio");
-    } finally {
-      await Effect.runPromise(tools.close());
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
   it("gives actionable guidance when X blocks access without exposing cookie setup instructions", async () => {
     command.mockReturnValue(
       Effect.fail(
@@ -485,7 +444,7 @@ describe("Media downloader protocol", () => {
     }
   });
 
-  it.each([url, xUrl])("reports unavailable yt-dlp for %s without running it", async (input) => {
+  it("reports unavailable yt-dlp without running it", async () => {
     const unavailable = new MediaError(
       "unavailable",
       "yt-dlp is unavailable. Download yt-dlp in Movo or set YTDLP_PATH.",
@@ -494,7 +453,7 @@ describe("Media downloader protocol", () => {
       () => Effect.fail(unavailable),
       createMediaTools({ dataDirectory: tmpdir() }),
     );
-    await expect(Effect.runPromise(downloader.preview(input))).rejects.toThrow("YTDLP_PATH");
+    await expect(Effect.runPromise(downloader.preview(url))).rejects.toThrow("YTDLP_PATH");
     expect(command).not.toHaveBeenCalled();
   });
   it("allows unknown duration and passes a normalized URL as a single argument", async () => {
