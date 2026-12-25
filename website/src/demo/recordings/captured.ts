@@ -223,6 +223,8 @@ const about: Record<
   },
 };
 
+const beginning: Record<Language, string> = { en: "Beginning", pl: "Początek", es: "Comienzo" };
+
 const mixed: [app: CaptureApp, index: number, time: number][] = [
   ["call", 0, 0],
   ["call", 1, 2.6],
@@ -312,16 +314,14 @@ export function capturedRecording(
     lines,
   }: { title: Record<Locale, string>; seconds: number; lines: readonly HeardLine[] },
 ): Recording {
-  const isWhole = heardLines(source, { locale: "en" }).every(
-    ({ time, lasts }) => time + lasts <= seconds,
-  );
+  const isWhole = linesOf(source).every(({ en }, index) => lines[index]?.en === en);
   return {
     title,
     kind: "Audio",
     duration: seconds,
     size: `${Math.max(1, Math.round(seconds * 16))} KiB`,
     ...(isWhole && { summary: about[source].summary }),
-    chapters: [{ time: 0, ...about[source].chapter }],
+    chapters: [{ time: 0, ...(isWhole ? about[source].chapter : beginning) }],
     lines: lines.map(({ time, speaker, en, pl, es }) => ({ time, speaker, en, pl, es })),
   };
 }
