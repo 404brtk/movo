@@ -528,12 +528,7 @@ export function ProviderRow({
       : t(kind);
   return (
     <Row
-      icon={
-        <ProviderLogo
-          kind={kind}
-          className={cn(!connection && !editing && "text-muted-foreground")}
-        />
-      }
+      icon={<ProviderLogo kind={kind} active={connection !== undefined} />}
       title={name}
       description={description}
       trailing={

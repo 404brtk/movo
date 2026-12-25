@@ -52,7 +52,7 @@ function McpSetup({ openedByPointer }: { openedByPointer: boolean }) {
             [
               id,
               <>
-                <ProviderLogo kind={id} className="size-4" />
+                <ProviderLogo kind={id} active={id === client} className="size-4" />
                 <span className={id !== client ? "@max-[22rem]:sr-only" : undefined}>{name}</span>
               </>,
             ] as const,
