@@ -24,6 +24,7 @@ A local browser application for managing media and optional local transcription.
 
 - Name a shortcut by its key codes, such as `Control+KeyF`, `Escape` or `F2`. The components in `src/web/components/ui/shortcut.tsx` turn it into the platform's labels.
 - In menus and dropdown lists, show the shortcut as plain text: pass `shortcut` to `DropdownMenuItem`, or use `MenuShortcut` in other lists. Everywhere else, including buttons, tooltips, field hints and settings, show keycaps with `Shortcut`.
+- In a full sentence, such as a setting description or an error message, name keys as plain text. Keycaps are for a shortcut shown on its own or beside a short label.
 - For a field or editor that saves and cancels from the keyboard, show `EditingShortcuts` next to it.
 - Show a shortcut only where it works, and put it in a tooltip rather than in a native `title`.
 
