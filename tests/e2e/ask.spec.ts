@@ -851,6 +851,10 @@ test("returns a queued question to the field when the transcript loses its words
   const queuedNotice = panel.getByText("“And then?” is sent when this answer ends.");
   await page.goto(`/media/${media.id}`);
   await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const stop = panel.getByRole("button", { name: "Stop answering", exact: true });
+  await stop.hover();
+  await expect(page.getByText("Stop answeringEsc", { exact: true })).toBeVisible();
+  await expect(stop).toHaveAttribute("aria-keyshortcuts", "Escape");
   await composer.fill("And then?");
   await composer.press("Enter");
   await expect(queuedNotice).toBeVisible();

@@ -51,7 +51,7 @@ import { ModelPicker } from "./ask-model-picker.tsx";
 import { AskSources } from "./ask-sources.tsx";
 import { Button } from "./ui/button.tsx";
 import { Shortcut } from "./ui/shortcut.tsx";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.tsx";
 
 const failureIcons = {
   busy: Alert02Icon,
@@ -474,30 +474,28 @@ export function AskComposer({
               {block.action.label}
             </Button>
           ) : answering ? (
-            <TooltipProvider key="stop">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="outline"
-                      className="ask-swap size-8 rounded-[10px]"
-                    />
-                  }
-                  aria-label={t("stopAnswer")}
-                  aria-keyshortcuts="Escape"
-                  disabled={stop.isPending}
-                  onClick={() => stop.mutate()}
-                >
-                  <HugeiconsIcon icon={StopIcon} aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  {t("stopAnswer")}
-                  <Shortcut keys="Escape" className="ml-1.5" />
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+            <Tooltip key="stop">
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    className="ask-swap size-8 rounded-[10px]"
+                  />
+                }
+                aria-label={t("stopAnswer")}
+                aria-keyshortcuts="Escape"
+                disabled={stop.isPending}
+                onClick={() => stop.mutate()}
+              >
+                <HugeiconsIcon icon={StopIcon} aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>
+                {t("stopAnswer")}
+                <Shortcut keys="Escape" className="ml-1.5" />
+              </TooltipContent>
+            </Tooltip>
           ) : (
             <Button
               key="send"

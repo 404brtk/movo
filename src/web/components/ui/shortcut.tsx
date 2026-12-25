@@ -41,7 +41,7 @@ function MenuShortcut({ keys, className, ...props }: ShortcutProps) {
       aria-hidden="true"
       data-slot="menu-shortcut"
       className={cn(
-        "ml-auto shrink-0 pl-3 text-[11.5px] whitespace-nowrap tabular-nums pointer-coarse:hidden",
+        "ml-auto pl-3 text-[11.5px] whitespace-nowrap tabular-nums pointer-coarse:hidden",
         className,
       )}
       {...props}
