@@ -113,3 +113,40 @@ test("opens a matched passage from the hero before ReadDemo hydrates", async ({ 
   await expect(page.locator("#lines")).toContainText("Mind the third step, it moves.");
   await expect(page.locator("#lines .passage.now")).toBeFocused();
 });
+
+test("records a source and keeps its open transcript when it is recorded again", async ({
+  page,
+}) => {
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.clock.install();
+  await page.goto(`${siteUrl}/`);
+  const room = page.locator("#capture");
+  await room.scrollIntoViewIfNeeded();
+  const call = room.getByRole("button", { name: "Video call" });
+  const lines = page.locator("#lines");
+
+  await page.locator("#bell").dragTo(call);
+  await expect(call).toHaveAttribute("aria-pressed", "true");
+  await page.clock.fastForward(17_000);
+  await expect(call).toHaveAttribute("aria-pressed", "false");
+  await page.clock.fastForward(2000);
+  await page
+    .locator("#library")
+    .getByRole("button", { name: /^Video call, / })
+    .press("Enter");
+  await lines.getByRole("button", { name: /See you tomorrow/ }).press("Enter");
+
+  await call.press("Enter");
+  await page.clock.fastForward(2500);
+  await call.press("Enter");
+  await page.clock.fastForward(2000);
+  await expect(lines.locator(".now")).toContainText("See you tomorrow.");
+
+  await room.getByRole("button", { name: "Open transcript" }).click();
+  await expect(lines).not.toContainText("See you tomorrow.");
+  await expect(lines.locator(".now")).toContainText("Can you hear me?");
+  await page.clock.runFor(500);
+  expect(errors).toEqual([]);
+});

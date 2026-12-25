@@ -4,7 +4,15 @@ import { metadata, tags } from "../demo/metadata";
 import type { Locale } from "../i18n/en";
 
 const wave = [68, 84, 100, 62, 40, 60, 46, 40, 54, 38, 72, 90, 52, 76, 44];
-const waveShapes: Partial<Record<RecordingId, number>> = { monday: 2, harbour: 3, ferry: 1 };
+const waveShapes: Partial<Record<RecordingId, number>> = {
+  monday: 2,
+  harbour: 3,
+  ferry: 1,
+  call: 4,
+  podcasts: 5,
+  video: 6,
+  microphone: 1,
+};
 
 export function Thumb({ id }: { id: RecordingId }) {
   const style = { "--hue": metadata[id].hue } satisfies CustomProperties;

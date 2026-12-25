@@ -1,0 +1,675 @@
+.capture {
+  --floor: 44px;
+  --desk: 192px;
+  --reel: 40px;
+  --curl: calc(var(--reel) / 2);
+  --lead: calc(var(--curl) + 20px);
+  --u: 0.68px;
+  padding: 72px 0 var(--floor);
+}
+.capture .in {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+  gap: 64px 44px;
+  align-items: end;
+}
+.capture h2 + p {
+  max-width: 440px;
+  margin-top: 16px;
+  text-wrap: pretty;
+}
+.capture .pic {
+  display: block;
+}
+.capture output.status {
+  margin: 0;
+}
+.outcome {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 52px;
+  margin-top: 26px;
+}
+
+.ledge {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 14px 46px 4px;
+}
+.board,
+.wires {
+  position: absolute;
+  inset: auto 0 0;
+  height: 46px;
+}
+.wires {
+  height: 100%;
+}
+.thing {
+  position: relative;
+  display: block;
+  flex: none;
+  margin-bottom: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.thing .pic {
+  transform-origin: 50% 100%;
+  transition: transform 160ms var(--ease-snappy);
+}
+.capture :where(.anchor, .home, .ear) {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.telephone {
+  width: calc(176 * var(--u));
+  height: calc(150 * var(--u));
+}
+.telephone .ear {
+  left: 87%;
+  top: 76%;
+}
+.gramophone {
+  width: calc(162 * var(--u));
+  height: calc(208 * var(--u));
+}
+.gramophone .ear {
+  left: 48%;
+  top: 85%;
+}
+.television {
+  width: calc(156 * var(--u));
+  height: calc(204 * var(--u));
+}
+.television .ear {
+  left: 83%;
+  top: 70%;
+}
+.loudspeaker {
+  --u: 0.75px;
+  width: calc(124 * var(--u));
+  height: calc(208 * var(--u));
+  margin-left: 14px;
+}
+.loudspeaker .ear {
+  left: 27%;
+  top: 80%;
+}
+.microphone {
+  position: absolute;
+  right: calc(var(--pad) + var(--desk) * 0.235 - 50 * var(--u));
+  bottom: 118px;
+  z-index: 2;
+  width: calc(100 * var(--u));
+  height: calc(212 * var(--u));
+}
+.microphone::after {
+  content: "";
+  position: absolute;
+  inset: 0 -6px;
+}
+.microphone .ear {
+  left: 50%;
+  top: 80%;
+}
+
+.handset,
+.cone {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.handset {
+  transition: transform 260ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.telephone.heard .handset,
+.ledge:has(.loudspeaker.heard) .handset {
+  transform: translateY(-9px) rotate(-3deg);
+}
+.lamp {
+  fill: var(--shade);
+  transition: fill 160ms;
+}
+.microphone[aria-pressed="true"] .lamp {
+  fill: var(--primary);
+}
+.sound {
+  opacity: 0;
+  transition: opacity 160ms;
+}
+.sound path {
+  stroke: var(--primary);
+  opacity: calc(0.95 - var(--i) * 0.22);
+}
+:is(.heard, .near) .sound,
+.ledge:has(.loudspeaker:is(.heard, .near)) .sound,
+.listening .microphone[aria-pressed="true"] .sound {
+  opacity: 1;
+}
+.current {
+  stroke: var(--primary);
+  stroke-dasharray: 5 9;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+.ledge:has(.loudspeaker:is(.heard, .near)) .current,
+.listening:has(.microphone[aria-pressed="true"]) .recorder .current {
+  opacity: 1;
+}
+
+.hat,
+.hat :is(.flap, .pompom) {
+  transform-box: fill-box;
+}
+.hat {
+  opacity: 0;
+  transform: translateY(-30px) rotate(-10deg);
+  transform-origin: 50% 70%;
+  transition:
+    opacity 140ms ease-out,
+    transform 200ms ease-out;
+}
+.flap {
+  transform: rotate(24deg);
+  transform-origin: 50% 0;
+}
+.flap + .flap {
+  transform: rotate(-24deg);
+}
+.pompom {
+  transform: translateY(-9px);
+}
+.microphone[aria-pressed="false"] .hat {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 80ms ease-out,
+    transform 340ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.microphone[aria-pressed="false"] :is(.flap, .pompom) {
+  transform: none;
+  transition: transform 560ms cubic-bezier(0.3, 2.1, 0.5, 1) 60ms;
+}
+
+#tubing {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+#tubing circle {
+  opacity: 0;
+  transition: opacity 160ms;
+}
+.tapping #tubing circle {
+  opacity: 1;
+}
+#bell {
+  position: absolute;
+  left: -32px;
+  top: -32px;
+  z-index: 3;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+#bell.held {
+  cursor: grabbing;
+}
+#bell svg {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.halo {
+  stroke: var(--primary);
+  stroke-width: 2.4;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+:is(.tapping, .in:has(.near)) .halo {
+  opacity: 0.6;
+}
+
+.strip {
+  position: relative;
+  grid-column: 1/-1;
+  height: 264px;
+}
+.roll {
+  position: absolute;
+  inset: 14px calc(var(--desk) - 2px) 14px var(--curl);
+  border-block: 2px solid var(--line);
+  background:
+    linear-gradient(var(--line), var(--line)) 0 40px/100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 142px/100% 1px no-repeat;
+}
+.web {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.web::before {
+  content: "";
+  position: absolute;
+  inset: 0 -62px 0 0;
+  background:
+    radial-gradient(circle, var(--shade) 1.4px, var(--line) 1.8px 2.2px, #0000 2.6px) 0 3px / 15.5px
+      7px repeat-x,
+    radial-gradient(circle, var(--shade) 1.4px, var(--line) 1.8px 2.2px, #0000 2.6px) 0
+      calc(100% - 3px) / 15.5px 7px repeat-x,
+    linear-gradient(90deg, oklch(0.4 0.115 260/0.1) 1px, #0000 1px) 0 0/62px 100%;
+}
+.lane {
+  position: absolute;
+  left: var(--lead);
+  top: 66px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+.lane + .lane {
+  top: 168px;
+}
+.roll:has(.on) .lane {
+  display: none;
+}
+.rolling,
+.past,
+.segments {
+  position: absolute;
+  inset: 0;
+}
+.rolling {
+  overflow: hidden;
+}
+.roll path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.roll [data-lane="microphone"] path {
+  stroke: var(--primary);
+}
+.rolling > svg {
+  position: absolute;
+  left: 0;
+  top: 16px;
+}
+.rolling > svg[data-lane="microphone"] {
+  top: 118px;
+}
+.pen {
+  position: absolute;
+  z-index: 2;
+  top: 38px;
+  right: calc(var(--desk) * -0.265 - 2px);
+  width: calc(var(--desk) * 0.265 + 26px);
+  height: 5px;
+  border: 1.2px solid var(--line);
+  border-radius: 2px 4px 4px 2px;
+  background: #fff;
+  transform-origin: 100% 50%;
+  pointer-events: none;
+}
+.pen[data-lane="microphone"] {
+  top: 140px;
+}
+.pen.parked {
+  transition: rotate 240ms var(--ease-snappy);
+}
+.pen::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: -1.2px;
+  width: 9px;
+  height: 5px;
+  background: var(--line);
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+}
+.pen[data-lane="microphone"]::before {
+  background: var(--primary);
+}
+.pen::after {
+  content: "";
+  position: absolute;
+  right: -6px;
+  top: -4.7px;
+  width: 12px;
+  height: 12px;
+  border: 1.2px solid var(--line);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--line) 1.2px, var(--primary) 1.6px);
+}
+.segments {
+  display: flex;
+  container-type: inline-size;
+  gap: 12px;
+  padding: 0 40px 0 var(--lead);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  mask: linear-gradient(
+    90deg,
+    #0000 var(--curl),
+    #000 var(--lead) calc(100% - 40px),
+    #0000 calc(100% - 4px)
+  );
+}
+.segments p {
+  flex: 1 0 max(88px, var(--need));
+  max-width: 240px;
+  padding-top: 16px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--foreground);
+}
+.segments [data-lane="microphone"] {
+  padding-top: 118px;
+}
+.segments svg {
+  display: block;
+  width: 100%;
+}
+.segments span {
+  display: block;
+  width: calc(100% * var(--columns) + 12px * (var(--columns) - 1));
+  max-width: min(250px, 100cqw);
+}
+.segments b {
+  font-weight: 600;
+}
+.segments [data-lane="microphone"] b {
+  color: var(--primary-strong);
+}
+.spool {
+  position: absolute;
+  inset: 0 auto calc(var(--floor) * -1) 0;
+  width: var(--reel);
+}
+.recorder {
+  position: absolute;
+  inset: 0 0 calc(var(--floor) * -1) auto;
+  z-index: 1;
+  width: var(--desk);
+}
+.recorder .pic {
+  height: 100%;
+}
+.recorder .anchor {
+  left: 41%;
+  top: -15px;
+}
+.recorder .home {
+  left: 15.5%;
+  top: -32px;
+}
+.reel,
+.knob {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.knob {
+  transform-origin: 50% 100%;
+  transform: rotate(-50deg);
+  transition: transform 220ms var(--ease-snappy);
+}
+.listening .knob {
+  transform: rotate(50deg);
+}
+.orbit {
+  stroke-dasharray: 18 32;
+}
+
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6.5px;
+  background: linear-gradient(oklch(0.68 0.15 var(--hue)), oklch(0.55 0.18 calc(var(--hue) + 6)));
+  color: #fff;
+}
+.badge .i {
+  width: 14px;
+  height: 14px;
+  color: #fff;
+  stroke-width: 2;
+}
+
+@media (hover: hover) {
+  .thing:hover .pic {
+    transform: scale(1.025);
+  }
+  .thing:not(.heard, .microphone):hover .sound {
+    opacity: 0.6;
+  }
+  .microphone[aria-pressed="false"]:hover .hat {
+    transform: translateY(-7px) rotate(-3deg);
+  }
+  .segments {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(0.4 0.115 260/0.35) #0000;
+  }
+}
+
+.thing:active .pic {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .heard .sound path,
+  .ledge:has(.loudspeaker.heard) .sound path,
+  .listening .microphone[aria-pressed="true"] .sound path {
+    animation: hum 1.5s ease-out calc(var(--i) * 180ms) infinite;
+  }
+  @keyframes hum {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    30% {
+      opacity: calc(0.95 - var(--i) * 0.18);
+    }
+  }
+  .reel {
+    animation: turn 3.6s linear infinite paused;
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .web::before {
+    animation: feed 1s linear infinite paused;
+  }
+  @keyframes feed {
+    to {
+      transform: translateX(-62px);
+    }
+  }
+  .orbit {
+    animation: orbit 1.1s linear infinite paused;
+  }
+  @keyframes orbit {
+    to {
+      stroke-dashoffset: -50;
+    }
+  }
+  .listening :is(.reel, .web::before, .spool .orbit),
+  .listening .web::before,
+  .gramophone.heard .orbit,
+  .ledge:has(.loudspeaker.heard) .orbit {
+    animation-play-state: running;
+  }
+  .ledge:has(.loudspeaker.heard) .current,
+  .listening .recorder .current {
+    animation: current 700ms linear infinite;
+  }
+  @keyframes current {
+    to {
+      stroke-dashoffset: -14;
+    }
+  }
+  .outcome .pill {
+    animation: arrive 220ms var(--ease-snappy);
+  }
+  .segments.fresh svg {
+    animation: feed-in 320ms var(--ease-snappy) both;
+  }
+  @keyframes feed-in {
+    from {
+      opacity: 0;
+      transform: translateX(28px);
+    }
+  }
+  .segments.on span {
+    animation: arrive 240ms var(--ease-snappy) calc(var(--i) * 70ms) both;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+
+@media (max-width: 1339px) {
+  .capture {
+    --u: 0.62px;
+  }
+  .loudspeaker {
+    --u: 0.69px;
+  }
+}
+@media (max-width: 1199px) {
+  .capture .in {
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    column-gap: 28px;
+  }
+}
+@media (max-width: 1099px) {
+  .capture {
+    --desk: 176px;
+  }
+}
+@media (max-width: 999px) {
+  .segments {
+    display: grid;
+    grid-template-rows: 102px 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
+    row-gap: 0;
+  }
+  .segments p {
+    grid-row: 1;
+    min-width: max(120px, var(--need) * var(--columns));
+    max-width: none;
+  }
+  .segments [data-lane="microphone"] {
+    grid-row: 2;
+    padding-top: 16px;
+  }
+  .segments span {
+    width: auto;
+  }
+  .capture {
+    --u: 0.5px;
+  }
+  .loudspeaker {
+    --u: 0.56px;
+  }
+}
+@media (max-width: 899px) {
+  .capture {
+    --u: 0.72px;
+  }
+  .loudspeaker {
+    --u: 0.8px;
+  }
+  .capture .in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .things {
+    margin-top: -26px;
+  }
+}
+@media (max-width: 699px) {
+  .segments {
+    grid-auto-columns: minmax(min(100%, 240px), auto);
+    padding-right: 28px;
+    mask: linear-gradient(
+      90deg,
+      #0000 var(--curl),
+      #000 var(--lead) calc(100% - 28px),
+      #0000 calc(100% - 4px)
+    );
+  }
+  .capture {
+    --u: 0.46px;
+    --desk: 104px;
+    --reel: 26px;
+    --lead: calc(var(--curl) + 10px);
+    padding-top: 46px;
+  }
+  .capture .in {
+    row-gap: 56px;
+  }
+  .loudspeaker {
+    --u: 0.52px;
+    margin-left: 8px;
+  }
+  .things {
+    margin-inline: -12px;
+  }
+  .ledge {
+    padding-inline: 2px 8px;
+  }
+  .strip {
+    margin-inline: -12px;
+  }
+  .microphone {
+    right: calc(var(--pad) - 12px + var(--desk) * 0.235 - 50 * var(--u));
+  }
+  .outcome {
+    justify-content: flex-start;
+    margin-top: 22px;
+  }
+}
+@media (max-width: 359px) {
+  .segments p {
+    font-size: 12px;
+  }
+  .capture {
+    --u: 0.36px;
+    --desk: 96px;
+  }
+  .loudspeaker {
+    --u: 0.41px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hat,
+  .hat :is(.flap, .pompom) {
+    transform: none;
+  }
+}

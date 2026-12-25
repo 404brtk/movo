@@ -7,7 +7,7 @@ export type SpokenLine = { start: number; end: number; speaker: string; text: st
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 const words = (text: string) => text.split(" ");
 
-export const lasts = (line: Line) => words(line.en).length * 0.36 + 0.5;
+export const lasts = (line: Line) => line.lasts ?? words(line.en).length * 0.36 + 0.5;
 
 export const lineAt = (lines: readonly Line[], time: number) =>
   Math.max(

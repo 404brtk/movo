@@ -18,14 +18,16 @@ function locate(recording: Recording, target: number) {
 }
 
 export function usePlayback() {
-  const [id, setId] = useState<RecordingId>("edda");
+  const [{ id, recording }, setOpened] = useState<{ id: RecordingId; recording: Recording }>({
+    id: "edda",
+    recording: recordings.edda,
+  });
   const [time, setTime] = useState(7);
   const [playing, setPlaying] = useState(false);
   const [arrival, setArrival] = useState(0);
   const liveTime = useRef(7);
   const rendered = useRef({ second: 7, line: 0, word: -1 });
   const lastFrame = useRef<number | undefined>(undefined);
-  const recording: Recording = recordings[id];
   const { lines } = recording;
   const current = lineAt(lines, time);
 
@@ -54,10 +56,11 @@ export function usePlayback() {
       const start = Number(reader.dataset.time);
       if (!isRecordingId(target) || !Number.isFinite(start))
         throw new Error(`Cannot open passage ${target} at ${reader.dataset.time}`);
-      const position = locate(recordings[target], start);
+      const opened = { id: target, recording: recordings[target] };
+      const position = locate(opened.recording, start);
       liveTime.current = position.clamped;
       rendered.current = position.rendered;
-      setId(target);
+      setOpened(opened);
       setTime(position.clamped);
       setPlaying(false);
       return true;

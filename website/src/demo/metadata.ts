@@ -7,6 +7,8 @@ export const tags: Record<string, Record<Locale, string> & { hue: number }> = {
   Fieldwork: { en: "Fieldwork", pl: "W terenie", hue: 232 },
   Team: { en: "Team", pl: "Zespół", hue: 150 },
 };
+const capturedToday = { day: { en: "Today", pl: "Dzisiaj" }, tags: [] };
+
 export const metadata: Record<
   RecordingId,
   { day: Record<Locale, string>; tags: string[]; from?: string; hue: number }
@@ -18,4 +20,9 @@ export const metadata: Record<
   ferry: { day: { en: "5 Dec", pl: "5 gru" }, tags: [], hue: 250 },
   nadia: { day: { en: "Yesterday", pl: "Wczoraj" }, tags: ["Fieldwork", "Book"], hue: 250 },
   monday: { day: { en: "Today", pl: "Dzisiaj" }, tags: ["Team"], hue: 352 },
+  call: { ...capturedToday, hue: 205 },
+  podcasts: { ...capturedToday, hue: 320 },
+  video: { ...capturedToday, hue: 285 },
+  system: { ...capturedToday, hue: 250 },
+  microphone: { ...capturedToday, hue: 175 },
 };

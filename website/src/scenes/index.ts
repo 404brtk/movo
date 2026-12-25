@@ -24,13 +24,19 @@ import {
 import { work } from "./laptop";
 import { attachCableSwitch, attachPlugDrag, isCableMoving, layCable, swingCable } from "./plug";
 import { drawBoat, drawHooks } from "./rooms/decor";
+import {
+  attachStethoscope,
+  drawListening,
+  layStethoscope,
+  swingStethoscope,
+} from "./rooms/listening";
 import { drawShelf } from "./rooms/shelf";
 import { drawTape, windTape } from "./rooms/tape";
 import { attachTypewriter, drawWriter, glide, run, strike } from "./rooms/typewriter";
 import { drawWindow } from "./rooms/window";
 import { attachTailPointer, followTail, growTail, isTailHeld, measureTail, swayTail } from "./tail";
 
-const seen = { top: true, view: false, read: false, agents: false, local: false },
+const seen = { top: true, capture: false, view: false, read: false, agents: false, local: false },
   headerEl = one("header"),
   navEl = one("header nav"),
   storeys = all(".gauge rect", document, SVGRectElement),
@@ -50,6 +56,7 @@ function tick(dt: number) {
     windTape(dt);
     more = true;
   }
+  if (seen.capture) more = swingStethoscope(dt) || more;
   if (seen.read || isLampHeld()) more = moveLamp(dt) || more;
   if (seen.view || isTailHeld()) more = swayTail(dt) || more;
   if (seen.agents) more = strike(dt) || more;
@@ -109,6 +116,7 @@ function redraw() {
     if ($("ask").hasAttribute("data-ready")) drawShelf();
     drawBoat();
     drawHooks();
+    drawListening();
     measureTail();
     if (!isTailHeld()) followTail();
   }
@@ -119,6 +127,7 @@ function redraw() {
   drawPole();
   restLamp();
   layCable();
+  layStethoscope();
   search();
 }
 
@@ -159,6 +168,7 @@ export async function initialize() {
   attachTailPointer();
   attachReaderSync();
   attachIslandScenes();
+  attachStethoscope();
   attachPlugDrag();
   attachCableSwitch();
   attachTypewriter();

@@ -1,6 +1,6 @@
 import { type RecordingId, recordings } from "../demo/data";
 import { lasts } from "../demo/reading";
-import type { Language } from "../demo/recording";
+import type { Language, Recording } from "../demo/recording";
 import { HAIR, MID, WASH, box, hatch, ink, oval, quad, seed, shape } from "./art/pen";
 import { wake } from "./frame";
 import {
@@ -31,6 +31,7 @@ import { windTape } from "./rooms/tape";
 
 type ReaderChange = {
   id: RecordingId;
+  recording: Recording;
   time: number;
   playing: boolean;
   language: Language;
@@ -62,7 +63,7 @@ const BEAM_KEYS = ["top", "bottom", "right", "warm", "haze"] as const,
 const reader: {
   language: Language | undefined;
   names: Record<string, string> | undefined;
-  recordingId: RecordingId;
+  recording: Recording;
   now: number;
   playing: boolean;
   boxes: Passage[];
@@ -71,7 +72,7 @@ const reader: {
 } = {
   language: undefined,
   names: undefined,
-  recordingId: "edda",
+  recording: recordings.edda,
   now: 7,
   playing: false,
   boxes: [],
@@ -93,7 +94,7 @@ const isPlaying = () => reader.playing;
 
 const isLampHeld = () => lamp.held;
 
-const lines = () => recordings[reader.recordingId].lines;
+const lines = () => reader.recording.lines;
 
 const activeIndex = () => Number(find("#lines .now")?.dataset.i ?? item(reader.boxes, 0).i);
 
@@ -333,9 +334,9 @@ const play = (on: boolean) => {
 };
 
 function syncReader({ detail }: CustomEvent<ReaderChange>) {
-  const { id, time, playing, language, names } = detail,
-    changed = reader.recordingId !== id;
-  reader.recordingId = id;
+  const { id, recording, time, playing, language, names } = detail,
+    changed = reader.recording !== recording;
+  reader.recording = recording;
   reader.now = time;
   reader.playing = playing;
   if (!find("#lines .now")) return;
@@ -352,8 +353,7 @@ function syncReader({ detail }: CustomEvent<ReaderChange>) {
     drawPole();
   }
   const frame = $("still");
-  if (recordings[id].kind === "Video" && (changed || !frame.firstChild))
-    frame.innerHTML = drawStill(id);
+  if (recording.kind === "Video" && (changed || !frame.firstChild)) frame.innerHTML = drawStill(id);
   if (still.matches && !lamp.held) restLamp();
   wake();
 }

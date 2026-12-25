@@ -1,13 +1,18 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Upload01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../components/Icon";
 import { CURVE, prefersReducedMotion } from "../components/motion";
+import { TRANSCRIBING_MS, readCapture, readSavedCaptures, subscribeCapture } from "../demo/capture";
 import { recordings, type RecordingId } from "../demo/data";
+import { type HeardLine, isCaptureSource } from "../demo/recordings/captured";
 import type { Locale, Messages } from "../i18n/en";
 import { fill } from "../i18n/fill";
+import { CaptureActivity } from "./capture/CaptureActivity";
+import { useCapture } from "./capture/useCapture";
 import { AppHead } from "./library/AppHead";
+import { CaptureDialog } from "./library/CaptureDialog";
 import { LinkDialog } from "./library/LinkDialog";
 import { RecordingRow } from "./library/RecordingRow";
 
@@ -21,18 +26,33 @@ type Work = "importing" | "transcribing";
 export function LibraryDemo({
   t,
   words,
+  listening,
   locale,
 }: {
   t: Messages["demo"];
   words: Messages["rooms"];
+  listening: Messages["listening"];
   locale: Locale;
 }) {
   const [shown, setShown] = useState<RecordingId[]>(["edda", "nadia", "harbour", "fog", "ferry"]);
+  const hydrated = useSyncExternalStore(
+    subscribeCapture,
+    () => true,
+    () => false,
+  );
+  const [listsCaptures, setListsCaptures] = useState(false);
+  if (hydrated && !listsCaptures) {
+    setListsCaptures(true);
+    setShown([...readSavedCaptures(), ...shown].slice(0, 5));
+  }
   const [working, setWorking] = useState<Partial<Record<RecordingId, Work>>>({});
   const [linkOpen, setLinkOpen] = useState(false);
   const [progress, setProgress] = useState(0);
   const [loadsOn, setLoadsOn] = useState(false);
   const [job, setJob] = useState("");
+  const capture = useCapture();
+  const captureButton = useRef<HTMLButtonElement>(null);
+  const lastHeard = useRef<readonly HeardLine[]>(undefined);
   const loading = useRef(false);
   const rows = useRef<HTMLDivElement>(null);
   const room = useRef<HTMLElement>(null);
@@ -45,7 +65,7 @@ export function LibraryDemo({
 
   function add(id: RecordingId, imported = false) {
     const existing = rowOf(id);
-    if (existing) {
+    if (existing && !isCaptureSource(id)) {
       existing.animate(flash, 900);
       return;
     }
@@ -53,7 +73,7 @@ export function LibraryDemo({
       allRows().map((row) => [row.dataset.row, row.getBoundingClientRect().top]),
     );
     flushSync(() => {
-      setShown((previous) => [id, ...previous].slice(0, 5));
+      setShown((previous) => [id, ...previous.filter((other) => other !== id)].slice(0, 5));
       setWorking((previous) => ({ ...previous, [id]: imported ? "importing" : "transcribing" }));
     });
     if (!prefersReducedMotion())
@@ -83,11 +103,23 @@ export function LibraryDemo({
           return next;
         });
         announce("transcribed", id);
-      }, 2600);
+      }, TRANSCRIBING_MS);
     };
     if (imported) setTimeout(transcribe, 700);
     else transcribe();
   }
+
+  const receiveCapture = useEffectEvent(() => {
+    const received = readCapture();
+    if (received.phase !== "transcribing" || received.lines === lastHeard.current) return;
+    lastHeard.current = received.lines;
+    add(received.source);
+  });
+  useEffect(() => {
+    const earlier = readCapture();
+    if (earlier.phase === "transcribing") lastHeard.current = earlier.lines;
+    return subscribeCapture(() => receiveCapture());
+  }, []);
 
   function download(id: RecordingId) {
     if (loading.current) return;
@@ -115,7 +147,17 @@ export function LibraryDemo({
 
   return (
     <>
-      <AppHead t={t} downloading={words.downloading} loading={loadsOn} progress={progress} />
+      <AppHead t={t} downloading={words.downloading} loading={loadsOn} progress={progress}>
+        {capture.phase === "recording" && (
+          <CaptureActivity
+            key={capture.startedAt}
+            t={listening}
+            locale={locale}
+            recording={capture}
+            onEnd={() => captureButton.current?.focus({ preventScroll: true })}
+          />
+        )}
+      </AppHead>
       <div className="bar">
         <h3>{t.library}</h3>
         <LinkDialog
@@ -125,6 +167,14 @@ export function LibraryDemo({
           setOpen={setLinkOpen}
           container={room}
           submit={() => download("pier")}
+        />
+        <CaptureDialog
+          t={listening}
+          closeLabel={words.close}
+          locale={locale}
+          recording={capture.phase === "recording"}
+          trigger={captureButton}
+          container={room}
         />
         <Button onClick={() => add("monday", true)}>
           <Icon icon={Upload01Icon} position="inline-start" />
@@ -139,7 +189,8 @@ export function LibraryDemo({
         }}
       >
         {shown.map((id) => {
-          const work = working[id];
+          const isCaptured = capture.phase === "transcribing" && capture.source === id,
+            work = working[id] ?? (isCaptured ? "transcribing" : undefined);
           return (
             <RecordingRow
               key={id}

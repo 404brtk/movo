@@ -1,0 +1,79 @@
+---
+import { StripControl, StripPaper } from "../islands/capture/Strip";
+import type { Locale, Messages } from "../i18n/en";
+import { captureApps, captureSources } from "../demo/recordings/captured";
+interface Props {
+  t: Messages;
+  locale: Locale;
+}
+const { t, locale } = Astro.props;
+const words = t.listening;
+const art = { call: "telephone", podcasts: "gramophone", video: "television" };
+const everything = captureSources.system[locale];
+---
+
+<div class="in">
+  <div class="about">
+    <h2 id="h-capture">{words.heading}</h2>
+    <p>{words.text}</p>
+    <div class="outcome">
+      <StripControl
+        t={words}
+        {locale}
+        working={t.rooms.transcribing}
+        client:visible={{ rootMargin: "400px" }}
+      />
+    </div>
+  </div>
+  <div class="things" role="group" aria-label={words.source}>
+    <div class="ledge">
+      <span class="pic wires" data-art="wiring"></span>
+      <span class="pic board" data-art="ledge"></span>
+      {captureApps.map((source) => (
+        <button
+          class={`thing ${art[source]}`}
+          data-source={source}
+          aria-label={captureSources[source][locale]}
+          title={captureSources[source][locale]}
+        >
+          <span class="pic" data-art={art[source]} />
+          <i class="ear" />
+        </button>
+      ))}
+      <button
+        class="thing loudspeaker"
+        data-source="system"
+        aria-label={everything}
+        title={everything}
+      >
+        <span class="pic" data-art="speaker"></span>
+        <i class="ear"></i>
+      </button>
+    </div>
+    <button
+      class="thing microphone"
+      data-source="microphone"
+      aria-label={words.microphone}
+      title={words.microphone}
+    >
+      <span class="pic" data-art="microphone"></span>
+      <i class="ear"></i>
+    </button>
+  </div>
+  <div class="strip">
+    <div class="roll">
+      <div class="web"></div>
+      <span class="lane">{words.computer}</span>
+      <span class="lane">{words.microphone}</span>
+      <StripPaper label={words.title} {locale} client:idle />
+    </div>
+    <div class="pic spool" data-art="spool" aria-hidden="true"></div>
+    <div class="recorder" aria-hidden="true">
+      <div class="pic" data-art="recorder"></div>
+      <i class="anchor"></i>
+      <i class="home"></i>
+    </div>
+  </div>
+  <svg id="tubing" aria-hidden="true" stroke="var(--line)" stroke-linecap="round" fill="none"></svg>
+  <div id="bell" aria-hidden="true"></div>
+</div>

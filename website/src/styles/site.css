@@ -11,6 +11,7 @@
 @import "./header.css";
 @import "./hero.css";
 @import "./library.css";
+@import "./capture.css";
 @import "./read/layout.css";
 @import "./read/player.css";
 @import "./read/menu.css";
@@ -28,7 +29,10 @@
 @source "../../../src/web/components/ui/dropdown-menu.tsx";
 @source "../../../src/web/components/ui/input.tsx";
 @source "../../../src/web/components/ui/popover.tsx";
+@source "../../../src/web/components/ui/radio-group.tsx";
 @source "../../../src/web/components/ui/slider.tsx";
 @source "../../../src/web/components/ui/toggle.tsx";
 @source "../../../src/web/components/ui/toggle-group.tsx";
 @source "../../../src/web/components/ui/tooltip.tsx";
+@source "../../../src/web/components/ui/switch.tsx";
+@source "../../../src/web/components/level-meter.tsx";
