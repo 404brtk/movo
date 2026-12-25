@@ -231,7 +231,7 @@ function RenameField({ tag, onClose }: { tag: Tag; onClose: () => void }) {
           {update.error.message}
         </p>
       ) : (
-        <p aria-hidden="true" className="mt-1 flex pl-6">
+        <p aria-hidden="true" className="mt-1.5 flex pl-6">
           <EditingShortcuts />
         </p>
       )}

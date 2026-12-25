@@ -119,7 +119,7 @@ function TitleField({
           {rename.error.message}
         </p>
       ) : (
-        <p aria-hidden="true" className="mt-0.5 flex">
+        <p aria-hidden="true" className="mt-1.5 flex">
           <EditingShortcuts />
         </p>
       )}
