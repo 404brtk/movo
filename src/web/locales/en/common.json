@@ -76,6 +76,10 @@
     "quit": "Quit",
     "saveError": "Could not save your choice. Try again."
   },
+  "editing": {
+    "save": "save",
+    "cancel": "cancel"
+  },
   "text": {
     "cut": "Cut",
     "copy": "Copy",

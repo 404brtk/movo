@@ -626,10 +626,9 @@ test("replaces the browser menu with text commands in fields and selected text",
     "Select all": "A",
   })) {
     const item = menu.getByRole("menuitem", { name: command, exact: true });
-    await expect(item.locator("kbd")).toHaveText(["Ctrl", key]);
+    await expect(item).toHaveText(`${command}Ctrl+${key}`);
     await expect(item).toHaveAttribute("aria-keyshortcuts", `Control+${key}`);
   }
-
   await menu.getByRole("menuitem", { name: "Copy" }).click();
   await expect(menu).toHaveCount(0);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(

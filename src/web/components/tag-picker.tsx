@@ -35,7 +35,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.tsx";
-import { Kbd } from "./ui/kbd.tsx";
+import { EditingShortcuts } from "./editing-shortcuts.tsx";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { focusMovesToTextMenu } from "../lib/text-commands.ts";
 
@@ -231,14 +231,8 @@ function RenameField({ tag, onClose }: { tag: Tag; onClose: () => void }) {
           {update.error.message}
         </p>
       ) : (
-        <p
-          aria-hidden="true"
-          className="mt-1 flex items-center gap-1 pl-6 text-xs text-muted-foreground pointer-coarse:hidden"
-        >
-          <Kbd>Enter</Kbd>
-          <span className="mr-2">{t("save")}</span>
-          <Kbd>Esc</Kbd>
-          <span>{t("cancelHint")}</span>
+        <p aria-hidden="true" className="mt-1 flex pl-6">
+          <EditingShortcuts />
         </p>
       )}
     </div>

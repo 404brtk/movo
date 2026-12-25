@@ -33,7 +33,7 @@
   "captureShortcutSet": "Kliknij, aby ustawić",
   "captureShortcutChange": "Zmień skrót, teraz {{keys}}",
   "captureShortcutPress": "Naciśnij skrót",
-  "captureShortcutPressHint": "Przytrzymaj Ctrl, Alt lub {{super}} i naciśnij klawisz. Esc anuluje.",
+  "captureShortcutPressHint": "Przytrzymaj {{control}}, {{alt}} lub {{super}} i naciśnij klawisz. Esc anuluje.",
   "captureShortcutClear": "Usuń skrót",
   "captureShortcutTaken": "Ten skrót jest używany przez inną aplikację, więc teraz nic nie robi. Wybierz inny.",
   "captureShortcutUnsupported": "To środowisko nie pozwala aplikacjom ustawiać globalnych skrótów. W systemowych ustawieniach klawiatury dodaj skrót, który uruchamia to polecenie:",

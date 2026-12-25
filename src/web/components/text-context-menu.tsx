@@ -8,8 +8,6 @@ import {
 import type { IconSvgElement } from "@hugeicons/react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ariaShortcut } from "../lib/shortcut-keys.ts";
-import { Shortcut } from "./ui/shortcut.tsx";
 import { primaryModifier } from "../lib/platform.ts";
 import {
   runTextCommand,
@@ -20,7 +18,7 @@ import {
 } from "../lib/text-commands.ts";
 import { MenuIcon } from "./menu-icon.tsx";
 import { ContextMenu, ContextMenuContent } from "./ui/context-menu.tsx";
-import { DropdownMenuItem, DropdownMenuShortcut } from "./ui/dropdown-menu.tsx";
+import { DropdownMenuItem } from "./ui/dropdown-menu.tsx";
 
 type Request = { target: TextTarget; anchor: { getBoundingClientRect: () => DOMRect } };
 
@@ -86,21 +84,18 @@ export function TextContextMenu() {
           {...{ [textMenuAttribute]: "" }}
           anchor={request.anchor}
           finalFocus={() => request.target.element ?? true}
-          className="w-[212px]"
+          className="w-max min-w-[212px]"
         >
           {commands.map(({ command, icon, keys, enabled }) => (
             <DropdownMenuItem
               key={command}
-              aria-keyshortcuts={ariaShortcut(keys)}
+              shortcut={keys}
               disabled={!enabled(request.target)}
               className={command === "selectAll" ? "mt-1" : undefined}
               onClick={() => run(request.target, command)}
             >
               <MenuIcon icon={icon} />
               {t(`text.${command}`)}
-              <DropdownMenuShortcut>
-                <Shortcut keys={keys} />
-              </DropdownMenuShortcut>
             </DropdownMenuItem>
           ))}
         </ContextMenuContent>

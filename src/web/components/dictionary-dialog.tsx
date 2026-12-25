@@ -21,7 +21,7 @@ import {
   DialogFooter,
 } from "./ui/dialog.tsx";
 import { Input } from "./ui/input.tsx";
-import { Kbd } from "./ui/kbd.tsx";
+import { Shortcut } from "./ui/shortcut.tsx";
 
 type View = { kind: "list" } | { kind: "entry"; entry: DictionaryEntry | null; spelling: string };
 
@@ -166,7 +166,7 @@ function DictionaryList({
                       {t("newSpelling")}
                     </span>
                   </span>
-                  <Kbd>Enter</Kbd>
+                  <Shortcut keys="Enter" />
                 </button>
               </li>
             ) : null}

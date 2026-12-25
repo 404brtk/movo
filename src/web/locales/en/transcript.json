@@ -40,8 +40,6 @@
   "editPassageAt": "Edit passage at {{time}}",
   "passageText": "Passage text",
   "keepMyText": "Use my text for the current passage",
-  "saveHint": "to save ·",
-  "cancelHint": "to cancel",
   "removeHint": ". Clear the text to remove the passage. Every change can be undone from History.",
   "cancel": "Cancel",
   "saving": "Saving…",

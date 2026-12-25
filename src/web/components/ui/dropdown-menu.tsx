@@ -1,6 +1,8 @@
 import * as React from "react";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
+import { ariaShortcut } from "../../lib/shortcut-keys.ts";
+import { MenuShortcut } from "./shortcut.tsx";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 
@@ -75,14 +77,18 @@ function DropdownMenuItem({
   className,
   inset,
   variant = "default",
+  shortcut,
+  children,
   ...props
 }: MenuPrimitive.Item.Props & {
   inset?: boolean;
+  shortcut?: string | undefined;
   variant?: "default" | "destructive";
 }) {
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
+      aria-keyshortcuts={shortcut ? ariaShortcut(shortcut) : undefined}
       data-inset={inset}
       data-variant={variant}
       className={cn(
@@ -90,7 +96,10 @@ function DropdownMenuItem({
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {shortcut ? <MenuShortcut keys={shortcut} className="text-muted-foreground" /> : null}
+    </MenuPrimitive.Item>
   );
 }
 
@@ -218,10 +227,10 @@ function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.
   );
 }
 
-function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"span">) {
+function DropdownMenuDetail({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
-      data-slot="dropdown-menu-shortcut"
+      data-slot="dropdown-menu-detail"
       className={cn("ml-auto pl-3 text-[11.5px] text-muted-foreground tabular-nums", className)}
       {...props}
     />
@@ -242,7 +251,7 @@ export {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
+  DropdownMenuDetail,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,

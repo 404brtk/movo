@@ -119,7 +119,6 @@ export function CaptureShortcutSettings() {
     choose: t("shortcutAction.choose"),
     system: t("shortcutAction.system"),
   };
-  const superKey = modifierLabel("Super", platform);
   const problem =
     pauseError?.message ??
     save.error?.message ??
@@ -139,7 +138,11 @@ export function CaptureShortcutSettings() {
             {shortcut.availability === "unsupported"
               ? t("captureShortcutUnsupported")
               : recording
-                ? t("captureShortcutPressHint", { super: superKey })
+                ? t("captureShortcutPressHint", {
+                    control: modifierLabel("Control", platform),
+                    alt: modifierLabel("Alt", platform),
+                    super: modifierLabel("Super", platform),
+                  })
                 : t("captureShortcutPurpose")}
           </p>
           {shortcut.availability === "unsupported" ? (

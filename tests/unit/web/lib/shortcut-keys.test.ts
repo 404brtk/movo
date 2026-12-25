@@ -4,6 +4,7 @@ import {
   shortcutKeys,
   shortcutLabels,
   shortcutPlatform,
+  shortcutText,
 } from "../../../../src/web/lib/shortcut-keys.ts";
 
 const press = (
@@ -52,6 +53,15 @@ describe("capture shortcut keys", () => {
     expect(shortcutLabels("Alt+ArrowUp", "linux")).toEqual(["Alt", "↑"]);
     expect(shortcutLabels("Control+Numpad5", "windows")).toEqual(["Ctrl", "Num 5"]);
     expect(shortcutLabels("Control+F9", "windows")).toEqual(["Ctrl", "F9"]);
+  });
+
+  it("writes shortcuts as text the way each platform does", () => {
+    expect(shortcutText("Control+KeyV", "windows")).toBe("Ctrl+V");
+    expect(shortcutText("Super+KeyV", "mac")).toBe("⌘V");
+    expect(shortcutText("Delete", "windows")).toBe("Del");
+    expect(shortcutText("Super+Backspace", "mac")).toBe("⌘⌫");
+    expect(shortcutText("Escape", "linux")).toBe("Esc");
+    expect(shortcutText("KeyT", "linux")).toBe("T");
   });
 
   it("recognizes the platform from the browser identification", () => {

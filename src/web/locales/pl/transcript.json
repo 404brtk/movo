@@ -40,8 +40,6 @@
   "editPassageAt": "Edytuj fragment w {{time}}",
   "passageText": "Tekst fragmentu",
   "keepMyText": "Zastosuj mój tekst do bieżącego fragmentu",
-  "saveHint": "aby zapisać ·",
-  "cancelHint": "aby anulować",
   "removeHint": ". Wyczyść tekst, aby usunąć fragment. Każdą zmianę można cofnąć w historii.",
   "cancel": "Anuluj",
   "saving": "Zapisywanie…",

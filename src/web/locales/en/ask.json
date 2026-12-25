@@ -86,7 +86,6 @@
   "latest": "Jump to latest",
   "followUp": "Ask a follow-up…",
   "stopAnswer": "Stop answering",
-  "stopShortcut": "Stop (Esc)",
   "send": "Send",
   "useModel": "Use it",
   "useServer": "Use it: {{name}}",
