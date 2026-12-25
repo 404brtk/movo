@@ -412,7 +412,9 @@ test("starts a transcription from its row menu and opens the recording from its 
 
   await page.goto("/");
   await expect(
-    page.getByRole("region", { name: "Media library" }).getByText("Not yet", { exact: true }),
+    page
+      .getByRole("region", { name: "Media library" })
+      .getByText("Not transcribed", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "More actions for Fresh notes", exact: true }).click();
   await page.getByRole("menuitem", { name: "Transcribe", exact: true }).click();
