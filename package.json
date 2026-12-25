@@ -3,6 +3,7 @@
   "version": "0.4.0",
   "private": true,
   "description": "Local media workspace",
+  "license": "MIT",
   "workspaces": {
     "packages": [
       "website"
