@@ -280,7 +280,7 @@ export function heardLines(
           {
             voice: line.voice,
             time: line.time + from * lasts,
-            lasts: (to - from) * lasts,
+            lasts: Math.min(to * lasts, until - line.time) - from * lasts,
             en: hearWords(line.en, isHeard).text,
             pl: hearWords(line.pl, isHeard).text,
             es: hearWords(line.es, isHeard).text,
@@ -322,6 +322,13 @@ export function capturedRecording(
     size: `${Math.max(1, Math.round(seconds * 16))} KiB`,
     ...(isWhole && { summary: about[source].summary }),
     chapters: [{ time: 0, ...(isWhole ? about[source].chapter : beginning) }],
-    lines: lines.map(({ time, speaker, en, pl, es }) => ({ time, speaker, en, pl, es })),
+    lines: lines.map(({ time, lasts, speaker, en, pl, es }) => ({
+      time,
+      lasts,
+      speaker,
+      en,
+      pl,
+      es,
+    })),
   };
 }

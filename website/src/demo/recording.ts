@@ -7,5 +7,5 @@ export type Recording = {
   size: string;
   summary?: Record<Language, string>;
   chapters: Passage[];
-  lines: (Passage & { speaker: string })[];
+  lines: (Passage & { speaker: string; lasts?: number })[];
 };
