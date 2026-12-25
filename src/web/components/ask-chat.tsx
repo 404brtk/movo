@@ -387,6 +387,11 @@ export function AskComposer({
         event.preventDefault();
         submit();
       }}
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Escape" || !answering) return;
+        event.preventDefault();
+        stop.mutate();
+      }}
     >
       {failure && failureAction ? (
         <div
@@ -445,10 +450,6 @@ export function AskComposer({
           rows={1}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && answering) {
-              event.preventDefault();
-              stop.mutate();
-            }
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               submit();

@@ -326,6 +326,7 @@ export function ChapterList({
     }
     if (deleteShortcut.matches(event)) {
       event.preventDefault();
+      if (event.repeat) return;
       focusRow(event.currentTarget, 1);
       removeChapter(chapter);
     }

@@ -318,6 +318,23 @@ test("seeks from the chapter list, shows chapter names on the timeline and edits
   });
 });
 
+test("deletes only the focused chapter while the delete key is held", async ({ page, request }) => {
+  const state = await openRecording(page, request, {
+    ...empty,
+    chapters: [...chapters, { id: randomUUID(), startMs: 1500, title: "Closing" }],
+    chaptersSource: "model",
+  });
+  const list = page.getByRole("navigation", { name: "Chapters" });
+  await list.getByRole("button", { name: "0:00 Opening", exact: true }).focus();
+  await page.keyboard.down("Delete");
+  await page.keyboard.down("Delete");
+  await page.keyboard.down("Delete");
+  await page.keyboard.up("Delete");
+  await expect(list.getByRole("button", { name: "0:00 Opening", exact: true })).toHaveCount(0);
+  await expect(list.getByRole("button", { name: "0:01 Hiring budget", exact: true })).toBeFocused();
+  expect(state.requests.filter(({ method }) => method === "DELETE")).toHaveLength(1);
+});
+
 test.describe("on a Mac", () => {
   test.use({
     userAgent:
