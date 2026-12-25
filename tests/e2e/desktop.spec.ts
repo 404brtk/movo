@@ -981,6 +981,34 @@ test("mutes the microphone and shows a silent or disconnected one in the header"
   ).toBeVisible();
 });
 
+test("starts one whole-system capture when the shortcut repeats while tags load", async ({
+  page,
+}) => {
+  let releaseTags: (() => void) | undefined;
+  const tagsReady = new Promise<void>((resolve) => {
+    releaseTags = resolve;
+  });
+  await page.route("**/api/tags", async (route) => {
+    await tagsReady;
+    await route.continue();
+  });
+  const bridge = await desktop(page, {
+    capture_sources: () => [],
+    capture_panel_ready: () => undefined,
+    open_capture_picker: () => undefined,
+    start_capture: () => undefined,
+  });
+  await page.goto("/capture");
+  await expect.poll(() => bridge.callsFor("capture_panel_ready")).toHaveLength(1);
+  await bridge.emit("capture-shortcut", true);
+  await bridge.emit("capture-shortcut", true);
+  releaseTags?.();
+  await expect.poll(() => bridge.callsFor("start_capture")).toHaveLength(1);
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  expect(bridge.callsFor("start_capture")).toHaveLength(1);
+  expect(bridge.callsFor("open_capture_picker")).toHaveLength(0);
+});
+
 test("opens the capture panel from the shortcut, starts by keyboard and stops from the recording pill", async ({
   page,
 }) => {

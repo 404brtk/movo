@@ -41,7 +41,7 @@ A local browser application for managing media and optional local transcription.
 - Before adding, changing or removing a test, read [docs/testing.md](docs/testing.md). Add a test only for behavior whose breakage would matter and that no existing test covers, at the cheapest level that catches it.
 - For a new lint constraint, prefer an existing Oxlint rule; otherwise follow [tooling/lint/README.md](tooling/lint/README.md) and add valid/invalid regression cases.
 - While working, run only the tests of the code you change. Run `bun run check` once when the change is finished.
-- When a browser flow changes, run its file with `bun run test:e2e tests/e2e/<name>.spec.ts`; CI runs the whole browser suite. Add a browser test only for a main user path or a failure that lower levels cannot show.
+- When a browser flow changes, run `bun run build` and then its file with `bun run test:e2e tests/e2e/<name>.spec.ts`; CI runs the whole browser suite. Add a browser test only for a main user path or a failure that lower levels cannot show.
 - Storage integration tests use real temporary SQLite databases and filesystem directories.
 
 ## Documentation

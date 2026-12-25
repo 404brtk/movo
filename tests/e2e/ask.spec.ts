@@ -1,7 +1,7 @@
 import { scrollPosition } from "../helpers/content-scroll.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import type {
   AiConnection,
   AiModel,
@@ -369,6 +369,64 @@ test("shows Ask and History in the same place, one at a time, and keeps an unsen
   await expect(composer).toHaveValue("Who presents");
 });
 
+test("returns a queued question to the field when the transcript loses its words during the answer", async ({
+  page,
+  request,
+}) => {
+  const uploaded = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+    headers: { "x-file-name": `${randomUUID()}.wav` },
+  });
+  const media: { id: string } = await uploaded.json();
+  let job = completedJob(media.id, "Anna presents the numbers.");
+  const chatId = randomUUID();
+  const summary = summaryOf(chatId, media.id, "Who presents?");
+  const detail: ChatDetail = {
+    chat: summary,
+    messages: [userMessage("Who presents?"), answerMessage("answering", [])],
+    hiddenBeforeSeq: 0,
+  };
+  let holdLive: (route: Route) => void;
+  const liveRequested = new Promise<Route>((resolve) => {
+    holdLive = resolve;
+  });
+  let sends = 0;
+  await connectedModel(page);
+  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [summary] }));
+  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
+  await page.route(`**/api/ask/chats/${chatId}/live`, (route) => holdLive(route));
+  await page.route(`**/api/ask/chats/${chatId}/messages`, (route) => {
+    sends += 1;
+    return route.fulfill({ status: 202, json: detail });
+  });
+  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+    route.fulfill({ json: job }),
+  );
+  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
+  const composer = panel.getByRole("textbox", { name: "Ask about this recording…" });
+  const queuedNotice = panel.getByText("“And then?” is sent when this answer ends.");
+  await page.goto(`/media/${media.id}`);
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const stop = panel.getByRole("button", { name: "Stop answering", exact: true });
+  await stop.hover();
+  await expect(page.getByText("Stop answeringEsc", { exact: true })).toBeVisible();
+  await expect(stop).toHaveAttribute("aria-keyshortcuts", "Escape");
+  await composer.fill("And then?");
+  await composer.press("Enter");
+  await expect(queuedNotice).toBeVisible();
+
+  const live = await liveRequested;
+  job = { ...job, transcript: { language: "en", words: [] } };
+  await live.fulfill({
+    headers: { "content-type": "text/event-stream" },
+    body: "event: end\ndata: \n\n",
+  });
+  await expect(queuedNotice).toHaveCount(0);
+  await expect(composer).toHaveValue("And then?");
+  await expect(composer).toBeDisabled();
+  expect(sends).toBe(0);
+});
+
 test("sends a queued question once and returns it to the field when sending fails", async ({
   page,
 }) => {
@@ -524,6 +582,54 @@ function silentWav(seconds: number) {
   header.writeUInt32LE(samples, 40);
   return Buffer.concat([header, Buffer.alloc(samples, 0x80)]);
 }
+
+test("returns a queued question once when its send fails after the panel switched chats", async ({
+  page,
+  request,
+}) => {
+  const uploaded = await request.post("/api/media", {
+    data: readFileSync(new URL("../fixtures/sample.webm", import.meta.url)),
+    headers: { "x-file-name": `${randomUUID()}.webm` },
+  });
+  expect(uploaded.status()).toBe(201);
+  const media: { id: string } = await uploaded.json();
+  await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+    route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
+  );
+  const chatId = randomUUID();
+  const summary = summaryOf(chatId, media.id, "Who presents?");
+  const question = userMessage("Who presents?");
+  let detail: ChatDetail = {
+    chat: summary,
+    messages: [question, answerMessage("answering", [])],
+    hiddenBeforeSeq: 0,
+  };
+  const held: Route[] = [];
+  await connectedModel(page);
+  await page.route("**/api/ask/chats?*", (route) => route.fulfill({ json: [summary] }));
+  await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
+  await page.route(`**/api/ask/chats/${chatId}/live`, (route) =>
+    route.fulfill({ headers: { "content-type": "text/event-stream" }, body: liveBody("Anna") }),
+  );
+  await page.route(`**/api/ask/chats/${chatId}/messages`, (route) => {
+    held.push(route);
+  });
+
+  await page.goto(`/media/${media.id}`);
+  await expect(page.getByRole("button", { name: /^Ask/u })).toBeVisible();
+  await page.keyboard.press("/");
+  const panel = page.getByRole("complementary", { name: "Ask about this recording" });
+  const composer = panel.getByRole("textbox", { name: "Ask about this recording…" });
+  await composer.fill("And then?");
+  await composer.press("Enter");
+  detail = { ...detail, messages: [question, answerMessage("done", [])] };
+  await expect.poll(() => held.length).toBe(1);
+  await panel.getByRole("button", { name: "New chat" }).click();
+  await held[0]?.fulfill({ status: 503, json: { error: "Movo isn't reachable." } });
+  await expect(panel.getByText("Movo isn't reachable.")).toBeVisible();
+  await expect(composer).toHaveValue("And then?");
+  expect(held).toHaveLength(1);
+});
 
 test("moves the open recording to each chosen moment, again on a repeated choice and while finding", async ({
   page,
