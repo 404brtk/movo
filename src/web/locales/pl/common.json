@@ -90,6 +90,10 @@
     "quit": "Zakończ",
     "saveError": "Nie udało się zapisać wyboru. Spróbuj ponownie."
   },
+  "editing": {
+    "save": "zapisz",
+    "cancel": "anuluj"
+  },
   "text": {
     "cut": "Wytnij",
     "copy": "Kopiuj",

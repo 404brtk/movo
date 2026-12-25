@@ -1,4 +1,4 @@
-import { EditorShortcuts } from "./editor-shortcuts.tsx";
+import { EditingShortcuts } from "./editing-shortcuts.tsx";
 import { jobError } from "../lib/errors.ts";
 import i18n from "../i18n.ts";
 import { useTranslation } from "react-i18next";
@@ -448,9 +448,7 @@ function TranslatedSummaryEditor({
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           {t("cancel")}
         </Button>
-        <span className="ml-auto text-xs text-muted-foreground">
-          <EditorShortcuts />
-        </span>
+        <EditingShortcuts multiline className="ml-auto" />
       </div>
     </form>
   );
@@ -645,9 +643,7 @@ function SummaryEditor({
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           {t("cancel")}
         </Button>
-        <span className="ml-auto text-xs text-muted-foreground">
-          <EditorShortcuts />
-        </span>
+        <EditingShortcuts multiline className="ml-auto" />
       </div>
     </form>
   );

@@ -11,12 +11,14 @@ import { flushSync } from "react-dom";
 import { MoreHorizontalIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { LibraryItem } from "../../shared/contracts/library.ts";
+import { deleteShortcut } from "../lib/delete-shortcut.ts";
 import { canStartTranscription, describeMedia } from "../lib/library-view.ts";
 import { useRenameRecording } from "../lib/recording-mutations.ts";
 import { copyFailureMessage } from "../lib/transcript-sharing.ts";
 import { useTranscriptionAction } from "../lib/transcription-actions.ts";
 import { rowMenuNeighbourClassName, rowMenuTriggerClassName } from "../lib/row-menu.ts";
 import { cn } from "../lib/utils.ts";
+import { EditingShortcuts } from "./editing-shortcuts.tsx";
 import { focusRecordingRow, useLibraryManagement } from "./library-management.tsx";
 import { MediaRow } from "./media-row.tsx";
 import { MediaThumbnail } from "./media-thumbnail.tsx";
@@ -30,7 +32,6 @@ import { Button } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./ui/context-menu.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu.tsx";
-import { Kbd } from "./ui/kbd.tsx";
 import { focusMovesToTextMenu } from "../lib/text-commands.ts";
 
 const withShift = (event: unknown) =>
@@ -118,12 +119,8 @@ function TitleField({
           {rename.error.message}
         </p>
       ) : (
-        <p
-          aria-hidden="true"
-          className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground pointer-coarse:hidden"
-        >
-          <Kbd>Enter</Kbd> {t("save")} <span className="px-0.5">·</span> <Kbd>Esc</Kbd>{" "}
-          {t("cancelHint")}
+        <p aria-hidden="true" className="mt-1.5 flex">
+          <EditingShortcuts />
         </p>
       )}
     </form>
@@ -255,7 +252,7 @@ export function LibraryRow({
     ) {
       event.preventDefault();
       actions.togglePin();
-    } else if (event.key === "Delete" || (event.key === "Backspace" && event.metaKey)) {
+    } else if (deleteShortcut.matches(event)) {
       event.preventDefault();
       actions.confirmDelete();
     }

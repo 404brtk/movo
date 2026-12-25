@@ -15,6 +15,8 @@ const modifiers = [
 
 const keyLabels: Record<string, string> = {
   Slash: "/",
+  Escape: "Esc",
+  Delete: "Del",
   ArrowUp: "↑",
   ArrowDown: "↓",
   ArrowLeft: "←",
@@ -39,18 +41,26 @@ export const modifierLabel = (
   platform: ShortcutPlatform,
 ) => modifiers.find((modifier) => modifier.name === name)?.[platform] ?? name;
 
+const keyLabel = (code: string, platform: ShortcutPlatform) =>
+  platform === "mac" && code === "Backspace"
+    ? "⌫"
+    : (keyLabels[code] ??
+      code
+        .replace(/^Key(?=[A-Z]$)/u, "")
+        .replace(/^Digit(?=\d$)/u, "")
+        .replace(/^Numpad/u, "Num "));
+
 export function shortcutLabels(keys: string, platform: ShortcutPlatform) {
   const parts = keys.split("+");
   const code = parts.at(-1) ?? "";
   return [
     ...modifiers.filter(({ name }) => parts.includes(name)).map((modifier) => modifier[platform]),
-    keyLabels[code] ??
-      code
-        .replace(/^Key(?=[A-Z]$)/u, "")
-        .replace(/^Digit(?=\d$)/u, "")
-        .replace(/^Numpad/u, "Num "),
+    keyLabel(code, platform),
   ];
 }
+
+export const shortcutText = (keys: string, platform: ShortcutPlatform) =>
+  shortcutLabels(keys, platform).join(platform === "mac" ? "" : "+");
 
 export function ariaShortcut(keys: string) {
   return keys

@@ -30,21 +30,23 @@ import {
   updateChapter,
   writeOverview,
 } from "../lib/api.ts";
+import { deleteShortcut } from "../lib/delete-shortcut.ts";
 import { focusOnMount } from "../lib/match-stepper.ts";
 import { useOverviewChange } from "../lib/overview.ts";
 import { useRecordingLanguage } from "./recording-language.tsx";
 import { rowMenuTriggerClassName } from "../lib/row-menu.ts";
+import { ariaShortcut } from "../lib/shortcut-keys.ts";
 import { sourceSite } from "../lib/source-sites.ts";
 import { copyFailureMessage } from "../lib/transcript-sharing.ts";
 import { cn } from "../lib/utils.ts";
 import { ConfirmDialog, ReplaceWithModelDialog } from "./confirm-dialog.tsx";
+import { EditingShortcuts } from "./editing-shortcuts.tsx";
 import { MenuIcon } from "./menu-icon.tsx";
 import { Button } from "./ui/button.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.tsx";
 import { Input } from "./ui/input.tsx";
@@ -76,14 +78,6 @@ const variants = {
 } as const;
 
 const rowSelector = "[data-chapter-row]";
-
-function KeyHint({ children }: { children: string }) {
-  return (
-    <DropdownMenuShortcut aria-hidden="true" className="pointer-coarse:hidden">
-      {children}
-    </DropdownMenuShortcut>
-  );
-}
 
 function ChapterEditor({
   draft,
@@ -156,7 +150,11 @@ function ChapterEditor({
         <p id={errorId} role="alert" className="mt-1.5 text-xs/4 text-destructive">
           {error}
         </p>
-      ) : null}
+      ) : (
+        <p aria-hidden="true" className="mt-1 mb-1.5 flex">
+          <EditingShortcuts />
+        </p>
+      )}
     </li>
   );
 }
@@ -326,8 +324,9 @@ export function ChapterList({
       event.preventDefault();
       startEdit(chapter);
     }
-    if (event.key === "Delete") {
+    if (deleteShortcut.matches(event)) {
       event.preventDefault();
+      if (event.repeat) return;
       focusRow(event.currentTarget, 1);
       removeChapter(chapter);
     }
@@ -363,7 +362,7 @@ export function ChapterList({
           type="button"
           data-chapter-row=""
           aria-current={isCurrent || undefined}
-          aria-keyshortcuts={writing ? undefined : "F2 Delete"}
+          aria-keyshortcuts={writing ? undefined : `F2 ${ariaShortcut(deleteShortcut.keys)}`}
           className={cn(
             "grid cursor-pointer items-baseline text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             style.row,
@@ -406,20 +405,18 @@ export function ChapterList({
                 <MenuIcon icon={ArrowRight01Icon} />
                 {t("jumpTo")} {time}
               </DropdownMenuItem>
-              <DropdownMenuItem aria-keyshortcuts="F2" onClick={() => startEdit(chapter)}>
+              <DropdownMenuItem shortcut="F2" onClick={() => startEdit(chapter)}>
                 <MenuIcon icon={Edit02Icon} />
                 {t("editChapter")}
-                <KeyHint>F2</KeyHint>
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
-                aria-keyshortcuts="Delete"
+                shortcut={deleteShortcut.keys}
                 className="mt-1"
                 onClick={() => removeChapter(chapter)}
               >
                 <MenuIcon icon={Delete02Icon} />
                 {t("deleteChapter")}
-                <KeyHint>Del</KeyHint>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

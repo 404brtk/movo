@@ -851,6 +851,10 @@ test("returns a queued question to the field when the transcript loses its words
   const queuedNotice = panel.getByText("“And then?” is sent when this answer ends.");
   await page.goto(`/media/${media.id}`);
   await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const stop = panel.getByRole("button", { name: "Stop answering", exact: true });
+  await stop.hover();
+  await expect(page.getByText("Stop answeringEsc", { exact: true })).toBeVisible();
+  await expect(stop).toHaveAttribute("aria-keyshortcuts", "Escape");
   await composer.fill("And then?");
   await composer.press("Enter");
   await expect(queuedNotice).toBeVisible();
@@ -934,6 +938,48 @@ test("sends a queued question once and returns it to the field when sending fail
   await expect(page.getByText("“And then?” is sent when this answer ends.")).toHaveCount(0);
   expect(sends).toBe(1);
 });
+
+for (const place of ["panel", "page"] as const)
+  test(`stops the answer with one Escape on the stop button in the ${place}`, async ({
+    page,
+    request,
+  }) => {
+    const uploaded = await request.post("/api/media", {
+      data: readFileSync(new URL("../fixtures/tone.wav", import.meta.url)),
+      headers: { "x-file-name": `${randomUUID()}.wav` },
+    });
+    const media: { id: string } = await uploaded.json();
+    const chatId = randomUUID();
+    const summary = summaryOf(chatId, place === "panel" ? media.id : null, "Who presents?");
+    const detail: ChatDetail = {
+      chat: summary,
+      messages: [userMessage("Who presents?"), answerMessage("answering", [])],
+      hiddenBeforeSeq: 0,
+    };
+    let stops = 0;
+    await connectedModel(page);
+    await page.route(/\/api\/ask\/chats(\?.*)?$/u, (route) => route.fulfill({ json: [summary] }));
+    await page.route(`**/api/ask/chats/${chatId}`, (route) => route.fulfill({ json: detail }));
+    await page.route(`**/api/ask/chats/${chatId}/live`, () => undefined);
+    await page.route(`**/api/ask/chats/${chatId}/stop`, (route) => {
+      stops += 1;
+      return route.fulfill({ json: detail });
+    });
+    await page.route(`**/api/media/${media.id}/transcription`, (route) =>
+      route.fulfill({ json: completedJob(media.id, "Anna presents the numbers.") }),
+    );
+    if (place === "panel") {
+      await page.goto(`/media/${media.id}`);
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+    } else await page.goto(`/ask?chat=${chatId}`);
+    const stop = page.getByRole("button", { name: "Stop answering", exact: true });
+    await expect(stop).toBeVisible();
+    await page.keyboard.press("Tab");
+    await stop.focus();
+    await expect(page.getByText("Stop answeringEsc", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => stops).toBe(1);
+  });
 
 test("returns a queued question with its passage to the field when the panel switches to a new chat", async ({
   page,

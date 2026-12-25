@@ -15,7 +15,7 @@ import { TagChip, TagOrb } from "./tag-chip.tsx";
 import { MatchedName, TagPanel, tagRowClassName } from "./tag-picker.tsx";
 import { TagPopover } from "./tag-popovers.tsx";
 import { InputGroupButton } from "./ui/input-group.tsx";
-import { Kbd } from "./ui/kbd.tsx";
+import { MenuShortcut } from "./ui/shortcut.tsx";
 
 const typedTag = /(?:^|\s)#(\S*)$/u;
 const sameTag = (first: Tag, second: Tag) => first.id === second.id;
@@ -230,12 +230,10 @@ export function LibrarySearch({ search }: { search: LibraryQuery }) {
                   <span className="min-w-0 flex-1 truncate">
                     <MatchedName name={tag.name} query={hashQuery ?? ""} />
                   </span>
-                  <Kbd
-                    aria-hidden="true"
-                    className="hidden group-data-highlighted/tag:inline-flex pointer-coarse:hidden"
-                  >
-                    Enter
-                  </Kbd>
+                  <MenuShortcut
+                    keys="Enter"
+                    className="invisible group-data-highlighted/tag:visible"
+                  />
                 </Combobox.Item>
               )}
             </Combobox.List>

@@ -33,7 +33,7 @@
   "captureShortcutSet": "Click to set",
   "captureShortcutChange": "Change shortcut, now {{keys}}",
   "captureShortcutPress": "Press a shortcut",
-  "captureShortcutPressHint": "Hold Ctrl, Alt or {{super}} and press a key. Esc cancels.",
+  "captureShortcutPressHint": "Hold {{control}}, {{alt}} or {{super}} and press a key. Esc cancels.",
   "captureShortcutClear": "Remove shortcut",
   "captureShortcutTaken": "Another app is using this shortcut, so it does nothing now. Choose a different one.",
   "captureShortcutUnsupported": "This desktop does not let apps set global shortcuts. In your system keyboard settings, add a shortcut that runs this command:",

@@ -7,7 +7,7 @@ import { useTranscriptChange } from "../lib/transcript-change.ts";
 import type { TranscriptVersion } from "../lib/transcript-version.ts";
 import { Spinner } from "./spinner.tsx";
 import { Button } from "./ui/button.tsx";
-import { EditorShortcuts } from "./editor-shortcuts.tsx";
+import { EditingShortcuts } from "./editing-shortcuts.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 
 const focusAtEnd = (input: HTMLTextAreaElement | null) => {
@@ -120,7 +120,7 @@ export function PassageEditor({
       ) : null}
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
         <p id={hintId} className="text-xs text-muted-foreground">
-          <EditorShortcuts />
+          <EditingShortcuts multiline />
           <span className="sr-only">{t("removeHint")}</span>
         </p>
         <div className="ml-auto flex gap-1.5">

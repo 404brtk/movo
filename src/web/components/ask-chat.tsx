@@ -50,6 +50,8 @@ import { AnswerChanges, StatusLine } from "./ask-changes.tsx";
 import { ModelPicker } from "./ask-model-picker.tsx";
 import { AskSources } from "./ask-sources.tsx";
 import { Button } from "./ui/button.tsx";
+import { Shortcut } from "./ui/shortcut.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.tsx";
 
 const failureIcons = {
   busy: Alert02Icon,
@@ -385,6 +387,11 @@ export function AskComposer({
         event.preventDefault();
         submit();
       }}
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Escape" || !answering) return;
+        event.preventDefault();
+        stop.mutate();
+      }}
     >
       {failure && failureAction ? (
         <div
@@ -443,10 +450,6 @@ export function AskComposer({
           rows={1}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && answering) {
-              event.preventDefault();
-              stop.mutate();
-            }
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               submit();
@@ -472,19 +475,28 @@ export function AskComposer({
               {block.action.label}
             </Button>
           ) : answering ? (
-            <Button
-              key="stop"
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              aria-label={t("stopAnswer")}
-              title={t("stopShortcut")}
-              disabled={stop.isPending}
-              onClick={() => stop.mutate()}
-              className="ask-swap size-8 rounded-[10px]"
-            >
-              <HugeiconsIcon icon={StopIcon} aria-hidden="true" />
-            </Button>
+            <Tooltip key="stop">
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    className="ask-swap size-8 rounded-[10px]"
+                  />
+                }
+                aria-label={t("stopAnswer")}
+                aria-keyshortcuts="Escape"
+                disabled={stop.isPending}
+                onClick={() => stop.mutate()}
+              >
+                <HugeiconsIcon icon={StopIcon} aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>
+                {t("stopAnswer")}
+                <Shortcut keys="Escape" className="ml-1.5" />
+              </TooltipContent>
+            </Tooltip>
           ) : (
             <Button
               key="send"

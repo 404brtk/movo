@@ -35,6 +35,7 @@ import {
   transcriptionOptions,
 } from "../lib/api.ts";
 import { useStartCorrection } from "../lib/correction.ts";
+import { deleteShortcut } from "../lib/delete-shortcut.ts";
 import { useDesktopFileActions } from "../lib/desktop-files.ts";
 import { speakerLabelsTitle } from "../lib/speaker-labels.ts";
 import {
@@ -58,7 +59,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
+  DropdownMenuDetail,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -70,14 +71,6 @@ type LibraryActions = {
   onSelect: () => void;
   onTranscribe: (() => void) | undefined;
 };
-
-function KeyHint({ children }: { children: string }) {
-  return (
-    <DropdownMenuShortcut aria-hidden="true" className="pointer-coarse:hidden">
-      {children}
-    </DropdownMenuShortcut>
-  );
-}
 
 export function useRecordingActions({
   item,
@@ -188,24 +181,21 @@ export function useRecordingActions({
           {t("transcribe")}
         </DropdownMenuItem>
       ) : null}
-      <DropdownMenuItem aria-keyshortcuts="F2" onClick={onRename}>
+      <DropdownMenuItem shortcut="F2" onClick={onRename}>
         <MenuIcon icon={Edit02Icon} />
         {t("renameRecording")}
-        <KeyHint>F2</KeyHint>
       </DropdownMenuItem>
-      <DropdownMenuItem aria-keyshortcuts={library ? "T" : undefined} onClick={onTags}>
+      <DropdownMenuItem shortcut={library ? "KeyT" : undefined} onClick={onTags}>
         <MenuIcon icon={Tag01Icon} />
         {t("tags")}
-        {library ? <KeyHint>T</KeyHint> : null}
       </DropdownMenuItem>
       <DropdownMenuItem
-        aria-keyshortcuts={library ? "P" : undefined}
+        shortcut={library ? "KeyP" : undefined}
         disabled={pin.isPending}
         onClick={togglePin}
       >
         <MenuIcon icon={pinned ? PinOffIcon : PinIcon} />
         {pinned ? t("unpin") : t("pin")}
-        {library ? <KeyHint>P</KeyHint> : null}
       </DropdownMenuItem>
       {transcription.isPending && loadTranscription ? (
         <DropdownMenuItem disabled>
@@ -298,7 +288,7 @@ export function useRecordingActions({
                   }}
                 >
                   {edited ? `${title}…` : title}
-                  {hint ? <DropdownMenuShortcut>{hint}</DropdownMenuShortcut> : null}
+                  {hint ? <DropdownMenuDetail>{hint}</DropdownMenuDetail> : null}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>
@@ -312,7 +302,7 @@ export function useRecordingActions({
         >
           <MenuIcon icon={AiEditingIcon} />
           {correcting ? t("correcting") : t("correct")}
-          {noModel ? <DropdownMenuShortcut>{t("connectModel")}</DropdownMenuShortcut> : null}
+          {noModel ? <DropdownMenuDetail>{t("connectModel")}</DropdownMenuDetail> : null}
         </DropdownMenuItem>
       ) : null}
       {library ? (
@@ -330,12 +320,11 @@ export function useRecordingActions({
       ) : null}
       <DropdownMenuItem
         variant="destructive"
-        aria-keyshortcuts={library ? "Delete" : undefined}
+        shortcut={library ? deleteShortcut.keys : undefined}
         onClick={openDialog("delete")}
       >
         <HugeiconsIcon icon={Delete02Icon} aria-hidden="true" />
         {t("deleteRecording")}
-        {library ? <KeyHint>Del</KeyHint> : null}
       </DropdownMenuItem>
     </>
   );

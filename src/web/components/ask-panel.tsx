@@ -42,7 +42,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.tsx";
-import { Kbd } from "./ui/kbd.tsx";
+import { Shortcut } from "./ui/shortcut.tsx";
 
 const askTriggerId = "ask-panel-trigger";
 const panelSuggestions = ["listDecisions", "leftOpen", "questions"] as const;
@@ -69,11 +69,7 @@ export function AskButton({ open, onToggle }: { open: boolean; onToggle: () => v
     >
       <HugeiconsIcon icon={AiChat02Icon} data-icon="inline-start" aria-hidden="true" />
       {t("title")}
-      {open ? null : (
-        <Kbd aria-hidden="true" className="ml-0.5 max-sm:hidden">
-          /
-        </Kbd>
-      )}
+      {open ? null : <Shortcut keys="Slash" className="ml-0.5 max-sm:hidden" />}
     </Button>
   );
 }

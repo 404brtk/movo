@@ -318,6 +318,48 @@ test("seeks from the chapter list, shows chapter names on the timeline and edits
   });
 });
 
+test("deletes only the focused chapter while the delete key is held", async ({ page, request }) => {
+  const state = await openRecording(page, request, {
+    ...empty,
+    chapters: [...chapters, { id: randomUUID(), startMs: 1500, title: "Closing" }],
+    chaptersSource: "model",
+  });
+  const list = page.getByRole("navigation", { name: "Chapters" });
+  await list.getByRole("button", { name: "0:00 Opening", exact: true }).focus();
+  await page.keyboard.down("Delete");
+  await page.keyboard.down("Delete");
+  await page.keyboard.down("Delete");
+  await page.keyboard.up("Delete");
+  await expect(list.getByRole("button", { name: "0:00 Opening", exact: true })).toHaveCount(0);
+  await expect(list.getByRole("button", { name: "0:01 Hiring budget", exact: true })).toBeFocused();
+  expect(state.requests.filter(({ method }) => method === "DELETE")).toHaveLength(1);
+});
+
+test.describe("on a Mac", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+  });
+
+  test("deletes a chapter with the shortcut shown in its menu", async ({ page, request }) => {
+    await openRecording(page, request, { ...empty, chapters, chaptersSource: "model" });
+    const list = page.getByRole("navigation", { name: "Chapters" });
+    const chapter = list.getByRole("button", { name: "0:01 Hiring budget", exact: true });
+    await list.getByRole("button", { name: "Actions for Hiring budget" }).click();
+    const item = page.getByRole("menuitem", { name: "Delete chapter", exact: true });
+    await expect(item).toHaveText("Delete chapter⌘⌫");
+    await expect(item).toHaveAttribute("aria-keyshortcuts", "Meta+Backspace");
+    await page.keyboard.press("Escape");
+    await expect(item).toHaveCount(0);
+
+    await chapter.focus();
+    await page.keyboard.press("Backspace");
+    await expect(chapter).toBeVisible();
+    await page.keyboard.press("Meta+Backspace");
+    await expect(chapter).toHaveCount(0);
+  });
+});
+
 test("keeps a chapter edit open until its save finishes before editing another", async ({
   page,
   request,
