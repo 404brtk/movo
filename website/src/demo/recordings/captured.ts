@@ -1,6 +1,6 @@
-import { transcriptSpeakers } from "@/../shared/transcript-speakers";
-import type { Locale } from "../../i18n/en";
-import type { Language, Recording } from "../recording";
+import { transcriptSpeakers } from "../../../../src/shared/transcript-speakers.ts";
+import type { InterfaceLanguage } from "../../../../src/shared/contracts/languages.ts";
+import type { Language, Recording } from "../recording.ts";
 
 export type CaptureApp = "call" | "podcasts" | "video";
 export type CaptureSource = CaptureApp | "system" | "microphone";
@@ -10,7 +10,7 @@ type Line = Record<Language, string> & { time: number; voice: Voice };
 export type HeardLine = Line & { lasts: number; lane: Lane; speaker: string };
 export type Muted = { from: number; to: number };
 
-export const captureSources: Record<CaptureSource, Record<Locale, string>> = {
+export const captureSources: Record<CaptureSource, Record<InterfaceLanguage, string>> = {
   call: { en: "Video call", pl: "Rozmowa wideo" },
   podcasts: { en: "Podcasts", pl: "Podcasty" },
   video: { en: "Video", pl: "Wideo" },
@@ -259,7 +259,7 @@ export function heardLines(
     locale,
     muted = [],
     until = Infinity,
-  }: { locale: Locale; muted?: readonly Muted[]; until?: number },
+  }: { locale: InterfaceLanguage; muted?: readonly Muted[]; until?: number },
 ): HeardLine[] {
   const lines = linesOf(source);
   const spoken = lines.flatMap((line, index) => {
@@ -312,7 +312,7 @@ export function capturedRecording(
     title,
     seconds,
     lines,
-  }: { title: Record<Locale, string>; seconds: number; lines: readonly HeardLine[] },
+  }: { title: Record<InterfaceLanguage, string>; seconds: number; lines: readonly HeardLine[] },
 ): Recording {
   const isWhole = linesOf(source).every(({ en }, index) => lines[index]?.en === en);
   return {
