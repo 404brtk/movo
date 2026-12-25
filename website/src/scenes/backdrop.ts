@@ -106,6 +106,7 @@ function measureTower() {
   if (!W || !H) return null;
   const roof = floorOf("top"),
     f0 = floorOf("library"),
+    fc = floorOf("capture"),
     f1 = floorOf("read"),
     f2 = floorOf("ask"),
     f3 = floorOf("agents"),
@@ -142,6 +143,7 @@ function measureTower() {
     spot,
     roof,
     f0,
+    fc,
     f1,
     f2,
     f3,
@@ -294,7 +296,8 @@ function drawMooring(tower: Tower) {
 }
 
 function drawShell(tower: Tower) {
-  const { spot, roof, f0, f1, f2, f3, base, wide, x, tier, thick, left, right, inL, inR } = tower;
+  const { spot, roof, f0, fc, f1, f2, f3, base, wide, x, tier, thick, left, right, inL, inR } =
+    tower;
   let o = "",
     kettle: Point | undefined;
   o += box(x - tier, roof, tier * 2, f0 - roof, 0);
@@ -319,6 +322,8 @@ function drawShell(tower: Tower) {
   const st = spot("stair"),
     sx = st.x + st.w / 2,
     r = min(66, st.w / 2 - 6);
+  seed(50);
+  o += timbers(fc, inL(fc), inR(fc));
   seed(51);
   o += timbers(f1, inL(f1), inR(f1));
   seed(52);
@@ -469,7 +474,7 @@ const steam = ([a, b]: Point) =>
     .join("")}</div>`;
 
 function drawLife(tower: Tower, lens: string, kettle: Point | undefined) {
-  const { W, roof, f0, f1, f2, wide, roomy, left, right, s, lx, water, vs } = tower,
+  const { W, roof, f0, fc, f1, f2, wide, roomy, left, right, s, lx, water, vs } = tower,
     { horizon, light } = scenery;
   const gap = W - right(f1);
   const [ga, gb, gw, gh] = [lx - 108 * s, roof - 264 * s, 216 * s, 182 * s];
@@ -532,9 +537,11 @@ function drawLife(tower: Tower, lens: string, kettle: Point | undefined) {
       e = W - c,
       fit = min(1.6, (gap - 70) / 72);
     l +=
-      thing("rock", c - 40, f0 + 250, 90, 90, buoy(44, 66, 1.1)) +
-      thing("sail b", e - 66, f0 + 560, 140, 110, ship(60, 96, fit)) +
-      thing("fly", e - 50, f0 + 120, 120, 60, gull(38, 30, 0.95, -0.18) + gull(88, 12, 0.6, 0.12));
+      thing("fly", c - 62, f0 + 150, 120, 60, gull(34, 34, 0.85, 0.12) + gull(84, 14, 0.6, -0.16)) +
+      thing("rock", e - 40, f0 + 420, 90, 90, buoy(44, 66, 1.2)) +
+      thing("rock", c - 40, fc + 250, 90, 90, buoy(44, 66, 1.1)) +
+      thing("sail b", e - 66, fc + 560, 140, 110, ship(60, 96, fit)) +
+      thing("fly", e - 50, fc + 120, 120, 60, gull(38, 30, 0.95, -0.18) + gull(88, 12, 0.6, 0.12));
     l +=
       thing("sail", c - 70, f1 + 620, 140, 110, ship(60, 96, fit)) +
       thing("rock", e - 40, f2 + 150, 90, 90, buoy(44, 66, 1.25)) +

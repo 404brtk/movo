@@ -51,16 +51,27 @@ header .seg > * {
 .gauge .lit {
   fill: var(--primary);
 }
-@media (max-width: 699px) {
+@media (max-width: 899px) {
   header {
-    padding: 0 14px;
     grid-template-columns: auto 1fr auto;
-  }
-  header {
     gap: 10px;
   }
   header .seg {
     justify-self: center;
+  }
+  header .seg > a {
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
+  header .wordmark span {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  header {
+    padding: 0 14px;
+  }
+  header .seg {
     max-width: 100%;
     gap: 0;
     overflow-x: auto;
@@ -77,8 +88,6 @@ header .seg > * {
   }
   header .seg > a {
     flex: none;
-    padding: 0 9px;
-    font-size: 12.5px;
   }
   header > a[data-slot="button"] {
     padding: 0 10px;
@@ -91,9 +100,6 @@ header .seg > * {
   }
   header .wordmark {
     position: relative;
-  }
-  header .wordmark span {
-    display: none;
   }
   header .wordmark::after {
     content: "";

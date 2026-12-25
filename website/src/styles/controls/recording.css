@@ -38,6 +38,9 @@
 }
 .row b {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 14px;
   line-height: 19px;
   font-weight: 500;

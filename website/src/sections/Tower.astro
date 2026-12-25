@@ -9,6 +9,7 @@ import { Icon } from "../components/Icon";
 import { Download01Icon } from "@hugeicons/core-free-icons";
 import type { Locale, Messages } from "../i18n/en";
 import { tags } from "../demo/metadata";
+import Capture from "./Capture.astro";
 import logo from "@/assets/logo.svg?url";
 interface Props {
   t: Messages;
@@ -23,11 +24,20 @@ const { t, locale } = Astro.props;
       <h2 id="h-library">{t.libraryTitle}</h2>
     </div>
     <div class="in">
-      <LibraryDemo {locale} t={t.demo} words={t.rooms} client:visible={{ rootMargin: "400px" }} />
+      <LibraryDemo
+        {locale}
+        t={t.demo}
+        words={t.rooms}
+        listening={t.listening}
+        client:visible={{ rootMargin: "400px" }}
+      />
     </div>
     <div class="side r">
       <p>{t.libraryText}</p>
     </div>
+  </section>
+  <section class="room capture" id="capture" aria-labelledby="h-capture">
+    <Capture {t} {locale} />
   </section>
   <section class="room read" id="read" aria-labelledby="h-read" tabindex="-1">
     <div class="in">

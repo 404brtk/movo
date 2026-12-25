@@ -5,7 +5,7 @@ export type Recording = {
   kind: "Audio" | "Video";
   duration: number;
   size: string;
-  summary: Record<Language, string>;
+  summary?: Record<Language, string>;
   chapters: Passage[];
   lines: (Passage & { speaker: string })[];
 };

@@ -1,6 +1,6 @@
 # movo
 
-> movo is a local workspace for audio, video and searchable transcripts. Speech recognition runs on your computer after the model is downloaded. Ask can use a local model or send the question and relevant text to a configured provider.
+> movo is a local workspace for audio, video and searchable transcripts. Speech recognition runs on your computer after the model is downloaded. In the desktop app, movo can also record what one application or the whole computer is playing, with or without your microphone. Ask can use a local model or send the question and relevant text to a configured provider.
 
 - [Desktop downloads and browser setup](https://movo.bzielonka.pl/#get) for Windows, macOS, Linux, Docker and Bun.
 - [Polish version](https://movo.bzielonka.pl/pl/)

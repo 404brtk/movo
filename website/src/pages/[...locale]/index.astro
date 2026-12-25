@@ -20,6 +20,7 @@ export async function getStaticPaths() {
 const { release } = Astro.props;
 const locale = Astro.params.locale === "pl" ? "pl" : "en";
 const t = locale === "pl" ? pl : en;
+const storeyHeight = 20 / NAV_FLOORS.length;
 const floorTitle = (key: (typeof NAV_FLOORS)[number]["key"]) =>
   key === "ask" ? t.demo.ask : t[key];
 ---
@@ -35,7 +36,12 @@ const floorTitle = (key: (typeof NAV_FLOORS)[number]["key"]) =>
         <svg class="gauge" viewBox="0 0 26 28" aria-hidden="true">
           <path d="M13 1v3M9 7a4 3.4 0 0 1 8 0" />
           {NAV_FLOORS.map(({ gaugeRadius: r }, i) => (
-            <rect x={13 - r} y={(7 + (i * 10) / 3).toFixed(2)} width={2 * r} height="3.33" />
+            <rect
+              x={13 - r}
+              y={(7 + i * storeyHeight).toFixed(2)}
+              width={2 * r}
+              height={storeyHeight.toFixed(2)}
+            />
           ))}
         </svg>
         {NAV_FLOORS.map(({ id, key }) => (
@@ -86,6 +92,7 @@ const floorTitle = (key: (typeof NAV_FLOORS)[number]["key"]) =>
           <div>
             <h3>{t.tower}</h3>
             <a href="#library">{t.demo.library}</a>
+            <a href="#capture">{t.listening.button}</a>
             <a href="#read">{t.readAlong}</a>
             <a href="#ask">{t.demo.ask}</a>
             <a href="#agents">{t.agents}</a>

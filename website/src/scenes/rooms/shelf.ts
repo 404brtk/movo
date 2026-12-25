@@ -1,17 +1,16 @@
 import { type RecordingId, recordings } from "../../demo/data";
+import { bracket, plank } from "../art/ledge";
 import {
   HAIR,
   MID,
   PAPER,
   SHADE,
   WASH,
-  bend,
   box,
   hatch,
   ink,
   line,
   oval,
-  place,
   quad,
   rnd,
   seed,
@@ -72,29 +71,7 @@ function drawShelf() {
   let o = "",
     at = 14,
     full = false;
-  for (const bx of [0.07, 0.93])
-    o += shape(
-      place(
-        bend(
-          [
-            [-5, 10],
-            [-5, 36],
-            [-2, 40],
-            [2, 36],
-            [6, 24],
-            [26, 18],
-            [30, 10],
-          ],
-          4,
-        ),
-        w * bx,
-        y,
-        1,
-        bx < 0.5 ? 1 : -1,
-      ),
-      MID,
-      WASH,
-    );
+  o += bracket(w * 0.07, y, 1) + bracket(w * 0.93, y, -1);
   const small = (n: number) => {
     while (n-- && !full) {
       const b = 12 + rnd() * 12,
@@ -150,14 +127,7 @@ function drawShelf() {
         HAIR,
       );
   }
-  o +=
-    box(0.5, y, w - 1, 10) +
-    ink(
-      hatch(quad(4, y + 1, w - 8, 8), 1, 2.8, 0.7) +
-        hatch(quad(8, y + 11, w - 16, 5), 60, 3.4, 0.4),
-      HAIR,
-    ) +
-    ink(`M1 ${y}h${w - 2}`, 1.6);
+  o += plank(w, y);
   shelf.innerHTML = svg(w, 294, o, `height="294"`);
   const selected = shelf.dataset.pulled;
   if (selected) find(`#b-${selected}`, document, SVGGElement)?.classList.add("out");

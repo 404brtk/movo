@@ -46,7 +46,7 @@ export function ReadDemo({
   const speakers = [...new Set(lines.map((spoken) => spoken.speaker))];
   const called = (speaker: string) => names[`${id} ${speaker}`] || speaker;
   const word = language === "en" ? wordAt(line, time) : -1;
-  const [gist, ...rest] = recording.summary[language].split(/(?<=[.!?])\s+/);
+  const [gist, ...rest] = recording.summary?.[language].split(/(?<=[.!?])\s+/) ?? [];
 
   const spokenLines = () =>
     recording.lines.map((each) => ({
@@ -69,9 +69,11 @@ export function ReadDemo({
 
   useEffect(() => {
     dispatchEvent(
-      new CustomEvent("readerchange", { detail: { id, time, playing, language, names } }),
+      new CustomEvent("readerchange", {
+        detail: { id, recording, time, playing, language, names },
+      }),
     );
-  }, [id, time, playing, language, names]);
+  }, [id, recording, time, playing, language, names]);
 
   return (
     <div className="app" ref={app}>
@@ -137,10 +139,14 @@ export function ReadDemo({
             </div>
           </TooltipProvider>
         </div>
-        <div className="label">{t.summary}</div>
-        <p id="summary" lang={language}>
-          <b>{gist}</b> <span>{rest.join(" ")}</span>
-        </p>
+        {gist && (
+          <>
+            <div className="label">{t.summary}</div>
+            <p id="summary" lang={language}>
+              <b>{gist}</b> <span>{rest.join(" ")}</span>
+            </p>
+          </>
+        )}
         <Transcript
           span={fill(reader.span, { from: clock(chapterStart.time), to: clock(chapterEnd) })}
           chapterStart={chapterStart}
