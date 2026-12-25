@@ -190,4 +190,5 @@ code u {
 .code .i.solid,
 .gets .i.solid {
   mask-size: calc(100% * var(--brand-logo-scale));
+  background-size: calc(100% * var(--brand-logo-scale));
 }

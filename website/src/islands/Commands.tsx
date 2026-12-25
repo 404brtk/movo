@@ -72,9 +72,14 @@ export function Commands({
           }}
         >
           {thumb && <i className="thumb" style={thumb} />}
-          {tabs.map(({ name, logo, logoScale }) => (
+          {tabs.map(({ name, logo, logoScale }, index) => (
             <ToggleGroupItem value={name} key={name} aria-label={name}>
-              <BrandLogo src={logo} scale={logoScale} className="i solid" />
+              <BrandLogo
+                src={logo}
+                scale={logoScale}
+                inColor={agent && index === selected}
+                className="i solid"
+              />
               <span>{name}</span>
             </ToggleGroupItem>
           ))}
