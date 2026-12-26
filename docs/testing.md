@@ -50,6 +50,7 @@ All tests live under `tests/`. Within `unit/` and `integration/`, TypeScript tes
 - Use a fresh temporary directory per test, outside the application's data directory. Close workers, processes and databases before removing it, also on failure. Pass the test's abort signal to Effect so a timed-out test cannot race the cleanup.
 - Tests and hooks have 30 seconds and `expect.poll` has 10. Keep inner waits shorter than the enclosing test. Wait for a state, never for a fixed time.
 - Never read or change the user's library, model cache or cookies. The browser server gets its own `HF_HUB_CACHE`.
+- Before reopening a menu, popover or dialog, wait until the previous one is gone. A click during its closing animation can land on the wrong item.
 - In browser tests, find elements by role and label, and check the HTTP method and payload in controlled routes.
 - Make the simulated failure real: write partial files before failing a download, and lock a real file to fail a cleanup.
 - Custom lint rules need valid and invalid cases. See [the lint guide](../tooling/lint/README.md).
@@ -62,7 +63,7 @@ All tests live under `tests/`. Within `unit/` and `integration/`, TypeScript tes
 | While changing a browser flow       | The affected file, after `bun run build`: `bun run test:e2e tests/e2e/tags.spec.ts`                   |
 | On commit, automatically            | Formatting and lint of staged files, type checks and unit tests                                       |
 | Once, before opening a pull request | `bun run check`                                                                                       |
-| In CI, on Ubuntu and Windows        | `bun run check` and all browser tests                                                                 |
+| In CI                               | Everything in `bun run check` and all browser tests, split into parallel jobs                         |
 
 Run `bun run test:e2e` in full locally only for changes that affect the whole interface, such as routing or the built server. The website browser test also needs `bun run --cwd website build`. Run Rust tests with `cargo test --locked` from `src-tauri/`.
 
@@ -97,9 +98,18 @@ The ignored tests in `tests/integration/desktop/capture/hardware.rs` record the 
 
 ## Continuous integration
 
-The Ubuntu and Windows checks install FFmpeg/FFprobe once in their setup step with `tooling/install-media-tools.ts`, which runs Movo's own installer for the pinned, SHA-256-verified platform package and prints the directory added to `PATH`. The installation is cached per operating system and keyed by `src/server/media-tools/packages.ts`, so it is downloaded again only when the pinned package changes. Browser reports and traces are uploaded on failure and kept for seven days.
+Pull requests and pushes to `main` run these jobs in parallel:
 
-On pull requests and pushes to `main`, the Ubuntu and Windows checks run in parallel with a Linux desktop job. Ubuntu audits production dependencies. The desktop job prepares the runtime, exercises it outside the checkout without model weights, checks Rust formatting, runs Clippy with warnings treated as errors and runs the Rust tests. The separate [desktop packaging workflow](desktop.md#packages-and-releases) runs on demand.
+- **Checks** on Ubuntu: the audit of production dependencies, formatting, lint, types and the website check.
+- **Tests** on Ubuntu and Windows: unit and integration tests.
+- **Browser** on Ubuntu and Windows: the browser suite, split into shards that each build the app and the website.
+- **Desktop** on Linux: prepares the runtime, exercises it outside the checkout without model weights, checks Rust formatting, runs Clippy with warnings treated as errors and runs the Rust tests.
+
+To rerun one shard locally, pass its number: `bun run test:e2e --shard=2/4`. When adding a shard, update `shards` in every row for that system in the [CI workflow](../.github/workflows/ci.yml). The separate [desktop packaging workflow](desktop.md#packages-and-releases) runs on demand.
+
+On Windows runners the checkout and the home directory are on different drives, and the home drive is slow. The setup action therefore keeps Bun's package cache, and Cargo's when building the desktop app, next to the checkout. Bun can then link packages instead of copying every file.
+
+The jobs that run tests install FFmpeg/FFprobe in their setup step with `tooling/install-media-tools.ts`, which runs Movo's own installer for the pinned, SHA-256-verified platform package and prints the directory added to `PATH`. The installation is cached per operating system and keyed by `src/server/media-tools/packages.ts`, so it is downloaded again only when the pinned package changes. Browser reports and traces are uploaded on failure and kept for seven days.
 
 The [Docker workflow](../.github/workflows/docker.yml) builds the standard and CUDA images on pull requests, pushes to `main` and published releases. Image builds use `tooling/install-media-tools.ts` for FFmpeg/FFprobe and its `--yt-dlp` mode for the downloader. Both verify the pinned packages. CI checks the NVIDIA Compose override without requesting an actual GPU.
 

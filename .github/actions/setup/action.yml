@@ -15,6 +15,8 @@ runs:
       with:
         bun-version: "1.4.4"
     - shell: bash
+      env:
+        BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
       run: bun install --frozen-lockfile
     - name: Install Linux build and playback dependencies
       if: inputs.desktop == 'true' && runner.os == 'Linux'
