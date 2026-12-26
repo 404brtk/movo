@@ -261,6 +261,7 @@ test("removes the saved copy after confirmation while keeping the transcript rea
     await expect(removeTrigger).toHaveCount(0);
     await expect(page.getByRole("menuitem", { name: /^Transcribe again/u })).toHaveCount(0);
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
   }
   await more.click();
   await page.getByRole("menuitem", { name: "Export transcript", exact: true }).click();

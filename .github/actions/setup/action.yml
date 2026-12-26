@@ -2,7 +2,7 @@ name: Set up movo
 description: Install the pinned toolchain and dependencies for the current runner
 inputs:
   desktop:
-    description: Include Linux desktop build and playback libraries
+    description: Prepare for building the desktop app
     default: "false"
 runs:
   using: composite
@@ -15,6 +15,8 @@ runs:
       with:
         bun-version: "1.4.4"
     - shell: bash
+      env:
+        BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
       run: bun install --frozen-lockfile
     - name: Install Linux build and playback dependencies
       if: inputs.desktop == 'true' && runner.os == 'Linux'
@@ -24,3 +26,7 @@ runs:
         sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
           libxdo-dev librsvg2-dev patchelf libfuse2t64 gstreamer1.0-plugins-base \
           gstreamer1.0-plugins-good gstreamer1.0-libav
+    - name: Keep Cargo packages on the same drive as the checkout
+      if: inputs.desktop == 'true' && runner.os == 'Windows'
+      shell: bash
+      run: echo "CARGO_HOME=$RUNNER_TEMP\\cargo" >> "$GITHUB_ENV"
