@@ -574,6 +574,7 @@ test("offers transcribing again after a cancelled, rejected or failed repeat att
   await expect(panel.getByRole("alert")).toHaveText(
     "Close apps using the recording and try again.",
   );
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await more.click();
   await transcribeAgain.click();
   await noSpeakerLabels.click();
