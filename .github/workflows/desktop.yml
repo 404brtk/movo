@@ -115,11 +115,6 @@ jobs:
           test "$(entitlement "$runtime/node" com.apple.security.cs.allow-jit)" = true
           test "$(entitlement "$runtime/node" com.apple.security.cs.disable-library-validation)" = true
           MOVO_TEST_RUNTIME="$runtime" bun run test:desktop
-      - uses: ./.github/actions/media-tools
-        timeout-minutes: 5
-        with:
-          cache: "false"
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --release
       - name: Checksum package
         working-directory: src-tauri/target/release/bundle/${{ matrix.bundle }}
         run: |
@@ -140,9 +135,34 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  tests:
+    name: Rust tests (${{ matrix.target }})
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          desktop: "true"
+      - uses: ./.github/actions/media-tools
+        timeout-minutes: 5
+        with:
+          cache: "false"
+      - run: bun run desktop:prepare
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --release
+
   draft:
     name: Prepare draft release
-    needs: package
+    needs: [package, tests]
     if: inputs.draft && inputs.platform == 'All' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
