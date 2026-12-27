@@ -94,7 +94,9 @@ describe("managed yt-dlp", () => {
       const path = await Effect.runPromise(ytdlp.resolve("ytdlp"));
       expect(await readdir(join(path, ".."))).toEqual([ytdlpFilename]);
       await expect(access(path, constants.X_OK)).resolves.toBeUndefined();
-      expect(await readdir(join(directory, "tools", "yt-dlp"))).not.toContain(".installing");
+      await expect
+        .poll(() => readdir(join(directory, "tools", "yt-dlp")))
+        .not.toContain(".installing");
       const reopened = create();
       expect(await Effect.runPromise(reopened.resolve("ytdlp"))).toBe(path);
       await Effect.runPromise(reopened.install());

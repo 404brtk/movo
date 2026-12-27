@@ -361,16 +361,18 @@ test("asks in the app before quitting, names the running work and remembers the 
   await page.getByRole("button", { name: "Polski" }).click();
   activity = { transcriptions: 5, downloads: 0, translations: 1, corrections: 2 };
   await bridge.emit("close-requested", null);
-  await expect(page.getByRole("alertdialog", { name: "Zakończyć movo?" })).toContainText(
+  const waiting = page.getByRole("alertdialog", { name: "Zakończyć movo?" });
+  await expect(waiting).toContainText(
     "W toku: 5 transkrypcji, 1 tłumaczenie i 2 korekty z użyciem AI.",
   );
   await page.keyboard.press("Escape");
+  await expect(waiting).toBeHidden();
   stalled = true;
   await bridge.emit("close-requested", null);
-  const waiting = page.getByRole("alertdialog", { name: "Zakończyć movo?" });
   await expect(waiting).toContainText(
     "Trwające zadania, takie jak pobierania i transkrypcje, zostaną przerwane po zakończeniu movo.",
   );
+  await expect.poll(() => held).toHaveLength(1);
   await Promise.all(held.map((route) => route.fulfill({ json: activity })));
   await expect(waiting).toContainText("W toku: 5 transkrypcji");
 });
@@ -594,6 +596,7 @@ test("captures an application without pausing playback and saves the capture to 
   await expect.poll(() => bridge.callsFor("retry_capture")).toHaveLength(1);
   await expect(page.getByText(`Saved “${title}”`)).toBeVisible();
   await announce({ state: "idle" });
+  await expect(page.getByRole("button", { name: "Capture not saved" })).toHaveCount(0);
   await announce({ state: "failed", title: "Spotify, now", error: failure, retryable: false });
   await page.getByRole("button", { name: "Capture not saved" }).click();
   await expect(page.getByRole("alert")).toHaveText("Could not capture the audio. Try again.");

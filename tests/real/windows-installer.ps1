@@ -45,7 +45,7 @@ $current = (Get-Item "$packages/movo_${version}_x64-setup.exe").FullName
 $backup = Join-Path $env:RUNNER_TEMP 'movo-current.exe'
 Copy-Item -LiteralPath $current -Destination $backup
 $baseline = Join-Path $env:RUNNER_TEMP 'movo-baseline.json'
-Set-Content -LiteralPath $baseline -Value '{"version":"0.0.0"}' -Encoding utf8NoBOM
+Set-Content -LiteralPath $baseline -Value '{"version":"0.0.0","bundle":{"windows":{"nsis":{"compression":"none"}}}}' -Encoding utf8NoBOM
 bun run tauri bundle --config $baseline --bundles nsis --no-binary-patching
 if ($LASTEXITCODE -ne 0) { throw 'Could not bundle baseline installer' }
 $previous = Join-Path $env:RUNNER_TEMP 'movo-baseline.exe'

@@ -236,13 +236,13 @@
   overflow: visible;
   pointer-events: none;
 }
-.halo {
+#bell .halo {
   stroke: var(--primary);
   stroke-width: 2.4;
   opacity: 0;
   transition: opacity 160ms;
 }
-:is(.tapping, .in:has(.near)) .halo {
+:is(.tapping, .in:has(.near)) #bell .halo {
   opacity: 0.6;
 }
 

@@ -226,7 +226,9 @@ describe("media tools", () => {
       expect(new Set(await readdir(join(path, "..")))).toEqual(
         new Set(["LICENSE", ffmpeg, ffprobe]),
       );
-      expect(await readdir(join(directory, "tools", "ffmpeg"))).not.toContain(".installing");
+      await expect
+        .poll(() => readdir(join(directory, "tools", "ffmpeg")))
+        .not.toContain(".installing");
       await Effect.runPromise(reopened.install());
       expect(requests()).toBe(1);
     });
@@ -385,7 +387,7 @@ describe("media tools", () => {
       const tools = create();
       await Effect.runPromise(tools.install());
       expect((await finished(tools)).installation.phase).toBe("complete");
-      expect(await readdir(root)).not.toContain(".installing");
+      await expect.poll(() => readdir(root)).not.toContain(".installing");
     });
   });
 
@@ -453,13 +455,12 @@ describe("media tools", () => {
       await Effect.runPromise(tools.install());
       expect((await finished(tools)).installation.phase).toBe("complete");
       await rm(await Effect.runPromise(tools.resolve("ffmpeg")));
-      const afterRemoval = await Effect.runPromise(tools.status());
-      expect(afterRemoval.ffmpeg.state).toBe("broken");
-      expect(afterRemoval.installation).toEqual({
-        phase: "idle",
-        downloadedBytes: 0,
-        error: null,
-      });
+      await expect
+        .poll(() => Effect.runPromise(tools.status()))
+        .toMatchObject({
+          ffmpeg: { state: "broken" },
+          installation: { phase: "idle", downloadedBytes: 0, error: null },
+        });
     });
   });
 });

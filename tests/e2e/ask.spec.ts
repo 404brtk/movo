@@ -455,6 +455,7 @@ test("sends a queued question once and returns it to the field when sending fail
 
   await page.goto(`/ask?chat=${chatId}`);
   const composer = page.getByRole("textbox", { name: "Ask across your library…" });
+  await expect(page.getByRole("button", { name: "Stop answering", exact: true })).toBeVisible();
   await composer.fill("And then?");
   await composer.press("Enter");
   await expect(page.getByText("“And then?” is sent when this answer ends.")).toBeVisible();
@@ -552,6 +553,7 @@ test("returns a queued question with its passage to the field when the panel swi
   const composer = panel.getByRole("textbox", { name: "Ask about this recording…" });
   const removePassage = panel.getByRole("button", { name: "Remove the passage" });
   await expect(removePassage).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Stop answering", exact: true })).toBeVisible();
   await composer.fill("And then?");
   await composer.press("Enter");
   await expect(panel.getByText("“And then?” is sent when this answer ends.")).toBeVisible();
@@ -621,6 +623,7 @@ test("returns a queued question once when its send fails after the panel switche
   await page.keyboard.press("/");
   const panel = page.getByRole("complementary", { name: "Ask about this recording" });
   const composer = panel.getByRole("textbox", { name: "Ask about this recording…" });
+  await expect(panel.getByRole("button", { name: "Stop answering", exact: true })).toBeVisible();
   await composer.fill("And then?");
   await composer.press("Enter");
   detail = { ...detail, messages: [question, answerMessage("done", [])] };
