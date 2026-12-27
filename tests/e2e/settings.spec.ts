@@ -22,6 +22,7 @@ const initial: ModelStatus = {
 };
 const catalog = (...models: ModelStatus[]): ModelCatalog => ({
   models,
+  transcriptionModelId: "parakeet-ultra-q8",
   speakerModelId: null,
   correctWithAi: false,
 });
@@ -32,30 +33,30 @@ const speakerModel = {
   message: null,
   installation: { phase: "idle", downloadedBytes: 0, error: null },
 } as const;
-const sortformer: ModelStatus = {
+const nemotron: ModelStatus = {
   ...speakerModel,
-  id: "sortformer-4spk-q8",
-  name: "Sortformer",
+  id: "nemotron-3-diarization-q8",
+  name: "Nemotron",
   description: "GPU or CPU",
-  bytes: 139310336,
-  parts: [{ name: "Streaming Sortformer 4spk v2.1 Q8_0", bytes: 139310336 }],
-  sourceUrl: "https://huggingface.co/handy-computer/diar_streaming_sortformer_4spk-v2.1-gguf",
-  license: "NVIDIA Open Model License",
-  maxSpeakers: 4,
+  bytes: 108664384,
+  parts: [{ name: "Nemotron 3 Diarization Q8_0", bytes: 108664384 }],
+  sourceUrl: "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf",
+  license: "OpenMDW 1.1",
+  maxSpeakers: 8,
   state: "ready",
 };
 const pyannoteModel: ModelStatus = {
   ...speakerModel,
-  id: "pyannote-wespeaker",
+  id: "pyannote-campplus",
   name: "Pyannote",
   description: "CPU only",
-  bytes: 32523463,
+  bytes: 34274078,
   parts: [
     { name: "Pyannote segmentation 3.0", bytes: 5992913 },
-    { name: "WeSpeaker ResNet34-LM", bytes: 26530550 },
+    { name: "3D-Speaker CAM++ zh_en advanced", bytes: 28281165 },
   ],
   sourceUrl: "https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html",
-  license: "MIT and CC BY 4.0",
+  license: "MIT and Apache 2.0",
   maxSpeakers: 32,
 };
 
@@ -68,17 +69,22 @@ test("opens the real model catalog without starting installation", async ({ page
   await page.goto("/");
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-  const transcription = page.getByRole("listitem", { name: "Parakeet Ultra", exact: true });
+  const transcription = page.getByRole("listitem", { name: "Transcription model", exact: true });
   const speakers = page.getByRole("listitem", { name: "Speaker labels", exact: true });
-  await expect(
-    transcription.getByRole("button", { name: "Download model", exact: true }),
-  ).toBeEnabled();
-  await expect(transcription.getByText("Not installed", { exact: true })).toBeVisible();
-  await expect(transcription).toContainText("Download it once to transcribe on this computer.");
+  for (const model of ["Parakeet Ultra", "Cohere Transcribe 2", "Cohere Transcribe 2 Nano"]) {
+    await expect(transcription.getByRole("radio", { name: model, exact: true })).toBeDisabled();
+    await expect(
+      transcription.getByRole("button", { name: `Download ${model}`, exact: true }),
+    ).toBeEnabled();
+  }
+  await expect(transcription.getByText("Not installed", { exact: true })).toHaveCount(3);
+  await expect(transcription).toContainText(
+    "Download a model once to transcribe on this computer.",
+  );
   const labels = speakers.getByRole("radiogroup", { name: "Speaker labels", exact: true });
   await expect(labels.getByRole("radio", { name: "Off", exact: true })).toBeChecked();
   for (const [option, model] of [
-    ["Up to 4 speakers", "Sortformer"],
+    ["Up to 8 speakers", "Nemotron"],
     ["Up to 32 speakers", "Pyannote"],
   ] as const) {
     await expect(labels.getByRole("radio", { name: option, exact: true })).toBeDisabled();
@@ -100,12 +106,12 @@ test("opens the real model catalog without starting installation", async ({ page
   await expect
     .poll(() => details.evaluate((button) => getComputedStyle(button).backgroundColor))
     .toBe("rgba(0, 0, 0, 0)");
-  await expect(speakers.getByText("MIT and CC BY 4.0", { exact: true })).toBeVisible();
+  await expect(speakers.getByText("MIT and Apache 2.0", { exact: true })).toBeVisible();
   await expect(speakers.getByRole("listitem").filter({ hasText: "segmentation" })).toHaveText(
     "Pyannote segmentation 3.0 · 5.7 MiB",
   );
-  await expect(speakers.getByRole("listitem").filter({ hasText: "WeSpeaker" })).toHaveText(
-    "WeSpeaker ResNet34-LM · 25.3 MiB",
+  await expect(speakers.getByRole("listitem").filter({ hasText: "CAM++" })).toHaveText(
+    "3D-Speaker CAM++ zh_en advanced · 27 MiB",
   );
   await expect(speakers.getByText("English", { exact: true })).toBeVisible();
   expect(writes).toEqual([]);
@@ -138,13 +144,15 @@ test("requires an explicit download, retries a failed request and discovers inst
     }
   });
   await page.goto("/settings");
-  await expect(page.getByRole("button", { name: "Download model", exact: true })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Download Parakeet Ultra", exact: true }),
+  ).toBeEnabled();
   expect(attempts).toBe(0);
-  await page.getByRole("button", { name: "Download model", exact: true }).click();
+  await page.getByRole("button", { name: "Download Parakeet Ultra", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "Could not start the model download. Try again.",
   );
-  await page.getByRole("button", { name: "Download model", exact: true }).click();
+  await page.getByRole("button", { name: "Download Parakeet Ultra", exact: true }).click();
   await expect(page.getByRole("progressbar", { name: "Parakeet Ultra download" })).toHaveAttribute(
     "aria-valuenow",
     "1024",
@@ -163,7 +171,9 @@ test("requires an explicit download, retries a failed request and discovers inst
     installation: { phase: "complete", downloadedBytes: model.bytes, error: null },
   };
   await expect(page.getByText("Installed", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Download model", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Download Parakeet Ultra", exact: true }),
+  ).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("Installed", { exact: true })).toBeVisible();
   expect(attempts).toBe(2);
@@ -182,7 +192,9 @@ test("requires an explicit download, retries a failed request and discovers inst
   await page.getByRole("button", { name: "Check again", exact: true }).click();
   await expect(page.getByText("Needs repair", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Check again", exact: true })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Download model", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Download Parakeet Ultra", exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveText(repairMessage);
   await expect(page.getByRole("status")).toHaveText("Needs repair");
 });
@@ -205,9 +217,11 @@ test("cancels verification and reports a failed verification with an explicit re
   });
   await page.goto("/settings");
   await expect(page.getByRole("status")).toHaveText("Verifying download…");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel Parakeet Ultra", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Download cancelled.");
-  await expect(page.getByRole("button", { name: "Download model", exact: true })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Download Parakeet Ultra", exact: true }),
+  ).toBeEnabled();
   model = {
     ...initial,
     installation: {
@@ -218,7 +232,41 @@ test("cancels verification and reports a failed verification with an explicit re
   };
   await page.reload();
   await expect(page.getByRole("alert")).toHaveText("The model failed its integrity check.");
-  await expect(page.getByRole("button", { name: "Retry download", exact: true })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Retry download Parakeet Ultra", exact: true }),
+  ).toBeEnabled();
+});
+
+test("chooses among the installed transcription models", async ({ page }) => {
+  let current = catalog(
+    { ...initial, state: "ready" },
+    { ...initial, id: "cohere-transcribe-2-q8", name: "Cohere Transcribe 2" },
+    {
+      ...initial,
+      id: "cohere-transcribe-2-nano-q8",
+      name: "Cohere Transcribe 2 Nano",
+      state: "ready",
+    },
+  );
+  await page.route("**/api/models", (route) => route.fulfill({ json: current }));
+  await page.route("**/api/models/transcription", (route) => {
+    expect(route.request().method()).toBe("PUT");
+    const choice = route.request().postDataJSON();
+    current = { ...current, ...choice };
+    return route.fulfill({ json: choice });
+  });
+  await page.goto("/settings");
+  const models = page.getByRole("radiogroup", { name: "Transcription model", exact: true });
+  await expect(models.getByRole("radio", { name: "Parakeet Ultra", exact: true })).toBeChecked();
+  await expect(
+    models.getByRole("radio", { name: "Cohere Transcribe 2", exact: true }),
+  ).toBeDisabled();
+  await models.getByText("Cohere Transcribe 2 Nano", { exact: true }).click();
+  await expect.poll(() => current.transcriptionModelId).toBe("cohere-transcribe-2-nano-q8");
+  await page.reload();
+  await expect(
+    models.getByRole("radio", { name: "Cohere Transcribe 2 Nano", exact: true }),
+  ).toBeChecked();
 });
 
 test("chooses speaker labels, uses a speaker model once its download completes and keeps the choice after a rejected change", async ({
@@ -226,8 +274,9 @@ test("chooses speaker labels, uses a speaker model once its download completes a
 }, testInfo) => {
   let pyannote = pyannoteModel;
   let current: ModelCatalog = {
-    models: [{ ...initial, state: "ready" }, sortformer, pyannote],
-    speakerModelId: "sortformer-4spk-q8",
+    models: [{ ...initial, state: "ready" }, nemotron, pyannote],
+    transcriptionModelId: "parakeet-ultra-q8",
+    speakerModelId: "nemotron-3-diarization-q8",
     correctWithAi: false,
   };
   const choices: unknown[] = [];
@@ -244,7 +293,7 @@ test("chooses speaker labels, uses a speaker model once its download completes a
     if (rejectChoice)
       return route.fulfill({
         status: 400,
-        json: { error: "Download Sortformer before using it for speaker labels." },
+        json: { error: "Download Nemotron before using it for speaker labels." },
       });
     current = { ...current, ...choice };
     return route.fulfill({ json: choice });
@@ -255,24 +304,24 @@ test("chooses speaker labels, uses a speaker model once its download completes a
       ...pyannote,
       installation: { phase: "downloading", downloadedBytes: 8 * 1024 * 1024, error: null },
     };
-    current = { ...current, models: [current.models[0] ?? initial, sortformer, pyannote] };
+    current = { ...current, models: [current.models[0] ?? initial, nemotron, pyannote] };
     await route.fulfill({ status: 202, json: pyannote });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/settings");
   const labels = page.getByRole("radiogroup", { name: "Speaker labels", exact: true });
   const off = labels.getByRole("radio", { name: "Off", exact: true });
-  const upToFour = labels.getByRole("radio", { name: "Up to 4 speakers", exact: true });
+  const upToEight = labels.getByRole("radio", { name: "Up to 8 speakers", exact: true });
   const upToThirtyTwo = labels.getByRole("radio", { name: "Up to 32 speakers", exact: true });
-  await expect(upToFour).toBeChecked();
-  await expect(upToFour).toHaveAccessibleDescription("Sortformer · GPU or CPU · 132.9 MiB");
+  await expect(upToEight).toBeChecked();
+  await expect(upToEight).toHaveAccessibleDescription("Nemotron · GPU or CPU · 103.6 MiB");
   await expect(upToThirtyTwo).toBeDisabled();
   const speakers = page.getByRole("listitem", { name: "Speaker labels", exact: true });
   await expect(speakers.getByRole("status")).toHaveText(["Installed", "Not installed"]);
   await page.getByText("Off", { exact: true }).click();
   await expect(off).toBeChecked();
-  await upToFour.click();
-  await expect(upToFour).toBeChecked();
+  await upToEight.click();
+  await expect(upToEight).toBeChecked();
   await page.getByRole("button", { name: "Download Pyannote", exact: true }).click();
   await expect(
     page.getByRole("progressbar", { name: "Up to 32 speakers download", exact: true }),
@@ -285,16 +334,16 @@ test("chooses speaker labels, uses a speaker model once its download completes a
       },
     ),
   ).toBeVisible();
-  await expect(upToFour).toBeChecked();
+  await expect(upToEight).toBeChecked();
   pyannote = {
     ...pyannote,
     state: "ready",
     installation: { phase: "complete", downloadedBytes: pyannote.bytes, error: null },
   };
   current = {
-    models: [current.models[0] ?? initial, sortformer, pyannote],
-    speakerModelId: "pyannote-wespeaker",
-    correctWithAi: false,
+    ...current,
+    models: [current.models[0] ?? initial, nemotron, pyannote],
+    speakerModelId: "pyannote-campplus",
   };
   await expect(upToThirtyTwo).toBeChecked();
   await expect(upToThirtyTwo).toBeEnabled();
@@ -307,17 +356,17 @@ test("chooses speaker labels, uses a speaker model once its download completes a
   catalogResponse = new Promise((resolve) => {
     releaseCatalog = resolve;
   });
-  await upToFour.focus();
+  await upToEight.focus();
   await page.keyboard.press("Space");
   await expect(page.getByRole("alert")).toHaveText(
-    "Download Sortformer before using it for speaker labels.",
+    "Download Nemotron before using it for speaker labels.",
   );
   await expect(upToThirtyTwo).toBeChecked();
   releaseCatalog?.();
   expect(choices).toEqual([
     { speakerModelId: null },
-    { speakerModelId: "sortformer-4spk-q8" },
-    { speakerModelId: "sortformer-4spk-q8" },
+    { speakerModelId: "nemotron-3-diarization-q8" },
+    { speakerModelId: "nemotron-3-diarization-q8" },
   ]);
 });
 

@@ -42,13 +42,13 @@ async function firstStart(
   const realCatalog = Schema.decodeUnknownSync(ModelCatalog)(await real.json());
   let catalog: ModelCatalog = {
     ...realCatalog,
-    speakerModelId: speakersSaved ? "pyannote-wespeaker" : null,
+    speakerModelId: speakersSaved ? "pyannote-campplus" : null,
     models: realCatalog.models.map((model) => ({
       ...model,
       state:
         model.role === "transcription"
           ? transcriptionState
-          : speakersCached && model.id === "pyannote-wespeaker"
+          : speakersCached && model.id === "pyannote-campplus"
             ? "ready"
             : "missing",
       installation: idle,
@@ -64,7 +64,7 @@ async function firstStart(
   });
   await page.route("**/api/models/speaker-labels", (route) => {
     installs.push(`${route.request().method()} speaker-labels ${route.request().postData()}`);
-    return route.fulfill({ json: { speakerModelId: "pyannote-wespeaker" } });
+    return route.fulfill({ json: { speakerModelId: "pyannote-campplus" } });
   });
   await page.route(
     (url) => url.pathname === "/api/media",
@@ -134,8 +134,8 @@ test("guides the first start from language to the library", async ({ page }) => 
   await page.getByRole("button", { name: "Ukryj instrukcję" }).click();
   expect(installs.toSorted()).toEqual([
     "POST media-tools",
+    "POST model:nemotron-3-diarization-q8",
     "POST model:parakeet-ultra-q8",
-    "POST model:pyannote-wespeaker",
     "POST ytdlp",
   ]);
   await page.getByRole("button", { name: "Pomiń" }).click();

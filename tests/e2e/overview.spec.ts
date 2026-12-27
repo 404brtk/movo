@@ -51,6 +51,7 @@ async function openRecording(page: Page, api: APIRequestContext, initial: Record
   const job: TranscriptionJob = {
     mediaId: media.id,
     modelId: "parakeet-ultra-q8",
+    resultModelId: "parakeet-ultra-q8",
     speakerModelId: null,
     resultSpeakerModelId: null,
     status: "completed",

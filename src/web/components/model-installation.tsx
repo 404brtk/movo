@@ -1,20 +1,19 @@
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n.ts";
 import { jobError } from "../lib/errors.ts";
-import { useId, type ReactNode } from "react";
-import { ArrowDown01Icon, CpuIcon, Download04Icon } from "@hugeicons/core-free-icons";
+import type { ReactNode } from "react";
+import { ArrowDown01Icon, Download04Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { activeModelPhases, type ModelStatus } from "../../shared/contracts/models.ts";
 import { cancelModelInstallation, installModel, modelsOptions } from "../lib/api.ts";
 import { formatByteProgress, formatBytes } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
-import { AccentIcon } from "./accent-icon.tsx";
 import { PackageLink } from "./package-link.tsx";
 import { Spinner } from "./spinner.tsx";
 import { StatusIndicator } from "./status-indicator.tsx";
 import { Button } from "./ui/button.tsx";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible.tsx";
+import { CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible.tsx";
 import { Progress } from "./ui/progress.tsx";
 
 const missingLabels = {
@@ -286,49 +285,5 @@ export function ModelDetails({
         </dl>
       </CollapsibleContent>
     </div>
-  );
-}
-
-export function ModelRow({ model }: { model: ModelStatus }) {
-  const { t } = useTranslation("settings");
-
-  const headingId = useId();
-  const installation = useModelInstallation(model);
-  const note = installation.busy
-    ? t("downloadingNote")
-    : model.state === "missing"
-      ? t("installNote")
-      : null;
-  return (
-    <li aria-labelledby={headingId} className="py-3">
-      <Collapsible>
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
-          <span className="w-[30px] shrink-0 self-start pt-px">
-            <AccentIcon icon={CpuIcon} size={20} />
-          </span>
-          <div className="min-w-[200px] flex-1">
-            <h3 id={headingId} className="text-[13.5px]/[normal] font-medium">
-              {model.name}
-            </h3>
-            <p className="mt-px text-xs/[18px] text-pretty text-muted-foreground tabular-nums">
-              {t(model.id)} · {formatBytes(model.bytes)}
-            </p>
-          </div>
-          <ModelActions
-            model={model}
-            title={model.name}
-            installation={installation}
-            downloadLabel={t("downloadModel")}
-          />
-        </div>
-        <ModelDetails
-          model={model}
-          title={model.name}
-          installation={installation}
-          note={note}
-          className="pl-11"
-        />
-      </Collapsible>
-    </li>
   );
 }

@@ -200,7 +200,7 @@ test("corrects a new transcript automatically once Settings turn it on", async (
   await expect(passages(page).first()).toContainText("We deploy kubernetis daily.");
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Transcribe again", exact: true }).click();
-  await page.getByRole("menuitem", { name: "No speaker labels", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Transcribe", exact: true }).click();
   await expect(passages(page).first()).toContainText("We deploy Kubernetes daily.");
   await page
     .getByRole("region", { name: "Transcription", exact: true })

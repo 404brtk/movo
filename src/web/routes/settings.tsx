@@ -11,10 +11,9 @@ import { DictionaryRow } from "../components/dictionary-row.tsx";
 import { ListSkeleton } from "../components/list-skeleton.tsx";
 import { McpConnection } from "../components/mcp-connection.tsx";
 import { MediaToolsSetup } from "../components/media-tools-setup.tsx";
-import { ModelRow } from "../components/model-row.tsx";
+import { SpeakerLabelsRow, TranscriptionModelRow } from "../components/model-choices.tsx";
 import { PageHeader } from "../components/page-header.tsx";
 import { SearchByMeaningRow } from "../components/search-by-meaning-row.tsx";
-import { SpeakerLabels } from "../components/speaker-labels.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Switch } from "../components/ui/switch.tsx";
 import { UpdateSettings } from "../components/update-settings.tsx";
@@ -121,17 +120,13 @@ function Settings() {
             </Button>
           </div>
         ) : null}
-        {models.data ? (
-          <ul className="mt-2">
-            {models.data.models
-              .filter((model) => model.role === "transcription")
-              .map((model) => (
-                <ModelRow key={model.id} model={model} />
-              ))}
-            <SpeakerLabels catalog={models.data} />
-          </ul>
-        ) : null}
-        <ul className="mt-3">
+        <ul className="mt-2">
+          {models.data ? (
+            <>
+              <TranscriptionModelRow catalog={models.data} />
+              <SpeakerLabelsRow catalog={models.data} />
+            </>
+          ) : null}
           <DictionaryRow />
           {models.data ? <CorrectionRow catalog={models.data} /> : null}
         </ul>

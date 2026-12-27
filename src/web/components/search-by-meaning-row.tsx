@@ -13,7 +13,7 @@ import {
 } from "../lib/api.ts";
 import { formatBytes } from "../lib/format.ts";
 import { AccentIcon } from "./accent-icon.tsx";
-import { ModelActions, ModelDetails, useModelInstallation } from "./model-row.tsx";
+import { ModelActions, ModelDetails, useModelInstallation } from "./model-installation.tsx";
 import { Button } from "./ui/button.tsx";
 import { Collapsible } from "./ui/collapsible.tsx";
 import { Progress } from "./ui/progress.tsx";

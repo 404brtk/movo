@@ -82,6 +82,7 @@ import {
   ModelStatus,
   CorrectionSetting,
   SpeakerLabels,
+  TranscriptionModelChoice,
 } from "../../shared/contracts/models.ts";
 import {
   TranscriptHistory,
@@ -339,6 +340,11 @@ export const cancelModelInstallation = (id: string) =>
   readResponse(client.api.models[":id"].cancel.$post({ param: { id } }), ModelStatus);
 export const chooseCorrection = (choice: CorrectionSetting) =>
   readResponse(client.api.models.correction.$put({}, jsonBody(choice)), CorrectionSetting);
+export const chooseTranscriptionModel = (choice: TranscriptionModelChoice) =>
+  readResponse(
+    client.api.models.transcription.$put({}, jsonBody(choice)),
+    TranscriptionModelChoice,
+  );
 export const chooseSpeakerLabels = (choice: SpeakerLabels) =>
   readResponse(client.api.models["speaker-labels"].$put({}, jsonBody(choice)), SpeakerLabels);
 
