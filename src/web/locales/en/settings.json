@@ -200,6 +200,7 @@
   "downloadingNote": "New transcripts use it once the download is verified. You can keep using Movo.",
   "transcriptionModel": "Transcription model",
   "transcriptionModelPurpose": "New transcripts use the chosen model.",
+  "chosenMissing": "Chosen but not installed. Download it or choose another option to transcribe.",
   "installNote": "Download a model once to transcribe on this computer.",
   "downloadModel": "Download model",
   "indexingNew": "Transcripts become searchable by meaning as you add them.",

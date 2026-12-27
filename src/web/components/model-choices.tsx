@@ -103,10 +103,12 @@ function ModelOption({
   model,
   title,
   description,
+  blocksTranscription,
 }: {
   model: ModelStatus;
   title: string;
   description: ReactNode;
+  blocksTranscription: boolean;
 }) {
   const { t } = useTranslation("settings");
 
@@ -131,7 +133,13 @@ function ModelOption({
         model={model}
         title={title}
         installation={installation}
-        note={installation.busy ? t("downloadingNote") : null}
+        note={
+          installation.busy
+            ? t("downloadingNote")
+            : blocksTranscription && model.state === "missing"
+              ? t("chosenMissing")
+              : null
+        }
         className="pl-[30px]"
       />
     </Collapsible>
@@ -202,16 +210,14 @@ export function TranscriptionModelRow({ catalog }: { catalog: ModelCatalog }) {
     chooseTranscriptionModel,
   );
   const models = catalog.models.filter((model) => model.role === "transcription");
+  const anyReady = models.some((model) => model.state === "ready");
+  const { transcriptionModelId } = pending ?? catalog;
   return (
     <ChoiceRow
       icon={CpuIcon}
       title={t("transcriptionModel")}
-      description={
-        models.some((model) => model.state === "ready")
-          ? t("transcriptionModelPurpose")
-          : t("installNote")
-      }
-      value={(pending ?? catalog).transcriptionModelId}
+      description={anyReady ? t("transcriptionModelPurpose") : t("installNote")}
+      value={transcriptionModelId}
       onChoose={(value) => {
         if (Schema.is(TranscriptionModelId)(value)) choose({ transcriptionModelId: value });
       }}
@@ -223,6 +229,7 @@ export function TranscriptionModelRow({ catalog }: { catalog: ModelCatalog }) {
           model={model}
           title={model.name}
           description={`${t(model.id)} · ${formatBytes(model.bytes)}`}
+          blocksTranscription={anyReady && model.id === transcriptionModelId}
         />
       ))}
     </ChoiceRow>
@@ -237,13 +244,14 @@ export function SpeakerLabelsRow({ catalog }: { catalog: ModelCatalog }) {
     Schema.is(SpeakerLabels),
     chooseSpeakerLabels,
   );
+  const { speakerModelId } = pending ?? catalog;
   return (
     <ChoiceRow
       icon={UserMultipleIcon}
       title={t("speakerLabels")}
       optional
       description={t("speakerLabelsPurpose")}
-      value={(pending ?? catalog).speakerModelId ?? off}
+      value={speakerModelId ?? off}
       onChoose={(value) =>
         choose({ speakerModelId: Schema.is(SpeakerModelId)(value) ? value : null })
       }
@@ -263,6 +271,7 @@ export function SpeakerLabelsRow({ catalog }: { catalog: ModelCatalog }) {
                 · {formatBytes(model.bytes)}
               </>
             }
+            blocksTranscription={model.id === speakerModelId}
           />
         ))}
     </ChoiceRow>

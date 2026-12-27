@@ -4,7 +4,7 @@ Model weights are optional. The library, imports and link downloads work without
 
 ## Supported models
 
-**Transcription model** in Settings chooses which model makes new transcripts. Each option shows its strength and size, whether it is installed, its own **Download** action and progress, and details with its size, license, languages, source and cache state. Only a verified model can be chosen, and a completed download makes that model the choice. The choice is stored in the `model_settings` table of `MOVO_DATA_DIR/app.sqlite`, and each transcription job keeps the model it was queued with. If the chosen model later disappears from the cache, it stays the choice and transcription reports that it is missing; Movo never switches to another model by itself.
+**Transcription model** in Settings chooses which model makes new transcripts. Each option shows its strength and size, whether it is installed, its own **Download** action and progress, and details with its size, license, languages, source and cache state. Only a verified model can be chosen, and a completed download makes that model the choice. The choice is stored in the `model_settings` table of `MOVO_DATA_DIR/app.sqlite`, and each transcription job keeps the model it was queued with. If the chosen model later disappears from the cache, it stays the choice, Settings asks to download it or choose another option, and transcription reports that it is missing; Movo never switches to another model by itself.
 
 All of them run through `transcribe-cpp`, which uses the graphics card when one is available and the processor otherwise, and give a time for each word.
 

@@ -253,17 +253,20 @@ test("cancels verification and reports a failed verification with an explicit re
   ).toBeEnabled();
 });
 
-test("chooses among the installed transcription models", async ({ page }) => {
-  let current = catalog(
-    { ...initial, state: "ready" },
-    { ...initial, id: "cohere-transcribe-2-q8", name: "Cohere Transcribe 2" },
-    {
-      ...initial,
-      id: "cohere-transcribe-2-nano-q8",
-      name: "Cohere Transcribe 2 Nano",
-      state: "ready",
-    },
-  );
+test("replaces a chosen transcription model that is no longer installed", async ({ page }) => {
+  let current: ModelCatalog = {
+    ...catalog(
+      { ...initial, state: "ready" },
+      { ...initial, id: "cohere-transcribe-2-q8", name: "Cohere Transcribe 2" },
+      {
+        ...initial,
+        id: "cohere-transcribe-2-nano-q8",
+        name: "Cohere Transcribe 2 Nano",
+        state: "ready",
+      },
+    ),
+    transcriptionModelId: "cohere-transcribe-2-q8",
+  };
   await page.route("**/api/models", (route) => route.fulfill({ json: current }));
   await page.route("**/api/models/transcription", (route) => {
     expect(route.request().method()).toBe("PUT");
@@ -273,16 +276,18 @@ test("chooses among the installed transcription models", async ({ page }) => {
   });
   await page.goto("/settings");
   const models = page.getByRole("radiogroup", { name: "Transcription model", exact: true });
-  await expect(models.getByRole("radio", { name: "Parakeet Ultra", exact: true })).toBeChecked();
-  await expect(
-    models.getByRole("radio", { name: "Cohere Transcribe 2", exact: true }),
-  ).toBeDisabled();
+  const missing = models.getByRole("radio", { name: "Cohere Transcribe 2", exact: true });
+  const missingNote = models.getByText(/^Chosen but not installed\./u);
+  await expect(missing).toBeChecked();
+  await expect(missing).toBeDisabled();
+  await expect(missingNote).toBeVisible();
   await models.getByText("Cohere Transcribe 2 Nano", { exact: true }).click();
   await expect.poll(() => current.transcriptionModelId).toBe("cohere-transcribe-2-nano-q8");
   await page.reload();
   await expect(
     models.getByRole("radio", { name: "Cohere Transcribe 2 Nano", exact: true }),
   ).toBeChecked();
+  await expect(missingNote).toBeHidden();
 });
 
 test("chooses speaker labels, uses a speaker model once its download completes and keeps the choice after a rejected change", async ({

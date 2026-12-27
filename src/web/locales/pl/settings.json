@@ -200,6 +200,7 @@
   "downloadingNote": "Po zweryfikowaniu pobranych plików model będzie używany w nowych transkrypcjach. Możesz dalej korzystać z Movo.",
   "transcriptionModel": "Model transkrypcji",
   "transcriptionModelPurpose": "Nowe transkrypcje korzystają z wybranego modelu.",
+  "chosenMissing": "Wybrany, ale niezainstalowany. Pobierz go lub wybierz inną opcję, aby transkrybować.",
   "installNote": "Pobierz model raz, aby tworzyć transkrypcje na tym komputerze.",
   "downloadModel": "Pobierz model",
   "indexingNew": "Nowe transkrypcje będą automatycznie dostępne w wyszukiwaniu według znaczenia.",
