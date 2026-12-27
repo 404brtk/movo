@@ -17,7 +17,6 @@ async function transcribe(modelPath: string, audioPath: string, microphonePath?:
   try {
     console.log(`MOVO_DEVICE:${JSON.stringify(modelDevice(model))}`);
     if (
-      model.arch !== "parakeet" ||
       !model.roles.includes("asr") ||
       model.capabilities.nativeSampleRate !== 16000 ||
       !["word", "token"].includes(model.capabilities.maxTimestampKind)

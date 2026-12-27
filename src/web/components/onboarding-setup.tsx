@@ -35,7 +35,7 @@ import { StatusIndicator } from "./status-indicator.tsx";
 import { Button } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
 
-const onboardingSpeakerModel: SpeakerModelId = "pyannote-wespeaker";
+const onboardingSpeakerModel: SpeakerModelId = "nemotron-3-diarization-q8";
 
 type Part = {
   state: "ready" | "installing" | "available" | "unavailable";
@@ -100,7 +100,7 @@ function speakerParts(catalog: ModelCatalog): Part[] {
 }
 
 function setupTiles(media: MediaToolsStatus, ytdlp: YtdlpStatus, catalog: ModelCatalog): Tile[] {
-  const transcription = catalog.models.find((model) => model.role === "transcription");
+  const transcription = catalog.models.find((model) => model.id === catalog.transcriptionModelId);
   return [
     {
       id: "transcribe",

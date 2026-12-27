@@ -11,6 +11,7 @@ import { createTranscriptionEngine } from "../../../../src/server/transcriptions
 import { readPreparedAudio } from "../../../../src/server/transcriptions/prepared-audio.ts";
 
 const deviceReport = 'MOVO_DEVICE:{"backend":"vulkan","name":"Test GPU"}';
+const modelId = "cohere-transcribe-2-nano-q8";
 const oneAudioTrack = JSON.stringify({ streams: [{ index: 0 }] });
 
 it.for(["tone.wav", "sample.webm"])(
@@ -54,10 +55,10 @@ it.for(["tone.wav", "sample.webm"])(
             })
           : runCommand(file, args, options),
     );
-    await Effect.runPromise(engine.check(null));
+    await Effect.runPromise(engine.check({ modelId, speakerModelId: null }));
     const result = await Effect.runPromise(
       engine.transcribe(
-        { path: fileURLToPath(source), directory: staging, speakerModelId: null },
+        { path: fileURLToPath(source), directory: staging, modelId, speakerModelId: null },
         {
           phase: (phase) => phases.push(phase),
           device: (device) => devices.push(device),
@@ -118,6 +119,7 @@ it("prepares the computer and the microphone of a capture as separate audio", as
       {
         path: fileURLToPath(new URL("../../../fixtures/microphone.m4a", import.meta.url)),
         directory,
+        modelId,
         speakerModelId: null,
       },
       {
@@ -183,7 +185,7 @@ it.for([
   await expect(
     Effect.runPromise(
       engine.transcribe(
-        { path: "recording.wav", directory, speakerModelId: null },
+        { path: "recording.wav", directory, modelId, speakerModelId: null },
         {
           phase: () => undefined,
           device: () => undefined,
@@ -200,13 +202,13 @@ it.for([
 });
 
 const speakerFiles = {
-  "sortformer-4spk-q8": { diarization: "sortformer.gguf" },
-  "pyannote-wespeaker": { segmentation: "segmentation.onnx", embedding: "embedding.onnx" },
+  "nemotron-3-diarization-q8": { diarization: "nemotron.gguf" },
+  "pyannote-campplus": { segmentation: "segmentation.onnx", embedding: "embedding.onnx" },
 };
 
 it.for([
-  { speakerModelId: "sortformer-4spk-q8", progress: [] },
-  { speakerModelId: "pyannote-wespeaker", progress: [0, 42, 100] },
+  { speakerModelId: "nemotron-3-diarization-q8", progress: [] },
+  { speakerModelId: "pyannote-campplus", progress: [0, 42, 100] },
 ] as const)(
   "hands the job's $speakerModelId files to the worker by role and accepts its speaker phase, device, progress and result",
   async ({ speakerModelId, progress: expectedProgress }) => {
@@ -250,7 +252,7 @@ it.for([
     );
     const result = await Effect.runPromise(
       engine.transcribe(
-        { path: "recording.wav", directory, speakerModelId },
+        { path: "recording.wav", directory, modelId, speakerModelId },
         {
           phase: (phase) => phases.push(phase),
           device: () => undefined,
@@ -274,7 +276,7 @@ it.for([
   },
 );
 
-it("checks the speaker model a job will use before it is queued", async () => {
+it("checks the transcription and speaker models a job will use before it is queued", async () => {
   const resolved: string[] = [];
   const engine = (pyannoteFiles: Record<string, string>) =>
     createTranscriptionEngine(
@@ -283,20 +285,26 @@ it("checks the speaker model a job will use before it is queued", async () => {
         resolve: (id) => {
           resolved.push(id);
           return Effect.succeed(
-            id === "pyannote-wespeaker" ? pyannoteFiles : { transcription: "verified-model.gguf" },
+            id === "pyannote-campplus" ? pyannoteFiles : { transcription: "verified-model.gguf" },
           );
         },
       },
     );
   await Effect.runPromise(
-    engine({ segmentation: "segmentation.onnx", embedding: "embedding.onnx" }).check(
-      "pyannote-wespeaker",
-    ),
+    engine({ segmentation: "segmentation.onnx", embedding: "embedding.onnx" }).check({
+      modelId,
+      speakerModelId: "pyannote-campplus",
+    }),
   );
-  expect(resolved).toEqual(["parakeet-ultra-q8", "pyannote-wespeaker"]);
-  await Effect.runPromise(engine({}).check(null));
-  expect(resolved).toEqual(["parakeet-ultra-q8", "pyannote-wespeaker", "parakeet-ultra-q8"]);
+  expect(resolved).toEqual([modelId, "pyannote-campplus"]);
+  await Effect.runPromise(engine({}).check({ modelId, speakerModelId: null }));
+  expect(resolved).toEqual([modelId, "pyannote-campplus", modelId]);
   await expect(
-    Effect.runPromise(engine({ embedding: "embedding.onnx" }).check("pyannote-wespeaker")),
+    Effect.runPromise(
+      engine({ embedding: "embedding.onnx" }).check({
+        modelId,
+        speakerModelId: "pyannote-campplus",
+      }),
+    ),
   ).rejects.toThrow(/missing a required file/u);
 });

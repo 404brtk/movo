@@ -10,7 +10,7 @@ it("loads the native Pyannote runtime without weights and rejects missing models
   await expect(
     diarizeSpeakers(
       {
-        model: "pyannote-wespeaker",
+        model: "pyannote-campplus",
         segmentation: join(directory, "segmentation.onnx"),
         embedding: join(directory, "embedding.onnx"),
       },

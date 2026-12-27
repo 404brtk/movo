@@ -8,11 +8,7 @@ try {
   if (path && path !== "--probe") {
     const model = await TranscribeModel.load(path, { device });
     try {
-      if (
-        model.arch !== "parakeet" ||
-        !model.roles.includes("asr") ||
-        model.capabilities.maxTimestampKind === "none"
-      )
+      if (!model.roles.includes("asr") || model.capabilities.maxTimestampKind === "none")
         throw new Error(
           "This model does not provide the expected transcription and timestamp capabilities.",
         );

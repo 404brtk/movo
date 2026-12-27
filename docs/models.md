@@ -4,34 +4,49 @@ Model weights are optional. The library, imports and link downloads work without
 
 ## Supported models
 
-The transcription model is **Parakeet Ultra Q8_0** (`parakeet-ultra-q8`).
+**Transcription model** in Settings chooses which model makes new transcripts. Each option shows its strength and size, whether it is installed, its own **Download** action and progress, and details with its size, license, languages, source and cache state. Only a verified model can be chosen, and a completed download makes that model the choice. The choice is stored in the `model_settings` table of `MOVO_DATA_DIR/app.sqlite`, and each transcription job keeps the model it was queued with. If the chosen model later disappears from the cache, it stays the choice, Settings asks to download it or choose another option, and transcription reports that it is missing; Movo never switches to another model by itself.
+
+All of them run through `transcribe-cpp`, which uses the graphics card when one is available and the processor otherwise, and give a time for each word.
+
+**Parakeet Ultra** (`parakeet-ultra-q8`) is the default. It is fast and knows 25 European languages.
 
 - Upstream model: [Moondream Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra), post-trained from NVIDIA Parakeet v3.
-- Converted weights: [Handy GGUF repository](https://huggingface.co/handy-computer/parakeet-ultra-gguf/tree/39eeb55181f0d354fd934f06e92fd8d5037fed8e).
-- Revision: `39eeb55181f0d354fd934f06e92fd8d5037fed8e`.
-- File: `parakeet-ultra-Q8_0.gguf`, exactly `740363168` bytes.
-- SHA-256: `007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59`.
+- Converted weights: [Handy GGUF repository](https://huggingface.co/handy-computer/parakeet-ultra-gguf/tree/39eeb55181f0d354fd934f06e92fd8d5037fed8e), revision `39eeb55181f0d354fd934f06e92fd8d5037fed8e`.
+- File: `parakeet-ultra-Q8_0.gguf`, exactly `740363168` bytes, SHA-256 `007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59`.
 - License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); retain attribution to the upstream model and conversion publishers.
+
+**Cohere Transcribe 2** (`cohere-transcribe-2-q8`) is the most accurate of the three in published benchmarks, and the slowest.
+
+- Converted weights: [Handy GGUF repository](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/tree/c5ee570b152bafdede71a08da15a10526d889209), revision `c5ee570b152bafdede71a08da15a10526d889209`, which links the upstream model.
+- File: `cohere-transcribe-2.0-Q8_0.gguf`, exactly `2352361856` bytes, SHA-256 `5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca`.
+- License: [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+**Cohere Transcribe 2 Nano** (`cohere-transcribe-2-nano-q8`) is the smallest.
+
+- Converted weights: [Handy GGUF repository](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/tree/e964315c3683c5c767418452ccce0819f455ac11), revision `e964315c3683c5c767418452ccce0819f455ac11`, which links the upstream model.
+- File: `cohere-transcribe-2.0-nano-Q8_0.gguf`, exactly `527797280` bytes, SHA-256 `2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89`.
+- License: [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+Both Cohere models also recognize Chinese and Japanese, but Movo leaves these out of their listed languages: without spaces between words, a passage of up to about 30 seconds comes back as a single word, too coarse for speaker labels, following playback and subtitles. Cohere Transcribe 2 can leave out sentences that repeat word for word many times in a row, without reporting an error; on 55 minutes of real conversations it left out no passage that the other models found.
 
 ## Speaker labels
 
-**Speaker labels** under Parakeet Ultra in Settings chooses how new transcripts label who speaks when: **Off**, **Up to 4 speakers** with Sortformer or **Up to 32 speakers** with Pyannote. Each option shows its model, the hardware it runs on (**GPU or CPU** or **CPU only**) and its size, whether it is installed, its own **Download** action and progress, and details with its size, the files it includes when there are several, license, languages, source and cache state. Only a verified model can be chosen; until one is downloaded, speaker labels stay off. A capture of computer sound with the microphone still labels **You** and **Others** without a speaker model. A completed speaker model download makes that model the choice, so downloading is enough to start using it. The choice is stored in the `model_settings` table of `MOVO_DATA_DIR/app.sqlite`, and each transcription job keeps the choice it was queued with.
+**Speaker labels** in Settings chooses how new transcripts label who speaks when: **Off**, **Up to 8 speakers** with Nemotron or **Up to 32 speakers** with Pyannote. Its options work like those of the transcription model and also show the hardware the model runs on (**GPU or CPU** or **CPU only**) and, in the details, the files it includes when there are several. The two files of Pyannote come from different projects, so each has its own license and source link. Until a speaker model is downloaded, speaker labels stay off. A capture of computer sound with the microphone still labels **You** and **Others** without a speaker model.
 
-**Sortformer** (`sortformer-4spk-q8`) runs through `transcribe-cpp`, which uses the graphics card when one is available and the processor otherwise. It is fast and suits interviews and podcasts. It labels at most four speakers, so a recording with more people has some of them merged.
+**Nemotron** (`nemotron-3-diarization-q8`) runs through `transcribe-cpp`, on the graphics card when one is available and on the processor otherwise. It is fast and suits most recordings. It labels at most eight speakers, so a recording with more people has some of them merged.
 
-- Upstream model: [NVIDIA Streaming Sortformer Diarizer 4spk v2.1](https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2.1), trained mainly on English speech, so speakers in other languages may be separated less reliably.
-- Converted weights: [Handy GGUF repository](https://huggingface.co/handy-computer/diar_streaming_sortformer_4spk-v2.1-gguf/tree/60ebab3ef7cae9869be0abcde13360347e96ba03).
-- Revision: `60ebab3ef7cae9869be0abcde13360347e96ba03`.
-- File: `diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf`, exactly `139310336` bytes.
-- SHA-256: `a5dacdc650790266c7a362e54e6bf51952015487edaa606c4e11632bc32442a9`.
-- License: [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/).
+- Converted weights: [Handy GGUF repository](https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf/tree/dfb4385f5adcd8a108821404b787dbf3835b4590) of NVIDIA Nemotron 3 Diarization, revision `dfb4385f5adcd8a108821404b787dbf3835b4590`.
+- File: `Nemotron-3-Diarization-Q8_0.gguf`, exactly `108664384` bytes, SHA-256 `8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028`.
+- License: [OpenMDW 1.1](https://openmdw.ai/license/1-1/).
 
-**Pyannote** (`pyannote-wespeaker`) finds how many people speak, up to 32, and suits meetings and press conferences. It includes two models, listed in its Settings details with their sizes: Pyannote segmentation finds speech and speaker changes, and WeSpeaker describes each voice. It runs only on the processor, so it is slower than Sortformer although its files are smaller: about three minutes for half an hour of audio on a six-core desktop processor. Its **Download** action reports the combined size and progress of its two ONNX files. If automatic detection finds more than 32 speaker groups, Movo repeats diarization with 32 groups and saves the transcript with those labels.
+**Pyannote** (`pyannote-campplus`) finds how many people speak, up to 32, and suits larger groups. It includes two models, listed in its Settings details with their sizes: Pyannote segmentation finds speech and speaker changes, and CAM++ describes each voice. It runs only on the processor, so it is slower than Nemotron although its files are smaller: about two minutes for half an hour of audio on a six-core desktop processor. Its **Download** action reports the combined size and progress of its two ONNX files. If automatic detection finds more than 32 speaker groups, Movo repeats diarization with 32 groups and saves the transcript with those labels.
 
 - Segmentation, which finds when someone speaks and where the speaker changes: [sherpa-onnx conversion](https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/tree/9403a6902bb58e3d5ae8c7e77c3422de279db2e0) of [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0), file `model.onnx`, exactly `5992913` bytes, SHA-256 `220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079`, [MIT license](https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/blob/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/LICENSE).
-- Speaker embedding, which describes each voice so that the same speaker is recognized across the recording: [sherpa-onnx copy](https://huggingface.co/csukuangfj/speaker-embedding-models/tree/a8055d6daef723a6a4ecf4de233708575bf4994f) of [WeSpeaker ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), trained on VoxCeleb2, file `wespeaker_en_voxceleb_resnet34_LM.onnx`, exactly `26530550` bytes, SHA-256 `e9848563da86f263117134dfd7ad63c92355b37de492b55e325400c9d9c39012`, which matches the [sherpa-onnx release asset](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Speaker embedding, which describes each voice so that the same speaker is recognized across the recording: [sherpa-onnx copy](https://huggingface.co/csukuangfj/speaker-embedding-models/tree/7829dca2f727a909e19d85983779c16db91a8f98) of [CAM++](https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced) from [3D-Speaker](https://github.com/modelscope/3D-Speaker), trained on Chinese and English speech, file `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`, exactly `28281165` bytes, SHA-256 `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`, [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
-The voice model card lists English, so speakers in other languages may be separated less reliably. The pinned `sherpa-onnx-node` package runs both files on the processor; its prebuilt packages do not include a GPU runtime; see the [sherpa-onnx speaker diarization documentation](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/index.html).
+The distance threshold for grouping voices, 0.8, was chosen on 19 public recordings, three hours in total: three AMI meetings and 16 VoxConverse clips. The mean diarization error was 15.6% at 0.65, 13.8% at 0.7, 14.0% at 0.75, 12.9% at 0.8 and 16.4% at 0.9. Lower thresholds split one person into several speakers and higher ones merge different people.
+
+The pinned `sherpa-onnx-node` package runs both Pyannote files on the processor; its prebuilt packages do not include a GPU runtime; see the [sherpa-onnx speaker diarization documentation](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/index.html).
 
 ## Search by meaning
 
@@ -51,7 +66,7 @@ The model and the limits were chosen on a real library of 27 Polish and English 
 
 ## Model catalog
 
-The catalog is shipped with Movo. Each model has a role, `transcription`, `speakers` or `search`, and is downloaded with its own action. A model is ready only when all of its files are verified, and a download fetches only the files that are missing. Only these pinned artifacts are recognized; arbitrary cached LLMs, other formats and other revisions are not imported automatically. GGUF verification also checks each file's declared architecture (`parakeet` or `sortformer`); ONNX files are verified by their exact length and SHA-256.
+The catalog is shipped with Movo. Each model has a role, `transcription`, `speakers` or `search`, and is downloaded with its own action. A model is ready only when all of its files are verified, and a download fetches only the files that are missing. Only these pinned artifacts are recognized; arbitrary cached LLMs, other formats and other revisions are not imported automatically. GGUF verification also checks each file's declared architecture (`parakeet`, `cohere_v2` or `nemotron3_diar`); ONNX files are verified by their exact length and SHA-256.
 
 ## Shared Hugging Face cache
 
@@ -72,12 +87,16 @@ Movo recognizes these files under the shared cache.
 <cache>/
   models--handy-computer--parakeet-ultra-gguf/
     snapshots/39eeb55181f0d354fd934f06e92fd8d5037fed8e/parakeet-ultra-Q8_0.gguf
-  models--handy-computer--diar_streaming_sortformer_4spk-v2.1-gguf/
-    snapshots/60ebab3ef7cae9869be0abcde13360347e96ba03/diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf
+  models--handy-computer--cohere-transcribe-2.0-gguf/
+    snapshots/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q8_0.gguf
+  models--handy-computer--cohere-transcribe-2.0-nano-gguf/
+    snapshots/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf
+  models--handy-computer--Nemotron-3-Diarization-gguf/
+    snapshots/dfb4385f5adcd8a108821404b787dbf3835b4590/Nemotron-3-Diarization-Q8_0.gguf
   models--csukuangfj--sherpa-onnx-pyannote-segmentation-3-0/
     snapshots/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx
   models--csukuangfj--speaker-embedding-models/
-    snapshots/a8055d6daef723a6a4ecf4de233708575bf4994f/wespeaker_en_voxceleb_resnet34_LM.onnx
+    snapshots/7829dca2f727a909e19d85983779c16db91a8f98/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
   models--onnx-community--embeddinggemma-300m-ONNX/
     snapshots/5090578d9565bb06545b4552f76e6bc2c93e4a66/onnx/model_q4.onnx
     snapshots/5090578d9565bb06545b4552f76e6bc2c93e4a66/onnx/model_q4.onnx_data
@@ -91,7 +110,7 @@ A failed check shows **Needs repair** and names the affected file. Repair or rem
 
 ## Explicit downloads
 
-Open **Settings** and choose **Download model** under **Transcription**, or **Download** next to a speaker labels option. The backend continues while you navigate, reload or close the browser; keep the Node server running.
+Open **Settings** and choose **Download** next to a transcription model or a speaker labels option. The backend continues while you navigate, reload or close the browser; keep the Node server running.
 
 Each transfer streams to its own randomly named `.movo-*.partial` file beside the destination. It rejects excess data and checks exact length and SHA-256 before publication. GGUF metadata is checked before publication as well.
 
@@ -99,7 +118,7 @@ Movo publishes the completed file with an exclusive filesystem hard link, then r
 
 Separate processes can download concurrently without sharing partial files. If another process publishes first, Movo verifies the existing destination and leaves it intact. Concurrent transfers can duplicate network work; they do not require Redis or a cross-client lock. Movo does not use the JS SDK's shared `.incomplete` writer.
 
-A model made of several files completes only when every file still verifies after the last transfer; if another tool removed or changed one meanwhile, the download fails with that reason and a speaker model does not become the choice. **Cancel installation** aborts the transfer and waits for its temporary file to be removed. Failure and graceful shutdown also clean owned partials. A retry reuses verified files and starts each missing file from the beginning. A forced process termination can leave an unused `.movo-*.partial` file. Movo only recognizes files published to their final cache paths.
+A model made of several files completes only when every file still verifies after the last transfer; if another tool removed or changed one meanwhile, the download fails with that reason and the model does not become the choice. **Cancel installation** aborts the transfer and waits for its temporary file to be removed. Failure and graceful shutdown also clean owned partials. A retry reuses verified files and starts each missing file from the beginning. A forced process termination can leave an unused `.movo-*.partial` file. Movo only recognizes files published to their final cache paths.
 
 The complete download is bounded at thirty minutes. Publication already in progress finishes before cancellation is reported. Cleanup errors are reported as failures.
 
@@ -107,13 +126,14 @@ The complete download is bounded at thirty minutes. Publication already in progr
 
 SHA-256 verifies that bytes match the pinned artifact. GGUF metadata checks the format and declared architecture. Neither guarantees that a particular engine/backend has enough memory or can run every model capability.
 
-Model setup does not load hundreds of megabytes of weights into the native engine. Runtime loading belongs to transcription execution. The project uses the pinned `transcribe-cpp` and `sherpa-onnx-node` Node packages; package installation includes their native platform dependencies, not model weights. See the [engine documentation](https://github.com/handy-computer/transcribe.cpp/blob/v0.5.2/bindings/typescript/README.md) for runtime prerequisites.
+Model setup does not load hundreds of megabytes of weights into the native engine. Runtime loading belongs to transcription execution. The project uses the pinned `transcribe-cpp` and `sherpa-onnx-node` Node packages; package installation includes their native platform dependencies, not model weights. See the [engine documentation](https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/bindings/typescript/README.md) for runtime prerequisites.
 
 Shared cache files must be treated as immutable. Another tool can remove or replace them; Movo detects missing or changed files on subsequent discovery. It does not guarantee safety against arbitrary concurrent in-place modification by other software.
 
 ## HTTP interface and tests
 
-- `GET /api/models` returns `{ "models", "speakerModelId" }`: the curated catalog with verified availability and current download state, and the speaker model new transcripts use, or `null` when speaker labels are off. The response has `Cache-Control: no-store`.
+- `GET /api/models` returns `{ "models", "transcriptionModelId", "speakerModelId", "correctWithAi" }`: the curated catalog with verified availability and current download state, the transcription model and the speaker model new transcripts use, the latter `null` when speaker labels are off, and whether new transcripts are corrected with AI. The response has `Cache-Control: no-store`.
+- `PUT /api/models/transcription` chooses the transcription model with JSON `{ "transcriptionModelId" }` in a body of at most 4 KiB. A model that is not verified is rejected with HTTP 400 and the reason.
 - `PUT /api/models/speaker-labels` chooses speaker labels with JSON `{ "speakerModelId" }`, a speaker model ID or `null`, in a body of at most 4 KiB. A model that is not verified is rejected with HTTP 400 and the reason.
 - `GET /api/search-by-meaning` returns `{ "enabled", "indexed", "total", "error" }`: whether search by meaning is on, how many saved transcripts and translations are prepared out of all of them, and the reason preparation stopped, or `null`. `PUT /api/search-by-meaning` with JSON `{ "enabled" }` in a body of at most 4 KiB turns it on, which starts the model download when it is missing, or off, which removes the prepared index. A damaged model is rejected with its reason and leaves the setting unchanged.
 - `POST /api/models/:id/install` starts a download and returns HTTP 202.
@@ -121,6 +141,6 @@ Shared cache files must be treated as immutable. Another tool can remove or repl
 
 Only curated IDs are accepted; callers cannot supply a URL or destination path. Loopback host and same-origin checks apply. Responses omit filesystem paths. When no installation is running, status reads reset stale failed, cancelled or interrupted states to `idle` once the cached files verify as ready, and reset a stale `complete` state to `idle` if a file disappears.
 
-Ordinary tests use tiny generated GGUF headers and model files, a loopback download server and isolated temporary caches. They verify cache reuse, changed/corrupt files, real parser rejection, models made of several files, choosing only verified speaker models, keeping the choice across restarts and choosing a speaker model when its download completes, two independent Node writers, publication collisions, cancellation and cleanup. Browser tests use an isolated cache and never inspect the user's weights. No-weights checks of both native runtimes catch missing runtime packages.
+Ordinary tests use tiny generated GGUF headers and model files, a loopback download server and isolated temporary caches. They verify cache reuse, changed/corrupt files, real parser rejection, models made of several files, choosing only verified models, keeping the choices across restarts and choosing a model when its download completes, two independent Node writers, publication collisions, cancellation and cleanup. Browser tests use an isolated cache and never inspect the user's weights. No-weights checks of both native runtimes catch missing runtime packages.
 
 `bun run test:models:real` is opt-in: it downloads into an isolated temporary HF cache, checks the real CPU loader and rediscovery, then removes the temporary weights. Ordinary tests and CI never download models or run speech inference.

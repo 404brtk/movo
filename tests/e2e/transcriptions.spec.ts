@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { Route } from "@playwright/test";
+import type { ModelCatalog } from "../../src/shared/contracts/models.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
+import { catalogWithInstalled } from "../helpers/installed-models.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 test("transcribes explicitly, keeps working across navigation and seeks from saved passages", async ({
@@ -30,6 +32,7 @@ test("transcribes explicitly, keeps working across navigation and seeks from sav
       job = {
         mediaId: media.id,
         modelId: "parakeet-ultra-q8",
+        resultModelId: "parakeet-ultra-q8",
         speakerModelId: null,
         resultSpeakerModelId: null,
         status: "running",
@@ -83,6 +86,7 @@ test("transcribes explicitly, keeps working across navigation and seeks from sav
   job = {
     mediaId: media.id,
     modelId: "parakeet-ultra-q8",
+    resultModelId: "parakeet-ultra-q8",
     speakerModelId: null,
     resultSpeakerModelId: null,
     status: "completed",
@@ -150,7 +154,8 @@ test("cancels, recovers after a rejected retry and shows an empty transcript wit
   let job: TranscriptionJob = {
     mediaId: media.id,
     modelId: "parakeet-ultra-q8",
-    speakerModelId: "pyannote-wespeaker",
+    resultModelId: "parakeet-ultra-q8",
+    speakerModelId: "pyannote-campplus",
     resultSpeakerModelId: null,
     status: "running",
     phase: "loading",
@@ -278,6 +283,7 @@ test("keeps retry progress when an older failed status arrives after retry succe
   const failed: TranscriptionJob = {
     mediaId: media.id,
     modelId: "parakeet-ultra-q8",
+    resultModelId: "parakeet-ultra-q8",
     speakerModelId: null,
     resultSpeakerModelId: null,
     status: "failed",
@@ -361,8 +367,9 @@ test("transcribes a completed recording again while keeping the previous transcr
   let job: TranscriptionJob = {
     mediaId: media.id,
     modelId: "parakeet-ultra-q8",
+    resultModelId: "parakeet-ultra-q8",
     speakerModelId: null,
-    resultSpeakerModelId: "sortformer-4spk-q8",
+    resultSpeakerModelId: "nemotron-3-diarization-q8",
     status: "completed",
     phase: "finished",
     phaseProgress: null,
@@ -405,17 +412,21 @@ test("transcribes a completed recording again while keeping the previous transcr
       },
     });
   });
+  const models = await catalogWithInstalled(
+    page,
+    "/api/models",
+    "parakeet-ultra-q8",
+    "cohere-transcribe-2-nano-q8",
+  );
+  await page.route("**/api/models", (route) => route.fulfill({ json: models }));
   await page.goto(`/media/${media.id}`);
   const panel = page.getByRole("region", { name: "Transcription", exact: true });
   const previousText = panel.getByText("The previous transcript.", { exact: true });
   const notice = panel.getByText(/^Showing the previous transcript/u);
   await expect(previousText).toBeVisible();
-  const resultDescription = page.getByText(
-    "Transcribed by Parakeet Ultra · Speakers by Sortformer",
-    {
-      exact: true,
-    },
-  );
+  const resultDescription = page.getByText("Transcribed by Parakeet Ultra · Speakers by Nemotron", {
+    exact: true,
+  });
   await expect(resultDescription).toBeVisible();
   await expect(notice).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Retry transcription", exact: true })).toHaveCount(
@@ -425,16 +436,30 @@ test("transcribes a completed recording again while keeping the previous transcr
   await page.getByRole("menuitem", { name: "Transcribe again", exact: true }).click();
   const speakerLabels = page.getByRole("group", { name: "Speaker labels", exact: true });
   for (const [option, hint] of [
-    ["Up to 4 speakers", "Not installed"],
+    ["Up to 8 speakers", "Not installed"],
     ["Up to 32 speakers", "Not installed"],
   ] as const) {
-    const item = speakerLabels.getByRole("menuitem", { name: option });
+    const item = speakerLabels.getByRole("menuitemradio", { name: option });
     await expect(item).toBeDisabled();
     await expect(item).toContainText(hint);
   }
-  await speakerLabels.getByRole("menuitem", { name: "No speaker labels", exact: true }).click();
+  await expect(
+    speakerLabels.getByRole("menuitemradio", { name: "No speaker labels", exact: true }),
+  ).toBeChecked();
+  const transcriptionModels = page.getByRole("group", { name: "Transcription model", exact: true });
+  await expect(
+    transcriptionModels.getByRole("menuitemradio", { name: "Parakeet Ultra", exact: true }),
+  ).toBeChecked();
+  await expect(
+    transcriptionModels.getByRole("menuitemradio", { name: /^Cohere Transcribe 2 ?Not/u }),
+  ).toBeDisabled();
+  await transcriptionModels
+    .getByRole("menuitemradio", { name: "Cohere Transcribe 2 Nano", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Transcribe", exact: true }).click();
   await expect(panel.getByRole("status").filter({ hasText: "Transcribing" })).toBeVisible();
-  expect(retryBodies).toEqual([{ speakerModelId: null }]);
+  const chosen = { modelId: "cohere-transcribe-2-nano-q8", speakerModelId: null };
+  expect(retryBodies).toEqual([chosen]);
   await expect(previousText).toBeVisible();
   await expect(resultDescription).toBeVisible();
   await expect(notice).toBeVisible();
@@ -460,7 +485,7 @@ test("transcribes a completed recording again while keeping the previous transcr
   await expect(
     page.getByRole("list", { name: "Transcript versions" }).getByRole("listitem"),
   ).toHaveText([
-    /^Transcription resultTranscribed by Parakeet Ultra on Test GPU \(Vulkan\) · Speakers by Sortformer on Test GPU \(Vulkan\)Current$/u,
+    /^Transcription resultTranscribed by Parakeet Ultra on Test GPU \(Vulkan\) · Speakers by Nemotron on Test GPU \(Vulkan\)Current$/u,
   ]);
   await page.keyboard.press("Escape");
   const copyButton = panel.getByRole("button", { name: "Copy transcript", exact: true });
@@ -499,7 +524,7 @@ test("transcribes a completed recording again while keeping the previous transcr
   });
   await expect(copied).toBeVisible();
   expect(retries).toBe(2);
-  expect(retryBodies).toEqual([{ speakerModelId: null }, null]);
+  expect(retryBodies).toEqual([chosen, null]);
 });
 
 test("offers transcribing again after a cancelled, rejected or failed repeat attempt", async ({
@@ -515,6 +540,7 @@ test("offers transcribing again after a cancelled, rejected or failed repeat att
   let job: TranscriptionJob = {
     mediaId: media.id,
     modelId: "parakeet-ultra-q8",
+    resultModelId: "parakeet-ultra-q8",
     speakerModelId: null,
     resultSpeakerModelId: null,
     status: "cancelled",
@@ -551,8 +577,11 @@ test("offers transcribing again after a cancelled, rejected or failed repeat att
   const modelsReleased = new Promise<void>((resolve) => {
     releaseModels = resolve;
   });
+  const installed = await catalogWithInstalled(page, "/api/models", "parakeet-ultra-q8");
+  let catalog: ModelCatalog | undefined;
   await page.route("**/api/models", async (route) => {
     await modelsReleased;
+    if (catalog) return route.fulfill({ json: catalog });
     return route.fulfill({ status: 503, json: { error: "Model status is unavailable." } });
   });
   await page.goto(`/media/${media.id}`);
@@ -560,24 +589,37 @@ test("offers transcribing again after a cancelled, rejected or failed repeat att
   await expect(panel.getByText(/^Showing the previous transcript/u)).toHaveCount(0);
   const more = page.getByRole("button", { name: "More actions", exact: true });
   const transcribeAgain = page.getByRole("menuitem", { name: "Transcribe again", exact: true });
-  const noSpeakerLabels = page.getByRole("menuitem", { name: "No speaker labels", exact: true });
+  const confirmTranscribe = page.getByRole("menuitem", { name: "Transcribe", exact: true });
   await more.click();
   await transcribeAgain.click();
   await expect(
-    page.getByRole("menuitem", { name: "Checking speaker models…", exact: true }),
+    page.getByRole("menuitem", { name: "Checking models…", exact: true }),
   ).toBeDisabled();
+  await expect(confirmTranscribe).toBeDisabled();
   releaseModels?.();
   await expect(
-    page.getByRole("menuitem", { name: "Could not check speaker models", exact: true }),
+    page.getByRole("menuitem", { name: "Could not check models", exact: true }),
   ).toBeDisabled({ timeout: 15_000 });
-  await noSpeakerLabels.click();
+  await expect(confirmTranscribe).toBeDisabled();
+  catalog = { ...installed, transcriptionModelId: "cohere-transcribe-2-q8" };
+  await page.reload();
+  await more.click();
+  await transcribeAgain.click();
+  await expect(
+    page.getByRole("menuitemradio", { name: /^Cohere Transcribe 2 ?Not/u }),
+  ).toBeChecked();
+  await expect(confirmTranscribe).toBeDisabled();
+  await page.getByRole("menuitemradio", { name: "Parakeet Ultra", exact: true }).click();
+  await confirmTranscribe.click();
   await expect(panel.getByRole("alert")).toHaveText(
     "Close apps using the recording and try again.",
   );
   await expect(page.getByRole("menu")).toHaveCount(0);
+  catalog = installed;
+  await page.reload();
   await more.click();
   await transcribeAgain.click();
-  await noSpeakerLabels.click();
+  await confirmTranscribe.click();
   await expect(panel.getByRole("status").filter({ hasText: "Transcribing" })).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
 

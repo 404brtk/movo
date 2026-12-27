@@ -52,7 +52,7 @@
   "separateCopy": "Osobna kopia",
   "copyDescription": "Movo zapisuje kopię każdego importowanego pliku. Maksymalny rozmiar to 10 GiB.",
   "localTranscription": "Transkrypcja na tym komputerze",
-  "localDescription": "Parakeet Ultra działa lokalnie. Żadne dane nie są wysyłane.",
+  "localDescription": "Mowa jest rozpoznawana na tym komputerze. Żadne dane nie są wysyłane.",
   "searchSpeech": "Szukaj w treści nagrań",
   "searchDescription": "Znajdź nagranie po tytule lub fragmencie transkrypcji.",
   "welcome": "Tu zaczyna się Twoja biblioteka",

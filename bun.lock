@@ -38,7 +38,7 @@
         "react-i18next": "18.0.3",
         "react-markdown": "10.1.0",
         "sherpa-onnx-node": "2.0.3",
-        "transcribe-cpp": "0.5.2",
+        "transcribe-cpp": "0.6.0",
       },
       "devDependencies": {
         "@ai-sdk/provider": "4.0.39",
@@ -816,15 +816,15 @@
 
     "@tauri-apps/cli-win32-x64-msvc": ["@tauri-apps/cli-win32-x64-msvc@2.13.0", "", { "os": "win32", "cpu": "x64" }, "sha512-IPcIRMjzAXgYTH+rQxFQFwrHu4/3txIA2ONNmQpWUCHXQgukazrPYJrKaMJSjDh83ysbusjsQ16Z89qhtxFNJA=="],
 
-    "@transcribe-cpp/darwin-arm64-metal": ["@transcribe-cpp/darwin-arm64-metal@0.5.2", "", { "os": "darwin", "cpu": "arm64" }, "sha512-4ekoEt3V1Z5FkluAMETT3ZTOBrVX8cNYlWlXCi0LRIlcyZXYDngmwJ3xVt02O7ZF09r6Ox16TShHq8S9k2lU5w=="],
+    "@transcribe-cpp/darwin-arm64-metal": ["@transcribe-cpp/darwin-arm64-metal@0.6.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-T0hXEe/osxe6WVkWGEwyQbCvWy78rJrvEa+iKuvPldSvuWocBFb97kfs7BB+h888kSLovL+ElW/lKuC5UIm6Uw=="],
 
-    "@transcribe-cpp/darwin-x64-cpu": ["@transcribe-cpp/darwin-x64-cpu@0.5.2", "", { "os": "darwin", "cpu": "x64" }, "sha512-DU5cOvwdwB0zgFzrAFVjeGpCcWP3RX014Kwkp9AplWkAVy5U5MztZ2yu/w3a7Sg0zUSYe+YT9+QlDXR32N4JGw=="],
+    "@transcribe-cpp/darwin-x64-cpu": ["@transcribe-cpp/darwin-x64-cpu@0.6.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-iv/oGJZbllafV7P9FI6q06WHlABl9Ut3B1q1+qGOLytaD6bQSdBqQTzxv0gDhsFxDh7PMh5+JL5pKPRH0tPM5w=="],
 
-    "@transcribe-cpp/linux-arm64-cpu-vulkan": ["@transcribe-cpp/linux-arm64-cpu-vulkan@0.5.2", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-BVPe/AmMBi0jYo2SUZVdFYkb3zZkoW+xJbU4UqMqJodBr37ppWVBOMeadcRjrO8KG43Tcubv05T1pPTRdaUuuw=="],
+    "@transcribe-cpp/linux-arm64-cpu-vulkan": ["@transcribe-cpp/linux-arm64-cpu-vulkan@0.6.0", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-e5enhwuzJ9EdO9U/JrLCYunZ8cQm1065GCpI2g4LJ6zz7mSdTfSUegDpLlUX+ScKYUOtjNVT22boWkR8XOITdw=="],
 
-    "@transcribe-cpp/linux-x64-cpu-vulkan": ["@transcribe-cpp/linux-x64-cpu-vulkan@0.5.2", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-2+fJ6guN69ebLN9rK7qUYEH3jltAqnAu+YDWx1E2MT6KlWDTNOO0mo4d7EtwBYg+Z8uB4WM+SEHD0EeJvWPOnQ=="],
+    "@transcribe-cpp/linux-x64-cpu-vulkan": ["@transcribe-cpp/linux-x64-cpu-vulkan@0.6.0", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=="],
 
-    "@transcribe-cpp/win32-x64-cpu-vulkan": ["@transcribe-cpp/win32-x64-cpu-vulkan@0.5.2", "", { "os": "win32", "cpu": "x64" }, "sha512-Vj8roAQevjvNsc7Tiqcyn53Ft8cjjcA5ZbfhRXx2V9zOAVggwWZqlEbxjNkUXEYGQjFRj3mRNoToACQ+HdZqzw=="],
+    "@transcribe-cpp/win32-x64-cpu-vulkan": ["@transcribe-cpp/win32-x64-cpu-vulkan@0.6.0", "", { "os": "win32", "cpu": "x64" }, "sha512-G9em/adZI7z/vvYcU1253b3qe2QaXvbKC9qqJCrAtXMFAEtAY/PFRdA64jIkiMETWamQ69FDDjhf9bfb9fQ51g=="],
 
     "@ts-morph/common": ["@ts-morph/common@0.29.1", "", { "dependencies": { "minimatch": "^11.0.1", "path-browserify": "^1.0.1", "tinyglobby": "^0.2.14" } }, "sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q=="],
 
@@ -1766,7 +1766,7 @@
 
     "tr46": ["tr46@0.0.3", "", {}, "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw=="],
 
-    "transcribe-cpp": ["transcribe-cpp@0.5.2", "", { "dependencies": { "koffi": "^3.0.2" }, "optionalDependencies": { "@transcribe-cpp/darwin-arm64-metal": "0.5.2", "@transcribe-cpp/darwin-x64-cpu": "0.5.2", "@transcribe-cpp/linux-arm64-cpu-vulkan": "0.5.2", "@transcribe-cpp/linux-x64-cpu-vulkan": "0.5.2", "@transcribe-cpp/win32-x64-cpu-vulkan": "0.5.2" } }, "sha512-/rUvydeHsF821QuhZ2LrO3d2f9/Qkw3ueBDYp6EkOED1/7sZgegTA6yUA+WKyZWoGQe/0mg2Fz1Lut5x6qQSDg=="],
+    "transcribe-cpp": ["transcribe-cpp@0.6.0", "", { "dependencies": { "koffi": "^3.0.2" }, "optionalDependencies": { "@transcribe-cpp/darwin-arm64-metal": "0.6.0", "@transcribe-cpp/darwin-x64-cpu": "0.6.0", "@transcribe-cpp/linux-arm64-cpu-vulkan": "0.6.0", "@transcribe-cpp/linux-x64-cpu-vulkan": "0.6.0", "@transcribe-cpp/win32-x64-cpu-vulkan": "0.6.0" } }, "sha512-tWm0W3i+Z6momq8xEV303TdD2tUCfg7OCeZBZ/C3X/8YmQVE7ncjYkwFtYNAuigrT7/uOQQp7NP5A76VKZn0HQ=="],
 
     "tree-kill": ["tree-kill@1.2.2", "", { "bin": { "tree-kill": "cli.js" } }, "sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A=="],
 

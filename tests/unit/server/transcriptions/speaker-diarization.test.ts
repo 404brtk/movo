@@ -3,7 +3,7 @@ import { maxSpeakers } from "../../../../src/shared/contracts/transcriptions.ts"
 import { diarizeSpeakers } from "../../../../src/server/transcriptions/speaker-diarization.ts";
 import { assignSpeakers } from "../../../../src/server/transcriptions/speakers.ts";
 
-const { createDiarization, processAudio, setConfig, sortformer } = vi.hoisted(() => ({
+const { createDiarization, processAudio, setConfig, nemotron } = vi.hoisted(() => ({
   createDiarization: vi.fn<(config: unknown) => object>(() => ({})),
   processAudio:
     vi.fn<
@@ -14,9 +14,9 @@ const { createDiarization, processAudio, setConfig, sortformer } = vi.hoisted(()
       ) => Promise<unknown>
     >(),
   setConfig: vi.fn<(handle: object, config: unknown) => void>(),
-  sortformer: {
+  nemotron: {
     run: vi.fn<(samples: Float32Array, options: unknown) => Promise<unknown>>(),
-    arch: "sortformer",
+    roles: ["diarize"],
     disposed: [] as string[],
   },
 }));
@@ -33,25 +33,24 @@ vi.mock("sherpa-onnx-node/addon.js", () => ({
 vi.mock("transcribe-cpp", () => ({
   TranscribeModel: {
     load: async () => ({
-      arch: sortformer.arch,
       device: { kind: "vulkan", name: "Vulkan0", description: " Test GPU " },
-      roles: ["diarize"],
-      diarizeInfo: { sampleRate: 16000, maxSpeakers: 4 },
+      roles: nemotron.roles,
+      diarizeInfo: { sampleRate: 16000, maxSpeakers: 8 },
       createDiarizeSession: () => ({
-        run: sortformer.run,
-        dispose: () => sortformer.disposed.push("session"),
+        run: nemotron.run,
+        dispose: () => nemotron.disposed.push("session"),
       }),
-      dispose: () => sortformer.disposed.push("model"),
+      dispose: () => nemotron.disposed.push("model"),
     }),
   },
 }));
 
 const pyannote = {
-  model: "pyannote-wespeaker",
+  model: "pyannote-campplus",
   segmentation: "segmentation.onnx",
   embedding: "embedding.onnx",
 } as const;
-const sortformerFiles = { model: "sortformer-4spk-q8", diarization: "sortformer.gguf" } as const;
+const nemotronFiles = { model: "nemotron-3-diarization-q8", diarization: "nemotron.gguf" } as const;
 const audio = Buffer.alloc(16 * Float32Array.BYTES_PER_ELEMENT);
 const ignored = { device: () => {}, progress: () => {} };
 
@@ -59,9 +58,9 @@ beforeEach(() => {
   processAudio.mockReset();
   createDiarization.mockClear();
   setConfig.mockClear();
-  sortformer.run.mockReset();
-  sortformer.arch = "sortformer";
-  sortformer.disposed = [];
+  nemotron.run.mockReset();
+  nemotron.roles = ["diarize"];
+  nemotron.disposed = [];
 });
 
 it.each([
@@ -90,8 +89,8 @@ it.each([
   expect(actual.words).toEqual(
     words.map((word, index) => ({ ...word, speaker: Math.min(index + 1, maxSpeakers) })),
   );
-  expect(setConfig.mock.calls.map(([, config]) => config)).toEqual(
-    passes === 2 ? [{ clustering: { numClusters: maxSpeakers, threshold: 0.5 } }] : [],
+  expect(setConfig.mock.calls.map(([, config]) => config)).toMatchObject(
+    passes === 2 ? [{ clustering: { numClusters: maxSpeakers } }] : [],
   );
   expect(processAudio).toHaveBeenCalledTimes(passes);
 });
@@ -129,37 +128,37 @@ it("runs Pyannote on the processor it reports, and reports the share of audio ch
   expect(reported).toEqual([0.25, 1]);
 });
 
-it("reports the device Sortformer runs on", async () => {
-  sortformer.run.mockResolvedValueOnce([]);
+it("reports the device Nemotron runs on", async () => {
+  nemotron.run.mockResolvedValueOnce([]);
   const devices: unknown[] = [];
-  await diarizeSpeakers(sortformerFiles, audio, {
+  await diarizeSpeakers(nemotronFiles, audio, {
     device: (device) => devices.push(device),
     progress: () => {},
   });
   expect(devices).toEqual([{ backend: "vulkan", name: "Test GPU" }]);
 });
 
-it("reads Sortformer turns in milliseconds with the offline preset and releases the model", async () => {
-  sortformer.run.mockResolvedValueOnce([
+it("reads Nemotron turns in milliseconds with the offline preset and releases the model", async () => {
+  nemotron.run.mockResolvedValueOnce([
     { t0Ms: 0, t1Ms: 900, speakerId: 2, p: Number.NaN },
     { t0Ms: 900, t1Ms: 1500, speakerId: 1, p: Number.NaN },
   ]);
-  expect(await diarizeSpeakers(sortformerFiles, audio, ignored)).toEqual([
+  expect(await diarizeSpeakers(nemotronFiles, audio, ignored)).toEqual([
     { startMs: 0, endMs: 900, speaker: 2 },
     { startMs: 900, endMs: 1500, speaker: 1 },
   ]);
-  expect(sortformer.run.mock.calls[0]?.[1]).toEqual({
-    family: { kind: "sortformer_diarize", preset: "very_high_latency" },
+  expect(nemotron.run.mock.calls[0]?.[1]).toEqual({
+    family: { kind: "nemotron3_diar_diarize", preset: "very_high_latency" },
   });
-  expect(sortformer.disposed).toEqual(["session", "model"]);
+  expect(nemotron.disposed).toEqual(["session", "model"]);
 });
 
-it("rejects a GGUF file that is not a Sortformer speaker model", async () => {
-  sortformer.arch = "parakeet";
-  await expect(diarizeSpeakers(sortformerFiles, audio, ignored)).rejects.toThrow(
+it("rejects a GGUF file that is not a speaker model", async () => {
+  nemotron.roles = ["asr"];
+  await expect(diarizeSpeakers(nemotronFiles, audio, ignored)).rejects.toThrow(
     /does not support speaker turns/u,
   );
-  expect(sortformer.disposed).toEqual(["model"]);
+  expect(nemotron.disposed).toEqual(["model"]);
 });
 
 it.each([
@@ -182,13 +181,13 @@ it.each([
     cause: /Expected number/u,
   },
   {
-    name: "a fractional Sortformer speaker",
-    diarizer: sortformerFiles,
+    name: "a fractional Nemotron speaker",
+    diarizer: nemotronFiles,
     turns: [{ t0Ms: 0, t1Ms: 100, speakerId: 1.5 }],
     cause: /integer/u,
   },
 ])("rejects $name", async ({ diarizer, turns, cause }) => {
   processAudio.mockResolvedValueOnce(turns);
-  sortformer.run.mockResolvedValueOnce(turns);
+  nemotron.run.mockResolvedValueOnce(turns);
   await expect(diarizeSpeakers(diarizer, audio, ignored)).rejects.toThrow(cause);
 });

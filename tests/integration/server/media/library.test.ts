@@ -22,7 +22,7 @@ import { createDownloads } from "../../../../src/server/downloads/jobs.ts";
 import { createMediaDownloader } from "../../../../src/server/downloads/ytdlp.ts";
 import { downloadJobs } from "../../../../src/server/downloads/downloads.schema.ts";
 import { transcriptionJobs } from "../../../../src/server/transcriptions/transcriptions.schema.ts";
-import { transcriptionModel } from "../../../../src/server/models/catalog.ts";
+import { parakeetModel } from "../../../../src/server/models/catalog.ts";
 import { blockCleanup } from "../../../helpers/block-cleanup.ts";
 import { timedWords } from "../../../helpers/timed-words.ts";
 
@@ -100,7 +100,7 @@ describe("managed media library", () => {
         .insert(transcriptionJobs)
         .values({
           mediaId: item.id,
-          modelId: transcriptionModel.id,
+          modelId: parakeetModel.id,
           status: "completed",
           phase: "finished",
           transcript: {
@@ -165,7 +165,7 @@ describe("managed media library", () => {
           .insert(transcriptionJobs)
           .values({
             mediaId: item.id,
-            modelId: transcriptionModel.id,
+            modelId: parakeetModel.id,
             status,
             phase: "queued",
             createdAt: Date.now(),
@@ -210,7 +210,7 @@ describe("managed media library", () => {
         .insert(transcriptionJobs)
         .values({
           mediaId: item.id,
-          modelId: transcriptionModel.id,
+          modelId: parakeetModel.id,
           status: "completed",
           phase: "finished",
           transcript,
@@ -270,7 +270,7 @@ describe("managed media library", () => {
           .insert(transcriptionJobs)
           .values({
             mediaId: item.id,
-            modelId: transcriptionModel.id,
+            modelId: parakeetModel.id,
             status,
             phase: status === "failed" ? "finished" : "queued",
             transcript:
@@ -294,7 +294,7 @@ describe("managed media library", () => {
         .insert(transcriptionJobs)
         .values({
           mediaId: item.id,
-          modelId: transcriptionModel.id,
+          modelId: parakeetModel.id,
           status: "completed",
           phase: "finished",
           transcript: { language: null, words: [] },
@@ -351,7 +351,7 @@ describe("managed media library", () => {
         .insert(transcriptionJobs)
         .values({
           mediaId: item.id,
-          modelId: transcriptionModel.id,
+          modelId: parakeetModel.id,
           status: "completed",
           phase: "finished",
           transcript: { language: null, words: [] },
@@ -459,7 +459,7 @@ describe("managed media library", () => {
         .insert(transcriptionJobs)
         .values({
           mediaId: item.id,
-          modelId: transcriptionModel.id,
+          modelId: parakeetModel.id,
           status: "completed",
           phase: "finished",
           transcript: { language: null, words: [] },

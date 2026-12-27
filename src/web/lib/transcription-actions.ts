@@ -72,7 +72,8 @@ export function useEditNote(job: TranscriptionJob) {
 
 function useModelNames() {
   const models = useQuery(modelsOptions);
-  return (modelId: ModelId) => models.data?.models.find((model) => model.id === modelId)?.name;
+  return (modelId: ModelId) =>
+    models.data?.models.find((model) => model.id === modelId)?.name ?? modelId;
 }
 
 export function useResultDescription() {
@@ -82,14 +83,14 @@ export function useResultDescription() {
     const onDevice = (device: TranscriptionDevice | null) =>
       devices && device ? t("device", { device: formatDevice(device) }) : "";
     const transcribed = t("transcribedBy", {
-      model: modelName(job.modelId) ?? job.modelId,
+      model: modelName(job.resultModelId ?? job.modelId),
       device: onDevice(job.resultDevice),
     });
     const speakers = job.resultSpeakerModelId;
     return speakers
       ? t("speakersBy", {
           transcribed,
-          model: modelName(speakers) ?? speakers,
+          model: modelName(speakers),
           device: onDevice(job.resultSpeakerDevice),
         })
       : transcribed;

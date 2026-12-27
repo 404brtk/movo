@@ -50,7 +50,7 @@ export function NoTranscriptCard({
 }) {
   const { t } = useTranslation("transcript");
   const models = useQuery(modelsOptions);
-  const model = models.data?.models.find((entry) => entry.role === "transcription");
+  const model = models.data?.models.find((entry) => entry.id === models.data.transcriptionModelId);
   return (
     <section
       aria-labelledby="transcription-state"

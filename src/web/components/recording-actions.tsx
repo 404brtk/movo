@@ -21,23 +21,19 @@ import { Toast } from "@base-ui/react/toast";
 import { isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Schema } from "effect";
 import type { MediaDeletion, MediaItem } from "../../shared/contracts/media.ts";
-import { SpeakerModelId } from "../../shared/contracts/models.ts";
 import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
-import type { Transcript } from "../../shared/contracts/transcriptions.ts";
+import type { Transcript, TranscriptionRetry } from "../../shared/contracts/transcriptions.ts";
 import { correctionActive } from "../../shared/contracts/corrections.ts";
 import {
   correctionOptions,
   defaultModelOptions,
   mediaFileUrl,
-  modelsOptions,
   transcriptionOptions,
 } from "../lib/api.ts";
 import { useStartCorrection } from "../lib/correction.ts";
 import { deleteShortcut } from "../lib/delete-shortcut.ts";
 import { useDesktopFileActions } from "../lib/desktop-files.ts";
-import { speakerLabelsTitle } from "../lib/speaker-labels.ts";
 import {
   useDeleteRecording,
   useRemoveSavedCopy,
@@ -53,11 +49,10 @@ import { CleanupNotice, ConfirmDialog, ReplaceEditsDialog } from "./confirm-dial
 import { MenuIcon } from "./menu-icon.tsx";
 import { SourceMenuItems } from "./source-site.tsx";
 import { Spinner } from "./spinner.tsx";
+import { TranscribeAgainItems } from "./transcribe-again-items.tsx";
 import { TranscriptExportItems } from "./transcript-actions.tsx";
 import {
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuDetail,
   DropdownMenuSub,
@@ -97,11 +92,7 @@ export function useRecordingActions({
 }) {
   const { t } = useTranslation("recording");
   const [dialog, setDialog] = useState<RecordingDialog | null>(null);
-  const [retranscribeWith, setRetranscribeWith] = useState<SpeakerModelId | null>(null);
-  const models = useQuery({ ...modelsOptions, enabled: loadTranscription });
-  const speakerModels = (models.data?.models ?? []).flatMap((model) =>
-    Schema.is(SpeakerModelId)(model.id) ? [{ ...model, id: model.id }] : [],
-  );
+  const [retranscribeWith, setRetranscribeWith] = useState<TranscriptionRetry>({});
   const transcription = useQuery({ ...transcriptionOptions(item.id), enabled: loadTranscription });
   const job = transcription.data;
   const originalTranscript = job?.transcript ?? null;
@@ -257,41 +248,16 @@ export function useRecordingActions({
             <MenuIcon icon={RefreshIcon} />
             {t("transcribeAgain")}
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-60">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{t("speakerLabels")}</DropdownMenuLabel>
-              {models.isPending ? (
-                <DropdownMenuItem disabled>
-                  <Spinner />
-                  {t("checkingModels")}
-                </DropdownMenuItem>
-              ) : models.isError ? (
-                <DropdownMenuItem disabled>{t("checkingModelsError")}</DropdownMenuItem>
-              ) : null}
-              {[
-                ...speakerModels.map((model) => ({
-                  speakerModelId: model.id,
-                  title: speakerLabelsTitle(model),
-                  hint: model.state === "ready" ? model.name : t("notInstalled"),
-                  disabled: model.state !== "ready",
-                })),
-                { speakerModelId: null, title: t("noLabels"), hint: null, disabled: false },
-              ].map(({ speakerModelId, title, hint, disabled }) => (
-                <DropdownMenuItem
-                  key={title}
-                  disabled={disabled}
-                  onClick={() => {
-                    if (edited) {
-                      setRetranscribeWith(speakerModelId);
-                      openDialog("retranscribe")();
-                    } else transcribe.mutate({ speakerModelId });
-                  }}
-                >
-                  {edited ? `${title}…` : title}
-                  {hint ? <DropdownMenuDetail>{hint}</DropdownMenuDetail> : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
+          <DropdownMenuSubContent className="min-w-64">
+            <TranscribeAgainItems
+              confirms={edited}
+              onTranscribe={(choice) => {
+                if (edited) {
+                  setRetranscribeWith(choice);
+                  openDialog("retranscribe")();
+                } else transcribe.mutate(choice);
+              }}
+            />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       ) : null}
@@ -336,7 +302,7 @@ export function useRecordingActions({
         onOpenChange={closeDialog}
         returnFocus={returnFocus || undefined}
         transcribe={transcribe}
-        retry={{ speakerModelId: retranscribeWith }}
+        retry={retranscribeWith}
       />
       <ConfirmDialog
         open={dialog === "remove-file"}

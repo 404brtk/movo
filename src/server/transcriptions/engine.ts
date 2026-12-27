@@ -2,7 +2,7 @@ import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Effect, Schema } from "effect";
-import type { SpeakerModelId } from "../../shared/contracts/models.ts";
+import type { SpeakerModelId, TranscriptionModelId } from "../../shared/contracts/models.ts";
 import {
   PhaseProgress,
   Transcript,
@@ -11,10 +11,9 @@ import {
 import { MediaError } from "../media/error.ts";
 import { localMediaOptions } from "../media/probe.ts";
 import type { MediaTools } from "../media-tools/tools.ts";
-import { transcriptionModel } from "../models/catalog.ts";
 import type { Models } from "../models/models.ts";
 import { runCommand } from "../process/command.ts";
-import type { TranscriptionReport, TranscriptionRequest } from "./jobs.ts";
+import type { ChosenModels, TranscriptionReport, TranscriptionRequest } from "./jobs.ts";
 import { preparedSampleRate } from "./prepared-audio.ts";
 import { SpeakerDiarizer } from "./speaker-diarization.ts";
 
@@ -62,11 +61,11 @@ export function createTranscriptionEngine(
   models: Pick<Models, "resolve">,
   run = runCommand,
 ) {
-  const transcriber = () =>
+  const transcriber = (modelId: TranscriptionModelId) =>
     Effect.all({
       ffmpeg: tools.resolve("ffmpeg"),
       ffprobe: tools.resolve("ffprobe"),
-      model: models.resolve(transcriptionModel.id),
+      model: models.resolve(modelId),
     }).pipe(
       Effect.flatMap(({ model, ...executables }) =>
         model.transcription
@@ -115,14 +114,14 @@ export function createTranscriptionEngine(
       Effect.mapError(preparationFailed),
     );
   return {
-    check: (speakerModelId: SpeakerModelId | null) =>
-      Effect.all([transcriber(), diarizer(speakerModelId)]).pipe(Effect.asVoid),
+    check: ({ modelId, speakerModelId }: ChosenModels) =>
+      Effect.all([transcriber(modelId), diarizer(speakerModelId)]).pipe(Effect.asVoid),
     transcribe: (
-      { path, directory, speakerModelId }: TranscriptionRequest,
+      { path, directory, modelId, speakerModelId }: TranscriptionRequest,
       report: TranscriptionReport,
     ) =>
       Effect.gen(function* () {
-        const { ffmpeg, ffprobe, modelPath } = yield* transcriber();
+        const { ffmpeg, ffprobe, modelPath } = yield* transcriber(modelId);
         const speakers = yield* diarizer(speakerModelId);
         const pcm = join(directory, "audio.f32");
         const microphonePcm = join(directory, "microphone.f32");

@@ -12,6 +12,7 @@ import { createModels } from "../../src/server/models/models.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
+import { catalogWithInstalled } from "../helpers/installed-models.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 const test = base.extend<{
@@ -308,7 +309,14 @@ test("reports a rejected replacement after leaving the recording", async ({ page
 
 test("asks before transcribing again replaces edits and then starts a new history", async ({
   page,
+  recording,
 }) => {
+  const catalog = await catalogWithInstalled(
+    page,
+    `${recording.origin}/api/models`,
+    "parakeet-ultra-q8",
+  );
+  await page.route("**/api/models", (route) => route.fulfill({ json: catalog }));
   const panel = transcription(page);
   await panel.getByRole("button", { name: "Edit passage at 0:00" }).click();
   await page.getByRole("textbox", { name: "Passage text" }).fill("Edited first passage.");
@@ -318,7 +326,7 @@ test("asks before transcribing again replaces edits and then starts a new histor
   const more = page.getByRole("button", { name: "More actions", exact: true });
   await more.click();
   await page.getByRole("menuitem", { name: "Transcribe again", exact: true }).click();
-  await page.getByRole("menuitem", { name: "No speaker labels…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Transcribe…", exact: true }).click();
   const dialog = page.getByRole("alertdialog", { name: "Replace your edits?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Keep edits" }).click();
@@ -327,7 +335,7 @@ test("asks before transcribing again replaces edits and then starts a new histor
 
   await more.click();
   await page.getByRole("menuitem", { name: "Transcribe again", exact: true }).click();
-  await page.getByRole("menuitem", { name: "No speaker labels…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Transcribe…", exact: true }).click();
   await dialog.getByRole("button", { name: "Transcribe again" }).click();
   await expect(passages(page).first()).toContainText("We deploy kubernetis daily.");
   await expect(page.getByRole("main")).not.toContainText("· edited");

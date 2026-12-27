@@ -150,7 +150,7 @@ export const messages = {
   },
   localTitle: "Nagrania zostają u Ciebie.",
   localText:
-    "Pobierz model mowy (740 MB) tylko raz. Od tej pory movo tworzy transkrypcje bez internetu. Spróbuj odłączyć kabel.",
+    "Pobierz model mowy tylko raz. Od tej pory movo tworzy transkrypcje bez internetu. Spróbuj odłączyć kabel.",
   power: {
     transcribing: transcript.transcribing,
     network: "Połączenie z siecią",

@@ -52,7 +52,7 @@
   "separateCopy": "A separate copy",
   "copyDescription": "Every import is copied into Movo. Files up to 10 GiB.",
   "localTranscription": "Transcribed on this computer",
-  "localDescription": "Parakeet Ultra runs locally. Nothing is uploaded.",
+  "localDescription": "Speech is recognized on this computer. Nothing is uploaded.",
   "searchSpeech": "Search what was said",
   "searchDescription": "Find any recording by its title or a phrase in its transcript.",
   "welcome": "Your library starts here",

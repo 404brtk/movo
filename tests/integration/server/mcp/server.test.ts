@@ -558,8 +558,8 @@ describe("MCP endpoint", () => {
     "transcribes a recording again with chosen speaker labels and rejects a missing speaker model",
     withMovo(
       {
-        check: (speakerModelId) =>
-          speakerModelId === "pyannote-wespeaker"
+        check: ({ speakerModelId }) =>
+          speakerModelId === "pyannote-campplus"
             ? Effect.fail(
                 new MediaError(
                   "unavailable",
@@ -581,16 +581,16 @@ describe("MCP endpoint", () => {
         expect(
           await toolSuccess(TranscriptionSummary, app, "retry_transcription", {
             mediaId: item.id,
-            speakerModelId: "sortformer-4spk-q8",
+            speakerModelId: "nemotron-3-diarization-q8",
           }),
-        ).toMatchObject({ status: "queued", speakerModelId: "sortformer-4spk-q8" });
+        ).toMatchObject({ status: "queued", speakerModelId: "nemotron-3-diarization-q8" });
         await expect
           .poll(transcription)
-          .toMatchObject({ status: "completed", speakerModelId: "sortformer-4spk-q8" });
+          .toMatchObject({ status: "completed", speakerModelId: "nemotron-3-diarization-q8" });
         expect(
           await toolError(app, "retry_transcription", {
             mediaId: item.id,
-            speakerModelId: "pyannote-wespeaker",
+            speakerModelId: "pyannote-campplus",
           }),
         ).toMatch(/^Speaker labels use Pyannote, which is not installed\./u);
         expect(
@@ -601,7 +601,7 @@ describe("MCP endpoint", () => {
         ).toBeTruthy();
         expect(await transcription()).toMatchObject({
           status: "completed",
-          speakerModelId: "sortformer-4spk-q8",
+          speakerModelId: "nemotron-3-diarization-q8",
         });
       },
     ),

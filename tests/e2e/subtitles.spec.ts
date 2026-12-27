@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import type { Transcript, TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
+import { catalogWithInstalled } from "../helpers/installed-models.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 async function openRecording(
@@ -21,6 +22,7 @@ async function openRecording(
     value: {
       mediaId: media.id,
       modelId: "parakeet-ultra-q8",
+      resultModelId: "parakeet-ultra-q8",
       speakerModelId: null,
       resultSpeakerModelId: null,
       status: "completed",
@@ -48,6 +50,8 @@ async function openRecording(
     job.value = { ...job.value, status: "running", phase: "transcribing", device: null };
     return route.fulfill({ status: 202, json: job.value });
   });
+  const catalog = await catalogWithInstalled(page, "/api/models", "parakeet-ultra-q8");
+  await page.route("**/api/models", (route) => route.fulfill({ json: catalog }));
   await page.goto(`/media/${media.id}`);
   return job;
 }
@@ -124,7 +128,7 @@ test("shows the transcript as video subtitles and replaces them after transcribi
   const transcribeAgain = async (text: string) => {
     await page.getByRole("button", { name: "More actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Transcribe again", exact: true }).click();
-    await page.getByRole("menuitem", { name: "No speaker labels", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Transcribe", exact: true }).click();
     await expect(panel.getByRole("status").filter({ hasText: "Transcribing" })).toBeVisible();
     job.value = {
       ...job.value,

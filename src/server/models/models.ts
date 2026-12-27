@@ -3,6 +3,7 @@ import {
   ModelId,
   ModelStatus,
   SpeakerModelId,
+  TranscriptionModelId,
   type ModelInstallation,
 } from "../../shared/contracts/models.ts";
 import type { AppDatabase } from "../db/database.ts";
@@ -13,9 +14,11 @@ import { modelCatalog, type ModelDefinition, type ModelPaths } from "./catalog.t
 import {
   readCorrectWithAi,
   readSpeakerModelId,
+  readTranscriptionModelId,
   saveCorrectWithAi,
   saveSpeakerModelId,
-} from "./speaker-labels.ts";
+  saveTranscriptionModelId,
+} from "./settings.ts";
 
 const modelError = (cause: unknown) =>
   cause instanceof MediaError ? cause : MediaError.fromCode("storage", "modelPrepare", cause);
@@ -26,7 +29,7 @@ const shutdownError = (cause: unknown) =>
 const settingsStorage = <A>(operation: () => A) =>
   Effect.try({
     try: operation,
-    catch: (cause) => MediaError.fromCode("storage", "speakerStorage", cause),
+    catch: (cause) => MediaError.fromCode("storage", "modelSettings", cause),
   });
 
 const missingMessages = {
@@ -67,7 +70,13 @@ function createModel(
     return Schema.decodeUnknownSync(ModelStatus)({
       ...definition,
       bytes,
-      parts: files.map(({ file, role }) => ({ role, name: file.title, bytes: file.bytes })),
+      parts: files.map(({ file, role }) => ({
+        role,
+        name: file.title,
+        bytes: file.bytes,
+        license: file.license,
+        sourceUrl: file.sourceUrl,
+      })),
       ...current,
       installation,
     });
@@ -215,6 +224,8 @@ export function createModels({
           cacheDirectory,
           definition,
           () => {
+            if (Schema.is(TranscriptionModelId)(definition.id))
+              saveTranscriptionModelId(database, definition.id);
             if (Schema.is(SpeakerModelId)(definition.id))
               saveSpeakerModelId(database, definition.id);
           },
@@ -230,10 +241,27 @@ export function createModels({
       ? Effect.succeed(found)
       : Effect.fail(MediaError.fromCode("notFound", "modelMissing"));
   };
+  const requireInstalled = (
+    id: ModelId,
+    missingMessage: "transcriptionModelMissing" | "speakerModelMissing",
+  ) =>
+    Effect.gen(function* () {
+      const chosen = yield* model(id);
+      const status = yield* chosen.status();
+      if (status.state !== "ready")
+        yield* Effect.fail(
+          status.state === "broken"
+            ? new MediaError("invalid", status.message ?? "The cached model needs repair.")
+            : MediaError.withParameters("invalid", missingMessage, {
+                name: chosen.definition.name,
+              }),
+        );
+    });
   return {
     list: () =>
       Effect.all({
         models: Effect.forEach([...models.values()], (entry) => entry.status()),
+        transcriptionModelId: settingsStorage(() => readTranscriptionModelId(database)),
         speakerModelId: settingsStorage(() => readSpeakerModelId(database)),
         correctWithAi: settingsStorage(() => readCorrectWithAi(database)),
       }),
@@ -242,21 +270,15 @@ export function createModels({
         saveCorrectWithAi(database, correctWithAi);
         return { correctWithAi };
       }),
+    chooseTranscription: (transcriptionModelId: TranscriptionModelId) =>
+      Effect.gen(function* () {
+        yield* requireInstalled(transcriptionModelId, "transcriptionModelMissing");
+        yield* settingsStorage(() => saveTranscriptionModelId(database, transcriptionModelId));
+        return { transcriptionModelId };
+      }).pipe(Semaphore.withPermit(choosing)),
     chooseSpeakerLabels: (speakerModelId: SpeakerModelId | null) =>
       Effect.gen(function* () {
-        if (speakerModelId !== null) {
-          const chosen = yield* model(speakerModelId);
-          const status = yield* chosen.status();
-          if (status.state !== "ready")
-            return yield* Effect.fail(
-              new MediaError(
-                "invalid",
-                status.state === "broken"
-                  ? (status.message ?? "The cached model needs repair.")
-                  : errorMessage("speakerModelMissing", { name: chosen.definition.name }),
-              ),
-            );
-        }
+        if (speakerModelId !== null) yield* requireInstalled(speakerModelId, "speakerModelMissing");
         yield* settingsStorage(() => saveSpeakerModelId(database, speakerModelId));
         return { speakerModelId };
       }).pipe(Semaphore.withPermit(choosing)),

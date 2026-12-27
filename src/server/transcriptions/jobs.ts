@@ -16,6 +16,7 @@ import {
   type TranscriptCorrection,
   type TranscriptionDevice,
   type TranscriptionPhase,
+  type TranscriptionRetry,
   type TranscriptReplace,
   type TranscriptRestore,
   type TranscriptUndo,
@@ -37,9 +38,9 @@ import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import { dictionaryFixes } from "../../shared/transcript-dictionary.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { MediaId } from "../../shared/contracts/media.ts";
-import type { SpeakerModelId } from "../../shared/contracts/models.ts";
+import type { SpeakerModelId, TranscriptionModelId } from "../../shared/contracts/models.ts";
 import type { AppDatabase } from "../db/database.ts";
-import { readSpeakerModelId } from "../models/speaker-labels.ts";
+import { readSpeakerModelId, readTranscriptionModelId } from "../models/settings.ts";
 import { createMediaLibrary } from "../media/library.ts";
 import { MediaError } from "../media/error.ts";
 import type { MediaTools } from "../media-tools/tools.ts";
@@ -98,10 +99,14 @@ type ChangePlan = Effect.Effect<
   MediaError
 >;
 
-export interface TranscriptionRequest {
+export interface ChosenModels {
+  modelId: TranscriptionModelId;
+  speakerModelId: SpeakerModelId | null;
+}
+
+export interface TranscriptionRequest extends ChosenModels {
   path: string;
   directory: string;
-  speakerModelId: SpeakerModelId | null;
 }
 
 export interface TranscriptionReport {
@@ -112,7 +117,7 @@ export interface TranscriptionReport {
 }
 
 export interface TranscriptionEngine {
-  check: (speakerModelId: SpeakerModelId | null) => Effect.Effect<void, MediaError>;
+  check: (models: ChosenModels) => Effect.Effect<void, MediaError>;
   transcribe: (
     request: TranscriptionRequest,
     report: TranscriptionReport,
@@ -222,7 +227,7 @@ export function createTranscriptions(
             updateRunning(job.mediaId, changes);
           };
           const result = yield* engine.transcribe(
-            { path, directory, speakerModelId: job.speakerModelId },
+            { path, directory, modelId: job.modelId, speakerModelId: job.speakerModelId },
             {
               phase: (phase) => report({ phase }),
               device: (device) => report({ device }),
@@ -248,6 +253,7 @@ export function createTranscriptions(
                   status: "completed",
                   phase: "finished",
                   transcript,
+                  resultModelId: job.modelId,
                   resultSpeakerModelId: labeledByModel ? job.speakerModelId : null,
                   resultDevice: transcriptionJobs.device,
                   resultSpeakerDevice: labeledByModel ? transcriptionJobs.speakerDevice : null,
@@ -491,8 +497,12 @@ export function createTranscriptions(
       });
     },
   });
-  const chosenSpeakerModel = () => storage(() => readSpeakerModelId(database));
-  const check = () => Effect.flatMap(chosenSpeakerModel(), engine.check);
+  const chosenModels = () =>
+    storage((): ChosenModels => ({
+      modelId: readTranscriptionModelId(database),
+      speakerModelId: readSpeakerModelId(database),
+    }));
+  const check = () => Effect.flatMap(chosenModels(), engine.check);
   return {
     check,
     get,
@@ -684,16 +694,15 @@ export function createTranscriptions(
         if (active?.mediaId === id) yield* Fiber.interrupt(active.fiber);
         return yield* read(id);
       }).pipe(Effect.uninterruptible, Semaphore.withPermit(actions)),
-    retry: (id: string, speakerModelId?: SpeakerModelId | null) =>
+    retry: (id: string, choice: TranscriptionRetry = {}) =>
       Effect.gen(function* () {
         const job = yield* get(id);
         if (!job || ["queued", "running"].includes(job.status))
           return yield* Effect.fail(MediaError.fromCode("invalid", "restartIncomplete"));
         if (active?.mediaId === id) yield* Fiber.interrupt(active.fiber);
         yield* library.file(id);
-        const speakers =
-          speakerModelId === undefined ? yield* chosenSpeakerModel() : speakerModelId;
-        yield* engine.check(speakers);
+        const chosen = { ...(yield* chosenModels()), ...choice };
+        yield* engine.check(chosen);
         const cleaned = yield* cleanup(id);
         if (Result.isFailure(cleaned)) return yield* Effect.fail(cleaned.failure);
         const stopped = yield* storage(() =>
@@ -701,7 +710,7 @@ export function createTranscriptions(
             transaction
               .update(transcriptionJobs)
               .set({
-                speakerModelId: speakers,
+                ...chosen,
                 status: "queued",
                 phase: "queued",
                 phaseProgress: null,

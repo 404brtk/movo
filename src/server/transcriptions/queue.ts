@@ -1,6 +1,5 @@
 import type { AppDatabase } from "../db/database.ts";
-import { transcriptionModel } from "../models/catalog.ts";
-import { readSpeakerModelId } from "../models/speaker-labels.ts";
+import { readSpeakerModelId, readTranscriptionModelId } from "../models/settings.ts";
 import { transcriptionJobs } from "./transcriptions.schema.ts";
 
 type TranscriptionQueueDatabase = Pick<AppDatabase, "insert" | "select">;
@@ -11,7 +10,7 @@ export function queueTranscription(database: TranscriptionQueueDatabase, mediaId
     .insert(transcriptionJobs)
     .values({
       mediaId,
-      modelId: transcriptionModel.id,
+      modelId: readTranscriptionModelId(database),
       speakerModelId: readSpeakerModelId(database),
       status: "queued",
       phase: "queued",

@@ -33,6 +33,7 @@ const listed = (
 const completedJob = (mediaId: string, text: string): TranscriptionJob => ({
   mediaId,
   modelId: "parakeet-ultra-q8",
+  resultModelId: "parakeet-ultra-q8",
   speakerModelId: null,
   resultSpeakerModelId: null,
   status: "completed",

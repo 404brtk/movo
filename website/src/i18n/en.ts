@@ -151,7 +151,7 @@ export const messages = {
   },
   localTitle: "Your recordings stay in the building.",
   localText:
-    "Download the speech model once, 740 MB. After that movo transcribes without a connection. Try it and pull the plug.",
+    "Download a speech model once. After that movo transcribes without a connection. Try it and pull the plug.",
   power: {
     transcribing: transcript.transcribing,
     network: "Network connection",

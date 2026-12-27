@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { InterfaceLanguage, TranslationLanguage } from "./languages.ts";
 import { MediaId } from "./media.ts";
-import { ModelId, SpeakerModelId } from "./models.ts";
+import { SpeakerModelId, TranscriptionModelId } from "./models.ts";
 
 export const transcriptionStates = [
   "queued",
@@ -107,7 +107,8 @@ export const TranscriptExportQuery = Schema.Struct({
 });
 export const TranscriptionJob = Schema.Struct({
   mediaId: MediaId,
-  modelId: ModelId,
+  modelId: TranscriptionModelId,
+  resultModelId: Schema.NullOr(TranscriptionModelId),
   speakerModelId: Schema.NullOr(SpeakerModelId),
   resultSpeakerModelId: Schema.NullOr(SpeakerModelId),
   status: Schema.Literals(transcriptionStates),
@@ -135,6 +136,7 @@ export const TranscriptionJob = Schema.Struct({
 export type TranscriptionJob = typeof TranscriptionJob.Type;
 export const TranscriptionStatus = Schema.NullOr(TranscriptionJob);
 export const TranscriptionRetry = Schema.Struct({
+  modelId: Schema.optionalKey(TranscriptionModelId),
   speakerModelId: Schema.optionalKey(Schema.NullOr(SpeakerModelId)),
 });
 export type TranscriptionRetry = typeof TranscriptionRetry.Type;

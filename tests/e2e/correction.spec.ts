@@ -14,6 +14,7 @@ import { createModels } from "../../src/server/models/models.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
+import { catalogWithInstalled } from "../helpers/installed-models.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 import {
   isTermRequest,
@@ -196,11 +197,17 @@ test("corrects a new transcript automatically once Settings turn it on", async (
   await page.reload();
   await expect(toggle).toBeChecked();
 
+  const catalog = await catalogWithInstalled(
+    page,
+    `${recording.origin}/api/models`,
+    "parakeet-ultra-q8",
+  );
+  await page.route("**/api/models", (route) => route.fulfill({ json: catalog }));
   await page.goto(recording.url);
   await expect(passages(page).first()).toContainText("We deploy kubernetis daily.");
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Transcribe again", exact: true }).click();
-  await page.getByRole("menuitem", { name: "No speaker labels", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Transcribe", exact: true }).click();
   await expect(passages(page).first()).toContainText("We deploy Kubernetes daily.");
   await page
     .getByRole("region", { name: "Transcription", exact: true })

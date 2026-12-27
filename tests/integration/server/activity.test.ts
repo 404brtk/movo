@@ -45,7 +45,7 @@ describe("background activity", () => {
         .values(
           (["queued", "running", "completed"] as const).map((status, index) => ({
             mediaId: ["queued", "running", "done"][index] ?? "",
-            modelId: "parakeet",
+            modelId: "parakeet-ultra-q8" as const,
             status,
             phase: "queued" as const,
             createdAt: 1,

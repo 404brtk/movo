@@ -9,7 +9,7 @@ import { errorMessage, MediaError } from "../media/error.ts";
 import { mediaItems } from "../media/media.schema.ts";
 import { searchModel } from "../models/catalog.ts";
 import type { Models } from "../models/models.ts";
-import { readSearchByMeaning, saveSearchByMeaning } from "../models/speaker-labels.ts";
+import { readSearchByMeaning, saveSearchByMeaning } from "../models/settings.ts";
 import { transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
 import { translations } from "../translations/translations.schema.ts";
 import { createProcessEncoder, type CreateEncoder, type Encoder } from "./encoder.ts";
