@@ -170,7 +170,7 @@ export const pyannoteModel = {
     embedding: huggingFaceFile({
       title: "3D-Speaker CAM++ zh_en advanced",
       license: "Apache 2.0",
-      sourceUrl: "https://github.com/modelscope/3D-Speaker",
+      sourceUrl: "https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced",
       repository: "csukuangfj/speaker-embedding-models",
       revision: "7829dca2f727a909e19d85983779c16db91a8f98",
       filename: "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",

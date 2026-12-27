@@ -69,7 +69,7 @@ const pyannoteModel: ModelStatus = {
       name: "3D-Speaker CAM++ zh_en advanced",
       bytes: 28281165,
       license: "Apache 2.0",
-      sourceUrl: "https://github.com/modelscope/3D-Speaker",
+      sourceUrl: "https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced",
     },
   ],
   maxSpeakers: 32,
@@ -129,7 +129,10 @@ test("opens the real model catalog without starting installation", async ({ page
   );
   await expect(
     speakers.getByRole("link", { name: "3D-Speaker CAM++ zh_en advanced" }),
-  ).toHaveAttribute("href", "https://github.com/modelscope/3D-Speaker");
+  ).toHaveAttribute(
+    "href",
+    "https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced",
+  );
   expect(writes).toEqual([]);
 });
 
