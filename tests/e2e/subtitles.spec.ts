@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import type { Transcript, TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
+import { catalogWithInstalled } from "../helpers/installed-models.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 async function openRecording(
@@ -49,6 +50,8 @@ async function openRecording(
     job.value = { ...job.value, status: "running", phase: "transcribing", device: null };
     return route.fulfill({ status: 202, json: job.value });
   });
+  const catalog = await catalogWithInstalled(page, "/api/models", "parakeet-ultra-q8");
+  await page.route("**/api/models", (route) => route.fulfill({ json: catalog }));
   await page.goto(`/media/${media.id}`);
   return job;
 }

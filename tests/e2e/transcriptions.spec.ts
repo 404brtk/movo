@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { Schema } from "effect";
 import type { Route } from "@playwright/test";
-import { ModelCatalog } from "../../src/shared/contracts/models.ts";
+import type { ModelCatalog } from "../../src/shared/contracts/models.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
+import { catalogWithInstalled } from "../helpers/installed-models.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 test("transcribes explicitly, keeps working across navigation and seeks from saved passages", async ({
@@ -412,20 +412,13 @@ test("transcribes a completed recording again while keeping the previous transcr
       },
     });
   });
-  const real = await page.request.get("/api/models");
-  const models = Schema.decodeUnknownSync(ModelCatalog)(await real.json());
-  await page.route("**/api/models", (route) =>
-    route.fulfill({
-      json: {
-        ...models,
-        models: models.models.map((model) =>
-          ["parakeet-ultra-q8", "cohere-transcribe-2-nano-q8"].includes(model.id)
-            ? { ...model, state: "ready" }
-            : model,
-        ),
-      },
-    }),
+  const models = await catalogWithInstalled(
+    page,
+    "/api/models",
+    "parakeet-ultra-q8",
+    "cohere-transcribe-2-nano-q8",
   );
+  await page.route("**/api/models", (route) => route.fulfill({ json: models }));
   await page.goto(`/media/${media.id}`);
   const panel = page.getByRole("region", { name: "Transcription", exact: true });
   const previousText = panel.getByText("The previous transcript.", { exact: true });
@@ -584,8 +577,11 @@ test("offers transcribing again after a cancelled, rejected or failed repeat att
   const modelsReleased = new Promise<void>((resolve) => {
     releaseModels = resolve;
   });
+  const installed = await catalogWithInstalled(page, "/api/models", "parakeet-ultra-q8");
+  let catalog: ModelCatalog | undefined;
   await page.route("**/api/models", async (route) => {
     await modelsReleased;
+    if (catalog) return route.fulfill({ json: catalog });
     return route.fulfill({ status: 503, json: { error: "Model status is unavailable." } });
   });
   await page.goto(`/media/${media.id}`);
@@ -599,15 +595,28 @@ test("offers transcribing again after a cancelled, rejected or failed repeat att
   await expect(
     page.getByRole("menuitem", { name: "Checking models…", exact: true }),
   ).toBeDisabled();
+  await expect(confirmTranscribe).toBeDisabled();
   releaseModels?.();
   await expect(
     page.getByRole("menuitem", { name: "Could not check models", exact: true }),
   ).toBeDisabled({ timeout: 15_000 });
+  await expect(confirmTranscribe).toBeDisabled();
+  catalog = { ...installed, transcriptionModelId: "cohere-transcribe-2-q8" };
+  await page.reload();
+  await more.click();
+  await transcribeAgain.click();
+  await expect(
+    page.getByRole("menuitemradio", { name: /^Cohere Transcribe 2 ?Not/u }),
+  ).toBeChecked();
+  await expect(confirmTranscribe).toBeDisabled();
+  await page.getByRole("menuitemradio", { name: "Parakeet Ultra", exact: true }).click();
   await confirmTranscribe.click();
   await expect(panel.getByRole("alert")).toHaveText(
     "Close apps using the recording and try again.",
   );
   await expect(page.getByRole("menu")).toHaveCount(0);
+  catalog = installed;
+  await page.reload();
   await more.click();
   await transcribeAgain.click();
   await confirmTranscribe.click();

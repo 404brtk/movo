@@ -62,6 +62,12 @@ export function TranscribeAgainItems({
   };
   const modelsFor = (role: ModelStatus["role"]) =>
     models.data?.models.filter((model) => model.role === role) ?? [];
+  const isReady = (id: ModelStatus["id"] | null | undefined) =>
+    models.data?.models.some((model) => model.id === id && model.state === "ready") ?? false;
+  const canTranscribe =
+    choice !== undefined &&
+    isReady(choice.modelId) &&
+    (choice.speakerModelId === null || isReady(choice.speakerModelId));
   return (
     <>
       {choice ? (
@@ -110,7 +116,7 @@ export function TranscribeAgainItems({
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => onTranscribe(choice ?? {})}>
+      <DropdownMenuItem disabled={!canTranscribe} onClick={() => onTranscribe(choice ?? {})}>
         <MenuIcon icon={SpeechToTextIcon} />
         {confirms ? `${t("transcribe")}…` : t("transcribe")}
       </DropdownMenuItem>

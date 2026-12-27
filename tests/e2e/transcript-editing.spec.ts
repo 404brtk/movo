@@ -12,6 +12,7 @@ import { createModels } from "../../src/server/models/models.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
 import type { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { serveBrowserApp } from "../helpers/browser-server.ts";
+import { catalogWithInstalled } from "../helpers/installed-models.ts";
 import { timedWords } from "../helpers/timed-words.ts";
 
 const test = base.extend<{
@@ -308,7 +309,14 @@ test("reports a rejected replacement after leaving the recording", async ({ page
 
 test("asks before transcribing again replaces edits and then starts a new history", async ({
   page,
+  recording,
 }) => {
+  const catalog = await catalogWithInstalled(
+    page,
+    `${recording.origin}/api/models`,
+    "parakeet-ultra-q8",
+  );
+  await page.route("**/api/models", (route) => route.fulfill({ json: catalog }));
   const panel = transcription(page);
   await panel.getByRole("button", { name: "Edit passage at 0:00" }).click();
   await page.getByRole("textbox", { name: "Passage text" }).fill("Edited first passage.");
