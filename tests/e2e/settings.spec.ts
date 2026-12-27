@@ -273,7 +273,7 @@ test("replaces a chosen transcription model that is no longer installed", async 
   await expect(missing).toBeChecked();
   await expect(missing).toBeDisabled();
   await expect(missingNote).toBeVisible();
-  await models.getByText("Cohere Transcribe 2 Nano", { exact: true }).click();
+  await models.getByRole("radio", { name: "Cohere Transcribe 2 Nano", exact: true }).click();
   await expect.poll(() => current.transcriptionModelId).toBe("cohere-transcribe-2-nano-q8");
   await page.reload();
   await expect(
