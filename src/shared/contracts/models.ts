@@ -58,7 +58,6 @@ export const ModelStatus = Schema.Struct({
   id: ModelId,
   role: ModelRole,
   name: Schema.String,
-  description: Schema.String,
   bytes: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
   parts: Schema.Array(
     Schema.Struct({

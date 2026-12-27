@@ -22,7 +22,6 @@ export interface ModelDefinition {
   id: ModelId;
   role: ModelRole;
   name: string;
-  description: string;
   sourceUrl: string;
   license: string;
   languages: string[];
@@ -63,7 +62,6 @@ export const parakeetModel = {
   id: "parakeet-ultra-q8",
   role: "transcription",
   name: "Parakeet Ultra",
-  description: "Fast, 25 European languages",
   sourceUrl: huggingFaceTree(parakeetFile),
   files: { transcription: parakeetFile },
   license: "CC BY 4.0",
@@ -112,7 +110,6 @@ const cohereModel = {
   id: "cohere-transcribe-2-q8",
   role: "transcription",
   name: "Cohere Transcribe 2",
-  description: "Most accurate, slower, 12 languages",
   sourceUrl: huggingFaceTree(cohereFile),
   files: { transcription: cohereFile },
   license: "Apache 2.0",
@@ -133,7 +130,6 @@ const cohereNanoModel = {
   id: "cohere-transcribe-2-nano-q8",
   role: "transcription",
   name: "Cohere Transcribe 2 Nano",
-  description: "Smallest, 12 languages",
   sourceUrl: huggingFaceTree(cohereNanoFile),
   files: { transcription: cohereNanoFile },
   license: "Apache 2.0",
@@ -154,7 +150,6 @@ const nemotronModel = {
   id: "nemotron-3-diarization-q8",
   role: "speakers",
   name: "Nemotron",
-  description: "GPU or CPU",
   sourceUrl: huggingFaceTree(nemotronFile),
   files: { diarization: nemotronFile },
   license: "OpenMDW 1.1",
@@ -166,7 +161,6 @@ export const pyannoteModel = {
   id: "pyannote-campplus",
   role: "speakers",
   name: "Pyannote",
-  description: "CPU only",
   sourceUrl: "https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html",
   files: {
     segmentation: huggingFaceFile({
@@ -202,7 +196,6 @@ export const searchModel = {
   id: "embeddinggemma-300m-q4",
   role: "search",
   name: "EmbeddingGemma",
-  description: "Finds the same idea in other words or languages",
   sourceUrl:
     "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/tree/5090578d9565bb06545b4552f76e6bc2c93e4a66",
   files: {

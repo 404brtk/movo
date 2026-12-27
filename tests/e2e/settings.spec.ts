@@ -10,7 +10,6 @@ const initial: ModelStatus = {
   id: "parakeet-ultra-q8",
   role: "transcription",
   name: "Parakeet Ultra",
-  description: "Local transcription for European languages.",
   bytes: 740363168,
   parts: [{ name: "Parakeet Ultra Q8_0", bytes: 740363168 }],
   sourceUrl: "https://huggingface.co/handy-computer/parakeet-ultra-gguf",
@@ -37,7 +36,6 @@ const nemotron: ModelStatus = {
   ...speakerModel,
   id: "nemotron-3-diarization-q8",
   name: "Nemotron",
-  description: "GPU or CPU",
   bytes: 108664384,
   parts: [{ name: "Nemotron 3 Diarization Q8_0", bytes: 108664384 }],
   sourceUrl: "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf",
@@ -49,7 +47,6 @@ const pyannoteModel: ModelStatus = {
   ...speakerModel,
   id: "pyannote-campplus",
   name: "Pyannote",
-  description: "CPU only",
   bytes: 34274078,
   parts: [
     { name: "Pyannote segmentation 3.0", bytes: 5992913 },
@@ -374,7 +371,6 @@ const searchModel: ModelStatus = {
   id: "embeddinggemma-300m-q4",
   role: "search",
   name: "EmbeddingGemma",
-  description: "Finds the same idea in other words or languages",
   bytes: 218725224,
   parts: [
     { name: "EmbeddingGemma 300M Q4", bytes: 519322 },
