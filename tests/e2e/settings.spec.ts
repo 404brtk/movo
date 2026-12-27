@@ -27,7 +27,7 @@ const catalog = (...models: ModelStatus[]): ModelCatalog => ({
 });
 const speakerModel = {
   role: "speakers",
-  languages: ["en"],
+  languages: [],
   state: "missing",
   message: null,
   installation: { phase: "idle", downloadedBytes: 0, error: null },
@@ -110,7 +110,6 @@ test("opens the real model catalog without starting installation", async ({ page
   await expect(speakers.getByRole("listitem").filter({ hasText: "CAM++" })).toHaveText(
     "3D-Speaker CAM++ zh_en advanced · 27 MiB",
   );
-  await expect(speakers.getByText("English", { exact: true })).toBeVisible();
   expect(writes).toEqual([]);
 });
 

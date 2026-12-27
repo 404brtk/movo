@@ -46,7 +46,7 @@ Both Cohere models also recognize Chinese and Japanese, but Movo leaves these ou
 
 The distance threshold for grouping voices, 0.8, was chosen on 19 public recordings, three hours in total: three AMI meetings and 16 VoxConverse clips. The mean diarization error was 15.6% at 0.65, 13.8% at 0.7, 14.0% at 0.75, 12.9% at 0.8 and 16.4% at 0.9. Lower thresholds split one person into several speakers and higher ones merge different people.
 
-Speakers in languages other than English may be separated less reliably by either model. The pinned `sherpa-onnx-node` package runs both Pyannote files on the processor; its prebuilt packages do not include a GPU runtime; see the [sherpa-onnx speaker diarization documentation](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/index.html).
+The pinned `sherpa-onnx-node` package runs both Pyannote files on the processor; its prebuilt packages do not include a GPU runtime; see the [sherpa-onnx speaker diarization documentation](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/index.html).
 
 Earlier versions used Sortformer for up to four speakers and WeSpeaker inside Pyannote. An upgrade moves a choice of Sortformer to Nemotron and of the earlier Pyannote to the current one, which then has to be downloaded once. Saved transcripts keep the name of the model that labeled them. Movo leaves the earlier files in the shared cache, where other programs may use them; remove them with your cache-management tool.
 

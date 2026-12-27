@@ -153,7 +153,7 @@ const nemotronModel = {
   sourceUrl: huggingFaceTree(nemotronFile),
   files: { diarization: nemotronFile },
   license: "OpenMDW 1.1",
-  languages: ["en"],
+  languages: [],
   maxSpeakers: 8,
 } satisfies SpeakerModelDefinition;
 
@@ -181,7 +181,7 @@ export const pyannoteModel = {
     }),
   },
   license: "MIT and Apache 2.0",
-  languages: ["en"],
+  languages: [],
   maxSpeakers,
 } satisfies SpeakerModelDefinition;
 
