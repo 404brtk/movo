@@ -16,7 +16,10 @@ import {
   type TranscriptionRequest,
   type Transcriptions,
 } from "../../../../src/server/transcriptions/jobs.ts";
-import { saveSpeakerModelId } from "../../../../src/server/models/speaker-labels.ts";
+import {
+  saveSpeakerModelId,
+  saveTranscriptionModelId,
+} from "../../../../src/server/models/settings.ts";
 import { blockCleanup } from "../../../helpers/block-cleanup.ts";
 import { eq } from "drizzle-orm";
 import {
@@ -201,7 +204,7 @@ it("keeps the speaker labels chosen when a job was queued, takes the current or 
       };
       let silent = false;
       const jobs = createTranscriptions(database, { dataDirectory: directory }, tools, {
-        check: (speakerModelId) =>
+        check: ({ speakerModelId }) =>
           Effect.sync(() => {
             checked.push(speakerModelId);
           }),
@@ -212,37 +215,39 @@ it("keeps the speaker labels chosen when a job was queued, takes the current or 
             return speakerModelId === null ? transcript : labeled;
           }),
       });
-      saveSpeakerModelId(database, "sortformer-4spk-q8");
-      expect(yield* jobs.enqueue(media.id)).toMatchObject({ speakerModelId: "sortformer-4spk-q8" });
-      saveSpeakerModelId(database, "pyannote-wespeaker");
+      saveSpeakerModelId(database, "nemotron-3-diarization-q8");
+      expect(yield* jobs.enqueue(media.id)).toMatchObject({
+        speakerModelId: "nemotron-3-diarization-q8",
+      });
+      saveSpeakerModelId(database, "pyannote-campplus");
       const worker = yield* jobs.start();
       yield* waitFor(jobs, media.id, "completed");
-      expect(requested).toEqual(["sortformer-4spk-q8"]);
+      expect(requested).toEqual(["nemotron-3-diarization-q8"]);
       expect(yield* jobs.get(media.id)).toMatchObject({
-        resultSpeakerModelId: "sortformer-4spk-q8",
+        resultSpeakerModelId: "nemotron-3-diarization-q8",
       });
       saveSpeakerModelId(database, null);
       expect(yield* jobs.retry(media.id)).toMatchObject({
         speakerModelId: null,
-        resultSpeakerModelId: "sortformer-4spk-q8",
+        resultSpeakerModelId: "nemotron-3-diarization-q8",
       });
       yield* waitFor(jobs, media.id, "completed");
       expect(yield* jobs.get(media.id)).toMatchObject({ resultSpeakerModelId: null });
-      expect(requested).toEqual(["sortformer-4spk-q8", null]);
-      expect(yield* jobs.retry(media.id, "pyannote-wespeaker")).toMatchObject({
-        speakerModelId: "pyannote-wespeaker",
+      expect(requested).toEqual(["nemotron-3-diarization-q8", null]);
+      expect(yield* jobs.retry(media.id, { speakerModelId: "pyannote-campplus" })).toMatchObject({
+        speakerModelId: "pyannote-campplus",
       });
       yield* waitFor(jobs, media.id, "completed");
-      expect(requested).toEqual(["sortformer-4spk-q8", null, "pyannote-wespeaker"]);
+      expect(requested).toEqual(["nemotron-3-diarization-q8", null, "pyannote-campplus"]);
       expect(yield* jobs.get(media.id)).toMatchObject({
-        resultSpeakerModelId: "pyannote-wespeaker",
+        resultSpeakerModelId: "pyannote-campplus",
       });
-      expect(checked).toEqual(["sortformer-4spk-q8", null, "pyannote-wespeaker"]);
+      expect(checked).toEqual(["nemotron-3-diarization-q8", null, "pyannote-campplus"]);
       silent = true;
-      yield* jobs.retry(media.id, "pyannote-wespeaker");
+      yield* jobs.retry(media.id, { speakerModelId: "pyannote-campplus" });
       yield* waitFor(jobs, media.id, "completed");
       expect(yield* jobs.get(media.id)).toMatchObject({
-        speakerModelId: "pyannote-wespeaker",
+        speakerModelId: "pyannote-campplus",
         resultSpeakerModelId: null,
       });
       yield* Fiber.interrupt(worker);
@@ -250,7 +255,7 @@ it("keeps the speaker labels chosen when a job was queued, takes the current or 
   );
 });
 
-it("keeps the devices that produced the saved transcript through a failed attempt on other hardware", async ({
+it("keeps the models and devices that produced the saved transcript through a failed attempt with others", async ({
   signal,
 }) => {
   await withRecording(signal, (database, directory, tools, _library, media) =>
@@ -273,26 +278,34 @@ it("keeps the devices that produced the saved transcript through a failed attemp
             return speakerModelId === null ? transcript : labeled;
           }),
       });
-      saveSpeakerModelId(database, "sortformer-4spk-q8");
+      saveTranscriptionModelId(database, "cohere-transcribe-2-nano-q8");
+      saveSpeakerModelId(database, "nemotron-3-diarization-q8");
       yield* jobs.enqueue(media.id);
       const worker = yield* jobs.start();
       yield* waitFor(jobs, media.id, "completed");
       const saved = {
-        resultSpeakerModelId: "sortformer-4spk-q8",
+        resultModelId: "cohere-transcribe-2-nano-q8",
+        resultSpeakerModelId: "nemotron-3-diarization-q8",
         resultDevice: speakerDevice,
         resultSpeakerDevice: speakerDevice,
       };
       expect(yield* jobs.get(media.id)).toMatchObject(saved);
-      yield* jobs.retry(media.id, "pyannote-wespeaker");
+      yield* jobs.retry(media.id, {
+        modelId: "cohere-transcribe-2-q8",
+        speakerModelId: "pyannote-campplus",
+      });
       yield* waitFor(jobs, media.id, "failed");
       expect(yield* jobs.get(media.id)).toMatchObject({
         ...saved,
+        modelId: "cohere-transcribe-2-q8",
         device,
         speakerDevice: device,
       });
-      yield* jobs.retry(media.id, null);
+      saveTranscriptionModelId(database, "parakeet-ultra-q8");
+      yield* jobs.retry(media.id, { speakerModelId: null });
       yield* waitFor(jobs, media.id, "completed");
       expect(yield* jobs.get(media.id)).toMatchObject({
+        resultModelId: "parakeet-ultra-q8",
         resultSpeakerModelId: null,
         resultDevice: device,
         resultSpeakerDevice: null,
@@ -949,13 +962,13 @@ it("keeps who made the recording through every change and credits no speaker mod
             };
           }),
       });
-      saveSpeakerModelId(database, "sortformer-4spk-q8");
+      saveSpeakerModelId(database, "nemotron-3-diarization-q8");
       yield* jobs.enqueue(media.id);
       const worker = yield* jobs.start();
       yield* waitFor(jobs, media.id, "completed");
       const saved = yield* jobs.get(media.id);
       expect(saved).toMatchObject({
-        speakerModelId: "sortformer-4spk-q8",
+        speakerModelId: "nemotron-3-diarization-q8",
         resultSpeakerModelId: null,
         resultSpeakerDevice: null,
       });

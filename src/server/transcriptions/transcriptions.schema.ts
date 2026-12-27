@@ -1,5 +1,9 @@
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { SpeakerModelId } from "../../shared/contracts/models.ts";
+import {
+  ResultSpeakerModelId,
+  SpeakerModelId,
+  TranscriptionModelId,
+} from "../../shared/contracts/models.ts";
 import {
   transcriptChangeKinds,
   transcriptChangeSources,
@@ -18,9 +22,10 @@ export const transcriptionJobs = sqliteTable(
     mediaId: text("media_id")
       .primaryKey()
       .references(() => mediaItems.id),
-    modelId: text("model_id").notNull(),
+    modelId: text("model_id", { enum: TranscriptionModelId.literals }).notNull(),
+    resultModelId: text("result_model_id", { enum: TranscriptionModelId.literals }),
     speakerModelId: text("speaker_model_id", { enum: SpeakerModelId.literals }),
-    resultSpeakerModelId: text("result_speaker_model_id", { enum: SpeakerModelId.literals }),
+    resultSpeakerModelId: text("result_speaker_model_id", { enum: ResultSpeakerModelId.literals }),
     status: text("status", { enum: transcriptionStates }).notNull(),
     phase: text("phase", { enum: transcriptionPhases }).notNull(),
     phaseProgress: integer("phase_progress"),

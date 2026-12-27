@@ -27,7 +27,11 @@ import {
   maxDownloadRequestBytes,
 } from "../../shared/contracts/downloads.ts";
 import { LibraryQuery, maxSearchLength } from "../../shared/contracts/library.ts";
-import { CorrectionSetting, SpeakerLabels } from "../../shared/contracts/models.ts";
+import {
+  CorrectionSetting,
+  SpeakerLabels,
+  TranscriptionModelChoice,
+} from "../../shared/contracts/models.ts";
 import { SearchByMeaningChoice } from "../../shared/contracts/search-by-meaning.ts";
 import { createSemanticSearch, type SemanticSearch } from "../semantic/semantic-search.ts";
 import {
@@ -186,6 +190,9 @@ const settingLimit = bodyLimit({
   onError: (context) => context.json({ error: "Settings requests must be 4 KiB or smaller." }, 413),
 });
 
+const transcriptionModelMessage = "Choose a transcription model from Settings.";
+const transcriptionRetryMessage =
+  "Choose a transcription model and a speaker model from Settings, or turn speaker labels off.";
 const speakerLabelsMessage = "Choose a speaker model from Settings, or turn speaker labels off.";
 
 const transcriptChangeLimit = bodyLimit({
@@ -383,6 +390,14 @@ export function createApp(
         "Choose whether to search by meaning.",
       );
       return context.json(await runMedia(searchByMeaning.choose(enabled)));
+    })
+    .put("/models/transcription", settingLimit, async (context) => {
+      const { transcriptionModelId } = await readJson(
+        context.req.json(),
+        TranscriptionModelChoice,
+        transcriptionModelMessage,
+      );
+      return context.json(await runMedia(models.chooseTranscription(transcriptionModelId)));
     })
     .put("/models/speaker-labels", settingLimit, async (context) => {
       const { speakerModelId } = await readJson(
@@ -938,13 +953,13 @@ export function createApp(
       context.json(await runMedia(transcriptions.cancel(context.req.param("id")))),
     )
     .post("/media/:id/transcription/retry", settingLimit, async (context) => {
-      const { speakerModelId } = await readJson(
+      const choice = await readJson(
         context.req.text().then((body): unknown => (body ? JSON.parse(body) : {})),
         TranscriptionRetry,
-        speakerLabelsMessage,
+        transcriptionRetryMessage,
       );
       return context.json(
-        await runMedia(transcriptions.retry(context.req.param("id"), speakerModelId)),
+        await runMedia(transcriptions.retry(context.req.param("id"), choice)),
         202,
       );
     })

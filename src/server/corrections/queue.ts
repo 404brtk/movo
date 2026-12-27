@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { askSettings } from "../ask/ask.schema.ts";
 import type { AppDatabase } from "../db/database.ts";
-import { readCorrectWithAi } from "../models/speaker-labels.ts";
+import { readCorrectWithAi } from "../models/settings.ts";
 import { transcriptionJobs } from "../transcriptions/transcriptions.schema.ts";
 import { correctionPassages, transcriptCorrections } from "./corrections.schema.ts";
 

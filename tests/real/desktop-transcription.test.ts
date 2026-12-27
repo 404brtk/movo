@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { Schema } from "effect";
 import { expect, it } from "vitest";
 import { huggingFaceCacheDirectory, modelCachePath } from "../../src/server/models/cache.ts";
-import { transcriptionModel } from "../../src/server/models/catalog.ts";
+import { parakeetModel } from "../../src/server/models/catalog.ts";
 import { MediaItem } from "../../src/shared/contracts/media.ts";
 import { TranscriptionJob } from "../../src/shared/contracts/transcriptions.ts";
 import { backend, backendDirectory, freePort } from "../helpers/backend.ts";
@@ -22,7 +22,7 @@ it("interrupts a live transcription when the desktop pipe closes and can retry a
     await current.ready;
     return current;
   };
-  const file = transcriptionModel.files.transcription;
+  const file = parakeetModel.files.transcription;
   const cached = modelCachePath(join(directory, "hf-cache"), file);
   await mkdir(dirname(cached), { recursive: true });
   await copyFile(modelCachePath(huggingFaceCacheDirectory(), file), cached);

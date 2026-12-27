@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 import { createMediaLibrary } from "../../src/server/media/library.ts";
 import { createMediaTools } from "../../src/server/media-tools/tools.ts";
 import { createModels } from "../../src/server/models/models.ts";
-import { transcriptionModel } from "../../src/server/models/catalog.ts";
+import { parakeetModel } from "../../src/server/models/catalog.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
 import { createTranscriptionEngine } from "../../src/server/transcriptions/engine.ts";
 import { runCommand } from "../../src/server/process/command.ts";
@@ -28,7 +28,7 @@ it.for([1, 7])(
     const models = createModels({ database });
     try {
       const { transcription: modelPath } = await Effect.runPromise(
-        models.resolve(transcriptionModel.id),
+        models.resolve(parakeetModel.id),
       );
       if (!modelPath) throw new Error("The transcription model has no file.");
       const before = await stat(modelPath);

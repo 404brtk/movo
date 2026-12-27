@@ -96,12 +96,12 @@ it("runs transcription beyond the initiating request and exposes status, cancel 
               expect(rejected.status).toBe(body.length > 4096 ? 413 : 400);
             }
             const chosen = await retryWith(
-              JSON.stringify({ speakerModelId: "sortformer-4spk-q8" }),
+              JSON.stringify({ speakerModelId: "nemotron-3-diarization-q8" }),
             );
             expect(chosen.status).toBe(202);
             expect(Schema.decodeUnknownSync(TranscriptionJob)(await chosen.json())).toMatchObject({
               status: "queued",
-              speakerModelId: "sortformer-4spk-q8",
+              speakerModelId: "nemotron-3-diarization-q8",
             });
           });
           yield* Fiber.interrupt(worker);

@@ -27,7 +27,7 @@ import { createApp } from "../../../../src/server/http/app.ts";
 import { huggingFaceCacheDirectory, modelCachePath } from "../../../../src/server/models/cache.ts";
 import {
   pyannoteModel,
-  transcriptionModel,
+  parakeetModel,
   type ModelDefinition,
   type ModelFile,
 } from "../../../../src/server/models/catalog.ts";
@@ -42,22 +42,18 @@ const execute = promisify(execFile);
 it("resolves only verified cached weights without starting a download", async () => {
   await withModels(async ({ create, path, requests }) => {
     const models = create();
-    await expect(Effect.runPromise(models.resolve(transcriptionModel.id))).rejects.toThrow(
-      /Download/u,
-    );
+    await expect(Effect.runPromise(models.resolve(parakeetModel.id))).rejects.toThrow(/Download/u);
     expect(requests()).toBe(0);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, weights);
-    expect(await Effect.runPromise(models.resolve(transcriptionModel.id))).toEqual({
+    expect(await Effect.runPromise(models.resolve(parakeetModel.id))).toEqual({
       transcription: path,
     });
     await writeFile(path, Buffer.alloc(weights.length, 1));
-    await expect(Effect.runPromise(models.resolve(transcriptionModel.id))).rejects.toThrow(
-      /integrity/u,
-    );
+    await expect(Effect.runPromise(models.resolve(parakeetModel.id))).rejects.toThrow(/integrity/u);
     expect(requests()).toBe(0);
     await Effect.runPromise(models.close());
-    await expect(Effect.runPromise(models.resolve(transcriptionModel.id))).rejects.toThrow(
+    await expect(Effect.runPromise(models.resolve(parakeetModel.id))).rejects.toThrow(
       /shutting down/u,
     );
   });
@@ -109,7 +105,7 @@ it("keeps the optional speaker models separate and treats them as absent until e
       })),
     ).toEqual([
       {
-        id: transcriptionModel.id,
+        id: parakeetModel.id,
         role: "transcription",
         state: "missing",
         bytes: file.bytes,
@@ -132,7 +128,7 @@ it("keeps the optional speaker models separate and treats them as absent until e
     await mkdir(dirname(speakers.embeddingPath), { recursive: true });
     await writeFile(speakers.embeddingPath, Buffer.alloc(speakers.embedding.length, 1));
     await expect(Effect.runPromise(models.resolve(pyannoteModel.id))).rejects.toThrow(
-      /wespeaker_en_voxceleb_resnet34_LM\.onnx.*integrity/u,
+      /campplus_sv_zh_en.*\.onnx.*integrity/u,
     );
     await writeFile(speakers.embeddingPath, speakers.embedding);
     const repairedAt = new Date(Date.now() + 60000);
@@ -141,7 +137,7 @@ it("keeps the optional speaker models separate and treats them as absent until e
       segmentation: speakers.segmentationPath,
       embedding: speakers.embeddingPath,
     });
-    await expect(Effect.runPromise(models.resolve(transcriptionModel.id))).rejects.toThrow(
+    await expect(Effect.runPromise(models.resolve(parakeetModel.id))).rejects.toThrow(
       /Download Parakeet Ultra/u,
     );
     await expect(Effect.runPromise(models.resolve("unknown"))).rejects.toThrow(/Model not found/u);
@@ -176,6 +172,28 @@ it("uses only a verified speaker model for speaker labels and keeps the choice",
     expect(await choose(null)).toEqual({ speakerModelId: null });
     expect((await Effect.runPromise(reopened.list())).speakerModelId).toBeNull();
     expect(requests()).toBe(0);
+  });
+});
+
+it("transcribes with the default model until another verified one is chosen or downloaded", async () => {
+  await withModels(async ({ path, create, definition }) => {
+    const otherId = "cohere-transcribe-2-nano-q8";
+    const other = { ...definition, id: otherId, name: "Other model" } as const;
+    const models = create(definition, other);
+    const chosen = async () => (await Effect.runPromise(models.list())).transcriptionModelId;
+    expect(await chosen()).toBe(parakeetModel.id);
+    await expect(Effect.runPromise(models.chooseTranscription(otherId))).rejects.toMatchObject({
+      reason: "invalid",
+      message: "Download Other model before using it for transcription.",
+    });
+    expect(await chosen()).toBe(parakeetModel.id);
+    await Effect.runPromise(models.install(otherId));
+    await expect.poll(chosen, { timeout: 10000 }).toBe(otherId);
+    expect(await readFile(path)).toEqual(weights);
+    await Effect.runPromise(models.chooseTranscription(parakeetModel.id));
+    expect((await Effect.runPromise(create(definition).list())).transcriptionModelId).toBe(
+      parakeetModel.id,
+    );
   });
 });
 
@@ -399,13 +417,13 @@ async function withModels(
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Model fixture has no port.");
   const file: ModelFile = {
-    ...transcriptionModel.files.transcription,
+    ...parakeetModel.files.transcription,
     url: `http://127.0.0.1:${address.port}/weights`,
     bytes: weights.length,
     sha256: digest(weights),
   };
   const withFile = (changes: Partial<ModelFile>): ModelDefinition => ({
-    ...transcriptionModel,
+    ...parakeetModel,
     files: { transcription: { ...file, ...changes } },
   });
   const definition = withFile({});
@@ -485,7 +503,7 @@ describe("shared transcription model cache", () => {
       const original = await stat(path);
       const models = create();
       expect((await status(models)).state).toBe("ready");
-      await Effect.runPromise(models.install(transcriptionModel.id));
+      await Effect.runPromise(models.install(parakeetModel.id));
       expect((await status(create())).state).toBe("ready");
       expect(requests()).toBe(0);
       expect(await readdir(dirname(path))).toEqual([file.filename]);
@@ -493,14 +511,14 @@ describe("shared transcription model cache", () => {
       await writeFile(path, Buffer.alloc(weights.length, 42));
       await utimes(path, original.atime, original.mtime);
       expect((await status(models)).state).toBe("broken");
-      await expect(Effect.runPromise(models.install(transcriptionModel.id))).rejects.toThrow(
+      await expect(Effect.runPromise(models.install(parakeetModel.id))).rejects.toThrow(
         "will not overwrite",
       );
       expect(requests()).toBe(0);
       expect(await readFile(path)).toEqual(Buffer.alloc(weights.length, 42));
       await rm(path);
       expect((await status(models)).state).toBe("missing");
-      await Effect.runPromise(models.install(transcriptionModel.id));
+      await Effect.runPromise(models.install(parakeetModel.id));
       expect((await finished(models)).state).toBe("ready");
       expect(requests()).toBe(1);
     });
@@ -799,7 +817,7 @@ describe("shared transcription model cache", () => {
               const catalog = Schema.decodeUnknownSync(ModelCatalog)(await response.json());
               expect(catalog.speakerModelId).toBeNull();
               expect(catalog.models.map(({ id }) => id)).toEqual([
-                transcriptionModel.id,
+                parakeetModel.id,
                 pyannoteModel.id,
               ]);
               const chooseSpeakers = (body: string) =>
@@ -819,7 +837,7 @@ describe("shared transcription model cache", () => {
                 error: "Download Pyannote before using it for speaker labels.",
               });
               for (const body of [
-                JSON.stringify({ speakerModelId: transcriptionModel.id }),
+                JSON.stringify({ speakerModelId: parakeetModel.id }),
                 JSON.stringify({}),
                 "{",
               ]) {
@@ -832,6 +850,22 @@ describe("shared transcription model cache", () => {
               expect(
                 (await chooseSpeakers(JSON.stringify({ speakerModelId: "x".repeat(5000) }))).status,
               ).toBe(413);
+              const chooseTranscription = (transcriptionModelId: string) =>
+                app.request("http://localhost/api/models/transcription", {
+                  method: "PUT",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ transcriptionModelId }),
+                });
+              const undownloaded = await chooseTranscription(parakeetModel.id);
+              expect(undownloaded.status).toBe(400);
+              expect(await undownloaded.json()).toEqual({
+                error: "Download Parakeet Ultra before using it for transcription.",
+              });
+              const unsuitable = await chooseTranscription(pyannoteModel.id);
+              expect(unsuitable.status).toBe(400);
+              expect(await unsuitable.json()).toEqual({
+                error: "Choose a transcription model from Settings.",
+              });
               const base = `http://localhost/api/models/${definition.id}`;
               expect(
                 (
@@ -885,7 +919,7 @@ describe("shared transcription model cache", () => {
         response.end("unavailable");
       });
       const models = create();
-      await Effect.runPromise(models.install(transcriptionModel.id));
+      await Effect.runPromise(models.install(parakeetModel.id));
       const failed = await finished(models);
       expect(failed.installation.phase).toBe("failed");
       expect(failed.installation.error).toContain("HTTP 503");
@@ -899,7 +933,7 @@ describe("shared transcription model cache", () => {
 
     await withModels(async ({ create, path }) => {
       const models = create();
-      await Effect.runPromise(models.install(transcriptionModel.id));
+      await Effect.runPromise(models.install(parakeetModel.id));
       expect((await finished(models)).installation.phase).toBe("complete");
 
       await rm(path);

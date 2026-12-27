@@ -5,9 +5,9 @@ import { modelDevice, processorDevice } from "./device.ts";
 import { SpeakerTurns } from "./speakers.ts";
 
 export const SpeakerDiarizer = Schema.Union([
-  Schema.Struct({ model: Schema.Literal("sortformer-4spk-q8"), diarization: Schema.String }),
+  Schema.Struct({ model: Schema.Literal("nemotron-3-diarization-q8"), diarization: Schema.String }),
   Schema.Struct({
-    model: Schema.Literal("pyannote-wespeaker"),
+    model: Schema.Literal("pyannote-campplus"),
     segmentation: Schema.String,
     embedding: Schema.String,
   }),
@@ -17,7 +17,7 @@ export type SpeakerDiarizer = typeof SpeakerDiarizer.Type;
 const PyannoteSegments = Schema.Array(
   Schema.Struct({ start: Schema.Number, end: Schema.Number, speaker: Schema.Number }),
 );
-const SortformerSegments = Schema.Array(
+const NemotronSegments = Schema.Array(
   Schema.Struct({ t0Ms: Schema.Number, t1Ms: Schema.Number, speakerId: Schema.Number }),
 );
 const detectSpeakerCount = -1;
@@ -26,7 +26,7 @@ export interface DiarizationReport {
   device: (device: TranscriptionDevice) => void;
   progress: (fraction: number) => void;
 }
-const speakerDistanceThreshold = 0.5;
+const speakerDistanceThreshold = 0.9;
 
 async function diarizeWithPyannote(
   segmentationPath: string,
@@ -65,7 +65,7 @@ async function diarizeWithPyannote(
   }));
 }
 
-async function diarizeWithSortformer(
+async function diarizeWithNemotron(
   modelPath: string,
   samples: Float32Array,
   report: DiarizationReport,
@@ -74,17 +74,13 @@ async function diarizeWithSortformer(
   const model = await TranscribeModel.load(modelPath, { backend: "auto" });
   try {
     report.device(modelDevice(model));
-    if (
-      model.arch !== "sortformer" ||
-      !model.roles.includes("diarize") ||
-      model.diarizeInfo.sampleRate !== 16000
-    )
+    if (!model.roles.includes("diarize") || model.diarizeInfo.sampleRate !== 16000)
       throw new Error("The speaker model does not support speaker turns for 16 kHz audio.");
     const session = model.createDiarizeSession();
     try {
-      const segments = Schema.decodeUnknownSync(SortformerSegments)(
+      const segments = Schema.decodeUnknownSync(NemotronSegments)(
         await session.run(samples, {
-          family: { kind: "sortformer_diarize", preset: "very_high_latency" },
+          family: { kind: "nemotron3_diar_diarize", preset: "very_high_latency" },
         }),
       );
       return segments.map(({ t0Ms, t1Ms, speakerId }) => ({
@@ -112,7 +108,7 @@ export async function diarizeSpeakers(
     pcm.byteLength / Float32Array.BYTES_PER_ELEMENT,
   );
   return Schema.decodeUnknownSync(SpeakerTurns)(
-    diarizer.model === "pyannote-wespeaker"
+    diarizer.model === "pyannote-campplus"
       ? await diarizeWithPyannote(
           diarizer.segmentation,
           diarizer.embedding,
@@ -120,6 +116,6 @@ export async function diarizeSpeakers(
           report,
           speakerLimit,
         )
-      : await diarizeWithSortformer(diarizer.diarization, samples, report),
+      : await diarizeWithNemotron(diarizer.diarization, samples, report),
   );
 }

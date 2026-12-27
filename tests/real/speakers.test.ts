@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Effect, Schema } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { createMediaTools } from "../../src/server/media-tools/tools.ts";
-import { transcriptionModel } from "../../src/server/models/catalog.ts";
+import { parakeetModel } from "../../src/server/models/catalog.ts";
 import { createModels } from "../../src/server/models/models.ts";
 import { runCommand } from "../../src/server/process/command.ts";
 import type { SpeakerModelId } from "../../src/shared/contracts/models.ts";
@@ -25,7 +25,7 @@ async function startWorker(speakerModelId: SpeakerModelId, repetitions: number) 
     await close();
     await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
-  const { transcription } = await Effect.runPromise(models.resolve(transcriptionModel.id));
+  const { transcription } = await Effect.runPromise(models.resolve(parakeetModel.id));
   const speakerFiles = await Effect.runPromise(models.resolve(speakerModelId));
   if (!transcription) throw new Error("The real speaker test needs the transcription model.");
   const pcm = join(directory, "audio.f32");
@@ -76,7 +76,7 @@ async function startWorker(speakerModelId: SpeakerModelId, repetitions: number) 
   return { worker, exited, resultPath, stdout: () => stdout, stderr: () => stderr };
 }
 
-it.for(["sortformer-4spk-q8", "pyannote-wespeaker"] as const)(
+it.for(["nemotron-3-diarization-q8", "pyannote-campplus"] as const)(
   "labels synthetic speech with the pinned %s files",
   async (speakerModelId) => {
     const { exited, resultPath, stderr } = await startWorker(speakerModelId, 1);
@@ -97,7 +97,7 @@ it.for(["sortformer-4spk-q8", "pyannote-wespeaker"] as const)(
 );
 
 it("stops promptly when the worker loses its owner during real Pyannote inference", async () => {
-  const { worker, resultPath, stdout, stderr } = await startWorker("pyannote-wespeaker", 23);
+  const { worker, resultPath, stdout, stderr } = await startWorker("pyannote-campplus", 23);
   await expect
     .poll(() => stdout(), { timeout: 180000, interval: 100 })
     .toContain("MOVO_PHASE:speakers");
