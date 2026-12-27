@@ -9,7 +9,6 @@ import { expect, it } from "vitest";
 import { createMediaLibrary } from "../../src/server/media/library.ts";
 import { createMediaTools } from "../../src/server/media-tools/tools.ts";
 import { createModels } from "../../src/server/models/models.ts";
-import { parakeetModel } from "../../src/server/models/catalog.ts";
 import { createTranscriptions } from "../../src/server/transcriptions/jobs.ts";
 import { createTranscriptionEngine } from "../../src/server/transcriptions/engine.ts";
 import { runCommand } from "../../src/server/process/command.ts";
@@ -20,16 +19,20 @@ import {
 } from "../../src/shared/transcript-passages.ts";
 import { openTestDatabase } from "../helpers/test-database.ts";
 
-it.for([1, 7])(
-  "transcribes real speech repeated %s times and preserves source and shared weights",
-  async (repetitions) => {
+it.for([
+  ["parakeet-ultra-q8", 1],
+  ["parakeet-ultra-q8", 7],
+  ["cohere-transcribe-2-q8", 1],
+  ["cohere-transcribe-2-nano-q8", 7],
+] as const)(
+  "transcribes real speech with %s repeated %s times and preserves source and shared weights",
+  async ([modelId, repetitions]) => {
     const directory = await mkdtemp(join(tmpdir(), "movo-real-transcription-"));
     const { database, close } = await openTestDatabase(directory);
     const models = createModels({ database });
     try {
-      const { transcription: modelPath } = await Effect.runPromise(
-        models.resolve(parakeetModel.id),
-      );
+      await Effect.runPromise(models.chooseTranscription(modelId));
+      const { transcription: modelPath } = await Effect.runPromise(models.resolve(modelId));
       if (!modelPath) throw new Error("The transcription model has no file.");
       const before = await stat(modelPath);
       await Effect.runPromise(
