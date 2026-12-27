@@ -21,8 +21,8 @@ RUN bun run build && node tooling/desktop/prepare.ts --without-node
 
 FROM base AS cuda-libs
 RUN apt-get update && apt-get install -y --no-install-recommends unzip
-ADD --checksum=sha256:4c066a1cdded76a9dd7720f8be8669c0acddb183f46836beff07f876b44a8116 \
-    https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/transcribe-native-0.5.2-linux-x86_64-cuda.tar.gz engine.tar.gz
+ADD --checksum=sha256:aeb41e9c1dc8a05c77240da4a3700a912d8b4c3863e84792f5d6f8ff124b9a31 \
+    https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe-native-0.6.0-linux-x86_64-cuda.tar.gz engine.tar.gz
 ADD --checksum=sha256:25bba2dfb01d48a9b59ca474a1ac43c6ebf7011f1b0b8cc44f54eb6ac48a96c3 \
     https://files.pythonhosted.org/packages/bc/46/a92db19b8309581092a3add7e6fceb4c301a3fd233969856a8cbf042cd3c/nvidia_cuda_runtime_cu12-12.9.79-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl runtime.whl
 ADD --checksum=sha256:d7d51055f161b317c7105ddaae90e71eda059026074ffef93cf7cde2886bfe72 \
