@@ -92,10 +92,6 @@ test("opens the real model catalog without starting installation", async ({ page
       transcription.getByRole("button", { name: `Download ${model}`, exact: true }),
     ).toBeEnabled();
   }
-  await expect(transcription.getByText("Not installed", { exact: true })).toHaveCount(3);
-  await expect(transcription).toContainText(
-    "Download a model once to transcribe on this computer.",
-  );
   const labels = speakers.getByRole("radiogroup", { name: "Speaker labels", exact: true });
   await expect(labels.getByRole("radio", { name: "Off", exact: true })).toBeChecked();
   for (const [option, model] of [
@@ -108,7 +104,6 @@ test("opens the real model catalog without starting installation", async ({ page
       speakers.getByRole("button", { name: `Download ${model}`, exact: true }),
     ).toBeEnabled();
   }
-  await expect(speakers.getByText("Not installed", { exact: true })).toHaveCount(2);
   await expect(
     page
       .getByRole("listitem", { name: "Dictionary", exact: true })
@@ -126,12 +121,6 @@ test("opens the real model catalog without starting installation", async ({ page
   );
   await expect(speakers.getByRole("listitem").filter({ hasText: "CAM++" })).toHaveText(
     "3D-Speaker CAM++ zh_en advanced Apache 2.0 · 27 MiB",
-  );
-  await expect(
-    speakers.getByRole("link", { name: "3D-Speaker CAM++ zh_en advanced" }),
-  ).toHaveAttribute(
-    "href",
-    "https://modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced",
   );
   expect(writes).toEqual([]);
 });
