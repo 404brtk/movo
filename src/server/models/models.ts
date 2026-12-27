@@ -244,12 +244,11 @@ export function createModels({
       const status = yield* chosen.status();
       if (status.state !== "ready")
         yield* Effect.fail(
-          new MediaError(
-            "invalid",
-            status.state === "broken"
-              ? (status.message ?? "The cached model needs repair.")
-              : errorMessage(missingMessage, { name: chosen.definition.name }),
-          ),
+          status.state === "broken"
+            ? new MediaError("invalid", status.message ?? "The cached model needs repair.")
+            : MediaError.withParameters("invalid", missingMessage, {
+                name: chosen.definition.name,
+              }),
         );
     });
   return {

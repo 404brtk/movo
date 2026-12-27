@@ -834,6 +834,8 @@ describe("shared transcription model cache", () => {
               );
               expect(missing.status).toBe(400);
               expect(await missing.json()).toEqual({
+                code: "speakerModelMissing",
+                parameters: { name: "Pyannote" },
                 error: "Download Pyannote before using it for speaker labels.",
               });
               for (const body of [
@@ -859,6 +861,8 @@ describe("shared transcription model cache", () => {
               const undownloaded = await chooseTranscription(parakeetModel.id);
               expect(undownloaded.status).toBe(400);
               expect(await undownloaded.json()).toEqual({
+                code: "transcriptionModelMissing",
+                parameters: { name: "Parakeet Ultra" },
                 error: "Download Parakeet Ultra before using it for transcription.",
               });
               const unsuitable = await chooseTranscription(pyannoteModel.id);
