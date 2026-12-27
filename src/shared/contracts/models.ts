@@ -15,7 +15,7 @@ export const retiredSpeakerModelNames: Record<RetiredSpeakerModelId, string> = {
   "sortformer-4spk-q8": "Sortformer",
   "pyannote-wespeaker": "Pyannote",
 };
-export const ResultSpeakerModelId = Schema.Literals([
+export const RecordedSpeakerModelId = Schema.Literals([
   ...SpeakerModelId.literals,
   ...RetiredSpeakerModelId.literals,
 ]);

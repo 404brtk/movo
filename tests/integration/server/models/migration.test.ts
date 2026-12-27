@@ -56,7 +56,7 @@ it.for([
       ).toEqual([
         {
           mediaId: "done",
-          speakerModelId: replacement,
+          speakerModelId: retired,
           resultModelId: "parakeet-ultra-q8",
           resultSpeakerModelId: retired,
         },

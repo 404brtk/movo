@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { InterfaceLanguage, TranslationLanguage } from "./languages.ts";
 import { MediaId } from "./media.ts";
-import { ResultSpeakerModelId, SpeakerModelId, TranscriptionModelId } from "./models.ts";
+import { RecordedSpeakerModelId, SpeakerModelId, TranscriptionModelId } from "./models.ts";
 
 export const transcriptionStates = [
   "queued",
@@ -109,8 +109,8 @@ export const TranscriptionJob = Schema.Struct({
   mediaId: MediaId,
   modelId: TranscriptionModelId,
   resultModelId: Schema.NullOr(TranscriptionModelId),
-  speakerModelId: Schema.NullOr(SpeakerModelId),
-  resultSpeakerModelId: Schema.NullOr(ResultSpeakerModelId),
+  speakerModelId: Schema.NullOr(RecordedSpeakerModelId),
+  resultSpeakerModelId: Schema.NullOr(RecordedSpeakerModelId),
   status: Schema.Literals(transcriptionStates),
   phase: Schema.Literals(transcriptionPhases),
   phaseProgress: Schema.NullOr(PhaseProgress),
