@@ -11,9 +11,14 @@ const initial: ModelStatus = {
   role: "transcription",
   name: "Parakeet Ultra",
   bytes: 740363168,
-  parts: [{ name: "Parakeet Ultra Q8_0", bytes: 740363168 }],
-  sourceUrl: "https://huggingface.co/handy-computer/parakeet-ultra-gguf",
-  license: "CC BY 4.0",
+  parts: [
+    {
+      name: "Parakeet Ultra Q8_0",
+      bytes: 740363168,
+      license: "CC BY 4.0",
+      sourceUrl: "https://huggingface.co/handy-computer/parakeet-ultra-gguf",
+    },
+  ],
   languages: ["en", "pl"],
   state: "missing",
   message: null,
@@ -37,9 +42,14 @@ const nemotron: ModelStatus = {
   id: "nemotron-3-diarization-q8",
   name: "Nemotron",
   bytes: 108664384,
-  parts: [{ name: "Nemotron 3 Diarization Q8_0", bytes: 108664384 }],
-  sourceUrl: "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf",
-  license: "OpenMDW 1.1",
+  parts: [
+    {
+      name: "Nemotron 3 Diarization Q8_0",
+      bytes: 108664384,
+      license: "OpenMDW 1.1",
+      sourceUrl: "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf",
+    },
+  ],
   maxSpeakers: 8,
   state: "ready",
 };
@@ -49,11 +59,19 @@ const pyannoteModel: ModelStatus = {
   name: "Pyannote",
   bytes: 34274078,
   parts: [
-    { name: "Pyannote segmentation 3.0", bytes: 5992913 },
-    { name: "3D-Speaker CAM++ zh_en advanced", bytes: 28281165 },
+    {
+      name: "Pyannote segmentation 3.0",
+      bytes: 5992913,
+      license: "MIT",
+      sourceUrl: "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
+    },
+    {
+      name: "3D-Speaker CAM++ zh_en advanced",
+      bytes: 28281165,
+      license: "Apache 2.0",
+      sourceUrl: "https://github.com/modelscope/3D-Speaker",
+    },
   ],
-  sourceUrl: "https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html",
-  license: "MIT and Apache 2.0",
   maxSpeakers: 32,
 };
 
@@ -103,13 +121,15 @@ test("opens the real model catalog without starting installation", async ({ page
   await expect
     .poll(() => details.evaluate((button) => getComputedStyle(button).backgroundColor))
     .toBe("rgba(0, 0, 0, 0)");
-  await expect(speakers.getByText("MIT and Apache 2.0", { exact: true })).toBeVisible();
   await expect(speakers.getByRole("listitem").filter({ hasText: "segmentation" })).toHaveText(
-    "Pyannote segmentation 3.0 · 5.7 MiB",
+    "Pyannote segmentation 3.0 · MIT · 5.7 MiB",
   );
   await expect(speakers.getByRole("listitem").filter({ hasText: "CAM++" })).toHaveText(
-    "3D-Speaker CAM++ zh_en advanced · 27 MiB",
+    "3D-Speaker CAM++ zh_en advanced · Apache 2.0 · 27 MiB",
   );
+  await expect(
+    speakers.getByRole("link", { name: "3D-Speaker CAM++ zh_en advanced" }),
+  ).toHaveAttribute("href", "https://github.com/modelscope/3D-Speaker");
   expect(writes).toEqual([]);
 });
 
@@ -366,19 +386,21 @@ test("chooses speaker labels, uses a speaker model once its download completes a
   ]);
 });
 
+const searchSource = {
+  license: "Gemma Terms of Use",
+  sourceUrl: "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX",
+};
 const searchModel: ModelStatus = {
   id: "embeddinggemma-300m-q4",
   role: "search",
   name: "EmbeddingGemma",
   bytes: 218725224,
   parts: [
-    { name: "EmbeddingGemma 300M Q4", bytes: 519322 },
-    { name: "EmbeddingGemma 300M Q4 weights", bytes: 196725760 },
-    { name: "Tokenizer", bytes: 20323312 },
-    { name: "Tokenizer settings", bytes: 1156830 },
+    { name: "EmbeddingGemma 300M Q4", bytes: 519322, ...searchSource },
+    { name: "EmbeddingGemma 300M Q4 weights", bytes: 196725760, ...searchSource },
+    { name: "Tokenizer", bytes: 20323312, ...searchSource },
+    { name: "Tokenizer settings", bytes: 1156830, ...searchSource },
   ],
-  sourceUrl: "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX",
-  license: "Gemma Terms of Use",
   languages: [],
   state: "missing",
   message: null,

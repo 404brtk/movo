@@ -70,7 +70,13 @@ function createModel(
     return Schema.decodeUnknownSync(ModelStatus)({
       ...definition,
       bytes,
-      parts: files.map(({ file, role }) => ({ role, name: file.title, bytes: file.bytes })),
+      parts: files.map(({ file, role }) => ({
+        role,
+        name: file.title,
+        bytes: file.bytes,
+        license: file.license,
+        sourceUrl: file.sourceUrl,
+      })),
       ...current,
       installation,
     });

@@ -211,6 +211,10 @@ export function ModelDetails({
   const languageNames = new Intl.DisplayNames(i18n.language, { type: "language" });
   const { busy, failure } = installation;
   const { phase, downloadedBytes } = model.installation;
+  const [firstPart] = model.parts;
+  const sharedSource = model.parts.every((part) => part.sourceUrl === firstPart?.sourceUrl)
+    ? firstPart
+    : undefined;
   return (
     <div className={cn("text-xs/[18px]", className)}>
       {busy && phase !== "checking" ? (
@@ -243,13 +247,18 @@ export function ModelDetails({
                 <ul>
                   {model.parts.map((part) => (
                     <li key={part.name}>
-                      {part.role === "tokenizer" ||
-                      part.role === "tokenizerConfig" ||
-                      part.role === "searchData"
-                        ? t(part.role)
-                        : part.name}{" "}
+                      {sharedSource === undefined ? (
+                        <PackageLink href={part.sourceUrl} label={part.name} />
+                      ) : part.role === "tokenizer" ||
+                        part.role === "tokenizerConfig" ||
+                        part.role === "searchData" ? (
+                        t(part.role)
+                      ) : (
+                        part.name
+                      )}{" "}
                       <span className="whitespace-nowrap text-muted-foreground tabular-nums">
-                        · {formatBytes(part.bytes)}
+                        {sharedSource === undefined ? `· ${part.license} ` : null}·{" "}
+                        {formatBytes(part.bytes)}
                       </span>
                     </li>
                   ))}
@@ -257,8 +266,12 @@ export function ModelDetails({
               </dd>
             </>
           ) : null}
-          <dt className="text-muted-foreground">{t("license")}</dt>
-          <dd>{model.license}</dd>
+          {sharedSource ? (
+            <>
+              <dt className="text-muted-foreground">{t("license")}</dt>
+              <dd>{sharedSource.license}</dd>
+            </>
+          ) : null}
           {model.languages.length > 0 ? (
             <>
               <dt className="text-muted-foreground">{t("languages")}</dt>
@@ -269,10 +282,14 @@ export function ModelDetails({
               </dd>
             </>
           ) : null}
-          <dt className="text-muted-foreground">{t("source")}</dt>
-          <dd>
-            <PackageLink href={model.sourceUrl} label={t("modelSource")} />
-          </dd>
+          {sharedSource ? (
+            <>
+              <dt className="text-muted-foreground">{t("source")}</dt>
+              <dd>
+                <PackageLink href={sharedSource.sourceUrl} label={t("modelSource")} />
+              </dd>
+            </>
+          ) : null}
           <dt className="text-muted-foreground">{t("weights")}</dt>
           <dd className="flex flex-wrap items-center gap-x-1">
             <span>{t(weightsLabels[busy ? "busy" : model.state])}</span>

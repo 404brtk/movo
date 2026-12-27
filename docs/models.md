@@ -31,7 +31,7 @@ Both Cohere models also recognize Chinese and Japanese, but Movo leaves these ou
 
 ## Speaker labels
 
-**Speaker labels** in Settings chooses how new transcripts label who speaks when: **Off**, **Up to 8 speakers** with Nemotron or **Up to 32 speakers** with Pyannote. Its options work like those of the transcription model and also show the hardware the model runs on (**GPU or CPU** or **CPU only**) and, in the details, the files it includes when there are several. Until a speaker model is downloaded, speaker labels stay off. A capture of computer sound with the microphone still labels **You** and **Others** without a speaker model.
+**Speaker labels** in Settings chooses how new transcripts label who speaks when: **Off**, **Up to 8 speakers** with Nemotron or **Up to 32 speakers** with Pyannote. Its options work like those of the transcription model and also show the hardware the model runs on (**GPU or CPU** or **CPU only**) and, in the details, the files it includes when there are several. The two files of Pyannote come from different projects, so each has its own license and source link. Until a speaker model is downloaded, speaker labels stay off. A capture of computer sound with the microphone still labels **You** and **Others** without a speaker model.
 
 **Nemotron** (`nemotron-3-diarization-q8`) runs through `transcribe-cpp`, on the graphics card when one is available and on the processor otherwise. It is fast and suits most recordings. It labels at most eight speakers, so a recording with more people has some of them merged.
 
