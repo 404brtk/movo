@@ -79,7 +79,7 @@ These use `vitest.real.config.ts` or ignored Rust tests. Run them when changing 
 | `bun run test:collections:real`      | YouTube playlist and channel previews           | Internet, yt-dlp                                                                        |
 | `bun run test:models:real`           | Download and load of the speech model           | Internet; downloads 740 MB to a temporary cache                                         |
 | `bun run test:speakers:real`         | Speaker labels with each speaker model          | Parakeet and both speaker models installed in Settings, FFmpeg                          |
-| `bun run test:transcriptions:real`   | Speech recognition, also past 30 seconds        | Parakeet installed in Settings, FFmpeg                                                  |
+| `bun run test:transcriptions:real`   | Speech recognition, also past 30 seconds        | All transcription models installed in Settings, FFmpeg                                  |
 | `bun run test:search:real`           | Search by meaning                               | **Search by meaning** turned on once, so its model is cached                            |
 | `bun run test:desktop`               | The desktop runtime outside the checkout        | `bun run desktop:prepare`; runs in CI                                                   |
 | `bun run test:desktop:transcription` | Transcription in the desktop runtime            | See [desktop](desktop.md)                                                               |
