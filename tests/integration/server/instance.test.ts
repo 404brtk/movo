@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { access, chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { request } from "node:http";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
@@ -103,6 +104,30 @@ it("recovers interrupted deletions before serving media and cleans up committed 
   await expect(access(pending)).rejects.toMatchObject({ code: "ENOENT" });
   await expect(access(committed)).rejects.toMatchObject({ code: "ENOENT" });
   expect(await readFile(original)).toEqual(audio);
+});
+
+it("removes the partial copy of an import interrupted by a crash on the next start", async () => {
+  const directory = await backendDirectory("movo-import-recovery-");
+  const media = join(directory, "media");
+  await mkdir(media);
+  await writeFile(join(media, "notes.part"), "unrelated file");
+  const port = await freePort();
+  const first = backend(directory, port);
+  await first.ready;
+  const upload = request(`http://127.0.0.1:${port}/api/media`, {
+    method: "POST",
+    headers: { "X-File-Name": "recording.wav", "Content-Length": 1_000_000 },
+  });
+  upload.on("error", () => undefined);
+  upload.write(Buffer.alloc(100_000));
+  await expect.poll(async () => (await readdir(media)).length).toBe(2);
+  first.child.kill("SIGKILL");
+  await first.finished;
+  upload.destroy();
+  expect(await readdir(media)).toHaveLength(2);
+  const restarted = backend(directory, await freePort());
+  await restarted.ready;
+  expect(await readdir(media)).toEqual(["notes.part"]);
 });
 
 it("rejects a second backend for the same data directory and releases ownership after a crash", async () => {

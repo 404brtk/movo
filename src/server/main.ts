@@ -73,6 +73,7 @@ const program = Effect.gen(function* () {
     searchByMeaning,
   );
   yield* library.recoverDeletions();
+  yield* library.removeInterruptedImports();
   yield* library.syncSearchIndex();
   const ytdlp = yield* Effect.acquireRelease(
     Effect.sync(() => createYtdlp(config)),

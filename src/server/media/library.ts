@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createWriteStream, lstatSync, readdirSync, renameSync, rmSync, unlinkSync } from "node:fs";
-import { lstat, mkdir, open, realpath, rename, rm, stat } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, isAbsolute, join, parse, relative } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -67,6 +67,8 @@ const extensions: Record<MediaItem["contentType"], string> = {
   "audio/flac": "flac",
   "audio/aac": "aac",
 };
+
+const importSuffix = ".part";
 
 const titleOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const newestFirst = (first: MediaItem, second: MediaItem) =>
@@ -138,6 +140,7 @@ export function createMediaLibrary(
   const mediaDirectory = join(dataDirectory, "media");
   const filePath = (item: MediaItem) =>
     join(mediaDirectory, `${item.id}.${extensions[item.contentType]}`);
+  const importPath = (id: string) => join(mediaDirectory, `${id}${importSuffix}`);
   const pendingPath = (item: MediaItem) => `${filePath(item)}.deleting`;
   const restorePending = (item: MediaItem) => {
     const pending = pendingPath(item);
@@ -425,7 +428,7 @@ export function createMediaLibrary(
       yield* Effect.try({ try: () => requireTags(database, tagIds), catch: storageError });
       yield* resolveProbe();
       const id = randomUUID();
-      const temporaryPath = join(mediaDirectory, `${id}.part`);
+      const temporaryPath = importPath(id);
       let temporaryCreated = false;
       return yield* Effect.gen(function* () {
         const byteSize = yield* Effect.tryPromise({
@@ -498,6 +501,27 @@ export function createMediaLibrary(
           }
         },
         catch: storageError,
+      }),
+    removeInterruptedImports: () =>
+      Effect.gen(function* () {
+        const entries = yield* Effect.tryPromise({
+          try: async () =>
+            lstatSync(mediaDirectory, { throwIfNoEntry: false })
+              ? await readdir(mediaDirectory, { withFileTypes: true })
+              : [],
+          catch: storageError,
+        });
+        for (const entry of entries) {
+          const { name: id, ext } = parse(entry.name);
+          if (!entry.isFile() || ext !== importSuffix || !Schema.is(MediaId)(id)) continue;
+          yield* Effect.tryPromise(() =>
+            rm(importPath(id), { force: true, maxRetries: 3, retryDelay: 100 }),
+          ).pipe(
+            Effect.catch((cause) =>
+              Effect.logError("Could not remove the partial copy of an interrupted import.", cause),
+            ),
+          );
+        }
       }),
     adoptDownload: (
       path: string,
