@@ -15,20 +15,7 @@ const download = {
   bytes: 50_000_000,
 };
 
-async function firstStart(
-  page: Page,
-  {
-    transcriptionState = "missing",
-    ytdlpFails = false,
-    speakersCached = false,
-    speakersSaved = false,
-  }: {
-    transcriptionState?: "missing" | "ready";
-    ytdlpFails?: boolean;
-    speakersCached?: boolean;
-    speakersSaved?: boolean;
-  } = {},
-) {
+async function firstStart(page: Page, { ytdlpFails = false }: { ytdlpFails?: boolean } = {}) {
   const installs: string[] = [];
   let onboardingCompleted = false;
   let mediaTools: MediaToolsStatus = {
@@ -42,15 +29,10 @@ async function firstStart(
   const realCatalog = Schema.decodeUnknownSync(ModelCatalog)(await real.json());
   let catalog: ModelCatalog = {
     ...realCatalog,
-    speakerModelId: speakersSaved ? "pyannote-campplus" : null,
+    speakerModelId: null,
     models: realCatalog.models.map((model) => ({
       ...model,
-      state:
-        model.role === "transcription"
-          ? transcriptionState
-          : speakersCached && model.id === "pyannote-campplus"
-            ? "ready"
-            : "missing",
+      state: "missing",
       installation: idle,
     })),
   };
@@ -61,10 +43,6 @@ async function firstStart(
     installs.push(`${route.request().method()} onboarding/complete`);
     onboardingCompleted = true;
     return route.fulfill({ json: { completed: true } });
-  });
-  await page.route("**/api/models/speaker-labels", (route) => {
-    installs.push(`${route.request().method()} speaker-labels ${route.request().postData()}`);
-    return route.fulfill({ json: { speakerModelId: "pyannote-campplus" } });
   });
   await page.route(
     (url) => url.pathname === "/api/media",
