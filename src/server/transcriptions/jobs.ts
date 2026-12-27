@@ -38,7 +38,7 @@ import type { TranslationLanguage } from "../../shared/contracts/languages.ts";
 import { dictionaryFixes } from "../../shared/transcript-dictionary.ts";
 import { transcriptSpeakers } from "../../shared/transcript-speakers.ts";
 import { MediaId } from "../../shared/contracts/media.ts";
-import { SpeakerModelId, type TranscriptionModelId } from "../../shared/contracts/models.ts";
+import type { SpeakerModelId, TranscriptionModelId } from "../../shared/contracts/models.ts";
 import type { AppDatabase } from "../db/database.ts";
 import { readSpeakerModelId, readTranscriptionModelId } from "../models/settings.ts";
 import { createMediaLibrary } from "../media/library.ts";
@@ -103,12 +103,6 @@ export interface ChosenModels {
   modelId: TranscriptionModelId;
   speakerModelId: SpeakerModelId | null;
 }
-
-const RunnableJob = Schema.Struct({
-  ...TranscriptionJob.fields,
-  speakerModelId: Schema.NullOr(SpeakerModelId),
-});
-type RunnableJob = typeof RunnableJob.Type;
 
 export interface TranscriptionRequest extends ChosenModels {
   path: string;
@@ -214,7 +208,7 @@ export function createTranscriptions(
       );
       return result;
     });
-  const perform = (job: RunnableJob) =>
+  const perform = (job: TranscriptionJob) =>
     Effect.gen(function* () {
       const outcome = yield* Effect.result(
         Effect.gen(function* () {
@@ -329,7 +323,7 @@ export function createTranscriptions(
         yield* Effect.sleep("300 millis");
         return;
       }
-      const job = yield* storage(() => Schema.decodeUnknownSync(RunnableJob)(claimed));
+      const job = yield* storage(() => Schema.decodeUnknownSync(TranscriptionJob)(claimed));
       const fiber = yield* Effect.forkChild(perform(job));
       active = { mediaId: job.mediaId, fiber };
       const exit = yield* Fiber.await(fiber);

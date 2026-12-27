@@ -9,16 +9,6 @@ export type TranscriptionModelId = typeof TranscriptionModelId.Type;
 export const defaultTranscriptionModelId = "parakeet-ultra-q8" satisfies TranscriptionModelId;
 export const SpeakerModelId = Schema.Literals(["nemotron-3-diarization-q8", "pyannote-campplus"]);
 export type SpeakerModelId = typeof SpeakerModelId.Type;
-export const RetiredSpeakerModelId = Schema.Literals(["sortformer-4spk-q8", "pyannote-wespeaker"]);
-export type RetiredSpeakerModelId = typeof RetiredSpeakerModelId.Type;
-export const retiredSpeakerModelNames: Record<RetiredSpeakerModelId, string> = {
-  "sortformer-4spk-q8": "Sortformer",
-  "pyannote-wespeaker": "Pyannote",
-};
-export const RecordedSpeakerModelId = Schema.Literals([
-  ...SpeakerModelId.literals,
-  ...RetiredSpeakerModelId.literals,
-]);
 export const ModelId = Schema.Literals([
   ...TranscriptionModelId.literals,
   ...SpeakerModelId.literals,

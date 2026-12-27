@@ -1,12 +1,7 @@
 import i18n from "../i18n.ts";
 import { useTranslation } from "react-i18next";
-import { Schema } from "effect";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  RetiredSpeakerModelId,
-  retiredSpeakerModelNames,
-  type ModelId,
-} from "../../shared/contracts/models.ts";
+import type { ModelId } from "../../shared/contracts/models.ts";
 import type {
   TranscriptChange,
   TranscriptionDevice,
@@ -77,10 +72,8 @@ export function useEditNote(job: TranscriptionJob) {
 
 function useModelNames() {
   const models = useQuery(modelsOptions);
-  return (modelId: ModelId | RetiredSpeakerModelId) =>
-    Schema.is(RetiredSpeakerModelId)(modelId)
-      ? retiredSpeakerModelNames[modelId]
-      : (models.data?.models.find((model) => model.id === modelId)?.name ?? modelId);
+  return (modelId: ModelId) =>
+    models.data?.models.find((model) => model.id === modelId)?.name ?? modelId;
 }
 
 export function useResultDescription() {

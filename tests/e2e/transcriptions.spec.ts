@@ -369,7 +369,7 @@ test("transcribes a completed recording again while keeping the previous transcr
     modelId: "parakeet-ultra-q8",
     resultModelId: "parakeet-ultra-q8",
     speakerModelId: null,
-    resultSpeakerModelId: "sortformer-4spk-q8",
+    resultSpeakerModelId: "nemotron-3-diarization-q8",
     status: "completed",
     phase: "finished",
     phaseProgress: null,
@@ -431,12 +431,9 @@ test("transcribes a completed recording again while keeping the previous transcr
   const previousText = panel.getByText("The previous transcript.", { exact: true });
   const notice = panel.getByText(/^Showing the previous transcript/u);
   await expect(previousText).toBeVisible();
-  const resultDescription = page.getByText(
-    "Transcribed by Parakeet Ultra · Speakers by Sortformer",
-    {
-      exact: true,
-    },
-  );
+  const resultDescription = page.getByText("Transcribed by Parakeet Ultra · Speakers by Nemotron", {
+    exact: true,
+  });
   await expect(resultDescription).toBeVisible();
   await expect(notice).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Retry transcription", exact: true })).toHaveCount(
@@ -495,7 +492,7 @@ test("transcribes a completed recording again while keeping the previous transcr
   await expect(
     page.getByRole("list", { name: "Transcript versions" }).getByRole("listitem"),
   ).toHaveText([
-    /^Transcription resultTranscribed by Parakeet Ultra on Test GPU \(Vulkan\) · Speakers by Sortformer on Test GPU \(Vulkan\)Current$/u,
+    /^Transcription resultTranscribed by Parakeet Ultra on Test GPU \(Vulkan\) · Speakers by Nemotron on Test GPU \(Vulkan\)Current$/u,
   ]);
   await page.keyboard.press("Escape");
   const copyButton = panel.getByRole("button", { name: "Copy transcript", exact: true });

@@ -48,8 +48,6 @@ The distance threshold for grouping voices, 0.8, was chosen on 19 public recordi
 
 The pinned `sherpa-onnx-node` package runs both Pyannote files on the processor; its prebuilt packages do not include a GPU runtime; see the [sherpa-onnx speaker diarization documentation](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/index.html).
 
-Earlier versions used Sortformer for up to four speakers and WeSpeaker inside Pyannote. An upgrade moves a choice of Sortformer to Nemotron and of the earlier Pyannote to the current one, which then has to be downloaded once. Saved transcripts keep the name of the model that labeled them. Movo leaves the earlier files in the shared cache, where other programs may use them; remove them with your cache-management tool.
-
 ## Search by meaning
 
 **Search by meaning** under **Library search** in Settings uses **EmbeddingGemma 300M Q4** (`embeddinggemma-300m-q4`). The feature is marked experimental. **Download model** downloads the model and turns the feature on; once the model is installed, a switch replaces the installed status, and turning it off keeps the files in the cache and removes only the prepared index.
