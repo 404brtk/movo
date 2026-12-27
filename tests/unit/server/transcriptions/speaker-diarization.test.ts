@@ -90,7 +90,7 @@ it.each([
     words.map((word, index) => ({ ...word, speaker: Math.min(index + 1, maxSpeakers) })),
   );
   expect(setConfig.mock.calls.map(([, config]) => config)).toEqual(
-    passes === 2 ? [{ clustering: { numClusters: maxSpeakers, threshold: 0.9 } }] : [],
+    passes === 2 ? [{ clustering: { numClusters: maxSpeakers, threshold: 0.8 } }] : [],
   );
   expect(processAudio).toHaveBeenCalledTimes(passes);
 });

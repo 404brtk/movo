@@ -26,7 +26,7 @@ export interface DiarizationReport {
   device: (device: TranscriptionDevice) => void;
   progress: (fraction: number) => void;
 }
-const speakerDistanceThreshold = 0.9;
+const speakerDistanceThreshold = 0.8;
 
 async function diarizeWithPyannote(
   segmentationPath: string,
