@@ -244,7 +244,7 @@ export function ModelDetails({
             <>
               <dt className="text-muted-foreground">{t("includes")}</dt>
               <dd>
-                <ul>
+                <ul className={cn(sharedSource === undefined && "space-y-1")}>
                   {model.parts.map((part) => (
                     <li key={part.name}>
                       {sharedSource === undefined ? (
@@ -256,10 +256,15 @@ export function ModelDetails({
                       ) : (
                         part.name
                       )}{" "}
-                      <span className="whitespace-nowrap text-muted-foreground tabular-nums">
-                        {sharedSource === undefined ? `· ${part.license} ` : null}·{" "}
-                        {formatBytes(part.bytes)}
-                      </span>
+                      {sharedSource === undefined ? (
+                        <span className="block text-muted-foreground tabular-nums">
+                          {part.license} · {formatBytes(part.bytes)}
+                        </span>
+                      ) : (
+                        <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+                          · {formatBytes(part.bytes)}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

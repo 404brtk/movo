@@ -122,10 +122,10 @@ test("opens the real model catalog without starting installation", async ({ page
     .poll(() => details.evaluate((button) => getComputedStyle(button).backgroundColor))
     .toBe("rgba(0, 0, 0, 0)");
   await expect(speakers.getByRole("listitem").filter({ hasText: "segmentation" })).toHaveText(
-    "Pyannote segmentation 3.0 · MIT · 5.7 MiB",
+    "Pyannote segmentation 3.0 MIT · 5.7 MiB",
   );
   await expect(speakers.getByRole("listitem").filter({ hasText: "CAM++" })).toHaveText(
-    "3D-Speaker CAM++ zh_en advanced · Apache 2.0 · 27 MiB",
+    "3D-Speaker CAM++ zh_en advanced Apache 2.0 · 27 MiB",
   );
   await expect(
     speakers.getByRole("link", { name: "3D-Speaker CAM++ zh_en advanced" }),
