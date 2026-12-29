@@ -53,6 +53,7 @@ const program = Effect.gen(function* () {
     Effect.sync(() => createMediaTools(config)),
     (managedTools) => managedTools.close(),
   );
+  yield* tools.removeObsolete();
   const notifications = desktop
     ? createNotifications((notice) => {
         process.stdout.write(`MOVO_NOTIFICATION ${JSON.stringify(notice)}\n`);
@@ -79,6 +80,7 @@ const program = Effect.gen(function* () {
     Effect.sync(() => createYtdlp(config)),
     (managedYtdlp) => managedYtdlp.close(),
   );
+  yield* ytdlp.removeObsolete();
   const downloader = yield* Effect.acquireRelease(
     Effect.sync(() => createMediaDownloader(() => ytdlp.resolve("ytdlp"), tools)),
     (service) => service.closeCollections(),

@@ -61,7 +61,8 @@ describe.each([
   it.each(toolTargets)("installs the expected files on %s", (target) => {
     const selected = toolCatalog[target];
     if (!selected) throw new Error(`No package for ${target}`);
-    expect(selected.id).toMatch(/^[a-z0-9][a-z0-9.-]+$/u);
+    expect(selected.id).toMatch(/^[a-z]+-[\d.-]+-(?:win32|linux|darwin|macos)(?:-[a-z0-9]+)?$/u);
+    expect(selected.id).toContain(`-${selected.version}-`);
     const executableSuffix = target.startsWith("win32") ? ".exe" : "";
     expect(new Set(outputs(selected))).toEqual(
       new Set(files.map((file) => (file === "LICENSE" ? file : `${file}${executableSuffix}`))),

@@ -6,6 +6,7 @@ import type { MediaToolsStatus } from "../../src/shared/contracts/media-tools.ts
 const initial: MediaToolsStatus = {
   ffprobe: { state: "missing" },
   ffmpeg: { state: "missing" },
+  usableSeparately: false,
   download: {
     provider: "Gyan",
     license: "GPL v3",
@@ -13,6 +14,7 @@ const initial: MediaToolsStatus = {
     version: "9.0.2",
     bytes: 114768076,
   },
+  managed: { installed: false, action: "install" },
   installation: { phase: "idle", downloadedBytes: 0, error: null },
 };
 
@@ -70,6 +72,8 @@ test("offers explicit setup, retries a failed request and keeps progress after r
     ...initial,
     ffprobe: { state: "ready", source: "managed", version: "9.0.2" },
     ffmpeg: { state: "ready", source: "managed", version: "9.0.2" },
+    usableSeparately: true,
+    managed: { installed: true, action: null },
     installation: { phase: "complete", downloadedBytes: initial.download?.bytes ?? 0, error: null },
   };
   const dialog = page.getByRole("dialog", { name: "Import files" });
@@ -169,6 +173,7 @@ test("shows actionable configuration errors and supports keyboard access", async
       source: "configured",
       message: "ffprobe could not run. Correct or remove FFPROBE_PATH and restart Movo.",
     },
+    managed: { installed: false, action: null },
   };
   await page.route("**/api/media-tools", (route) => route.fulfill({ json: status }));
   await page.goto("/");

@@ -389,6 +389,7 @@ describe("Media downloader protocol", () => {
       );
       expect(result).toEqual({
         path: join(directory, "media.m4a"),
+        ffprobe: expect.any(String),
         preview: { url: xUrl, title: xMetadata.title, durationSeconds: 2 },
         chapters: [
           { start_time: 0, title: "Intro" },

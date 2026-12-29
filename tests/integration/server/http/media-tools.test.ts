@@ -45,7 +45,7 @@ describe("media tools HTTP interface", () => {
               expect(unavailable.status).toBe(503);
               expect(await unavailable.json()).toMatchObject({
                 error:
-                  "Automatic media tools downloads are unavailable on this platform. Install FFmpeg and FFprobe, add them to PATH or set FFPROBE_PATH and FFMPEG_PATH, then restart Movo.",
+                  "Automatic media tools downloads are unavailable on this platform. Install FFmpeg and FFprobe in one folder, add it to PATH or set FFPROBE_PATH and FFMPEG_PATH, then restart Movo.",
               });
               const upload = await app.request("http://localhost:4310/api/media", {
                 method: "POST",
@@ -79,6 +79,15 @@ describe("media tools HTTP interface", () => {
                 error:
                   "Automatic yt-dlp downloads are unavailable on this platform. Install the official yt-dlp standalone executable, add it to PATH or set YTDLP_PATH, then restart Movo.",
               });
+              for (const path of ["media-tools", "ytdlp"]) {
+                const removed = await app.request(`http://localhost:4310/api/${path}`, {
+                  method: "DELETE",
+                });
+                expect(removed.status).toBe(200);
+                expect(await removed.json()).toMatchObject({
+                  managed: { installed: false, action: null },
+                });
+              }
               expect(await readdir(directory)).toEqual([]);
               const library = await app.request("http://localhost:4310/api/media");
               expect(await library.json()).toEqual({ items: [], transcribing: false });

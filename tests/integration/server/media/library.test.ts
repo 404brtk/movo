@@ -16,6 +16,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { maxImportBytes } from "../../../../src/shared/contracts/media.ts";
 import { openDatabase, type AppDatabase } from "../../../../src/server/db/database.ts";
+import { MediaError } from "../../../../src/server/media/error.ts";
 import { createMediaLibrary } from "../../../../src/server/media/library.ts";
 import { createMediaTools } from "../../../../src/server/media-tools/tools.ts";
 import { createDownloads } from "../../../../src/server/downloads/jobs.ts";
@@ -555,6 +556,30 @@ describe("managed media library", () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it("finishes an import with the FFprobe it started with when the tools are removed", async () => {
+    await withLibrary(async (_library, database, directory) => {
+      let toolsRemoved = false;
+      const library = createMediaLibrary(database, directory, () =>
+        toolsRemoved
+          ? Effect.fail(MediaError.fromCode("unavailable", "manualTools"))
+          : Effect.succeed(probe),
+      );
+      const upload = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            toolsRemoved = true;
+            controller.enqueue(new Uint8Array(wave));
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const item = await Effect.runPromise(library.import(upload, "recording.wav", wave.length));
+      expect(toolsRemoved).toBe(true);
+      expect(readFileSync((await Effect.runPromise(library.file(item.id))).path)).toEqual(wave);
+    });
   });
 
   it("keeps separate copies when imported filenames are identical", async () => {

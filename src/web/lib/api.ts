@@ -230,6 +230,10 @@ export function installMediaTools() {
   return readResponse(client.api["media-tools"].install.$post(), MediaToolsStatus);
 }
 
+export function removeMediaTools() {
+  return readResponse(client.api["media-tools"].$delete(), MediaToolsStatus);
+}
+
 export const ytdlpOptions = queryOptions({
   queryKey: ["ytdlp"],
   queryFn: ({ signal }) =>
@@ -240,6 +244,10 @@ export const ytdlpOptions = queryOptions({
 
 export function installYtdlp() {
   return readResponse(client.api.ytdlp.install.$post(), YtdlpStatus);
+}
+
+export function removeYtdlp() {
+  return readResponse(client.api.ytdlp.$delete(), YtdlpStatus);
 }
 
 export async function importMedia(

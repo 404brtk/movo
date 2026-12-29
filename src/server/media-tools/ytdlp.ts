@@ -8,7 +8,7 @@ export interface YtdlpConfig {
   ytdlpPath?: string | undefined;
 }
 
-export const pinnedYtdlpVersion = "2026.12.06";
+export const pinnedYtdlpVersion = "2026.12.12";
 
 function ytdlpRelease(
   system: string,
@@ -33,21 +33,21 @@ function ytdlpRelease(
 
 const macosRelease = ytdlpRelease("macos", "yt-dlp_macos", {
   filename: "yt-dlp",
-  bytes: 37491008,
-  sha256: "4cc85940e10e5d7f8705d1461dba87fda6d9f703fc3ea3de978349c4492c1417",
+  bytes: 37929376,
+  sha256: "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619",
 });
 
 export const ytdlpCatalog: ToolCatalog = {
   "win32-x64": ytdlpRelease("win32-x64", "yt-dlp.exe", {
     filename: "yt-dlp.exe",
-    bytes: 23634477,
-    sha256: "ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5",
+    bytes: 23676803,
+    sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
   }),
   "linux-x64": {
     ...ytdlpRelease("linux-x64", "yt-dlp_linux", {
       filename: "yt-dlp",
-      bytes: 41146552,
-      sha256: "babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427046",
+      bytes: 41443808,
+      sha256: "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a",
     }),
     glibc: [2, 17],
   },

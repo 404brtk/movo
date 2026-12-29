@@ -1,6 +1,6 @@
 import { Wrench01Icon } from "@hugeicons/core-free-icons";
 import { useTranslation } from "react-i18next";
-import { installMediaTools, mediaToolsOptions } from "../lib/api.ts";
+import { installMediaTools, mediaToolsOptions, removeMediaTools } from "../lib/api.ts";
 import { ToolSetup, type ToolSetupContext } from "./tool-setup.tsx";
 
 export function MediaToolsSetup(props: ToolSetupContext & { readyMessage?: string }) {
@@ -15,6 +15,7 @@ export function MediaToolsSetup(props: ToolSetupContext & { readyMessage?: strin
       description={t("mediaToolsPurpose")}
       options={mediaToolsOptions}
       install={installMediaTools}
+      remove={removeMediaTools}
       tools={(status) => ({ FFprobe: status.ffprobe, FFmpeg: status.ffmpeg })}
       manualSetup={t("errors:manualTools")}
       {...props}

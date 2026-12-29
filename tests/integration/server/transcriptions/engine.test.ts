@@ -280,7 +280,7 @@ it("checks the transcription and speaker models a job will use before it is queu
   const resolved: string[] = [];
   const engine = (pyannoteFiles: Record<string, string>) =>
     createTranscriptionEngine(
-      { resolve: () => Effect.succeed("ffmpeg") },
+      { resolveTogether: () => Effect.succeed(["ffmpeg", "ffprobe"]) },
       {
         resolve: (id) => {
           resolved.push(id);

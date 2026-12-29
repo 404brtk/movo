@@ -13,6 +13,7 @@ import {
 } from "@tanstack/react-query";
 import {
   activeInstallationPhases,
+  type ManagedCopy,
   type ToolAvailability,
   type ToolDownload,
   type ToolInstallation,
@@ -37,15 +38,20 @@ function describeReadyTools(tools: Record<string, ToolAvailability>) {
   const ready = Object.entries(tools).flatMap(([label, tool]) =>
     tool.state === "ready" ? [{ label, tool }] : [],
   );
+  const sources = new Set(ready.map(({ tool }) => tool.source));
   const versions = new Intl.ListFormat(i18n.language).format(
-    ready.map(({ label, tool }) =>
-      ready.length > 1
-        ? `${label} ${formatToolVersion(tool.version)}`
-        : formatToolVersion(tool.version),
-    ),
+    ready.map(({ label, tool }) => {
+      const version = formatToolVersion(tool.version);
+      const named = ready.length > 1 ? `${label} ${version}` : version;
+      return sources.size > 1
+        ? `${named} (${i18n.t(`settings:${sourceLabels[tool.source]}`)})`
+        : named;
+    }),
   );
-  const source = ready[0]?.tool.source;
-  return source ? `${versions} · ${i18n.t(`settings:${sourceLabels[source]}`)}` : versions;
+  const [source] = sources;
+  return source && sources.size === 1
+    ? `${versions} · ${i18n.t(`settings:${sourceLabels[source]}`)}`
+    : versions;
 }
 
 const gplUrl = "https://www.gnu.org/licenses/gpl-3.0.html";
@@ -80,7 +86,11 @@ export type ToolSetupContext = { className?: string } & (
 );
 
 export function ToolSetup<
-  Status extends { download: ToolDownload | null; installation: ToolInstallation },
+  Status extends {
+    download: ToolDownload | null;
+    managed: ManagedCopy;
+    installation: ToolInstallation;
+  },
   Key extends QueryKey,
 >({
   icon,
@@ -90,6 +100,7 @@ export function ToolSetup<
   description,
   options,
   install: installTools,
+  remove: removeTools,
   tools: selectTools,
   manualSetup,
   readyMessage,
@@ -105,6 +116,7 @@ export function ToolSetup<
   description: string;
   options: UseQueryOptions<Status, Error, Status, Key>;
   install: () => Promise<Status>;
+  remove: () => Promise<Status>;
   tools: (status: Status) => Record<string, ToolAvailability>;
   manualSetup: string;
   readyMessage?: string;
@@ -117,31 +129,40 @@ export function ToolSetup<
   const [toggledByKeyboard, setToggledByKeyboard] = useState(false);
   const queryClient = useQueryClient();
   const query = useQuery(options);
+  const showStatus = async (changed: Status) => {
+    await queryClient.cancelQueries({ queryKey: options.queryKey });
+    queryClient.setQueryData<Status>(options.queryKey, changed);
+  };
   const install = useMutation({
     mutationFn: installTools,
-    onSuccess: (status) => queryClient.setQueryData<Status>(options.queryKey, status),
+    onSuccess: showStatus,
+  });
+  const remove = useMutation({
+    mutationFn: removeTools,
+    onSuccess: showStatus,
   });
   const status = query.data;
   const selected = status ? selectTools(status) : {};
   const tools = Object.entries(selected);
 
   const ready = tools.length > 0 && tools.every(([, tool]) => tool.state === "ready");
+  const settings = mode === "settings";
+  const managing = settings || !ready;
   const busy =
-    !ready &&
+    managing &&
     (install.isPending || activeInstallationPhases.includes(status?.installation.phase ?? ""));
   const brokenMessages = tools.flatMap(([, tool]) =>
     tool.state === "broken" ? [jobError(tool.message)] : [],
   );
-  const configuredError = tools.some(
-    ([, tool]) => tool.state === "broken" && tool.source === "configured",
-  );
+  const { installed = false, action = null } = status?.managed ?? {};
   const failure =
     query.error?.message ??
-    (ready
-      ? null
-      : (install.error?.message ??
-        (status?.installation.error ? jobError(status.installation.error) : null)));
-  const download = ready || configuredError ? null : status?.download;
+    (managing
+      ? (remove.error?.message ??
+        install.error?.message ??
+        (status?.installation.error ? jobError(status.installation.error) : null))
+      : null);
+  const download = managing && (action || busy) ? status?.download : null;
   const phase = status?.installation.phase;
   const announcement =
     phase === "downloading"
@@ -154,32 +175,98 @@ export function ToolSetup<
             ? t("checkingTool", { name })
             : "";
 
-  const settings = mode === "settings";
   useEffect(() => {
-    if (!ready || document.activeElement !== document.body) return;
-    if (settings && focusedControl.current?.isConnected === false) heading.current?.focus();
-    else returnFocus?.current?.focus();
-  }, [ready, returnFocus, settings]);
+    if (
+      settings &&
+      document.activeElement === document.body &&
+      focusedControl.current?.isConnected === false
+    )
+      heading.current?.focus();
+  });
+  useEffect(() => {
+    if (ready && document.activeElement === document.body) returnFocus?.current?.focus();
+  }, [ready, returnFocus]);
 
   const hasReadyTool = tools.some(([, tool]) => tool.state === "ready");
 
-  const canInstall = download && !query.isLoadingError;
+  const replacesSystemCopy = ready && action === "install";
+  const canInstall = !!download && !query.isLoadingError;
+  const canRemove = settings && installed && !busy && !query.isLoadingError;
   const showManual = !!status && !ready && !download;
+  const hasDetails = !showManual && (canInstall || canRemove);
+  const downloadFailed = !busy && !!(install.error ?? status?.installation.error);
   const actionLabel = busy
     ? t("downloading")
-    : failure
+    : downloadFailed
       ? t("retryDownload")
-      : brokenMessages.length
+      : action === "repair"
         ? t("repairTool", { name })
-        : t("downloadTool", { name });
+        : action === "update"
+          ? t("updateTool", { name })
+          : t("downloadTool", { name });
+  const installButton = (
+    <Button
+      size="sm"
+      variant={replacesSystemCopy ? "outline" : "default"}
+      aria-label={actionLabel}
+      aria-busy={busy}
+      disabled={busy || remove.isPending}
+      focusableWhenDisabled
+      onClick={() => {
+        remove.reset();
+        install.mutate();
+      }}
+    >
+      {busy ? (
+        <Spinner />
+      ) : (
+        <HugeiconsIcon icon={Download04Icon} data-icon="inline-start" aria-hidden="true" />
+      )}
+      {busy || downloadFailed || action === "repair"
+        ? actionLabel
+        : action === "update"
+          ? t("update")
+          : t("download")}
+    </Button>
+  );
   const details = (
     <div className="pt-3 text-xs/[18px] wrap-anywhere">
       {download ? <PackageDetails download={download} /> : null}
-      <h3 className="font-medium">{t("manualSetup")}</h3>
-      {status?.download ? null : (
-        <p className="mt-1 text-muted-foreground">{t("noAutomaticDownload")}</p>
+      {replacesSystemCopy && !busy ? (
+        <div className="mb-3">
+          <p className="mb-2 text-muted-foreground">{t("replaceSystemCopy")}</p>
+          {installButton}
+        </div>
+      ) : null}
+      {canRemove ? (
+        <div className={cn(!ready && "mb-3")}>
+          <p className="mb-2 text-muted-foreground">{t("removeManagedNote")}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={t("removeManaged", { name })}
+            aria-busy={remove.isPending}
+            disabled={remove.isPending || install.isPending}
+            focusableWhenDisabled
+            onClick={() => {
+              install.reset();
+              remove.mutate();
+            }}
+          >
+            {remove.isPending ? <Spinner /> : null}
+            {remove.isPending ? t("removing") : t("removeManagedCopy")}
+          </Button>
+        </div>
+      ) : null}
+      {ready ? null : (
+        <>
+          <h3 className="font-medium">{t("manualSetup")}</h3>
+          {status?.download ? null : (
+            <p className="mt-1 text-muted-foreground">{t("noAutomaticDownload")}</p>
+          )}
+          <p className="mt-1 text-muted-foreground">{manualSetup}</p>
+        </>
       )}
-      <p className="mt-1 text-muted-foreground">{manualSetup}</p>
     </div>
   );
   const row = (
@@ -213,13 +300,15 @@ export function ToolSetup<
                 ? description + " · " + describeReadyTools(selected)
                 : readyMessage
               : description}
-            {download ? " · " + formatBytes(download.bytes) : null}
+            {download && !replacesSystemCopy ? " · " + formatBytes(download.bytes) : null}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {ready ? (
             settings ? (
-              <StatusIndicator tone="success">{t("ready")}</StatusIndicator>
+              busy ? null : (
+                <StatusIndicator tone="success">{t("ready")}</StatusIndicator>
+              )
             ) : (
               <Button variant="ghost" size="sm" onClick={onClose}>
                 {t("close")}
@@ -255,53 +344,33 @@ export function ToolSetup<
               {t("notNow")}
             </Button>
           ) : null}
-          {canInstall ? (
-            <>
-              <Button
-                size="sm"
-                aria-label={actionLabel}
-                aria-busy={busy}
-                disabled={busy}
-                focusableWhenDisabled
-                onClick={() => install.mutate()}
-              >
-                {busy ? (
-                  <Spinner />
-                ) : (
-                  <HugeiconsIcon
-                    icon={Download04Icon}
-                    data-icon="inline-start"
-                    aria-hidden="true"
-                  />
-                )}
-                {busy || failure || brokenMessages.length ? actionLabel : t("download")}
-              </Button>
-              <CollapsibleTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className={cn(
-                      "group aria-expanded:bg-transparent aria-expanded:hover:bg-muted",
-                      settings && "-mr-1.5",
-                    )}
-                  />
-                }
-                aria-label={t("details", { title })}
-                onClick={(event) => setToggledByKeyboard(event.detail === 0)}
-              >
-                <HugeiconsIcon
-                  icon={ArrowDown01Icon}
-                  aria-hidden="true"
+          {canInstall && (busy || !replacesSystemCopy) ? installButton : null}
+          {hasDetails ? (
+            <CollapsibleTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
                   className={cn(
-                    "ease-snappy",
-                    !toggledByKeyboard &&
-                      "motion-safe:transition-transform motion-safe:duration-[160ms]",
-                    "group-data-panel-open:rotate-180",
+                    "group aria-expanded:bg-transparent aria-expanded:hover:bg-muted",
+                    settings && "-mr-1.5",
                   )}
                 />
-              </CollapsibleTrigger>
-            </>
+              }
+              aria-label={t("details", { title })}
+              onClick={(event) => setToggledByKeyboard(event.detail === 0)}
+            >
+              <HugeiconsIcon
+                icon={ArrowDown01Icon}
+                aria-hidden="true"
+                className={cn(
+                  "ease-snappy",
+                  !toggledByKeyboard &&
+                    "motion-safe:transition-transform motion-safe:duration-[160ms]",
+                  "group-data-panel-open:rotate-180",
+                )}
+              />
+            </CollapsibleTrigger>
           ) : null}
         </div>
       </div>
@@ -314,7 +383,7 @@ export function ToolSetup<
                   label,
                   state:
                     tool.state === "ready"
-                      ? t("ready")
+                      ? t("readyFrom", { source: t(sourceLabels[tool.source]) })
                       : tool.state === "broken"
                         ? t("needsRepair")
                         : t("notFound"),
@@ -357,7 +426,7 @@ export function ToolSetup<
         ) : null}
         {showManual ? (
           details
-        ) : download ? (
+        ) : hasDetails ? (
           <CollapsibleContent
             className="tool-details"
             data-instant={toggledByKeyboard || undefined}
@@ -371,7 +440,7 @@ export function ToolSetup<
   return (
     <>
       <span aria-live="polite" aria-atomic="true" className="sr-only">
-        {ready ? readyTitle : announcement}
+        {ready && !busy ? readyTitle : announcement}
       </span>
       {ready && mode === "prompt" ? null : row}
     </>
