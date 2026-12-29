@@ -1,6 +1,22 @@
 # movo
 
-A local media workspace. Import audio and video or download public videos and podcast episodes from YouTube, X, TikTok, Instagram, Facebook, Twitch, Apple Podcasts, Google Drive and Dropbox into a persistent library, play saved copies and generate local transcripts with word-level timestamps, then correct them with a version history and ask questions about them with a model you connect. Downloads and transcription run in the background while you browse other recordings. Model installation is optional and explicit.
+[![movo — Turn recordings into text](website/public/share.png)](https://movo.bzielonka.pl/)
+
+**[Download movo](https://movo.bzielonka.pl/#get)** · [Latest release and checksums](https://github.com/404brtk/movo/releases/latest) · [Docker](#docker) · [Po polsku](https://movo.bzielonka.pl/pl/)
+
+Transcribe audio and video on your computer. Search across interviews, meetings and podcasts, then jump from a word in the transcript to the moment it was spoken.
+
+- Import a file, download a public video or podcast episode, or record computer audio and your microphone in the desktop app.
+- Label speakers, correct the transcript and revisit earlier edits. Export text or subtitles as TXT, SRT or VTT.
+- Ask questions about your recordings using a local model or a provider you connect. If you choose a remote provider, it receives your question and relevant text.
+
+## Get started
+
+1. [Choose an installer](https://github.com/404brtk/movo/releases/latest) for Windows (x64), macOS (Apple silicon) or Linux (x64).
+2. During setup, download FFmpeg and a transcription model. You can also install them later in **Settings**.
+3. Import a recording, open it and choose **Transcribe**. You can keep browsing your library while it runs.
+
+Speech recognition runs locally. You can use the library without downloading a model.
 
 ## Docker
 
