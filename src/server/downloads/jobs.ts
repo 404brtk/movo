@@ -284,6 +284,7 @@ export function createDownloads(
                 { url: result.preview.url, preset: job.preset },
                 job.id,
                 result.chapters,
+                result.ffprobe,
               );
               yield* databaseOperation(() => complete(job.id, item));
             }),

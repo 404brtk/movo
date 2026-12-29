@@ -224,6 +224,7 @@
   "systemCopy": "kopia systemowa",
   "configuredPath": "wskazana ścieżka",
   "ready": "Gotowe",
+  "readyFrom": "Gotowe ({{source}})",
   "downloading": "Pobieranie…",
   "repairTool": "Napraw {{name}}",
   "downloadTool": "Pobierz {{name}}",

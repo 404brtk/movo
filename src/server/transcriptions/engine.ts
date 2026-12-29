@@ -57,19 +57,18 @@ const preparationFailed = (cause: unknown) =>
 const missingFile = () => MediaError.fromCode("unavailable", "modelFile");
 
 export function createTranscriptionEngine(
-  tools: Pick<MediaTools, "resolve">,
+  tools: Pick<MediaTools, "resolveTogether">,
   models: Pick<Models, "resolve">,
   run = runCommand,
 ) {
   const transcriber = (modelId: TranscriptionModelId) =>
     Effect.all({
-      ffmpeg: tools.resolve("ffmpeg"),
-      ffprobe: tools.resolve("ffprobe"),
+      executables: tools.resolveTogether("ffmpeg", "ffprobe"),
       model: models.resolve(modelId),
     }).pipe(
-      Effect.flatMap(({ model, ...executables }) =>
+      Effect.flatMap(({ model, executables: [ffmpeg, ffprobe] }) =>
         model.transcription
-          ? Effect.succeed({ ...executables, modelPath: model.transcription })
+          ? Effect.succeed({ ffmpeg, ffprobe, modelPath: model.transcription })
           : Effect.fail(missingFile()),
       ),
     );

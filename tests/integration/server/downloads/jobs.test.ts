@@ -251,6 +251,30 @@ describe("persistent download jobs", () => {
     );
   });
 
+  it("saves a finished download when its media tools were removed while it ran", async ({
+    signal,
+  }) => {
+    await withJobs(signal, (database, directory) =>
+      Effect.gen(function* () {
+        const ffprobe = yield* createMediaTools({ dataDirectory: directory }).resolve("ffprobe");
+        const removed = createMediaTools(
+          { dataDirectory: directory },
+          { build: null, environment: { PATH: "" } },
+        );
+        const jobs = createDownloads(database, { dataDirectory: directory }, removed, {
+          preview,
+          download: (...request) =>
+            fixtureDownload(...request).pipe(Effect.map((media) => ({ ...media, ffprobe }))),
+        });
+        const job = yield* jobs.enqueue(firstUrl);
+        const worker = yield* jobs.start();
+        yield* waitFor(jobs, job.id, "completed");
+        expect((yield* jobs.get(job.id)).mediaId).toBe(job.id);
+        yield* Fiber.interrupt(worker);
+      }),
+    );
+  });
+
   it("removes settled jobs with their staging files, keeps active ones and the history it cannot clean", async ({
     signal,
   }) => {

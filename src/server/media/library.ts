@@ -243,14 +243,16 @@ export function createMediaLibrary(
       transcribe = false,
       tagIds = [],
       chapters,
+      ffprobe,
     }: {
       transcribe?: boolean;
       tagIds?: readonly string[];
       chapters?: readonly SiteChapter[] | undefined;
+      ffprobe?: string | undefined;
     } = {},
   ) =>
     Effect.gen(function* () {
-      const ffprobePath = yield* resolveProbe();
+      const ffprobePath = ffprobe ?? (yield* resolveProbe());
       const details = yield* probeMedia(path, originalName, ffprobePath);
       const item = yield* Effect.try({
         try: () =>
@@ -529,6 +531,7 @@ export function createMediaLibrary(
       source: MediaSource,
       id: string,
       chapters?: readonly SiteChapter[],
+      ffprobe?: string,
     ) =>
       Effect.gen(function* () {
         yield* Effect.try({
@@ -557,6 +560,7 @@ export function createMediaLibrary(
         });
         return yield* save(path, basename(path), title, source, stored.size, id, {
           chapters,
+          ffprobe,
         });
       }),
     syncSearchIndex: () =>

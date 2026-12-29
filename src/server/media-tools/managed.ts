@@ -18,15 +18,15 @@ import { executableName, makeExecutable } from "../process/platform.ts";
 import { extractMembers, tarExecutable } from "./archive.ts";
 
 const execute = promisify(execFile);
+const installationDirectory =
+  /^[a-z]+-(?<version>\d+(?:[.-]\d+)*)-(?:win32|linux|darwin|macos)(?:-[a-z0-9]+)?-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const ActiveInstallation = Schema.Struct({
-  directory: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9.-]+$/u)),
-  version: Schema.optional(Schema.String),
+  directory: Schema.String.check(Schema.isPattern(installationDirectory)),
 });
 type ActiveInstallation = typeof ActiveInstallation.Type;
 type ActivePointer = ActiveInstallation | "none" | "invalid";
 type LocatedTool = { status: ToolAvailability; path: string | null };
 
-const installationDirectory = /^[a-z0-9][a-z0-9.-]*-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const temporaryPointer = /^\.active-[\da-f-]{36}$/u;
 const stagingDirectory = ".installing";
 const missingTool: LocatedTool = { path: null, status: { state: "missing" } };
@@ -70,9 +70,8 @@ function isNewerVersion(candidate: string, installed: string) {
   return false;
 }
 
-const replacesInstallation = (build: ToolPackage, active: ActiveInstallation) =>
-  !active.directory.startsWith(`${build.id}-`) &&
-  (!active.version || isNewerVersion(build.version, active.version));
+const replacesInstallation = (build: ToolPackage, { directory }: ActiveInstallation) =>
+  isNewerVersion(build.version, installationDirectory.exec(directory)?.groups?.version ?? "");
 
 export interface ManagedExecutable {
   label: string;
@@ -205,6 +204,7 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
 
   const locateSystem = async (
     searched: readonly ManagedExecutable[],
+    standalone: ManagedExecutable | undefined,
     signal: AbortSignal,
   ): Promise<LocatedTool[]> => {
     const candidates: LocatedTool[][] = [];
@@ -216,8 +216,13 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
           const path = join(directory, executableName(executable.filename));
           try {
             await access(path);
-          } catch {
-            return missingTool;
+          } catch (cause) {
+            if (
+              cause instanceof Error &&
+              "code" in cause &&
+              (cause.code === "ENOENT" || cause.code === "ENOTDIR")
+            )
+              return missingTool;
           }
           return inspectExecutable(path, executable, "system", signal);
         }),
@@ -226,10 +231,14 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
       if (found.every((tool) => tool.path)) return found;
       candidates.push(found);
     }
+    const byPreference = standalone ? [standalone] : searched;
+    const incompleteInstallation = byPreference
+      .map((executable) =>
+        candidates.find((candidate) => candidate[searched.indexOf(executable)]?.path),
+      )
+      .find((candidate) => candidate !== undefined);
     return (
-      searched
-        .map((_, index) => candidates.find((candidate) => candidate[index]?.path))
-        .find((candidate) => candidate !== undefined) ??
+      incompleteInstallation ??
       searched.map(
         (_, index) =>
           candidates
@@ -241,33 +250,33 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
 
   const locate = async (
     active: ActivePointer,
-    requested: (name: string) => boolean,
+    standalone: Name | undefined,
     signal: AbortSignal,
   ): Promise<ReadonlyMap<string, LocatedTool>> => {
     const located = new Map<string, LocatedTool>();
+    const requested = executables.filter(([name]) => !standalone || name === standalone);
     await Promise.all(
-      executables
-        .filter(([name]) => requested(name))
-        .map(async ([name, executable]) => {
-          const configured = executable.configuredPath;
-          if (configured)
-            located.set(
-              name,
-              await inspectExecutable(
-                /[/\\]/u.test(configured) ? resolve(configured) : configured,
-                executable,
-                "configured",
-                signal,
-              ),
-            );
-          else if (active !== "none")
-            located.set(name, await inspectManaged(active, executable, signal));
-        }),
+      requested.map(async ([name, executable]) => {
+        const configured = executable.configuredPath;
+        if (configured)
+          located.set(
+            name,
+            await inspectExecutable(
+              /[/\\]/u.test(configured) ? resolve(configured) : configured,
+              executable,
+              "configured",
+              signal,
+            ),
+          );
+        else if (active !== "none")
+          located.set(name, await inspectManaged(active, executable, signal));
+      }),
     );
-    if (executables.some(([name]) => requested(name) && !located.has(name))) {
+    if (requested.some(([name]) => !located.has(name))) {
       const searched = executables.filter(([, executable]) => !executable.configuredPath);
       const found = await locateSystem(
         searched.map(([, executable]) => executable),
+        standalone && definition.executables[standalone],
         signal,
       );
       for (const [index, [name]] of searched.entries())
@@ -303,7 +312,7 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
           revision = activeRevision;
           observed = installation;
           active = await readActive();
-          located = await locate(active, () => true, signal);
+          located = await locate(active, undefined, signal);
         } while (revision !== activeRevision);
         const entries = executables.map(
           ([name]) => [name, (located.get(name) ?? missingTool).status] as const,
@@ -337,6 +346,18 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
       catch: toolsError,
     });
   const status = () => inspect().pipe(Effect.map((current) => current.status));
+
+  const requirePath = (name: Name, located: ReadonlyMap<string, LocatedTool>) => {
+    const executable = definition.executables[name];
+    const { path, status: availability } = located.get(name) ?? missingTool;
+    if (path) return path;
+    if (availability.state === "broken") throw new MediaError("unavailable", availability.message);
+    throw MediaError.withParameters("unavailable", "toolUnavailable", {
+      name: executable.label,
+      tools: definition.name,
+      setting: executable.setting,
+    });
+  };
 
   const installBuild = (selected: ToolPackage) =>
     Effect.tryPromise({
@@ -403,11 +424,9 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
               });
           }
           await rename(unpacked, destination);
-          await writeFile(
-            activeTemporary,
-            JSON.stringify({ directory: directoryName, version: selected.version }),
-            { flag: "wx" },
-          );
+          await writeFile(activeTemporary, JSON.stringify({ directory: directoryName }), {
+            flag: "wx",
+          });
           await rename(activeTemporary, activePath);
           activated = true;
           activeRevision++;
@@ -427,20 +446,14 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
     status,
     resolve: (name: Name) =>
       Effect.tryPromise({
+        try: async (signal) => requirePath(name, await locate(await readActive(), name, signal)),
+        catch: toolsError,
+      }),
+    resolveTogether: (first: Name, second: Name) =>
+      Effect.tryPromise({
         try: async (signal) => {
-          const executable = definition.executables[name];
-          const active = await readActive();
-          const found =
-            (await locate(active, (requested) => requested === name, signal)).get(name) ??
-            missingTool;
-          if (found.path) return found.path;
-          if (found.status.state === "broken")
-            throw new MediaError("unavailable", found.status.message);
-          throw MediaError.withParameters("unavailable", "toolUnavailable", {
-            name: executable.label,
-            tools: definition.name,
-            setting: executable.setting,
-          });
+          const located = await locate(await readActive(), undefined, signal);
+          return [requirePath(first, located), requirePath(second, located)] as const;
         },
         catch: toolsError,
       }),

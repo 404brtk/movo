@@ -86,7 +86,7 @@ async function withInstallation(
       },
     };
     const build: ToolPackage = {
-      id: "fixture-9.0.2-tools",
+      id: "fixture-9.0.2-linux",
       provider: "Local test server",
       license: "GPL v3",
       sourceUrl: origin,
@@ -182,7 +182,9 @@ describe("media tools", () => {
     }
   });
 
-  it("prefers a complete working pair on PATH and never combines separate installations", async () => {
+  it("prefers a complete working pair on PATH and never combines separate installations", async ({
+    signal,
+  }) => {
     const directory = await mkdtemp(join(tmpdir(), "movo-tools-path-"));
     const probeOutput = "ffprobe version 9.0.2\n";
     const converterOutput = "ffmpeg version 9.0.2\n";
@@ -193,37 +195,42 @@ describe("media tools", () => {
         await writeFile(join(path, filename), content);
       return path;
     };
-    const converterOnly = await folder("converter-only", { [ffmpeg]: converterOutput });
-    const broken = await folder("broken", { [ffprobe]: probeOutput, [ffmpeg]: "damaged" });
-    const probeOnly = await folder("probe-only", { [ffprobe]: probeOutput });
-    const complete = await folder("complete", {
-      [ffprobe]: probeOutput,
-      [ffmpeg]: converterOutput,
-    });
-    const discover = (paths: string[], ffprobePath?: string) =>
-      createMediaTools(
-        { dataDirectory: directory, ffprobePath },
-        { build: null, environment: { PATH: paths.join(delimiter) }, run: readVersion },
-      );
-    const ready = { state: "ready", source: "system", version: "9.0.2" };
+    const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect, { signal });
     try {
+      const converterOnly = await folder("converter-only", { [ffmpeg]: converterOutput });
+      const broken = await folder("broken", { [ffprobe]: probeOutput, [ffmpeg]: "damaged" });
+      const probeOnly = await folder("probe-only", { [ffprobe]: probeOutput });
+      const complete = await folder("complete", {
+        [ffprobe]: probeOutput,
+        [ffmpeg]: converterOutput,
+      });
+      const discover = (paths: string[], ffprobePath?: string) =>
+        createMediaTools(
+          { dataDirectory: directory, ffprobePath },
+          { build: null, environment: { PATH: paths.join(delimiter) }, run: readVersion },
+        );
+      const ready = { state: "ready", source: "system", version: "9.0.2" };
       const paired = discover([converterOnly, broken, probeOnly, complete]);
-      expect(await Effect.runPromise(paired.resolve("ffprobe"))).toBe(join(complete, ffprobe));
-      expect(await Effect.runPromise(paired.resolve("ffmpeg"))).toBe(join(complete, ffmpeg));
+      expect(await run(paired.resolve("ffprobe"))).toBe(join(complete, ffprobe));
+      expect(await run(paired.resolve("ffmpeg"))).toBe(join(complete, ffmpeg));
 
       const separate = discover([converterOnly, probeOnly]);
-      expect(await Effect.runPromise(separate.status())).toMatchObject({
+      expect(await run(separate.status())).toMatchObject({
         ffprobe: ready,
         ffmpeg: { state: "missing" },
       });
-      expect(await Effect.runPromise(separate.resolve("ffprobe"))).toBe(join(probeOnly, ffprobe));
+      expect(await run(separate.resolve("ffprobe"))).toBe(join(probeOnly, ffprobe));
+      expect(await run(separate.resolve("ffmpeg"))).toBe(join(converterOnly, ffmpeg));
+      await expect(run(separate.resolveTogether("ffmpeg", "ffprobe"))).rejects.toThrow(
+        "FFMPEG_PATH",
+      );
 
-      expect(
-        await Effect.runPromise(discover([converterOnly], join(probeOnly, ffprobe)).status()),
-      ).toMatchObject({ ffprobe: { ...ready, source: "configured" }, ffmpeg: ready });
+      expect(await run(discover([converterOnly], join(probeOnly, ffprobe)).status())).toMatchObject(
+        { ffprobe: { ...ready, source: "configured" }, ffmpeg: ready },
+      );
 
       await writeFile(join(broken, ffprobe), "damaged");
-      expect(await Effect.runPromise(discover([broken]).status())).toMatchObject({
+      expect(await run(discover([broken]).status())).toMatchObject({
         ffprobe: { state: "broken", source: "system" },
         ffmpeg: { state: "broken", source: "system" },
       });

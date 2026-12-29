@@ -150,6 +150,7 @@ export interface DownloadedMedia {
   path: string;
   preview: DownloadSourceDetails;
   chapters?: readonly SiteChapter[] | undefined;
+  ffprobe?: string;
 }
 
 const Progress = Schema.Struct({
@@ -279,8 +280,10 @@ export function createMediaDownloader(
             ? videoFormat(profile.video, selected.maxHeight)
             : undefined;
         const extractAudio = !video && profile.audio !== "ba";
-        const ffmpeg = video || extractAudio ? yield* tools.resolve("ffmpeg") : undefined;
-        const ffprobe = yield* tools.resolve("ffprobe");
+        const [ffprobe, ffmpeg] =
+          video || extractAudio
+            ? yield* tools.resolveTogether("ffprobe", "ffmpeg")
+            : [yield* tools.resolve("ffprobe")];
         yield* Effect.tryPromise({
           try: async () => {
             await mkdir(directory, { recursive: true });
@@ -379,7 +382,7 @@ export function createMediaDownloader(
         });
         if (!entries.some((entry) => /^media\.[a-z0-9]+$/u.test(entry)))
           return yield* Effect.fail(MediaError.fromCode("unsupported", "downloadUnfinished"));
-        const downloaded: DownloadedMedia = { path: output, preview, chapters };
+        const downloaded: DownloadedMedia = { path: output, preview, chapters, ffprobe };
         return downloaded;
       }),
   };

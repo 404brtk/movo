@@ -383,7 +383,7 @@ export function ToolSetup<
                   label,
                   state:
                     tool.state === "ready"
-                      ? t("ready")
+                      ? t("readyFrom", { source: t(sourceLabels[tool.source]) })
                       : tool.state === "broken"
                         ? t("needsRepair")
                         : t("notFound"),

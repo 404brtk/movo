@@ -97,6 +97,7 @@ test("replaces, updates and removes only Movo's own yt-dlp in Settings", async (
   });
   await page.route("**/api/ytdlp/install", (route) => {
     requests.push(route.request().method());
+    expect(route.request().postData()).toBeNull();
     status = {
       ...status,
       installation: { phase: "downloading", downloadedBytes: 1024, error: null },

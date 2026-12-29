@@ -224,6 +224,7 @@
   "systemCopy": "system copy",
   "configuredPath": "configured path",
   "ready": "Ready",
+  "readyFrom": "Ready ({{source}})",
   "downloading": "Downloading…",
   "repairTool": "Repair {{name}}",
   "downloadTool": "Download {{name}}",

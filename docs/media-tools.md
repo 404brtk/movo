@@ -12,7 +12,7 @@ For each executable, discovery checks these locations in order:
 
 Each candidate must successfully run `-version` and identify itself as the requested tool within 30 seconds. Missing and broken tools have separate statuses. Each explicit path applies only to its own tool, so a configured FFprobe can work with a managed or system FFmpeg. A broken explicit path or managed installation is reported instead of silently falling back to the next source. A broken explicit override must be corrected or removed and Movo restarted. A damaged managed installation can be repaired by downloading the tools again, or removed.
 
-On `PATH`, Movo uses the first directory where every tool without an explicit path works, so FFmpeg and FFprobe come from one installation. Executables that cannot run are skipped. Without a complete pair, Movo uses the first directory with a working FFprobe, or else the first with a working FFmpeg, and reports a tool that this directory lacks as missing instead of taking it from another installation. FFprobe alone is sufficient for local imports. To combine separate installations, set both paths explicitly.
+On `PATH`, Movo uses the first directory where every tool without an explicit path works, so FFmpeg and FFprobe come from one installation. Executables that cannot run are skipped. Without a complete pair, Movo uses the first directory with a working FFprobe, or else the first with a working FFmpeg, and reports a tool that this directory lacks as missing instead of taking it from another installation. Transcription and downloads that need both tools use only such a set. An operation that needs one tool, such as an import or capturing audio, can use the first working copy of that tool. To combine separate installations, set both paths explicitly.
 
 ## Managed downloads
 
@@ -35,12 +35,12 @@ Managed installations live outside the repository. Model downloads are separate 
 FFmpeg with FFprobe and yt-dlp share one lifecycle, and each is managed separately. Settings offers one action for Movo's own copy:
 
 - **Download** when there is no managed copy, also when a system copy works. The managed copy then takes precedence over `PATH`.
-- **Update** when the pinned version is newer than the managed copy. `active.json` records the installed version. A pointer without one was written by an earlier Movo release, so any package other than the pinned one counts as older. A managed copy newer than the pinned version is kept.
+- **Update** when the pinned version is newer than the managed copy. The installation directory carries the package ID, which contains the version. A managed copy newer than the pinned version is kept.
 - **Repair** when the managed copy or its pointer is damaged. It installs the pinned version.
 
 Movo never compares or changes versions of configured or system executables. No action is offered when every tool has an explicit path, when an explicit path is broken or when the platform has no package.
 
-**Remove private copy** deletes only `active.json`, so discovery returns to `PATH`. It is refused during an installation. Replaced and removed directories stay on disk so that a running job holding an executable path can finish. The next backend start removes them, after it has acquired the lock on the data directory. Only directories and temporary files that the installer names are deleted, and when `active.json` cannot be read, every completed installation is kept.
+**Remove private copy** deletes only `active.json`, so discovery returns to `PATH`. It is refused during an installation. Replaced and removed directories stay on disk so that a running job can finish with the executables it started with. The next backend start removes them, after it has acquired the lock on the data directory. Only directories and temporary files that the installer names are deleted, and when `active.json` cannot be read, every completed installation is kept.
 
 ## yt-dlp
 
