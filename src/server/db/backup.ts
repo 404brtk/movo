@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import { closeSync, fsyncSync, openSync, renameSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 
 export function backUpBeforeMigration(
@@ -15,14 +16,23 @@ export function backUpBeforeMigration(
     try {
       client.prepare("VACUUM INTO ?").run(temporary);
       validateSnapshot(temporary);
-      flushToDisk(temporary);
+      flushToDisk(temporary, "r+");
       renameSync(temporary, backup);
-    } finally {
+    } catch (error) {
       rmSync(temporary, { force: true });
+      throw error;
     }
   } catch (cause) {
     throw new Error(
       `Could not back up the library to ${backup}, so its database was not updated. Any earlier backup was kept.`,
+      { cause },
+    );
+  }
+  try {
+    flushDirectoryToDisk(dirname(backup));
+  } catch (cause) {
+    throw new Error(
+      `Saved the library backup to ${backup}, but could not flush its folder to disk, so the database was not updated.`,
       { cause },
     );
   }
@@ -58,8 +68,27 @@ function validateSnapshot(path: string) {
   }
 }
 
-function flushToDisk(path: string) {
-  const file = openSync(path, "r+");
+function flushDirectoryToDisk(directory: string) {
+  if (process.platform === "win32") return;
+  try {
+    flushToDisk(directory, "r");
+  } catch (error) {
+    if (!isDirectoryFlushUnsupported(error)) throw error;
+  }
+}
+
+function isDirectoryFlushUnsupported(error: unknown) {
+  return (
+    error instanceof Error &&
+    "syscall" in error &&
+    error.syscall === "fsync" &&
+    "code" in error &&
+    (error.code === "EINVAL" || error.code === "ENOTSUP")
+  );
+}
+
+function flushToDisk(path: string, flags: "r" | "r+") {
+  const file = openSync(path, flags);
   try {
     fsyncSync(file);
   } finally {

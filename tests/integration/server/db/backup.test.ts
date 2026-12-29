@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -94,6 +94,31 @@ it("stops before migrating and keeps the earlier backup when the snapshot is not
   expect(readFileSync(backup, "utf8")).toBe("earlier backup");
   expect(existsSync(`${backup}.tmp`)).toBe(false);
 });
+
+const unprivilegedUnixUser = Boolean(process.getuid?.());
+
+it.runIf(unprivilegedUnixUser)(
+  "stops before migrating when the directory of the new backup cannot be flushed",
+  async () => {
+    const legacy = openLegacyDatabase(directory, path, 37);
+    try {
+      insertRecording(legacy, "existing");
+    } finally {
+      legacy.close();
+    }
+    writeFileSync(backup, "earlier backup");
+    chmodSync(directory, 0o300);
+    try {
+      await expect(migrateLibrary()).rejects.toMatchObject({
+        cause: { message: expect.stringContaining("Saved the library backup") },
+      });
+    } finally {
+      chmodSync(directory, 0o700);
+    }
+    expect(query(path, appliedMigrations)).toEqual([38]);
+    expect(query(backup, recordings)).toEqual(["existing"]);
+  },
+);
 
 it("refreshes a restorable backup when a failed migration is retried", async () => {
   const legacy = openLegacyDatabase(directory, path, 37);

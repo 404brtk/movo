@@ -2,7 +2,9 @@
 
 When a new version of Movo has to update the structure of an existing library, it first saves a compact snapshot of the database as `app.sqlite.backup` in the data directory (`~/.movo`, `MOVO_DATA_DIR`, or `/data/library` in Docker). One snapshot covers all pending migrations. A new library, or a start without pending migrations, does not create one.
 
-Movo writes the snapshot to `app.sqlite.backup.tmp`, checks its integrity and references between records, and only then replaces the previous backup. If any step fails, for example because the disk is full, Movo does not start or change the database structure, and the previous backup stays. Migrations run in one transaction, so a failed migration leaves the library as it was. The next start takes the snapshot again from that unchanged library, including anything an older version saved in the meantime.
+Movo writes the snapshot to `app.sqlite.backup.tmp`, checks its integrity and references between records, and only then replaces the previous backup. If any of these steps fails, for example because the disk is full, Movo does not start or change the database structure, and the previous backup stays. Migrations run in one transaction, so a failed migration leaves the library as it was. The next start takes the snapshot again from that unchanged library, including anything an older version saved in the meantime.
+
+On Linux and macOS, Movo also flushes the data directory to disk after replacing the backup, which makes it unlikely that a power loss during the update loses the new file name; the disk and file system decide how strong that protection is. If that flush fails, Movo does not start or change the database structure, but the new backup has already replaced the previous one. File systems that do not support flushing a directory skip this step. So does Windows, where Movo has no documented way to do it: the contents of the backup are flushed, but after a power loss during the update the previous backup, or only `app.sqlite.backup.tmp`, could be left next to an updated library.
 
 ## What it contains
 
