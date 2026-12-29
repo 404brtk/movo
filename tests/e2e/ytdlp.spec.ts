@@ -11,6 +11,7 @@ const missing: YtdlpStatus = {
     version: "2026.10.26",
     bytes: 23575744,
   },
+  managed: { installed: false, action: "install" },
   installation: { phase: "idle", downloadedBytes: 0, error: null },
 };
 
@@ -45,6 +46,7 @@ test("installs yt-dlp before checking a link and returns focus after setup", asy
   status = {
     ...missing,
     ytdlp: { state: "ready", source: "managed", version: "2026.10.26" },
+    managed: { installed: true, action: null },
     installation: { phase: "complete", downloadedBytes: missing.download?.bytes ?? 0, error: null },
   };
   await expect(page.getByRole("region", { name: "yt-dlp", exact: true })).toHaveCount(0);
@@ -60,7 +62,9 @@ test("installs yt-dlp before checking a link and returns focus after setup", asy
 
 test("explains manual yt-dlp setup where automatic downloads are unavailable", async ({ page }) => {
   await page.route("**/api/ytdlp", (route) =>
-    route.fulfill({ json: { ...missing, download: null } }),
+    route.fulfill({
+      json: { ...missing, download: null, managed: { installed: false, action: null } },
+    }),
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Download from link", exact: true }).click();
@@ -76,4 +80,58 @@ test("explains manual yt-dlp setup where automatic downloads are unavailable", a
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Download from link", exact: true }).click();
   await expect(instructions).toBeVisible();
+});
+
+test("replaces, updates and removes only Movo's own yt-dlp in Settings", async ({ page }) => {
+  const system = { state: "ready", source: "system", version: "2026.09.30" } as const;
+  const managed = { state: "ready", source: "managed", version: "2026.10.20" } as const;
+  let status: YtdlpStatus = { ...missing, ytdlp: system };
+  const requests: string[] = [];
+  await page.route("**/api/ytdlp", (route) => {
+    const method = route.request().method();
+    if (method === "DELETE") {
+      requests.push(method);
+      status = { ...missing, ytdlp: system };
+    }
+    return route.fulfill({ json: status });
+  });
+  await page.route("**/api/ytdlp/install", (route) => {
+    requests.push(route.request().method());
+    status = {
+      ...status,
+      installation: { phase: "downloading", downloadedBytes: 1024, error: null },
+    };
+    return route.fulfill({ status: 202, json: status });
+  });
+  await page.goto("/settings");
+  const row = page.getByRole("region", { name: "yt-dlp", exact: true });
+  const details = row.getByRole("button", { name: "yt-dlp details" });
+  await expect(row.getByText(/2026\.09\.30 · system copy/u)).toBeVisible();
+  await expect(row.getByRole("button", { name: "Download yt-dlp" })).toHaveCount(0);
+  await details.click();
+  await row.getByRole("button", { name: "Download yt-dlp" }).click();
+  await expect(row.getByRole("progressbar", { name: "Downloading yt-dlp" })).toBeVisible();
+
+  status = {
+    ...missing,
+    ytdlp: managed,
+    managed: { installed: true, action: "update" },
+    installation: { phase: "failed", downloadedBytes: 0, error: "The download was interrupted." },
+  };
+  await expect(row.getByText(/2026\.10\.20 · private copy/u)).toBeVisible();
+  await expect(row.getByRole("alert")).toContainText("The download was interrupted.");
+  await row.getByRole("button", { name: "Retry download" }).click();
+  await expect(row.getByRole("progressbar", { name: "Downloading yt-dlp" })).toBeVisible();
+
+  status = {
+    ...missing,
+    ytdlp: { ...managed, version: "2026.10.26" },
+    managed: { installed: true, action: null },
+    installation: { phase: "complete", downloadedBytes: 23575744, error: null },
+  };
+  await expect(row.getByText(/2026\.10\.26 · private copy/u)).toBeVisible();
+  await row.getByRole("button", { name: "Remove private copy: yt-dlp" }).click();
+  await expect(row.getByText(/2026\.09\.30 · system copy/u)).toBeVisible();
+  await expect(row.getByRole("heading", { name: "yt-dlp", exact: true })).toBeFocused();
+  expect(requests).toEqual(["POST", "POST", "DELETE"]);
 });

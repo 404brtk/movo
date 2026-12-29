@@ -42,10 +42,17 @@ export const ToolInstallation = Schema.Struct({
 });
 export type ToolInstallation = typeof ToolInstallation.Type;
 
+export const ManagedCopy = Schema.Struct({
+  installed: Schema.Boolean,
+  action: Schema.NullOr(Schema.Literals(["install", "update", "repair"])),
+});
+export type ManagedCopy = typeof ManagedCopy.Type;
+
 export const MediaToolsStatus = Schema.Struct({
   ffprobe: ToolAvailability,
   ffmpeg: ToolAvailability,
   download: Schema.NullOr(ToolDownload),
+  managed: ManagedCopy,
   installation: ToolInstallation,
 });
 export type MediaToolsStatus = typeof MediaToolsStatus.Type;
@@ -53,6 +60,7 @@ export type MediaToolsStatus = typeof MediaToolsStatus.Type;
 export const YtdlpStatus = Schema.Struct({
   ytdlp: ToolAvailability,
   download: Schema.NullOr(ToolDownload),
+  managed: ManagedCopy,
   installation: ToolInstallation,
 });
 export type YtdlpStatus = typeof YtdlpStatus.Type;

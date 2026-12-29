@@ -5,6 +5,7 @@ import { ModelCatalog } from "../../src/shared/contracts/models.ts";
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
+const managed = { installed: false, action: "install" } as const;
 const idle = { phase: "idle", downloadedBytes: 0, error: null } as const;
 const downloading = { phase: "downloading", downloadedBytes: 1024, error: null } as const;
 const download = {
@@ -22,9 +23,10 @@ async function firstStart(page: Page, { ytdlpFails = false }: { ytdlpFails?: boo
     ffprobe: { state: "missing" },
     ffmpeg: { state: "missing" },
     download,
+    managed,
     installation: idle,
   };
-  let ytdlp: YtdlpStatus = { ytdlp: { state: "missing" }, download, installation: idle };
+  let ytdlp: YtdlpStatus = { ytdlp: { state: "missing" }, download, managed, installation: idle };
   const real = await page.request.get("/api/models");
   const realCatalog = Schema.decodeUnknownSync(ModelCatalog)(await real.json());
   let catalog: ModelCatalog = {

@@ -14,45 +14,55 @@ import { executableName } from "../../../../src/server/process/platform.ts";
 const ytdlpFilename = executableName("yt-dlp");
 const readVersion = async (path: string) => readFile(path, "utf8");
 
+interface ReleaseConfig {
+  ytdlpPath?: string;
+  PATH?: string;
+  version?: string;
+  sha256?: string;
+}
+
 async function withRelease(
   executable: string,
   test: (context: {
     directory: string;
-    create: (config?: { ytdlpPath?: string; PATH?: string }) => Ytdlp;
+    create: (config?: ReleaseConfig) => Ytdlp;
     requests: () => number;
   }) => Promise<void>,
 ) {
   const directory = await mkdtemp(join(tmpdir(), "movo-ytdlp-"));
   const instances: Ytdlp[] = [];
   let requests = 0;
-  const server = createServer((_request, response) => {
+  const server = createServer((request, response) => {
     requests++;
-    response.end(executable);
+    response.end(request.url === "/yt-dlp" ? executable : `${request.url?.slice(1)}\n`);
   });
   try {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Release fixture has no port");
-    const build: ToolPackage = {
-      id: "ytdlp-fixture",
-      provider: "Local test server",
-      license: "GPL v3",
-      sourceUrl: `http://127.0.0.1:${address.port}`,
-      version: "2026.10.26",
-      artifacts: [
-        {
-          kind: "file",
-          filename: ytdlpFilename,
-          url: `http://127.0.0.1:${address.port}/yt-dlp`,
-          bytes: Buffer.byteLength(executable),
-          sha256: createHash("sha256").update(executable).digest("hex"),
-        },
-      ],
+    const release = (version: string | undefined, sha256?: string): ToolPackage => {
+      const content = version ? `${version}\n` : executable;
+      return {
+        id: `ytdlp-${version ?? "fixture"}`,
+        provider: "Local test server",
+        license: "GPL v3",
+        sourceUrl: `http://127.0.0.1:${address.port}`,
+        version: version ?? "2026.10.26",
+        artifacts: [
+          {
+            kind: "file",
+            filename: ytdlpFilename,
+            url: `http://127.0.0.1:${address.port}/${version ?? "yt-dlp"}`,
+            bytes: Buffer.byteLength(content),
+            sha256: sha256 ?? createHash("sha256").update(content).digest("hex"),
+          },
+        ],
+      };
     };
-    const create = ({ ytdlpPath, PATH = "" }: { ytdlpPath?: string; PATH?: string } = {}) => {
+    const create = ({ ytdlpPath, PATH = "", version, sha256 }: ReleaseConfig = {}) => {
       const ytdlp = createYtdlp(
         { dataDirectory: directory, ytdlpPath },
-        { build, environment: { PATH }, run: readVersion },
+        { build: release(version, sha256), environment: { PATH }, run: readVersion },
       );
       instances.push(ytdlp);
       return ytdlp;
@@ -104,19 +114,91 @@ describe("managed yt-dlp", () => {
     });
   });
 
-  it("finds yt-dlp on PATH without downloading it", async () => {
+  it("installs over a system copy and falls back to it after removing only the managed copy", async () => {
     await withRelease("2026.10.26\n", async ({ directory, create, requests }) => {
       const system = join(directory, "system");
       await mkdir(system);
-      await writeFile(join(system, ytdlpFilename), "2026.10.21\n");
+      const systemCopy = join(system, ytdlpFilename);
+      await writeFile(systemCopy, "2026.11.30\n");
       const ytdlp = create({ PATH: system });
-      expect((await Effect.runPromise(ytdlp.status())).ytdlp).toEqual({
-        state: "ready",
-        source: "system",
-        version: "2026.10.21",
+      const beforeInstall = await Effect.runPromise(ytdlp.status());
+      expect(beforeInstall).toMatchObject({
+        ytdlp: { state: "ready", source: "system", version: "2026.11.30" },
+        managed: { installed: false, action: "install" },
       });
-      await Effect.runPromise(ytdlp.install());
       expect(requests()).toBe(0);
+
+      await Effect.runPromise(ytdlp.install());
+      await expect(Effect.runPromise(ytdlp.remove())).rejects.toThrow("download finishes");
+      expect(await finished(ytdlp)).toMatchObject({
+        ytdlp: { state: "ready", source: "managed", version: "2026.10.26" },
+        managed: { installed: true, action: null },
+      });
+      const usedByJob = await Effect.runPromise(ytdlp.resolve("ytdlp"));
+
+      expect(await Effect.runPromise(ytdlp.remove())).toEqual(beforeInstall);
+      expect(await Effect.runPromise(ytdlp.resolve("ytdlp"))).toBe(systemCopy);
+      expect(await readFile(systemCopy, "utf8")).toBe("2026.11.30\n");
+      expect(await readFile(usedByJob, "utf8")).toBe("2026.10.26\n");
+
+      await Effect.runPromise(create().removeObsolete());
+      expect(await readdir(join(directory, "tools", "yt-dlp"))).toEqual([]);
+    });
+  });
+
+  it("updates an older managed copy, keeps it when the update fails and cleans it up at the next start", async () => {
+    await withRelease("", async ({ directory, create }) => {
+      const root = join(directory, "tools", "yt-dlp");
+      const pointer = join(root, "active.json");
+      const original = create({ version: "2026.12.06" });
+      await Effect.runPromise(original.install());
+      await finished(original);
+      const olderPath = await Effect.runPromise(original.resolve("ytdlp"));
+      const { directory: olderDirectory } = JSON.parse(await readFile(pointer, "utf8"));
+      await writeFile(pointer, JSON.stringify({ directory: olderDirectory }));
+      expect((await Effect.runPromise(original.status())).managed.action).toBeNull();
+
+      const failing = create({ version: "2026.12.12", sha256: "0".repeat(64) });
+      expect((await Effect.runPromise(failing.status())).managed.action).toBe("update");
+      await Effect.runPromise(failing.install());
+      expect(await finished(failing)).toMatchObject({
+        ytdlp: { state: "ready", source: "managed", version: "2026.12.06" },
+        managed: { action: "update" },
+        installation: { phase: "failed", error: expect.stringContaining("integrity check") },
+      });
+      expect(await Effect.runPromise(failing.resolve("ytdlp"))).toBe(olderPath);
+
+      const updated = create({ version: "2026.12.12" });
+      await Effect.runPromise(updated.install());
+      expect((await finished(updated)).ytdlp).toMatchObject({ version: "2026.12.12" });
+      expect(await readFile(olderPath, "utf8")).toBe("2026.12.06\n");
+      expect((await Effect.runPromise(original.status())).managed.action).toBeNull();
+
+      const { directory: activeDirectory } = JSON.parse(await readFile(pointer, "utf8"));
+      await mkdir(join(root, ".installing"));
+      await mkdir(join(root, "personal-notes"));
+      await Effect.runPromise(create({ version: "2026.12.12" }).removeObsolete());
+      expect(new Set(await readdir(root))).toEqual(
+        new Set(["active.json", "personal-notes", activeDirectory]),
+      );
+    });
+  });
+
+  it("keeps every installation at startup when the active one cannot be identified", async () => {
+    await withRelease("2026.10.26\n", async ({ directory, create }) => {
+      const root = join(directory, "tools", "yt-dlp");
+      const ytdlp = create();
+      await Effect.runPromise(ytdlp.install());
+      await finished(ytdlp);
+      await writeFile(join(root, "active.json"), "{");
+      const before = await readdir(root);
+      const reopened = create();
+      await Effect.runPromise(reopened.removeObsolete());
+      expect(await readdir(root)).toEqual(before);
+      expect((await Effect.runPromise(reopened.status())).managed).toEqual({
+        installed: true,
+        action: "repair",
+      });
     });
   });
 

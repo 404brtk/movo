@@ -1,6 +1,6 @@
 # Media tools
 
-Movo's Node backend discovers and runs FFprobe, FFmpeg and yt-dlp. The browser requests status or starts an explicit download; it does not install executables itself. Tool availability is independent of model weights.
+Movo's Node backend discovers and runs FFprobe, FFmpeg and yt-dlp. The browser requests status, starts an explicit download or removes Movo's own copy; it does not install executables itself. Tool availability is independent of model weights.
 
 ## Discovery and configuration
 
@@ -10,7 +10,9 @@ For each executable, discovery checks these locations in order:
 2. The installation referenced by `MOVO_DATA_DIR/tools/ffmpeg/active.json`.
 3. Absolute directories on the application's `PATH`.
 
-Each candidate must successfully run `-version` and identify itself as the requested tool within 30 seconds. Missing and broken tools have separate statuses. A broken explicit override must be corrected or removed and Movo restarted. A damaged managed installation can be repaired by downloading the tools again. FFprobe alone is sufficient for local imports.
+Each candidate must successfully run `-version` and identify itself as the requested tool within 30 seconds. Missing and broken tools have separate statuses. Each explicit path applies only to its own tool, so a configured FFprobe can work with a managed or system FFmpeg. A broken explicit path or managed installation is reported instead of silently falling back to the next source. A broken explicit override must be corrected or removed and Movo restarted. A damaged managed installation can be repaired by downloading the tools again, or removed.
+
+On `PATH`, Movo uses the first directory where every tool without an explicit path works, so FFmpeg and FFprobe come from one installation. Executables that cannot run are skipped. Without a complete pair, Movo uses the first directory with a working FFprobe, or else the first with a working FFmpeg, and reports a tool that this directory lacks as missing instead of taking it from another installation. FFprobe alone is sufficient for local imports. To combine separate installations, set both paths explicitly.
 
 ## Managed downloads
 
@@ -26,7 +28,19 @@ Downloading uses `%SystemRoot%/System32/tar.exe` on Windows and `tar` on `PATH` 
 
 One installation runs per backend. The backend's system lock on its data directory prevents another backend from running an installer against the same staging files. File existence and saved PIDs are not used as evidence of ownership. A subsequent installation clears abandoned staging after the previous backend has stopped. Downloads have a ten-minute limit, individual extraction processes have a two-minute limit, and normal backend shutdown cancels the active installation and removes its partial files. Browser requests do not own the download's lifetime. Interrupted downloads restart from the beginning.
 
-Managed installations live outside the repository. Completed directories are retained so an in-flight operation holding an executable path can finish; this feature does not prune previous installations. Model downloads are separate explicit actions.
+Managed installations live outside the repository. Model downloads are separate explicit actions.
+
+## Installing, updating and removing
+
+FFmpeg with FFprobe and yt-dlp share one lifecycle, and each is managed separately. Settings offers one action for Movo's own copy:
+
+- **Download** when there is no managed copy, also when a system copy works. The managed copy then takes precedence over `PATH`.
+- **Update** when the pinned version is newer than the managed copy. `active.json` records the installed version. A pointer without one was written by an earlier Movo release, so any package other than the pinned one counts as older. A managed copy newer than the pinned version is kept.
+- **Repair** when the managed copy or its pointer is damaged. It installs the pinned version.
+
+Movo never compares or changes versions of configured or system executables. No action is offered when every tool has an explicit path, when an explicit path is broken or when the platform has no package.
+
+**Remove private copy** deletes only `active.json`, so discovery returns to `PATH`. It is refused during an installation. Replaced and removed directories stay on disk so that a running job holding an executable path can finish. The next backend start removes them, after it has acquired the lock on the data directory. Only directories and temporary files that the installer names are deleted, and when `active.json` cannot be read, every completed installation is kept.
 
 ## yt-dlp
 
@@ -34,26 +48,27 @@ Link downloads use yt-dlp through the same managed-tool installer. Discovery che
 
 The release is pinned in the yt-dlp catalog in `src/server/media-tools/ytdlp.ts`, separately from the FFmpeg catalog so a yt-dlp update does not invalidate CI's cached FFmpeg installation:
 
-- Windows x64: `yt-dlp.exe` 2026.12.06, 23,634,477 bytes.
-- Linux x64 with glibc 2.17 or newer: `yt-dlp_linux` 2026.12.06, 41,146,552 bytes.
-- macOS on Apple silicon and Intel: `yt-dlp_macos` 2026.12.06, a universal executable for macOS 10.15 or newer, 37,491,008 bytes.
+- Windows x64: `yt-dlp.exe` 2026.12.12, 23,676,803 bytes.
+- Linux x64 with glibc 2.17 or newer: `yt-dlp_linux` 2026.12.12, 41,443,808 bytes.
+- macOS on Apple silicon and Intel: `yt-dlp_macos` 2026.12.12, a universal executable for macOS 10.15 or newer, 37,929,376 bytes.
 
-All are standalone executables from the [official 2026.12.06 release](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06). Their hashes come from the release's `SHA2-256SUMS`, whose signature was verified with the [yt-dlp signing key](https://github.com/yt-dlp/yt-dlp#release-files) before pinning. When updating the release, verify `SHA2-256SUMS.sig` the same way. The download needs no unpacking: after the size and SHA-256 checks, the file is moved into a new managed directory, made executable on Linux and macOS, checked with `--version` and activated atomically. Movo never runs yt-dlp's self-updater; a new release is a reviewed source change. Other platforms need a manual installation on `PATH` or `YTDLP_PATH`.
+All are standalone executables from the [official 2026.12.12 release](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12). Their hashes come from the release's `SHA2-256SUMS`, whose signature was verified with the [yt-dlp signing key](https://github.com/yt-dlp/yt-dlp#release-files) before pinning. When updating the release, verify `SHA2-256SUMS.sig` the same way. The download needs no unpacking: after the size and SHA-256 checks, the file is moved into a new managed directory, made executable on Linux and macOS, checked with `--version` and activated atomically. Movo never runs yt-dlp's self-updater; a new release is a reviewed source change. Other platforms need a manual installation on `PATH` or `YTDLP_PATH`.
 
 ## HTTP interface
 
 - `GET /api/media-tools` returns uncached per-tool availability, optional download metadata and the current installation phase/progress.
 - `POST /api/media-tools/install` starts or joins an installation and returns status with HTTP 202. It never accepts an executable path or arbitrary download URL from the request. Unavailable platforms and broken explicit configuration return an actionable error.
 
-- `GET /api/ytdlp` and `POST /api/ytdlp/install` provide the same status and installation behavior for yt-dlp.
+- `DELETE /api/media-tools` removes the managed copy from use and returns the new status. During an installation it returns HTTP 409.
+- `GET /api/ytdlp`, `POST /api/ytdlp/install` and `DELETE /api/ytdlp` provide the same behavior for yt-dlp.
 
-The existing loopback-host and same-origin checks apply to all of these routes. Status responses use the Effect schemas in `src/shared/contracts/media-tools.ts`; frontend caching and polling belong to TanStack Query. Installation state is held by the backend, while executable discovery after restart reads and checks the managed files. When no installation is running, status reads reset a stale `failed` installation to `idle` once all tools are ready and reset a stale `complete` installation to `idle` if a tool disappears.
+The existing loopback-host and same-origin checks apply to all of these routes. Status responses use the Effect schemas in `src/shared/contracts/media-tools.ts`; frontend caching and polling belong to TanStack Query. Installation state is held by the backend, while executable discovery after restart reads and checks the managed files. When no installation is running, status reads reset a stale `failed` installation to `idle` once all tools are ready and reset a stale `complete` installation to `idle` if a tool disappears. A failed download that was replacing working tools stays `failed`, so its error remains visible while the previous tools keep working. `managed` in the status says whether a managed copy is installed and which action applies: `install`, `update`, `repair` or none.
 
 ## Verification
 
 Ordinary Vitest tests use real temporary files, a local HTTP download server and small TAR archives. Only executable launches for those generated fixtures are substituted; a separate test checks the actual system executables. Coverage includes a package split across several downloads, failed integrity checks, truncated/oversized transfers, corrupt archives, shutdown cleanup, concurrent requests, configuration precedence, invalid activation pointers, failed repair and rediscovery after restart.
 
-yt-dlp tests serve a small file over loopback HTTP and cover activation without restart, rediscovery, system discovery, a broken `YTDLP_PATH` and a download that is not a working yt-dlp.
+yt-dlp tests serve a small file over loopback HTTP and cover activation without restart, rediscovery, replacing a system copy and returning to it, updates that fail or succeed, cleanup at startup, a broken `YTDLP_PATH` and a download that is not a working yt-dlp.
 
 Playwright checks explicit setup, failed-request retry, progress after page reload, keyboard focus, context-specific ready messages and the upload preflight. For yt-dlp it checks that adding a link opens setup before any preview request, that the link is checked once setup completes, that setup does not reappear after an earlier install from Settings or a collection view, that dismissing setup while missing resets on dialog reopen and that stale installation failures clear once ready. Those UI failure states use controlled HTTP responses; actual package installation is verified separately.
 

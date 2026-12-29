@@ -362,11 +362,13 @@ export function createApp(
     .post("/media-tools/install", async (context) =>
       context.json(await runMedia(tools.install()), 202),
     )
+    .delete("/media-tools", async (context) => context.json(await runMedia(tools.remove())))
     .get("/ytdlp", async (context) => {
       context.header("Cache-Control", "no-store");
       return context.json(await runMedia(ytdlp.status()));
     })
     .post("/ytdlp/install", async (context) => context.json(await runMedia(ytdlp.install()), 202))
+    .delete("/ytdlp", async (context) => context.json(await runMedia(ytdlp.remove())))
     .get("/models", async (context) => {
       context.header("Cache-Control", "no-store");
       return context.json(await runMedia(models.list()));

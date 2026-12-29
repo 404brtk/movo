@@ -182,6 +182,56 @@ describe("media tools", () => {
     }
   });
 
+  it("prefers a complete working pair on PATH and never combines separate installations", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "movo-tools-path-"));
+    const probeOutput = "ffprobe version 9.0.2\n";
+    const converterOutput = "ffmpeg version 9.0.2\n";
+    const folder = async (name: string, files: Record<string, string>) => {
+      const path = join(directory, name);
+      await mkdir(path);
+      for (const [filename, content] of Object.entries(files))
+        await writeFile(join(path, filename), content);
+      return path;
+    };
+    const converterOnly = await folder("converter-only", { [ffmpeg]: converterOutput });
+    const broken = await folder("broken", { [ffprobe]: probeOutput, [ffmpeg]: "damaged" });
+    const probeOnly = await folder("probe-only", { [ffprobe]: probeOutput });
+    const complete = await folder("complete", {
+      [ffprobe]: probeOutput,
+      [ffmpeg]: converterOutput,
+    });
+    const discover = (paths: string[], ffprobePath?: string) =>
+      createMediaTools(
+        { dataDirectory: directory, ffprobePath },
+        { build: null, environment: { PATH: paths.join(delimiter) }, run: readVersion },
+      );
+    const ready = { state: "ready", source: "system", version: "9.0.2" };
+    try {
+      const paired = discover([converterOnly, broken, probeOnly, complete]);
+      expect(await Effect.runPromise(paired.resolve("ffprobe"))).toBe(join(complete, ffprobe));
+      expect(await Effect.runPromise(paired.resolve("ffmpeg"))).toBe(join(complete, ffmpeg));
+
+      const separate = discover([converterOnly, probeOnly]);
+      expect(await Effect.runPromise(separate.status())).toMatchObject({
+        ffprobe: ready,
+        ffmpeg: { state: "missing" },
+      });
+      expect(await Effect.runPromise(separate.resolve("ffprobe"))).toBe(join(probeOnly, ffprobe));
+
+      expect(
+        await Effect.runPromise(discover([converterOnly], join(probeOnly, ffprobe)).status()),
+      ).toMatchObject({ ffprobe: { ...ready, source: "configured" }, ffmpeg: ready });
+
+      await writeFile(join(broken, ffprobe), "damaged");
+      expect(await Effect.runPromise(discover([broken]).status())).toMatchObject({
+        ffprobe: { state: "broken", source: "system" },
+        ffmpeg: { state: "broken", source: "system" },
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
+  });
+
   it("surfaces a broken explicit path instead of falling back to PATH", async () => {
     const tools = createMediaTools({
       dataDirectory: tmpdir(),

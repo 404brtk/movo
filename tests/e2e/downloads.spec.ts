@@ -21,6 +21,7 @@ const wave = readFileSync(new URL("../fixtures/tone.wav", import.meta.url));
 const readyYtdlp: YtdlpStatus = {
   ytdlp: { state: "ready", source: "system", version: "2026.10.26" },
   download: null,
+  managed: { installed: false, action: null },
   installation: { phase: "idle", downloadedBytes: 0, error: null },
 };
 const byText = (left: string, right: string) => left.localeCompare(right);
