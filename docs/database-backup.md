@@ -17,9 +17,10 @@ Only the latest snapshot is kept, and it is on the same disk as the library. It 
 Restoring returns the database to its state before the update. Changes made since then are lost: recordings added later stay in `media/` but are not listed, and recordings deleted later are listed without a playable copy.
 
 1. Quit Movo completely, including from the tray. In Docker, run `docker compose down` without `--volumes`.
-2. Copy `app.sqlite.backup` to a safe place outside the data directory, because a later migration replaces it.
+2. Copy the whole data directory to a safe place. A later migration replaces the backup, and startup can permanently remove a file whose deletion was interrupted if the restored database does not list its recording.
 3. Move `app.sqlite`, `app.sqlite-wal` and `app.sqlite-shm`, those that exist, to another folder. Move them together: a leftover `-wal` file can damage the restored database, and it can hold recent changes of the old one.
 4. Copy `app.sqlite.backup` to `app.sqlite` in the data directory. In Docker, keep the owner and permissions of the original file.
-5. Start Movo. The version that made the backup applies its migrations again. To keep using the old structure, install the earlier version before starting.
+5. Consider what will resume. The restored database can contain jobs that were queued before the update, even if you cancelled them since, and connections you removed. Queued translations and corrections start by themselves and can send transcripts to a cloud provider at your cost. To prevent this, disconnect from the internet or revoke the keys at their providers first, then cancel the jobs you do not want.
+6. Start Movo. The version that made the backup applies its migrations again. To keep using the old structure, install the earlier version before starting.
 
 Once the library works, delete the copies you made; they contain the same API keys.

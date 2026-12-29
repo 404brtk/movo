@@ -95,7 +95,7 @@ it("stops before migrating and keeps the earlier backup when the snapshot is not
   expect(existsSync(`${backup}.tmp`)).toBe(false);
 });
 
-it("keeps a restorable backup when a failed migration is retried", async () => {
+it("refreshes a restorable backup when a failed migration is retried", async () => {
   const legacy = openLegacyDatabase(directory, path, 37);
   try {
     insertRecording(legacy, "existing");
@@ -104,8 +104,15 @@ it("keeps a restorable backup when a failed migration is retried", async () => {
     legacy.close();
   }
   await expect(migrateLibrary()).rejects.toThrow("Could not open SQLite database");
-  await expect(migrateLibrary()).rejects.toThrow("Could not open SQLite database");
   expect(query(backup, recordings)).toEqual(["existing"]);
+  const older = new Database(path);
+  try {
+    insertRecording(older, "saved between attempts");
+  } finally {
+    older.close();
+  }
+  await expect(migrateLibrary()).rejects.toThrow("Could not open SQLite database");
+  expect(query(backup, recordings)).toEqual(["existing", "saved between attempts"]);
   expect(query(backup, appliedMigrations)).toEqual([38]);
   expect(query(path, appliedMigrations)).toEqual([38]);
 });

@@ -256,7 +256,7 @@ See [testing policy](docs/testing.md) for test selection and [custom lint rules]
 
 Browser code lives in `src/web`, server code in `src/server`, and browser-safe schemas in `src/shared`. TanStack generates `src/web/routeTree.gen.ts`; keep that file generated rather than editing it. `bun run routes:generate` refreshes it before type checking/building.
 
-Drizzle schemas live in `src/server/**/*.schema.ts`; generated, versioned migrations are committed under `migrations/`. The server applies pending migrations when opening the database, after saving a [backup of an existing library](docs/database-backup.md). After a schema change, use `bun run db:generate` and restart the app. `bun run db:migrate` also applies migrations explicitly to the configured data directory.
+Drizzle schemas live in `src/server/**/*.schema.ts`; generated, versioned migrations are committed under `migrations/`. The server applies pending migrations when opening the database, after saving a [backup of an existing library](docs/database-backup.md). After a schema change, use `bun run db:generate` and restart the app. `bun run db:migrate` also applies migrations explicitly to the configured data directory, but it does not create a backup; stop Movo and copy the data directory first if it matters.
 
 ## Dependency updates
 

@@ -34,12 +34,15 @@ function hasPendingMigrations(client: Database.Database, migrationsFolder: strin
     .get();
   if (!migrationsTable) return false;
   const lastApplied = client
-    .prepare<[], number | null>("SELECT max(created_at) FROM __drizzle_migrations")
-    .pluck()
+    .prepare<[], { createdAt: unknown }>(
+      "SELECT created_at AS createdAt FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 1",
+    )
     .get();
-  if (typeof lastApplied !== "number") return false;
+  if (!lastApplied) return false;
+  const lastTimestamp = Number(lastApplied.createdAt);
+  if (!lastTimestamp) throw new Error("The database has an unreadable migration history.");
   return readMigrationFiles({ migrationsFolder }).some(
-    (migration) => migration.folderMillis > lastApplied,
+    (migration) => migration.folderMillis > lastTimestamp,
   );
 }
 
