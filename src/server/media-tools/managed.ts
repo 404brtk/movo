@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { rmSync } from "node:fs";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { Effect, Result, Schema } from "effect";
 import type {
@@ -81,6 +81,29 @@ function isNewerVersion(candidate: string, installed: string) {
 
 const replacesInstallation = (build: ToolPackage, { directory }: ActiveInstallation) =>
   isNewerVersion(build.version, installationDirectory.exec(directory)?.groups?.version ?? "");
+
+function isInsideDirectory(directory: string, candidate: string) {
+  const base = process.platform === "win32" ? directory.toLowerCase() : directory;
+  const target = process.platform === "win32" ? candidate.toLowerCase() : candidate;
+  const offset = relative(base, target);
+  return (
+    offset === "" || (offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset))
+  );
+}
+
+async function referencedPaths(configuredPath: string) {
+  const resolved = resolve(configuredPath);
+  const paths = new Set<string>([resolved]);
+  const target = await realpath(resolved).catch(() => null);
+  if (target) paths.add(target);
+  for (let current = dirname(resolved); ; current = dirname(current)) {
+    const real = await realpath(current).catch(() => null);
+    if (real) paths.add(real);
+    const parent = dirname(current);
+    if (parent === current) break;
+  }
+  return paths;
+}
 
 export interface ManagedExecutable {
   label: string;
@@ -536,16 +559,16 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
                 ),
           ),
         );
-        const configuredDirectories = new Set(
-          yield* Effect.promise(() =>
-            Promise.all(
-              executables.map(async ([, { configuredPath }]) =>
-                configuredPath ? realpath(configuredPath).then(dirname, () => null) : null,
-              ),
-            ),
-          ),
-        );
-        const rootPath = yield* Effect.promise(() => realpath(root).catch(() => root));
+        const configuredPaths = yield* Effect.promise(async () => {
+          const paths = new Set<string>();
+          for (const [, { configuredPath }] of executables) {
+            if (!configuredPath || !/[/\\]/u.test(configuredPath)) continue;
+            for (const path of await referencedPaths(configuredPath)) paths.add(path);
+          }
+          return paths;
+        });
+        const resolvedRoot = resolve(root);
+        const rootPath = yield* Effect.promise(() => realpath(root).catch(() => resolvedRoot));
         for (const entry of entries) {
           const obsolete = entry.isDirectory()
             ? entry.name === stagingDirectory ||
@@ -553,7 +576,12 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
                 installationDirectory.test(entry.name) &&
                 (active === "none" || entry.name !== active.directory))
             : entry.isFile() && temporaryPointer.test(entry.name);
-          if (!obsolete || configuredDirectories.has(join(rootPath, entry.name))) continue;
+          if (!obsolete) continue;
+          const candidateDirectories = [join(resolvedRoot, entry.name), join(rootPath, entry.name)];
+          const referenced = [...configuredPaths].some((path) =>
+            candidateDirectories.some((directory) => isInsideDirectory(directory, path)),
+          );
+          if (referenced) continue;
           yield* Effect.tryPromise(() => removeDirectory(join(root, entry.name))).pipe(
             Effect.catch((cause) =>
               Effect.logError("Could not remove an old tool installation.", cause),

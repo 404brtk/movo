@@ -1,9 +1,18 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { constants } from "node:fs";
-import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { activeInstallationPhases } from "../../../../src/shared/contracts/media-tools.ts";
@@ -147,6 +156,45 @@ describe("managed yt-dlp", () => {
       const configured = create({ ytdlpPath: usedByJob });
       await run(configured.removeObsolete());
       expect(await run(configured.resolve("ytdlp"))).toBe(usedByJob);
+
+      const retiredDirectory = dirname(usedByJob);
+      const nestedDirectory = join(retiredDirectory, "bin");
+      await mkdir(nestedDirectory);
+      const nestedCopy = join(nestedDirectory, ytdlpFilename);
+      await writeFile(nestedCopy, "2026.10.26\n");
+      const configuredNested = create({ ytdlpPath: nestedCopy });
+      await run(configuredNested.removeObsolete());
+      expect(await run(configuredNested.resolve("ytdlp"))).toBe(nestedCopy);
+
+      const externalDirectory = join(directory, "shared-ytdlp");
+      await mkdir(externalDirectory);
+      const externalTarget = join(externalDirectory, ytdlpFilename);
+      await writeFile(externalTarget, "2026.11.30\n");
+      let linkedPath: string;
+      if (process.platform === "win32") {
+        const junction = join(retiredDirectory, "linked");
+        await symlink(externalDirectory, junction, "junction");
+        linkedPath = join(junction, ytdlpFilename);
+      } else {
+        linkedPath = join(retiredDirectory, "linked-ytdlp");
+        await symlink(externalTarget, linkedPath);
+      }
+      const configuredLink = create({ ytdlpPath: linkedPath });
+      await run(configuredLink.removeObsolete());
+      expect(await run(configuredLink.resolve("ytdlp"))).toBe(linkedPath);
+
+      let externalLink: string;
+      if (process.platform === "win32") {
+        const externalJunction = join(directory, "link-to-retired");
+        await symlink(retiredDirectory, externalJunction, "junction");
+        externalLink = join(externalJunction, ytdlpFilename);
+      } else {
+        externalLink = join(directory, "link-to-retired-ytdlp");
+        await symlink(usedByJob, externalLink);
+      }
+      const configuredExternalLink = create({ ytdlpPath: externalLink });
+      await run(configuredExternalLink.removeObsolete());
+      expect(await run(configuredExternalLink.resolve("ytdlp"))).toBe(externalLink);
 
       await run(create().removeObsolete());
       expect(await readdir(join(directory, "tools", "yt-dlp"))).toEqual([]);
