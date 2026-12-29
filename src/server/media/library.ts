@@ -428,7 +428,7 @@ export function createMediaLibrary(
         return yield* Effect.fail(MediaError.fromCode("tooLarge", "fileLarge"));
       }
       yield* Effect.try({ try: () => requireTags(database, tagIds), catch: storageError });
-      yield* resolveProbe();
+      const ffprobe = yield* resolveProbe();
       const id = randomUUID();
       const temporaryPath = importPath(id);
       let temporaryCreated = false;
@@ -466,7 +466,7 @@ export function createMediaLibrary(
           null,
           byteSize,
           id,
-          { transcribe, tagIds },
+          { transcribe, tagIds, ffprobe },
         );
       }).pipe(
         Effect.ensuring(

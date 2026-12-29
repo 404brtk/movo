@@ -164,7 +164,9 @@ export function CaptureSetup({
   const tools = useQuery(mediaToolsOptions);
   const toolsMissing =
     tools.isSuccess &&
-    (tools.data.ffmpeg.state !== "ready" || tools.data.ffprobe.state !== "ready");
+    (transcribe
+      ? tools.data.ffmpeg.state !== "ready" || tools.data.ffprobe.state !== "ready"
+      : !tools.data.usableSeparately);
   const sources = useQuery(captureSourcesOptions);
   const tags = useQuery(tagsOptions);
   const existingTagIds = tagIds.filter((id) => tags.data?.some((tag) => tag.id === id));

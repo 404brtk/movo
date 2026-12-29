@@ -144,6 +144,10 @@ describe("managed yt-dlp", () => {
       expect(await readFile(systemCopy, "utf8")).toBe("2026.11.30\n");
       expect(await readFile(usedByJob, "utf8")).toBe("2026.10.26\n");
 
+      const configured = create({ ytdlpPath: usedByJob });
+      await run(configured.removeObsolete());
+      expect(await run(configured.resolve("ytdlp"))).toBe(usedByJob);
+
       await run(create().removeObsolete());
       expect(await readdir(join(directory, "tools", "yt-dlp"))).toEqual([]);
     });

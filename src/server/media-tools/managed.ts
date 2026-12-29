@@ -1,8 +1,17 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { rmSync } from "node:fs";
-import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Effect, Result, Schema } from "effect";
 import type {
@@ -25,7 +34,7 @@ const ActiveInstallation = Schema.Struct({
 });
 type ActiveInstallation = typeof ActiveInstallation.Type;
 type ActivePointer = ActiveInstallation | "none" | "invalid";
-type LocatedTool = { status: ToolAvailability; path: string | null };
+type LocatedTool = { status: ToolAvailability; path: string | null; usableAlone?: boolean };
 
 const temporaryPointer = /^\.active-[\da-f-]{36}$/u;
 const stagingDirectory = ".installing";
@@ -238,7 +247,10 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
       )
       .find((candidate) => candidate !== undefined);
     return (
-      incompleteInstallation ??
+      incompleteInstallation?.map((tool, index) => ({
+        ...tool,
+        usableAlone: candidates.some((candidate) => candidate[index]?.path),
+      })) ??
       searched.map(
         (_, index) =>
           candidates
@@ -339,6 +351,7 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
                 }
               : null,
             managed,
+            usableSeparately: [...located.values()].every((tool) => tool.path || tool.usableAlone),
             installation,
           }),
         };
@@ -523,6 +536,16 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
                 ),
           ),
         );
+        const configuredDirectories = new Set(
+          yield* Effect.promise(() =>
+            Promise.all(
+              executables.map(async ([, { configuredPath }]) =>
+                configuredPath ? realpath(configuredPath).then(dirname, () => null) : null,
+              ),
+            ),
+          ),
+        );
+        const rootPath = yield* Effect.promise(() => realpath(root).catch(() => root));
         for (const entry of entries) {
           const obsolete = entry.isDirectory()
             ? entry.name === stagingDirectory ||
@@ -530,7 +553,7 @@ export function createManagedTools<Name extends string, Status extends ToolsStat
                 installationDirectory.test(entry.name) &&
                 (active === "none" || entry.name !== active.directory))
             : entry.isFile() && temporaryPointer.test(entry.name);
-          if (!obsolete) continue;
+          if (!obsolete || configuredDirectories.has(join(rootPath, entry.name))) continue;
           yield* Effect.tryPromise(() => removeDirectory(join(root, entry.name))).pipe(
             Effect.catch((cause) =>
               Effect.logError("Could not remove an old tool installation.", cause),

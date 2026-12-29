@@ -5,6 +5,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   activeInstallationPhases,
+  type ManagedCopy,
   type MediaToolsStatus,
   type YtdlpStatus,
   type ToolAvailability,
@@ -26,6 +27,7 @@ import {
   modelsOptions,
   ytdlpOptions,
 } from "../lib/api.ts";
+import { jobError } from "../lib/errors.ts";
 import { formatBytes } from "../lib/format.ts";
 import { cn } from "../lib/utils.ts";
 import { AccentIcon } from "./accent-icon.tsx";
@@ -39,6 +41,7 @@ const onboardingSpeakerModel: SpeakerModelId = "nemotron-3-diarization-q8";
 
 type Part = {
   state: "ready" | "installing" | "available" | "unavailable";
+  problem?: string | undefined;
   bytes: number;
   install: () => Promise<unknown>;
 };
@@ -51,19 +54,29 @@ type Tile = {
 };
 
 function toolPart(
-  status: { download: ToolDownload | null; installation: ToolInstallation },
+  status: {
+    download: ToolDownload | null;
+    managed: ManagedCopy;
+    installation: ToolInstallation;
+  },
   tools: ToolAvailability[],
   install: () => Promise<unknown>,
 ): Part {
   const ready = tools.every((tool) => tool.state === "ready");
+  const problem = tools
+    .flatMap((tool) =>
+      tool.state === "broken" && tool.source === "configured" ? [tool.message] : [],
+    )
+    .at(0);
   return {
     state: ready
       ? "ready"
       : activeInstallationPhases.includes(status.installation.phase)
         ? "installing"
-        : status.download
+        : status.managed.action
           ? "available"
           : "unavailable",
+    problem,
     bytes: status.download?.bytes ?? 0,
     install,
   };
@@ -148,6 +161,7 @@ function TileCard({
 
   const ready = tile.parts.every((part) => part.state === "ready");
   const unavailable = tile.parts.some((part) => part.state === "unavailable");
+  const problem = tile.parts.find((part) => part.problem)?.problem;
   const installing = tile.parts.some((part) => part.state === "installing");
   const missingBytes = tile.parts
     .filter((part) => part.state === "available")
@@ -181,9 +195,11 @@ function TileCard({
       <span className="mt-px text-xs/[18px] text-pretty text-muted-foreground group-data-checked:text-foreground/75">
         {t(`onboarding.${tile.id}Text`)}
       </span>
-      <span className="mt-auto pt-2.5 text-xs/[18px] text-pretty text-muted-foreground tabular-nums group-data-checked:text-foreground/75">
+      <span className="mt-auto pt-2.5 text-xs/[18px] text-pretty wrap-anywhere text-muted-foreground tabular-nums group-data-checked:text-foreground/75">
         {unavailable
-          ? t("settings:noAutomaticDownload").trim()
+          ? problem
+            ? jobError(problem)
+            : t("settings:noAutomaticDownload").trim()
           : installing
             ? t("settings:downloading")
             : missingBytes > 0

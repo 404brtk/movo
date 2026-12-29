@@ -51,6 +51,7 @@ export type ManagedCopy = typeof ManagedCopy.Type;
 export const MediaToolsStatus = Schema.Struct({
   ffprobe: ToolAvailability,
   ffmpeg: ToolAvailability,
+  usableSeparately: Schema.Boolean,
   download: Schema.NullOr(ToolDownload),
   managed: ManagedCopy,
   installation: ToolInstallation,

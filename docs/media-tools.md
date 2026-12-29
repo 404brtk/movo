@@ -40,7 +40,7 @@ FFmpeg with FFprobe and yt-dlp share one lifecycle, and each is managed separate
 
 Movo never compares or changes versions of configured or system executables. No action is offered when every tool has an explicit path, when an explicit path is broken or when the platform has no package.
 
-**Remove private copy** deletes only `active.json`, so discovery returns to `PATH`. It is refused during an installation. Replaced and removed directories stay on disk so that a running job can finish with the executables it started with. The next backend start removes them, after it has acquired the lock on the data directory. Only directories and temporary files that the installer names are deleted, and when `active.json` cannot be read, every completed installation is kept.
+**Remove private copy** deletes only `active.json`, so discovery returns to `PATH`. It is refused during an installation. Replaced and removed directories stay on disk so that a running job can finish with the executables it started with. The next backend start removes them, after it has acquired the lock on the data directory. Only directories and temporary files that the installer names are deleted, a directory that holds an explicitly configured executable is kept, and when `active.json` cannot be read, every completed installation is kept.
 
 ## yt-dlp
 
@@ -62,7 +62,7 @@ All are standalone executables from the [official 2026.12.12 release](https://gi
 - `DELETE /api/media-tools` removes the managed copy from use and returns the new status. During an installation it returns HTTP 409.
 - `GET /api/ytdlp`, `POST /api/ytdlp/install` and `DELETE /api/ytdlp` provide the same behavior for yt-dlp.
 
-The existing loopback-host and same-origin checks apply to all of these routes. Status responses use the Effect schemas in `src/shared/contracts/media-tools.ts`; frontend caching and polling belong to TanStack Query. Installation state is held by the backend, while executable discovery after restart reads and checks the managed files. When no installation is running, status reads reset a stale `failed` installation to `idle` once all tools are ready and reset a stale `complete` installation to `idle` if a tool disappears. A failed download that was replacing working tools stays `failed`, so its error remains visible while the previous tools keep working. `managed` in the status says whether a managed copy is installed and which action applies: `install`, `update`, `repair` or none.
+The existing loopback-host and same-origin checks apply to all of these routes. Status responses use the Effect schemas in `src/shared/contracts/media-tools.ts`; frontend caching and polling belong to TanStack Query. Installation state is held by the backend, while executable discovery after restart reads and checks the managed files. When no installation is running, status reads reset a stale `failed` installation to `idle` once all tools are ready and reset a stale `complete` installation to `idle` if a tool disappears. A failed download that was replacing working tools stays `failed`, so its error remains visible while the previous tools keep working. `usableSeparately` in the media tools status is true when FFprobe and FFmpeg each work on their own, even from different `PATH` directories. Recording without transcription needs only that. `managed` in the status says whether a managed copy is installed and which action applies: `install`, `update`, `repair` or none.
 
 ## Verification
 

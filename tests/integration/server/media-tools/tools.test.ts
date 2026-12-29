@@ -218,12 +218,18 @@ describe("media tools", () => {
       expect(await run(separate.status())).toMatchObject({
         ffprobe: ready,
         ffmpeg: { state: "missing" },
+        usableSeparately: true,
       });
       expect(await run(separate.resolve("ffprobe"))).toBe(join(probeOnly, ffprobe));
       expect(await run(separate.resolve("ffmpeg"))).toBe(join(converterOnly, ffmpeg));
       await expect(run(separate.resolveTogether("ffmpeg", "ffprobe"))).rejects.toThrow(
         "FFMPEG_PATH",
       );
+
+      expect(await run(discover([probeOnly]).status())).toMatchObject({
+        ffprobe: ready,
+        usableSeparately: false,
+      });
 
       expect(await run(discover([converterOnly], join(probeOnly, ffprobe)).status())).toMatchObject(
         { ffprobe: { ...ready, source: "configured" }, ffmpeg: ready },

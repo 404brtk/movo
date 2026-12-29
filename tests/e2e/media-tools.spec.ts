@@ -6,6 +6,7 @@ import type { MediaToolsStatus } from "../../src/shared/contracts/media-tools.ts
 const initial: MediaToolsStatus = {
   ffprobe: { state: "missing" },
   ffmpeg: { state: "missing" },
+  usableSeparately: false,
   download: {
     provider: "Gyan",
     license: "GPL v3",
@@ -71,6 +72,7 @@ test("offers explicit setup, retries a failed request and keeps progress after r
     ...initial,
     ffprobe: { state: "ready", source: "managed", version: "9.0.2" },
     ffmpeg: { state: "ready", source: "managed", version: "9.0.2" },
+    usableSeparately: true,
     managed: { installed: true, action: null },
     installation: { phase: "complete", downloadedBytes: initial.download?.bytes ?? 0, error: null },
   };

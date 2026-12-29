@@ -1,3 +1,4 @@
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -320,8 +321,12 @@ describe("media HTTP interface", () => {
     { source: "a caller", reason: new DOMException("Aborted", "AbortError") },
     { source: "a closed connection", reason: "Error: aborted" },
   ])("discards an import cancelled by $source before it is saved", async ({ reason }) => {
-    let probeResolutions = 0;
-    let saving = false;
+    const controller = new AbortController();
+    let toolResolved = false;
+    const cancelWhenProbeStarts = () => {
+      if (toolResolved) queueMicrotask(() => controller.abort(reason));
+    };
+    subscribe("child_process", cancelWhenProbeStarts);
     await withApp(
       async (app, directory) => {
         const tagsUrl = new URL("tags", base).href;
@@ -332,16 +337,14 @@ describe("media HTTP interface", () => {
         });
         expect(created.status).toBe(201);
         const tag = await created.json();
-        const controller = new AbortController();
-        const upload = app.request(`${base}?tags=${tag.id}`, {
+        const upload = await app.request(`${base}?tags=${tag.id}`, {
           method: "POST",
           headers: { "x-file-name": "cancelled.wav" },
           body: new Uint8Array(wave),
           signal: controller.signal,
         });
-        await expect.poll(() => saving).toBe(true);
-        controller.abort(reason);
-        expect((await upload).status).toBe(499);
+        expect(controller.signal.aborted).toBe(true);
+        expect(upload.status).toBe(499);
         expect(await (await app.request(tagsUrl)).json()).toEqual([{ ...tag, recordingCount: 0 }]);
         expect(await (await app.request(base)).json()).toEqual({ items: [], transcribing: false });
         expect(readdirSync(join(directory, "media"))).toEqual([]);
@@ -349,12 +352,14 @@ describe("media HTTP interface", () => {
       (tools) => ({
         ...tools,
         resolve: (name) =>
-          ++probeResolutions === 2
-            ? Effect.sync(() => {
-                saving = true;
-              }).pipe(Effect.andThen(Effect.sleep("1 second")), Effect.andThen(tools.resolve(name)))
-            : tools.resolve(name),
+          tools.resolve(name).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                toolResolved = true;
+              }),
+            ),
+          ),
       }),
-    );
+    ).finally(() => unsubscribe("child_process", cancelWhenProbeStarts));
   });
 });

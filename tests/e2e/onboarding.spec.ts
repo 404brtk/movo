@@ -16,17 +16,36 @@ const download = {
   bytes: 50_000_000,
 };
 
-async function firstStart(page: Page, { ytdlpFails = false }: { ytdlpFails?: boolean } = {}) {
+const configuredProblem = (name: string, setting: string) => ({
+  state: "broken" as const,
+  source: "configured" as const,
+  message: `${name} could not run. Correct or remove ${setting} and restart Movo.`,
+});
+
+async function firstStart(
+  page: Page,
+  { ytdlpFails = false, brokenPaths = false }: { ytdlpFails?: boolean; brokenPaths?: boolean } = {},
+) {
   const installs: string[] = [];
   let onboardingCompleted = false;
   let mediaTools: MediaToolsStatus = {
     ffprobe: { state: "missing" },
     ffmpeg: { state: "missing" },
+    usableSeparately: false,
     download,
     managed,
     installation: idle,
   };
   let ytdlp: YtdlpStatus = { ytdlp: { state: "missing" }, download, managed, installation: idle };
+  if (brokenPaths) {
+    const unused = { installed: false, action: null };
+    mediaTools = {
+      ...mediaTools,
+      ffprobe: configuredProblem("ffprobe", "FFPROBE_PATH"),
+      managed: unused,
+    };
+    ytdlp = { ...ytdlp, ytdlp: configuredProblem("yt-dlp", "YTDLP_PATH"), managed: unused };
+  }
   const real = await page.request.get("/api/models");
   const realCatalog = Schema.decodeUnknownSync(ModelCatalog)(await real.json());
   let catalog: ModelCatalog = {
@@ -150,6 +169,22 @@ test("keeps the started downloads visible when one of them fails to start", asyn
   ).toBeVisible();
   await expect(page.getByText("Downloading · 2")).toBeVisible();
   await expect(page.getByRole("button", { name: "Back" })).toBeEnabled();
+});
+
+test("explains broken configured tools and lets the setup continue without them", async ({
+  page,
+}) => {
+  const installs = await firstStart(page, { brokenPaths: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page.getByText(/Correct or remove FFPROBE_PATH/u)).toBeVisible();
+  await expect(page.getByText(/Correct or remove YTDLP_PATH/u)).toBeVisible();
+  await expect(page.getByText(/unavailable on this platform/u)).toHaveCount(0);
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByRole("heading", { name: "Connect an AI model" })).toBeVisible();
+  expect(installs).toEqual(["POST model:parakeet-ultra-q8"]);
 });
 
 test("retries when the onboarding check fails instead of skipping to the library", async ({
