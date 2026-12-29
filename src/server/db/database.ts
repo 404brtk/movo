@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { Effect } from "effect";
+import { backUpBeforeMigration } from "./backup.ts";
 
 export function openDatabase(path: string) {
   return Effect.acquireRelease(
@@ -14,7 +15,9 @@ export function openDatabase(path: string) {
           client.pragma("foreign_keys = ON");
           client.pragma("secure_delete = ON");
           const database = drizzle({ client });
-          migrate(database, { migrationsFolder: resolve("migrations") });
+          const migrationsFolder = resolve("migrations");
+          backUpBeforeMigration(client, path, migrationsFolder);
+          migrate(database, { migrationsFolder });
           return database;
         } catch (error) {
           client.close();
