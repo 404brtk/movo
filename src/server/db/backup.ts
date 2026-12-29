@@ -29,10 +29,10 @@ export function backUpBeforeMigration(
     );
   }
   try {
-    flushDirectoryToDisk(dirname(backup));
+    flushBackupRename(backup);
   } catch (cause) {
     throw new Error(
-      `Saved the library backup to ${backup}, but could not flush its folder to disk, so the database was not updated.`,
+      `Saved the library backup to ${backup}, but could not flush it to disk, so the database was not updated.`,
       { cause },
     );
   }
@@ -68,10 +68,13 @@ function validateSnapshot(path: string) {
   }
 }
 
-function flushDirectoryToDisk(directory: string) {
-  if (process.platform === "win32") return;
+function flushBackupRename(backup: string) {
+  if (process.platform === "win32") {
+    flushToDisk(backup, "r+");
+    return;
+  }
   try {
-    flushToDisk(directory, "r");
+    flushToDisk(dirname(backup), "r");
   } catch (error) {
     if (!isDirectoryFlushUnsupported(error)) throw error;
   }
@@ -83,7 +86,7 @@ function isDirectoryFlushUnsupported(error: unknown) {
     "syscall" in error &&
     error.syscall === "fsync" &&
     "code" in error &&
-    (error.code === "EINVAL" || error.code === "ENOTSUP")
+    (error.code === "EINVAL" || error.code === "ENOTSUP" || error.code === "EOPNOTSUPP")
   );
 }
 
